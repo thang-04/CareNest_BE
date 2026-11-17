@@ -41,6 +41,8 @@ Bổ sung 10/11/2026 (G94-180, yêu cầu đổi SĐT phụ huynh — AUTH-21): 
 
 Bổ sung 10/11/2026 (G94-180, hồ sơ sức khỏe đầy đủ): bản giải thích xu hướng sức khỏe không tìm thấy 5040 (404). Dùng lại 8001/8002 cho AI giải thích xu hướng, 5025 cho nhân sự ngoài phạm vi, 9001 + ô cho sửa khai báo sức khỏe (bảng dưới). Cần thêm vào bản Word của Cần.
 
+Bổ sung 14/11/2026 (G94-180, HLT-21): chỉ GV đang phân công lớp hiện tại của trẻ được sửa, duyệt giải thích xu hướng — người khác 5041 `HEALTH_INTERPRETATION_APPROVE_DENIED` (403). Cần thêm vào bản Word của Cần.
+
 Lỗi theo ô do service kiểm (C-5, từ 29/10/2026): service ném `GlobalException.withFieldErrors(ApiCode.X, [{field, message}])` ⇒ `data` là danh sách như validation, `field` theo đường dẫn ô FE (`guardians.0.phone`, `profile.address.ward`, `declaration.medicalHistory.tbContactDate`; không tiền tố `child.`). Dùng cho 400 `INVALID_REQUEST_DATA` (9001) và 409 có ô (`GUARDIAN_IDENTITY_CONFLICT` 3008). Lỗi khác `data = null` như trước.
 
 | Dải | Phân hệ |
@@ -87,6 +89,8 @@ Hồ sơ / tiến độ phát triển (30/10/2026): `GET /assessment/children` t
 
 Đề xuất khen thưởng theo danh sách lớp (30/10/2026), `/assessment/reward-lists`: `REWARD_LIST_NOT_FOUND` 7349 (404), `REWARD_VIEW_FORBIDDEN` 7350 (403) khi lớp ngoài phạm vi, `REWARD_EDIT_FORBIDDEN` 7351 (403) khi không phải GV đang phụ trách lớp, `REWARD_STATUS_CHANGED` 7352 (409) khi danh sách đã gửi / đã chuyển bước, `REWARD_LIST_EMPTY` 7353 khi gửi mà chưa trẻ nào có danh hiệu, `REWARD_CHILD_NOT_IN_CLASS` 7354, `REWARD_CHILD_DUPLICATE` 7355, `REWARD_TITLE_INVALID` 7356 (danh hiệu ngoài danh sách), `REWARD_PROGRAM_TITLE_INVALID` 7357 (danh hiệu Hoàn thành chương trình khi đánh giá cuối năm chưa đánh dấu hoàn thành), `REWARD_YEAR_END_REQUIRED` 7358 (trẻ chưa có đánh giá cuối năm đã xác nhận), `REWARD_NOTE_TOO_LONG` 7359 (trên 300 ký tự), `REWARD_NOTE_DIAGNOSTIC` 7360, `REWARD_DECISION_INVALID` 7361, `REWARD_COMMENT_REQUIRED` 7362 (trả lại không nêu lý do), `REWARD_COMMENT_TOO_LONG` 7363 (trên 500 ký tự); các lỗi nhập là HTTP 400. `REWARD_REVIEW_FORBIDDEN` 7364 (403) khi không phải PHT điểm trường / HT. Năm học không hoạt động trả 7304. Lỗi 7354–7360 kèm tên trẻ trong thông báo, FE hiện đỏ ngay trên bảng.
 
+GV phụ trách chính (OBS-33, Cần chốt 15/11/2026; chữ "GV phụ trách chính" thay "GV chủ nhiệm" theo Cần chốt 17/11/2026): `SUBMIT_HOMEROOM_ONLY` 7409 "Chỉ GV phụ trách chính được gửi duyệt" (gửi đề xuất khen thưởng) và `CONFIRM_HOMEROOM_ONLY` 7410 "Chỉ GV phụ trách chính được xác nhận đánh giá" (chủ đề, học kỳ, cuối năm), HTTP 403; FE ẩn nút theo cờ `canSubmit` / `canConfirm` và hiện lỗi đỏ ở đầu form khi BE từ chối.
+
 Dạy thay (OBS-32, Cần chốt 14/11/2026): `SUBSTITUTE_TEACHER_BUSY` 2334, HTTP 409 "GV đang dạy thay lớp khác trong khoảng ngày này" — người được chọn đang dạy thay lớp khác trong khoảng ngày (GV dạy chính lớp khác vẫn được dạy thay, Cần chốt 14/11/2026); FE gắn lỗi vào ô `userId` của form dạy thay. Trùng dạy thay cùng lớp, cùng người theo khoảng ngày giao nhau trả `ASSIGNMENT_OVERLAP`.
 
 Nhận xét chung lớp (OBS-22, 29/10/2026; giới hạn 500 ký tự bật ở service từ 14/11/2026): `CLASS_COMMENT_TOO_LONG` 7322 và `CLASS_COMMENT_DIAGNOSTIC_TERM` 7323, HTTP 400, FE gắn lỗi vào `classComment`. Các lỗi ngày/khóa/quyền của đánh giá ngày tiếp tục dùng dải 7301–7321. PUT General cho phép `entries: []` khi gửi `classComment`; thiếu/null giữ nội dung cũ, chuỗi rỗng xóa nội dung.
@@ -118,6 +122,7 @@ Hạn, khóa, mở lại đánh giá cuối chủ đề / học kỳ / cuối n�
 | Sửa khai báo sức khỏe: form sai (ô theo khai báo, không tiền tố `declaration.`: `allergies`, `medicalHistory.tbContactDate`…), thiếu lý do khi đã có khai báo (`reason`, ≤ 300) | `INVALID_REQUEST_DATA` (9001) + ô | G94-180/CHD-06 |
 | Giải thích xu hướng sức khỏe: AI chưa cấu hình hoặc viết ngôn ngữ chẩn đoán (bỏ, không lưu) / quá thời gian | `AI_SERVICE_UNAVAILABLE` (8001, 503) / `AI_TIMEOUT` (8002, 504) | HLT-04, AI-03 |
 | Duyệt bản giải thích xu hướng không tồn tại hoặc của trẻ khác / nhân sự ngoài phạm vi trẻ | `HEALTH_INTERPRETATION_NOT_FOUND` (5040, 404) / `HEALTH_RECORD_ACCESS_DENIED` (5025, 403) | HLT-05 |
+| Sửa, duyệt bản giải thích xu hướng mà không phải GV đang phân công lớp hiện tại của trẻ (HT, PHT, GV lớp khác) | `HEALTH_INTERPRETATION_APPROVE_DENIED` (5041, 403) | HLT-21 |
 | Phụ huynh xem kết quả sức khỏe của trẻ không liên kết | `CHILD_ACCESS_DENIED` (403) | PAR-03, AUTH-07 |
 | Upload quá cỡ / sai loại | `FILE_TOO_LARGE` (413) / `UNSUPPORTED_MEDIA_TYPE` (415) | — |
 | Tạo phiên bản kế hoạch năm sai nguồn / còn bản đang soạn | `YEAR_PLAN_VERSION_SOURCE_INVALID` (7027, 409) / `YEAR_PLAN_OPEN_VERSION_EXISTS` (7028, 409) | EDU-25 |
