@@ -1008,18 +1008,20 @@ class LeaveRequestIntegrationTest {
                 new SaveAttendanceRequest(
                         TODAY,
                         List.of(new SaveAttendanceRequest.Entry(
-                                child1,
-                                AttendanceStatus.PRESENT,
-                                Map.of(MealSession.LUNCH, false)))));
+                                child1, AttendanceStatus.PRESENT, Map.of(MealSession.LUNCH, false)))));
 
-        var teacherView = rowOf(attendanceService.getClassAttendance(teacherA, classA, TODAY), child1).record();
+        var teacherView = rowOf(attendanceService.getClassAttendance(teacherA, classA, TODAY), child1)
+                .record();
         assertThat(teacherView.absentPart()).isEqualTo(DayPart.AFTERNOON);
         assertThat(teacherView.meals()).doesNotContainValue(true);
 
         var parentToday = parentAttendanceService.getToday(parent, child1);
         assertThat(parentToday.status()).isEqualTo(ParentAttendanceStatus.PRESENT);
         assertThat(parentToday.absentPart()).isEqualTo(DayPart.AFTERNOON);
-        var parentDay = parentAttendanceService.getAttendance(parent, child1, TODAY, TODAY).days().getFirst();
+        var parentDay = parentAttendanceService
+                .getAttendance(parent, child1, TODAY, TODAY)
+                .days()
+                .getFirst();
         assertThat(parentDay.mealsEaten()).isEmpty();
     }
 

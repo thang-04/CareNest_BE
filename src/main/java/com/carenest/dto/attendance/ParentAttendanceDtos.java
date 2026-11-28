@@ -72,7 +72,10 @@ public final class ParentAttendanceDtos {
             List<ParentAttendanceDay> days,
             ParentAttendanceTotals totals) {}
 
-    /** Một lần ghi nhận sức khỏe trong ngày; note là ghi chú GV gửi phụ huynh. */
+    /**
+     * Một lần ghi nhận sức khỏe đầu ngày. recordedAt: thời điểm ghi; note: ghi chú GV gửi phụ huynh.
+     * actions: việc GV đã làm (PAR-01, HLT-14); referral: chỉ có khi chuyển cơ sở y tế.
+     */
     public record ParentDailyHealthResponse(
             LocalDate date,
             BigDecimal temperature,
@@ -82,5 +85,6 @@ public final class ParentAttendanceDtos {
             Long classId,
             String className,
             Instant recordedAt,
-            List<HealthAction> actions) {}
+            List<HealthAction> actions,
+            DailyHealthEntryResponse.Referral referral) {}
 }

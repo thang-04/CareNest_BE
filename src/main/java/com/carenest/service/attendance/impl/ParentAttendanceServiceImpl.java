@@ -1,5 +1,6 @@
 package com.carenest.service.attendance.impl;
 
+import com.carenest.dto.attendance.DailyHealthEntryResponse;
 import com.carenest.dto.attendance.ParentAttendanceDtos.ParentAttendanceDay;
 import com.carenest.dto.attendance.ParentAttendanceDtos.ParentAttendanceResponse;
 import com.carenest.dto.attendance.ParentAttendanceDtos.ParentAttendanceSchedule;
@@ -210,7 +211,8 @@ public class ParentAttendanceServiceImpl implements ParentAttendanceService {
                                 e.getClassroomId(),
                                 cls == null ? null : cls.name(),
                                 e.getRecordedAt(),
-                                e.getActions());
+                                e.getObservation() == HealthObservation.NOTED ? e.getActions() : List.of(),
+                                referralOf(e));
                     })
                     .toList();
             log.info("{}|count={}|END", logPrefix, result.size());
@@ -431,5 +433,13 @@ public class ParentAttendanceServiceImpl implements ParentAttendanceService {
                     case OTHER -> "Khác";
                 };
         return name + " (" + label + ")";
+    }
+
+    // Chỉ trả thông tin chuyển y tế của lần ghi "cần lưu ý" có nơi chuyển
+    private static DailyHealthEntryResponse.Referral referralOf(DailyHealthEntry e) {
+        return e.getObservation() != HealthObservation.NOTED || e.getReferralPlace() == null
+                ? null
+                : new DailyHealthEntryResponse.Referral(
+                        e.getReferralPlace(), e.getReferralTime(), e.getReferralEscort(), e.getReferralEscortPhone());
     }
 }

@@ -22603,6 +22603,8 @@ components:
           format: date-time
         recordedByName:
           type: string
+        referral:
+          $ref: "#/components/schemas/Referral"
         symptoms:
           type: array
           items:
@@ -24269,6 +24271,10 @@ components:
         escort:
           type: string
           maxLength: 100
+          minLength: 0
+        escortPhone:
+          type: string
+          maxLength: 20
           minLength: 0
         place:
           type: string
