@@ -117,6 +117,39 @@ class EduTeamAutoDraftTest {
         verify(teamService).synchronizeSource(any(), eq(later));
     }
 
+    @Test
+    void publicationReusesAnOpenTeamAdjustmentAndSwitchesItToTheNewAnnualSource() {
+        Instant now = Instant.parse("2026-11-29T03:00:00Z");
+        EduPlan annual = annual(now);
+        EduPlan newer = annual(now);
+        ReflectionTestUtils.setField(newer, "id", 20L);
+        ReflectionTestUtils.setField(newer, "versionNo", 2);
+        EduPlan prior = EduPlan.createDraft(EduPlanLevel.TEAM, "TEAM", 1L, 2L, "Tổ", "", 7L, "TT", now);
+        ReflectionTestUtils.setField(prior, "id", 30L);
+        prior.initializePlanSource(EduPlanLevel.TEAM, annual.getId(), false, annual.getDurationPolicySnapshot());
+        prior.issue(8L, now);
+        EduTeamPlan open = (EduTeamPlan) EduPlan.createVersion(prior, "TEAM-V2", 7L, "TT", now);
+        ReflectionTestUtils.setField(open, "id", 31L);
+        when(plans.findAllByPlanLevelAndSchoolYearIdAndAgeGroupIdOrderByVersionNoAsc(EduPlanLevel.SCHOOL_YEAR, 1L, 2L))
+                .thenReturn(List.of(annual, newer));
+        when(plans.findAllByPlanLevelAndSchoolYearIdAndAgeGroupIdOrderByVersionNoAsc(EduPlanLevel.TEAM, 1L, 2L))
+                .thenReturn(List.of(prior, open));
+        when(plans.findForUpdateById(open.getId())).thenReturn(Optional.of(open));
+        doAnswer(call -> {
+            open.changeCurriculumSource(newer.getId(), now);
+            return null;
+        }).when(teamService).synchronizeSource(open, newer);
+
+        generator.updateAfterPublication(newer, now);
+
+        verify(teamService).synchronizeSource(open, newer);
+        verify(plans).save(open);
+        verify(plans, never()).saveAndFlush(any());
+        assertThat(open.getCurriculumSourcePlanId()).isEqualTo(newer.getId());
+        assertThat(open.getPreviousSourcePlanId()).isEqualTo(annual.getId());
+        assertThat(prior.getCurriculumSourcePlanId()).isEqualTo(annual.getId());
+    }
+
     private EduPlan annual(Instant now) {
         var annual = EduPlan.createDraft(
                 EduPlanLevel.SCHOOL_YEAR, "KHN-KHNH-2627-MGL", 1L, 2L, "Kế hoạch năm học", "", 9L, "PHT", now);

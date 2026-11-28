@@ -22,6 +22,7 @@ import com.carenest.entity.eduplan.EduPlanExpectedResult;
 import com.carenest.entity.eduplan.EduPlanGoal;
 import com.carenest.entity.eduplan.EduPlanSubDomain;
 import com.carenest.entity.eduplan.EduSettings;
+import com.carenest.entity.eduplan.EduTeamPlan;
 import com.carenest.entity.eduplan.EduTheme;
 import com.carenest.exception.GlobalException;
 import com.carenest.mapper.eduplan.EduYearPlanMapper;
@@ -959,8 +960,7 @@ public class EduYearPlanServiceImpl implements EduYearPlanService {
         try {
             EduPlan plan = loadPlanForUpdate(currentUser, planId);
             if (plan.getVersionNo() > 1) {
-                // EDU-116: phiên bản điều chỉnh (năm, tổ) chỉ người tạo xóa; bản tổ hệ thống tự mở không ai xóa
-                if (!isVersionCreator(currentUser, plan)) throw GlobalException.of(ApiCode.FORBIDDEN);
+                if (!canDeleteAdjustment(currentUser, plan)) throw GlobalException.of(ApiCode.FORBIDDEN);
             } else {
                 // EDU-07: chỉ Phó HT xóa, và chỉ khi Nháp (kể cả đang do chính mình sửa)
                 if (plan.getPlanLevel() == EduPlanLevel.TEAM || !canDeleteAsVicePrincipal(currentUser)) {
@@ -977,7 +977,7 @@ public class EduYearPlanServiceImpl implements EduYearPlanService {
             // BR-10, BR-17, FR-002: Tuyệt đối cấm xóa cứng (no hard delete), chuyển sang Soft Delete (disabled = true)
             plan.markDisabled();
             plan.touch(clock.instant());
-            yearPlanRepository.save((com.carenest.entity.eduplan.EduYearPlan) plan);
+            yearPlanRepository.save(plan);
             log.info("{}|END", logPrefix);
         } catch (RuntimeException ex) {
             log.warn("{}|ERROR|type={}", logPrefix, ex.getClass().getSimpleName());
@@ -1459,8 +1459,9 @@ public class EduYearPlanServiceImpl implements EduYearPlanService {
                 && accessPolicy.hasPermission(user, Permission.EDU_SCHOOL_YEAR_PLAN_EDIT);
     }
 
-    // Người bấm "Tạo phiên bản điều chỉnh"; bản do hệ thống tự mở không có sự kiện này
-    private boolean isVersionCreator(CurrentUser user, EduPlan plan) {
+    private boolean canDeleteAdjustment(CurrentUser user, EduPlan plan) {
+        // EDU-116: bản tổ đã nhận nguồn năm thay thế không xóa được, kể cả khi tổ trưởng tự tạo trước đó.
+        if (plan instanceof EduTeamPlan team && team.getPreviousSourcePlanId() != null) return false;
         return eventRepository.findAllByYearPlanIdOrderByOccurredAtAscIdAsc(plan.getId()).stream()
                 .anyMatch(e ->
                         ACTION_CREATE_VERSION.equals(e.getAction()) && Objects.equals(e.getActorId(), user.userId()));
@@ -2299,7 +2300,7 @@ public class EduYearPlanServiceImpl implements EduYearPlanService {
                 canEdit(user, plan, clock.instant()) && plan.getPlanLevel() == EduPlanLevel.TEAM,
                 canEdit(user, plan, clock.instant()),
                 List.of(),
-                plan instanceof com.carenest.entity.eduplan.EduTeamPlan team ? team.getPreviousSourcePlanId() : null,
+                plan instanceof EduTeamPlan team ? team.getPreviousSourcePlanId() : null,
                 plan.getPlanLevel() == EduPlanLevel.TEAM ? teamService.reviewItems(plan) : List.of(),
                 plan.getPlanLevel() == EduPlanLevel.TEAM ? teamService.newItems(plan) : List.of(),
                 timeLockOf(user, plan),
@@ -2380,7 +2381,7 @@ public class EduYearPlanServiceImpl implements EduYearPlanService {
                 yearOpen
                         && isDraft
                         && (plan.getVersionNo() > 1
-                                ? isVersionCreator(user, plan)
+                                ? canDeleteAdjustment(user, plan)
                                 : plan.getPlanLevel() == EduPlanLevel.SCHOOL_YEAR
                                         && canDeleteAsVicePrincipal(user)
                                         && author),
