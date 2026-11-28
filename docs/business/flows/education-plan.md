@@ -32,7 +32,7 @@ Theo EDU-71 PROPOSED (user trực tiếp 09/11), nếu giới hạn bị mất h
 
 Theo EDU-67/68 PROPOSED (user trực tiếp 09/11), nếu năm mới và tổ cùng sửa một nội dung thì bản cập nhật tổ giữ bản tổ, báo tổ trưởng rà soát; phiên bản năm điều chỉnh dùng cấu hình giới hạn tại lúc tạo. Khôi phục giới hạn đã mất do lỗi chỉ khi có bằng chứng và giữ trạng thái hồ sơ.
 
-- EDU-62 (Tiền 28–29/11/2026): khi kế hoạch tổ nhận nguồn năm mới, dòng nội dung cần rà soát có nền đỏ từ ô Nội dung qua các ô Chủ đề và có nhãn chữ. Khi soạn, tổ trưởng có thể bấm ✓ Giữ dấu tích hiện tại trên dòng đỏ nếu các dấu tích đã đúng, hoặc tick/bỏ tick trên dòng hay ở cột chủ đề cần rà soát, rồi bấm Lưu. Bỏ rồi tích lại như cũ vẫn được tính. Hệ thống chỉ bỏ đánh dấu các mục đã được ghi nhận khi lưu thành công và liên kết hợp lệ. Mục còn đỏ tiếp tục chặn gửi duyệt.
+- EDU-62 (Tiền 28–29/11/2026): khi kế hoạch tổ nhận nguồn năm mới, dòng nội dung cần rà soát có nền đỏ từ ô Nội dung qua các ô Chủ đề và có nhãn chữ. Khi soạn, bấm ✓ Giữ dấu tích hiện tại để xác nhận dòng ngay. Tick/bỏ tick ở dòng đỏ hoặc cột chủ đề cần rà soát ghi ngay đúng ô vừa đổi cùng xác nhận rà soát. Các chỉnh sửa khác vẫn lưu tay theo EDU-22. Hệ thống chỉ bỏ đỏ sau khi lưu thành công và liên kết hợp lệ. Mục còn đỏ tiếp tục chặn gửi duyệt.
 
 ## 2. Cấu hình và duyệt — Strict Hierarchy Approval
 
