@@ -108,7 +108,7 @@ public class ChildListServiceImpl implements ChildListService {
             int to = Math.min(from + filter.size(), total);
             List<ChildRepository.ChildListRow> pageRows = rows.subList(from, to);
 
-            List<ChildListItemResponse> items = items(actor, pageRows, scope.wholeSchool(), scope.campusIds());
+            List<ChildListItemResponse> items = items(actor, pageRows);
             int totalPages = (total + filter.size() - 1) / filter.size();
             log.info("{}|total={}|END", logPrefix, total);
             return new PageResponse<>(items, filter.page(), filter.size(), total, totalPages);
@@ -132,8 +132,7 @@ public class ChildListServiceImpl implements ChildListService {
             Scope scope = scopeOf(actor, today);
             // Tài khoản phụ huynh không theo năm học (Y-5): trẻ Đang học, Chờ xếp lớp hiện tại trong phạm vi
             Scope readScope = new Scope(true, scope.campusIds(), scope.classIds());
-            List<ChildListItemResponse> children =
-                    items(actor, rowsOf(readScope, CURRENT_CHILDREN, today), scope.wholeSchool(), scope.campusIds());
+            List<ChildListItemResponse> children = items(actor, rowsOf(readScope, CURRENT_CHILDREN, today));
             Map<Long, String> usernames = guardianViews.usernames(
                     children.stream().map(ChildListItemResponse::id).toList());
             String needle = searchKey(keyword);
@@ -242,8 +241,7 @@ public class ChildListServiceImpl implements ChildListService {
         }
     }
 
-    private List<ChildListItemResponse> items(
-            CurrentUser actor, List<ChildRepository.ChildListRow> rows, boolean wholeSchool, Set<Long> campusIds) {
+    private List<ChildListItemResponse> items(CurrentUser actor, List<ChildRepository.ChildListRow> rows) {
         if (rows.isEmpty()) {
             return List.of();
         }
@@ -262,6 +260,7 @@ public class ChildListServiceImpl implements ChildListService {
         Set<Long> declared = new HashSet<>(declarationRepository.findDeclaredChildIds(childIds));
         Map<Long, List<ChildGuardianResponse>> guardians = guardianViews.of(childIds);
         Map<Long, Long> accountCounts = guardianChildLinkService.countGuardiansByChildIds(childIds);
+        Map<Long, Boolean> editableCampuses = new HashMap<>();
         boolean managesParents = actor.hasPermission(Permission.PARENT_ACCOUNT_MANAGE);
         // CHD-09, CHD-11: đăng ký năm sau của cả trang, một lần truy vấn
         Map<Long, PlannedAdmissionResponse> admissions = childIntakeService.findOpenPlannedAdmissions(childIds);
@@ -276,7 +275,9 @@ public class ChildListServiceImpl implements ChildListService {
                     Long campusId = cls != null ? cls.campusId() : child.getIntakeCampusId();
                     boolean canManage = managesParents
                             && child.getStatus() != ChildStatus.LEFT
-                            && staffAccessPolicy.canEditCampus(actor, Permission.PARENT_ACCOUNT_MANAGE, campusId);
+                            && editableCampuses.computeIfAbsent(
+                                    campusId,
+                                    id -> staffAccessPolicy.canEditCampus(actor, Permission.PARENT_ACCOUNT_MANAGE, id));
                     return new ChildListItemResponse(
                             child.getId(),
                             child.getCode(),

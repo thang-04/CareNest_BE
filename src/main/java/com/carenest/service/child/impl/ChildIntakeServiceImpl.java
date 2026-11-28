@@ -196,14 +196,16 @@ public class ChildIntakeServiceImpl implements ChildIntakeService {
                 // CHD-11: lớp tiếp nhận của năm sau chỉ mở từ ngày mở chuẩn bị
                 plannedTarget(actor, schoolYearId, null);
             }
+            Map<Long, Boolean> editableCampuses = new HashMap<>();
             List<ClassroomInfoResponse> classes = (schoolYearId == null
                             ? classroomService.findActiveYearClassrooms()
                             : classroomService.findYearClassrooms(schoolYearId))
                     .stream()
                             .filter(c -> c.status() == ClassroomStatus.ACTIVE)
-                            .filter(c -> staffAccessPolicy.canEditCampus(
-                                            actor, Permission.CHILD_PLACEMENT, c.campusId())
-                                    || staffAccessPolicy.canEditCampus(actor, Permission.CHILD_ENROLL, c.campusId()))
+                            .filter(c -> editableCampuses.computeIfAbsent(
+                                    c.campusId(),
+                                    id -> staffAccessPolicy.canEditCampus(actor, Permission.CHILD_PLACEMENT, id)
+                                            || staffAccessPolicy.canEditCampus(actor, Permission.CHILD_ENROLL, id)))
                             .toList();
             List<Long> ids = classes.stream().map(ClassroomInfoResponse::id).toList();
             Map<Long, Long> enrolled = requestedYear != null && requestedYear.status() == SchoolYearStatus.PLANNED

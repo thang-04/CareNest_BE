@@ -14,6 +14,7 @@ import com.carenest.service.notification.NotificationService;
 import com.carenest.service.organization.StaffAssignmentService;
 import com.carenest.utils.enums.CareNestRole;
 import com.carenest.utils.enums.ClassroomStatus;
+import com.carenest.utils.enums.Permission;
 import com.carenest.utils.enums.SchoolYearStatus;
 import java.time.LocalDate;
 import java.util.List;
@@ -35,7 +36,8 @@ class PlacementRulesTest {
     @DisplayName("G94-180/CHD-13: lớp không xét nhóm tuổi của trẻ (chỉ gợi ý); vẫn chặn khi đủ sĩ số từ ngày vào lớp")
     void classIgnoresAgeGroupButKeepsCapacity() {
         CurrentUser principal = TestPermissions.userWithDefaults(1L, CareNestRole.PRINCIPAL);
-        given(staffAccessPolicy.managesWholeSchool(principal)).willReturn(true);
+        given(staffAccessPolicy.canEditCampus(principal, Permission.CHILD_PLACEMENT, 2L))
+                .willReturn(true);
         LocalDate from = LocalDate.of(2026, 11, 23);
         given(enrollmentRepository.countOccupyingFrom(10L, from, 7L)).willReturn(24L);
 
