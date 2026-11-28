@@ -39,18 +39,36 @@ import org.springframework.test.util.ReflectionTestUtils;
 
 @ExtendWith(MockitoExtension.class)
 class EduYearPlanEditingTest {
-    @Mock private EduPlanRepository yearPlanRepository;
-    @Mock private EduPlanEventRepository eventRepository;
-    @Mock private EduSettingsRepository settingsRepository;
-    @Mock private EduPlanAccessPolicy accessPolicy;
-    @Mock private EduWorkflowService eduWorkflowService;
-    @Mock private SchoolYearService schoolYearService;
-    @Mock private EduPlanTimeLock timeLock;
-    @Mock private Clock clock;
-    @InjectMocks private EduYearPlanServiceImpl service;
+    @Mock
+    private EduPlanRepository yearPlanRepository;
+
+    @Mock
+    private EduPlanEventRepository eventRepository;
+
+    @Mock
+    private EduSettingsRepository settingsRepository;
+
+    @Mock
+    private EduPlanAccessPolicy accessPolicy;
+
+    @Mock
+    private EduWorkflowService eduWorkflowService;
+
+    @Mock
+    private SchoolYearService schoolYearService;
+
+    @Mock
+    private EduPlanTimeLock timeLock;
+
+    @Mock
+    private Clock clock;
+
+    @InjectMocks
+    private EduYearPlanServiceImpl service;
 
     private static final Instant NOW = Instant.parse("2026-11-29T03:00:00Z");
-    private final CurrentUser leader = new CurrentUser(7L, "", "leader", "Tổ trưởng", "", Set.of(CareNestRole.TEAM_LEADER));
+    private final CurrentUser leader =
+            new CurrentUser(7L, "", "leader", "Tổ trưởng", "", Set.of(CareNestRole.TEAM_LEADER));
 
     @Test
     void schoolYearPlanEditIsNotLockedToCreator() throws Exception {
@@ -84,7 +102,9 @@ class EduYearPlanEditingTest {
         assertThat(plan.getCurriculumSourcePlanId()).isEqualTo(11L);
         assertThat(permissions(plan).canDelete()).isFalse();
         assertThatThrownBy(() -> service.deleteYearPlan(leader, plan.getId(), edit(plan)))
-                .isInstanceOfSatisfying(GlobalException.class, error -> assertThat(error.getApiCode()).isEqualTo(ApiCode.FORBIDDEN));
+                .isInstanceOfSatisfying(
+                        GlobalException.class,
+                        error -> assertThat(error.getApiCode()).isEqualTo(ApiCode.FORBIDDEN));
         assertThat(plan.isDisabled()).isFalse();
         verify(yearPlanRepository).findForUpdateById(plan.getId());
         verifyNoMoreInteractions(yearPlanRepository);
@@ -101,7 +121,8 @@ class EduYearPlanEditingTest {
         when(settingsRepository.findForUpdate()).thenReturn(Optional.of(org.mockito.Mockito.mock(EduSettings.class)));
         when(yearPlanRepository.findForUpdateById(30L)).thenReturn(Optional.of(plan));
         when(accessPolicy.canView(leader)).thenReturn(true);
-        when(eduWorkflowService.isAuthorEligible(leader, plan.workflowKey(), 1L, 2L, null)).thenReturn(true);
+        when(eduWorkflowService.isAuthorEligible(leader, plan.workflowKey(), 1L, 2L, null))
+                .thenReturn(true);
         when(schoolYearService.isPlanYearWritable(1L)).thenReturn(true);
         when(timeLock.info(plan)).thenReturn(new EduDeadline.Info(null, null, null, EduDeadline.NORMAL));
         return plan;

@@ -136,9 +136,11 @@ class EduTeamAutoDraftTest {
                 .thenReturn(List.of(prior, open));
         when(plans.findForUpdateById(open.getId())).thenReturn(Optional.of(open));
         doAnswer(call -> {
-            open.changeCurriculumSource(newer.getId(), now);
-            return null;
-        }).when(teamService).synchronizeSource(open, newer);
+                    open.changeCurriculumSource(newer.getId(), now);
+                    return null;
+                })
+                .when(teamService)
+                .synchronizeSource(open, newer);
 
         generator.updateAfterPublication(newer, now);
 
