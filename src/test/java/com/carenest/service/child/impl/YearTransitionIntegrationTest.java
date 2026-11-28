@@ -2,6 +2,7 @@ package com.carenest.service.child.impl;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 
 import com.carenest.dto.child.AutoPlaceRequest;
 import com.carenest.dto.child.AutoPlaceResponse;
@@ -206,22 +207,21 @@ class YearTransitionIntegrationTest {
     }
 
     @Test
-    void teacherStepWarnsForShortClassAndBlocksWithoutHomeroomOrTeacher() {
-        // Lớp bé còn 1 giáo viên, chưa có chủ nhiệm ⇒ chặn
+    void teacherStepBlocksShortClassAndClassWithoutHomeroomOrTeacher() {
+        // Lớp bé còn 1 giáo viên, chưa có chủ nhiệm ⇒ chặn, nêu cả hai lý do
         jdbc.update("DELETE FROM staff_assignments WHERE classroom_id = ? AND is_homeroom", newClass3);
         YearReadinessResponse noHomeroom = service.getReadiness(principal, newYear);
         assertThat(teacherStep(noHomeroom).ok()).isFalse();
-        assertThat(teacherStep(noHomeroom).detail()).isEqualTo("1 lớp chưa có GV phụ trách chính");
+        assertThat(teacherStep(noHomeroom).detail()).isEqualTo("1 lớp thiếu 1 GV · 1 lớp chưa có GV phụ trách chính");
         assertThat(noHomeroom.blockers()).anyMatch(b -> b.startsWith("Giáo viên lớp"));
 
-        // Người còn lại làm chủ nhiệm ⇒ chỉ cảnh báo thiếu 1 GV
+        // Người còn lại làm chủ nhiệm nhưng lớp chỉ còn 1 GV ⇒ vẫn chặn (SCH-04, Cần chốt 28/11/2026)
         jdbc.update("UPDATE staff_assignments SET is_homeroom = TRUE WHERE classroom_id = ?", newClass3);
         // Bỏ entity đã nạp trong transaction test để đọc lại giá trị vừa sửa bằng SQL
         entityManager.clear();
-        YearReadinessResponse.Step warn = teacherStep(service.getReadiness(principal, newYear));
-        assertThat(warn.ok()).isTrue();
-        assertThat(warn.warning()).isTrue();
-        assertThat(warn.detail()).isEqualTo("Tất cả lớp có GV và GV phụ trách chính · 1 lớp thiếu 1 GV");
+        YearReadinessResponse.Step shortClass = teacherStep(service.getReadiness(principal, newYear));
+        assertThat(shortClass.ok()).isFalse();
+        assertThat(shortClass.detail()).isEqualTo("1 lớp thiếu 1 GV");
 
         // Lớp không còn giáo viên ⇒ chặn
         jdbc.update("DELETE FROM staff_assignments WHERE classroom_id = ?", newClass3);
@@ -450,6 +450,33 @@ class YearTransitionIntegrationTest {
                 .containsExactly(newClass3);
         assertThat(enrollmentService.findActiveClassroomIds(child1, LocalDate.of(2027, 9, 4)))
                 .containsExactly(oldClass);
+    }
+
+    // CFG-YR-04: lớp nhóm lớn nhất còn lẫn trẻ chưa đủ tuổi thì trẻ đủ tuổi vẫn được chọn ra trường
+    @Test
+    void mixedOldestClassMarksEachChildThatMayGraduate() {
+        long ag5 = jdbc.queryForObject("SELECT id FROM age_groups WHERE code = 'ag-5'", Long.class);
+        jdbc.update("UPDATE classrooms SET age_group_id = ? WHERE id = ?", ag5, oldClass);
+        jdbc.update("UPDATE children SET date_of_birth = '2021-02-01' WHERE id = ?", child1);
+        jdbc.update("UPDATE children SET date_of_birth = '2022-06-01' WHERE id = ?", child2);
+        entityManager.clear();
+
+        PlacementBoardResponse.SourceClass source =
+                service.getPlacements(principal, newYear).classes().getFirst();
+
+        assertThat(source.graduating()).isFalse();
+        assertThat(source.children())
+                .extracting(
+                        PlacementBoardResponse.ChildPlacement::fullName,
+                        PlacementBoardResponse.ChildPlacement::graduationEligible)
+                .containsExactly(tuple("Trẻ 1", true), tuple("Trẻ 2", false));
+        assertThat(service.savePlacements(
+                        principal,
+                        newYear,
+                        new SavePlacementsRequest(List.of(
+                                new SavePlacementsRequest.Item(child1, PlacementAction.GRADUATE, null),
+                                new SavePlacementsRequest.Item(child2, PlacementAction.PROMOTE, newClass4)))))
+                .isEqualTo(2);
     }
 
     @Test

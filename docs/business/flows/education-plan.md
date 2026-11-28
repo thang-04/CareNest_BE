@@ -186,3 +186,7 @@ Thiết kế: `UI-giaoan/docs/superpowers/specs/2026-11-22-edu-ai-content-matchi
 7. Thêm nhánh ⇒ tuần mới hiện ở trang Kế hoạch giáo dục ngày với biểu mẫu kế hoạch tuần rỗng để tạo.
 8. Ghi chú tuần nhập ở trang Dự kiến hiện chỉ đọc ("Ghi chú tuần: …") ở tuần đó trên trang Kế hoạch giáo dục ngày; không vào bản in.
 9. Mọi người xem được lớp (HT, PHT, Tổ trưởng, GV) đọc lịch nhánh hiện tại trên trang Dự kiến ở mọi trạng thái.
+
+## Hoạt động dạy học trên app giáo viên (EDU-117 — Tiền 29/11/2026)
+
+Giáo viên xem hoạt động thứ Hai–thứ Sáu của lớp đang được phân công. App lấy hoạt động từ các ngày có kế hoạch tuần và giáo án ngày đã ban hành (EDU-19), gồm cả hoạt động gõ tay không gắn mục tiêu. Ngày chưa có hồ sơ đã ban hành hiển thị danh sách hoạt động rỗng.
