@@ -8,7 +8,7 @@ File sinh tự động từ `BE:docs/api/openapi.yaml`, không sửa tay. Sinh l
 
 Nguồn: repo CareNest_BE (bản đang làm việc)
 
-Tổng: 455 endpoint.
+Tổng: 456 endpoint.
 
 ```text
 GET /accounts · src/main/java/com/carenest/controller/account/AccountController.java#searchAccounts
@@ -27,6 +27,7 @@ DELETE /accounts/me/photo · src/main/java/com/carenest/controller/account/Accou
 GET /accounts/me/photo · src/main/java/com/carenest/controller/account/AccountPhotoController.java#getMyPhoto
 PUT /accounts/me/photo · src/main/java/com/carenest/controller/account/AccountPhotoController.java#updateMyPhoto
 GET /accounts/me/photo/url · src/main/java/com/carenest/controller/account/AccountPhotoController.java#getMyPhotoUrl
+PATCH /accounts/me/profile · src/main/java/com/carenest/controller/account/AccountController.java#updateMyProfile
 POST /accounts/photos/urls · src/main/java/com/carenest/controller/account/AccountPhotoController.java#findPhotoUrls
 GET /age-groups · src/main/java/com/carenest/controller/organization/AgeGroupController.java#getAgeGroups
 POST /age-groups · src/main/java/com/carenest/controller/organization/AgeGroupController.java#createAgeGroup
