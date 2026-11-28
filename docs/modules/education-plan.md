@@ -347,7 +347,7 @@ Lịch sử duyệt (EDU-73/99): dùng cùng thẻ đóng/mở với các phần
 
 ## Phiên bản điều chỉnh và danh sách phiên bản (EDU-112 — Tiền 25/11/2026)
 
-- EDU-112 (Tiền 29/11/2026): hàng Chuyển chủ đề dùng `themeIds` của gói học kỳ và các tài liệu của lớp mà BE trả. Trang chủ đề và tuần giữ ngữ cảnh phiên bản đang xem và hộp xác nhận khi còn sửa chưa lưu. Hàng Chuyển tuần ở trang Kế hoạch giáo dục ngày dùng lịch kế hoạch tổ và tài liệu ngày có quyền xem để mở đúng tuần được chọn trong chủ đề đang mở.
+- EDU-112 (Tiền 29/11/2026): hàng Chuyển chủ đề dùng `themeIds` của gói học kỳ và các tài liệu của lớp mà BE trả. Trang chủ đề và tuần giữ ngữ cảnh phiên bản đang xem và hộp xác nhận khi còn sửa chưa lưu. Hàng Chuyển tuần ở trang Kế hoạch giáo dục ngày dùng lịch kế hoạch tổ và tài liệu ngày có quyền xem để mở đúng tuần được chọn trong chủ đề đang mở. Hai hàng chuyển dùng nút một dòng; hàng chuyển tuần hiện số tuần và trạng thái.
 
 - Tạo phiên bản: kế hoạch năm học và kế hoạch tổ dùng chung `POST /goals/{id}/versions` (`EduYearPlanServiceImpl.createVersion`, bỏ chặn TEAM); cờ `canCreateVersion` = có quyền soạn, bản ban hành mới nhất, chuỗi không còn bản dở, chưa khóa theo năm học. Gói học kỳ, hồ sơ chủ đề giữ thao tác `revise` / cờ `canRevise` (khóa từ đầu học kỳ / đầu chủ đề, EDU-76).
 - Ban hành muộn (EDU-72, EDU-112 (3)): `EduTeamUpdateGenerator.updateAfterPublication` tạo bản cập nhật tổ cả khi tổ đã khóa theo thời gian (bản mới quá hạn, HT mở hạn EDU-109 (9)); `reconcileTeamUpdates` chạy khi khởi động để đối soát bù, không tạo trùng.
