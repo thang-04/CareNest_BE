@@ -269,7 +269,8 @@ public class EduTeamPlanServiceImpl implements EduTeamPlanService {
             if (plan.getCurriculumSourcePlanId() == null) return;
             Set<Long> requested = new HashSet<>(itemIds);
             var candidates = reviews.findAllByTeamPlanIdOrderByIdAsc(plan.getId()).stream()
-                    .filter(item -> requested.contains(item.getId()) && !item.isResolved()
+                    .filter(item -> requested.contains(item.getId())
+                            && !item.isResolved()
                             && Objects.equals(item.getSourcePlanId(), plan.getCurriculumSourcePlanId()))
                     .toList();
             if (candidates.isEmpty()) return;
