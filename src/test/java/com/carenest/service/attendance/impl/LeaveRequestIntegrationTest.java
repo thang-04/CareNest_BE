@@ -15,12 +15,14 @@ import com.carenest.security.CurrentUser;
 import com.carenest.service.attendance.AttendanceService;
 import com.carenest.service.attendance.AttendanceService.ClassMealTally;
 import com.carenest.service.attendance.LeaveRequestService;
+import com.carenest.service.attendance.ParentAttendanceService;
 import com.carenest.utils.ApiCode;
 import com.carenest.utils.enums.AttendanceStatus;
 import com.carenest.utils.enums.CareNestRole;
 import com.carenest.utils.enums.DayPart;
 import com.carenest.utils.enums.LeavePart;
 import com.carenest.utils.enums.MealSession;
+import com.carenest.utils.enums.ParentAttendanceStatus;
 import com.carenest.utils.enums.Permission;
 import java.time.Clock;
 import java.time.Instant;
@@ -94,6 +96,9 @@ class LeaveRequestIntegrationTest {
 
     @Autowired
     private AttendanceService attendanceService;
+
+    @Autowired
+    private ParentAttendanceService parentAttendanceService;
 
     @Autowired
     private com.carenest.service.attendance.AttendanceDayUnlockService unlockService;
@@ -986,6 +991,36 @@ class LeaveRequestIntegrationTest {
         assertThat(total.attendedDays()).isEqualTo(0.5);
         assertThat(total.afternoonOff()).isEqualTo(1);
         assertThat(total.mealCounts()).containsEntry(MealSession.LUNCH, 1).doesNotContainKey(MealSession.AFTERNOON);
+    }
+
+    @Test
+    void parentAfternoonLeaveAndExplicitNoMealsRoundTripThroughAttendance() {
+        service.createLeaveRequest(
+                parent, new CreateLeaveRequest(child1, TODAY, TODAY, "Về quê", LeavePart.AFTERNOON, false));
+
+        var before = rowOf(attendanceService.getClassAttendance(teacherA, classA, TODAY), child1);
+        assertThat(before.leave().part()).isEqualTo(LeavePart.AFTERNOON);
+        assertThat(before.leave().eats()).isFalse();
+
+        attendanceService.saveClassAttendance(
+                teacherA,
+                classA,
+                new SaveAttendanceRequest(
+                        TODAY,
+                        List.of(new SaveAttendanceRequest.Entry(
+                                child1,
+                                AttendanceStatus.PRESENT,
+                                Map.of(MealSession.LUNCH, false)))));
+
+        var teacherView = rowOf(attendanceService.getClassAttendance(teacherA, classA, TODAY), child1).record();
+        assertThat(teacherView.absentPart()).isEqualTo(DayPart.AFTERNOON);
+        assertThat(teacherView.meals()).doesNotContainValue(true);
+
+        var parentToday = parentAttendanceService.getToday(parent, child1);
+        assertThat(parentToday.status()).isEqualTo(ParentAttendanceStatus.PRESENT);
+        assertThat(parentToday.absentPart()).isEqualTo(DayPart.AFTERNOON);
+        var parentDay = parentAttendanceService.getAttendance(parent, child1, TODAY, TODAY).days().getFirst();
+        assertThat(parentDay.mealsEaten()).isEmpty();
     }
 
     @Test
