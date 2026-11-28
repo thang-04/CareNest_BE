@@ -28,9 +28,9 @@ import java.util.Set;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.util.StringUtils;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
 
 @Slf4j
 @Service
@@ -123,7 +123,8 @@ public class AccountServiceImpl implements AccountService {
             UserAccount account = userAccountRepository
                     .findById(currentUser.userId())
                     .orElseThrow(() -> GlobalException.of(ApiCode.ACCOUNT_NOT_FOUND));
-            String address = StringUtils.hasText(request.address()) ? request.address().trim() : null;
+            String address =
+                    StringUtils.hasText(request.address()) ? request.address().trim() : null;
             account.updatePersonalInfo(request.dateOfBirth(), request.gender(), address);
             userAccountRepository.save(account);
             MyAccountResponse profile = getMyAccount(currentUser);

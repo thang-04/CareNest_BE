@@ -8,4 +8,7 @@ import java.time.LocalDate;
  * Người dùng tự sửa thông tin cá nhân (AUTH-29). Gửi đủ 3 ô: ô null/trống ⇒ xóa giá trị đã lưu. Họ tên, email, SĐT không
  * sửa ở đây (AUTH-25, AUTH-15).
  */
-public record UpdateMyProfileRequest(LocalDate dateOfBirth, Gender gender, @Size(max = 255) String address) {}
+public record UpdateMyProfileRequest(
+        LocalDate dateOfBirth,
+        Gender gender,
+        @Size(max = 255) String address) {}
