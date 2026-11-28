@@ -99,6 +99,7 @@ Hạn − 7 ngày: "Gần đến hạn" + nhắc một lần │ Từ hạn chư
   (7387), hiện danh sách mục thiếu. Kế hoạch giáo dục chủ đề chưa ban hành vẫn soạn/lưu được giáo án ngày, chỉ chưa gửi kế hoạch giáo dục ngày.
 - Màn hình: "Chủ đề / Chủ đề nhánh" và kế hoạch chủ đề chỉ để sửa (không nút gửi). Kế hoạch giáo dục chủ đề gửi/duyệt ở **Kế hoạch giáo
   dục chủ đề** (từ danh sách vào thẳng chủ đề đầu của học kỳ; thẻ "Học kỳ N" ở đầu trang có trạng thái, hạn, Gửi duyệt và tiến độ từng chủ đề, tuần); kế hoạch giáo dục ngày ở **Kế hoạch giáo dục ngày** (vào thẳng tuần đầu của chủ đề; kế hoạch tuần chỉ xem ở trên + giáo án 5 ngày).
+- EDU-112 (Tiền 29/11/2026): ở trang kế hoạch chủ đề và tuần trong cùng luồng, hàng Chuyển chủ đề ở đầu trang điều hướng giữa các chủ đề của học kỳ. Bảng tiến độ thu gọn mặc định và vẫn giữ thao tác gửi duyệt học kỳ.
 
 ```text
 Đã ban hành ──(trước ngày bắt đầu)── Tạo phiên bản điều chỉnh → Nháp → gửi → duyệt → ban hành (bản cũ hiệu lực tới lúc này)

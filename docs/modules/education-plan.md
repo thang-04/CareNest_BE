@@ -347,6 +347,8 @@ Lịch sử duyệt (EDU-73/99): dùng cùng thẻ đóng/mở với các phần
 
 ## Phiên bản điều chỉnh và danh sách phiên bản (EDU-112 — Tiền 25/11/2026)
 
+- EDU-112 (Tiền 29/11/2026): hàng Chuyển chủ đề dùng `themeIds` của gói học kỳ và các tài liệu của lớp mà BE trả. Trang chủ đề và tuần giữ ngữ cảnh phiên bản đang xem và hộp xác nhận khi còn sửa chưa lưu.
+
 - Tạo phiên bản: kế hoạch năm học và kế hoạch tổ dùng chung `POST /goals/{id}/versions` (`EduYearPlanServiceImpl.createVersion`, bỏ chặn TEAM); cờ `canCreateVersion` = có quyền soạn, bản ban hành mới nhất, chuỗi không còn bản dở, chưa khóa theo năm học. Gói học kỳ, hồ sơ chủ đề giữ thao tác `revise` / cờ `canRevise` (khóa từ đầu học kỳ / đầu chủ đề, EDU-76).
 - Ban hành muộn (EDU-72, EDU-112 (3)): `EduTeamUpdateGenerator.updateAfterPublication` tạo bản cập nhật tổ cả khi tổ đã khóa theo thời gian (bản mới quá hạn, HT mở hạn EDU-109 (9)); `reconcileTeamUpdates` chạy khi khởi động để đối soát bù, không tạo trùng.
 - Danh sách: `GET /class-docs/summary` trả thêm `releases`, `everReleased`; tham số `currentOnly` loại hồ sơ có `yearPlanId` là kế hoạch tổ đã bị thay thế (`EduClassDocRepository.findSummaryPage`, `SUMMARY_PAGE_WHERE`; id tổ bị thay thế tính qua `findDistinctYearPlanIds` + `isSuperseded`).
