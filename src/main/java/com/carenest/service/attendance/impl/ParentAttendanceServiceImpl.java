@@ -208,7 +208,9 @@ public class ParentAttendanceServiceImpl implements ParentAttendanceService {
                                 e.getNote(),
                                 names.get(e.getRecordedBy()),
                                 e.getClassroomId(),
-                                cls == null ? null : cls.name());
+                                cls == null ? null : cls.name(),
+                                e.getRecordedAt(),
+                                e.getActions());
                     })
                     .toList();
             log.info("{}|count={}|END", logPrefix, result.size());
@@ -286,11 +288,13 @@ public class ParentAttendanceServiceImpl implements ParentAttendanceService {
                     .map(EnrollmentService.ChildClassStay::classroomId)
                     .distinct()
                     .toList();
+            Instant now = rules.now();
             unlocks = classIds.isEmpty()
                     ? Map.of()
                     : unlockRepository
-                            .findByClassroomIdInAndDateBetweenAndValidUntilAfter(classIds, from, to, rules.now())
+                            .findByClassroomIdInAndDateBetweenAndValidUntilAfter(classIds, from, to, now)
                             .stream()
+                            .filter(unlock -> !unlock.getUnlockedAt().isAfter(now))
                             .collect(Collectors.toMap(
                                     u -> u.getClassroomId() + ":" + u.getDate(),
                                     Function.identity(),

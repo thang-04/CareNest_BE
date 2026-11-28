@@ -13,6 +13,7 @@ import com.carenest.security.CurrentUser;
 import com.carenest.service.attendance.ParentAttendanceService;
 import com.carenest.utils.ApiCode;
 import com.carenest.utils.enums.CareNestRole;
+import com.carenest.utils.enums.HealthAction;
 import com.carenest.utils.enums.HealthSymptom;
 import com.carenest.utils.enums.MealSession;
 import com.carenest.utils.enums.ParentAttendanceStatus;
@@ -335,34 +336,60 @@ class ParentAttendanceIntegrationTest {
     }
 
     @Test
-    @DisplayName("Sức khỏe đầu ngày: thân nhiệt, triệu chứng, ghi chú, người ghi, lớp của ngày đó")
+    @DisplayName("Giờ giả lập trước lúc mở lại: phụ huynh vẫn thấy điểm danh đã lưu")
+    void futureUnlockDoesNotHideSavedAttendance() {
+        long recordId = record(classB, TODAY, "PRESENT", "LUNCH", null);
+        long unlockId = insertId("INSERT INTO attendance_day_unlocks (classroom_id, campus_id, date, valid_until, reason,"
+                + " unlocked_by, unlocked_at) SELECT id, campus_id, '2026-10-21', '2026-10-21T10:00:00Z', 'Sửa', "
+                + teacher.userId() + ", '2026-10-21T04:00:00Z' FROM classrooms WHERE id = " + classB + " RETURNING id");
+        history(recordId, TODAY, "RECORDED", "PRESENT", unlockId);
+
+        assertThat(service.getToday(parent, child).status()).isEqualTo(ParentAttendanceStatus.PRESENT);
+    }
+
+    @Test
+    @DisplayName("Sức khỏe trong ngày: trả mọi lần ghi theo giờ mới trước, có thân nhiệt và xử trí")
     void dailyHealthForParent() {
         jdbc.update(
                 "INSERT INTO daily_health_entries (request_id, child_id, classroom_id, campus_id, date, temperature,"
-                        + " observation, symptoms, note, recorded_by, recorded_at) SELECT 'r1', ?, id, campus_id,"
-                        + " '2026-10-19', 37.8, 'NOTED', 'COUGH,FEVER', 'Bé ho nhẹ', ?, now() FROM classrooms WHERE id = ?",
+                        + " observation, symptoms, note, actions, recorded_by, recorded_at) SELECT 'r1', ?, id, campus_id,"
+                        + " '2026-10-19', 37.8, 'NOTED', 'COUGH,FEVER', 'Bé ho nhẹ', 'MONITOR,MEDICAL_ROOM', ?,"
+                        + " '2026-10-19T02:15:00Z' FROM classrooms WHERE id = ?",
                 child,
                 teacher.userId(),
                 classA);
         jdbc.update(
                 "INSERT INTO daily_health_entries (request_id, child_id, classroom_id, campus_id, date, temperature,"
                         + " observation, recorded_by, recorded_at) SELECT 'r2', ?, id, campus_id, '2026-10-20', 36.6,"
-                        + " 'NO_CONCERN', ?, now() FROM classrooms WHERE id = ?",
+                        + " 'NO_CONCERN', ?, '2026-10-20T01:15:00Z' FROM classrooms WHERE id = ?",
                 child,
                 teacher.userId(),
                 classB);
+        jdbc.update(
+                "INSERT INTO daily_health_entries (request_id, child_id, classroom_id, campus_id, date, temperature,"
+                        + " observation, recorded_by, recorded_at) SELECT 'r3', ?, id, campus_id, '2026-10-19', 36.9,"
+                        + " 'NO_CONCERN', ?, '2026-10-19T01:15:00Z' FROM classrooms WHERE id = ?",
+                child,
+                teacher.userId(),
+                classA);
 
         var entries = service.getDailyHealth(parent, child, LocalDate.of(2026, 10, 19), TODAY);
 
         assertThat(entries)
                 .extracting(ParentDailyHealthResponse::date, ParentDailyHealthResponse::className)
-                .containsExactlyInAnyOrder(
-                        tuple(LocalDate.of(2026, 10, 19), "Lớp A"), tuple(LocalDate.of(2026, 10, 20), "Lớp B"));
-        ParentDailyHealthResponse noted = entries.stream()
-                .filter(e -> e.date().equals(LocalDate.of(2026, 10, 19)))
-                .findFirst()
-                .orElseThrow();
+                .containsExactly(
+                        tuple(LocalDate.of(2026, 10, 20), "Lớp B"),
+                        tuple(LocalDate.of(2026, 10, 19), "Lớp A"),
+                        tuple(LocalDate.of(2026, 10, 19), "Lớp A"));
+        LocalDate selected = LocalDate.of(2026, 10, 19);
+        var sameDay = service.getDailyHealth(parent, child, selected, selected);
+        assertThat(sameDay)
+                .extracting(ParentDailyHealthResponse::recordedAt)
+                .containsExactly(Instant.parse("2026-10-19T02:15:00Z"), Instant.parse("2026-10-19T01:15:00Z"));
+        ParentDailyHealthResponse noted = sameDay.getFirst();
         assertThat(noted.temperature()).isEqualByComparingTo(new BigDecimal("37.8"));
+        assertThat(noted.actions()).containsExactly(HealthAction.MONITOR, HealthAction.MEDICAL_ROOM);
+        assertThat(sameDay.getLast().actions()).isEmpty();
         assertThat(noted.symptoms()).containsExactlyInAnyOrder(HealthSymptom.COUGH, HealthSymptom.FEVER);
         assertThat(noted.note()).isEqualTo("Bé ho nhẹ");
         assertThat(noted.recordedByName()).isEqualTo("teacher");

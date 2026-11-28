@@ -47,7 +47,7 @@ P-19 (ngày nghỉ tự khóa điểm danh), P-20 (trẻ có đơn nghỉ vẫn 
   - `LeaveRequestResponse` thêm `offMeals[]` (bữa của buổi nghỉ; cả ngày = mọi bữa), `teacherSeenAt`, `teacherSeenByName` (V178: GV của lớp mở `GET /leave-requests` hoặc `GET /classes/{id}/attendance` ngày của đơn; ghi một lần).
   - `GET /children/{childId}/attendance/today` ⇒ `{date, status, absentPart, arrivedAt, classId, className}`.
   - `GET /children/{childId}/attendance?from&to` ⇒ `{childId, from, to, days[{date, status, absentPart, arrivedAt, mealsEaten[], cancelledMeals[], pickedUpByName, classId, className}], totals{schoolDays, present, excused, absent}}`. `status`: PRESENT / ABSENT_EXCUSED / ABSENT / NOT_RECORDED / NO_SCHOOL / NOT_ENROLLED. `pickedUpByName` luôn null (chưa có hàm đọc đón trẻ cho phụ huynh ở `PickupService`).
-  - `GET /children/{childId}/daily-health/parent?from&to` ⇒ `[{date, temperature, symptoms[], note, recordedByName, classId, className}]`; API sức khỏe của nhân viên không mở cho phụ huynh.
+  - `GET /children/{childId}/daily-health/parent?from&to` ⇒ `[{date, temperature, symptoms[], note, recordedByName, classId, className, recordedAt, actions[]}]`. Mỗi mục là một lần ghi trong ngày, mới nhất trước. App dùng ngày đã chọn làm cả `from` và `to`. API sức khỏe của nhân viên không mở cho phụ huynh.
   - Lỗi: `4108` PARENT_CHILD_FORBIDDEN (403), `4109` PARENT_RANGE_INVALID (400, tối đa 62 ngày, một năm học).
 
 ## Related issues

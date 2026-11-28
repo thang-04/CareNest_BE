@@ -22578,6 +22578,16 @@ components:
     ParentDailyHealthResponse:
       type: object
       properties:
+        actions:
+          type: array
+          items:
+            type: string
+            enum:
+            - MONITOR
+            - MEDICAL_ROOM
+            - PARENT_INFORMED
+            - EARLY_PICKUP
+            - REFERRAL
         classId:
           type: integer
           format: int64
@@ -22588,6 +22598,9 @@ components:
           format: date
         note:
           type: string
+        recordedAt:
+          type: string
+          format: date-time
         recordedByName:
           type: string
         symptoms:
