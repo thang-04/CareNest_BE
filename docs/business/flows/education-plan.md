@@ -34,6 +34,7 @@ Theo EDU-67/68 PROPOSED (user trực tiếp 09/11), nếu năm mới và tổ c�
 
 - EDU-62 (Tiền 28–29/11/2026): khi kế hoạch tổ nhận nguồn năm mới, dòng nội dung cần rà soát có nền đỏ từ ô Nội dung qua các ô Chủ đề và có nhãn chữ. Khi soạn, bấm ✓ Giữ dấu tích hiện tại để xác nhận dòng ngay. Tick/bỏ tick ở dòng đỏ hoặc cột chủ đề cần rà soát ghi ngay đúng ô vừa đổi cùng xác nhận rà soát. Các chỉnh sửa khác vẫn lưu tay theo EDU-22. Hệ thống chỉ bỏ đỏ sau khi lưu thành công và liên kết hợp lệ. Mục còn đỏ tiếp tục chặn gửi duyệt.
 - EDU-116 (Tiền 29/11/2026): nếu kế hoạch tổ đang có bản điều chỉnh do tổ trưởng tự tạo, khi kế hoạch năm học mới ban hành, chính bản tổ đang soạn nhận nguồn mới nhất và từ lúc đó không ai được xóa bản này. Nếu hệ thống tự mở bản điều chỉnh tổ thì bản đó cũng không xóa được.
+- EDU-90 (Tiền 29/11/2026): trên trang chi tiết Kế hoạch giáo dục chủ đề, nút Xuất file ở ngoài cùng bên phải thanh thao tác khi BE trả quyền xuất. Người xem mở bản xem trước để Xuất Word hoặc In / Lưu PDF.
 
 ## 2. Cấu hình và duyệt — Strict Hierarchy Approval
 
