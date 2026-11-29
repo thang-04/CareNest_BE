@@ -387,10 +387,10 @@ FROM (VALUES
     ('00000000-0000-4000-b000-000000000015', 'ASSESSMENT_CONFIRM', 'REVOKE', NULL, 'Giáo viên tập sự, giáo viên chủ nhiệm xác nhận đánh giá thay', '00000000-0000-4000-a000-000000000002'),
     ('00000000-0000-4000-a000-000000000003', 'NUTRITION_MANAGE', 'GRANT', 'CAMPUS', 'Phó hiệu trưởng phụ trách dinh dưỡng quản lý danh mục bán trú toàn trường', '00000000-0000-4000-a000-000000000002'),
     ('00000000-0000-4000-a000-000000000003', 'MENU_MANAGE', 'GRANT', 'CAMPUS', 'Phó hiệu trưởng phụ trách dinh dưỡng lập và công bố thực đơn chung hai cơ sở', '00000000-0000-4000-a000-000000000002'),
-    ('00000000-0000-4000-a000-000000000003', 'STOCK_MANAGE', 'GRANT', 'CAMPUS', 'Phó hiệu trưởng nhập kho khô tại cơ sở phụ trách', '00000000-0000-4000-a000-000000000002'),
-    ('00000000-0000-4000-a000-000000000003', 'FOOD_SAFETY_APPROVE', 'GRANT', 'CAMPUS', 'Phó hiệu trưởng duyệt lưu mẫu, hủy mẫu thức ăn tại cơ sở phụ trách', '00000000-0000-4000-a000-000000000002'),
-    ('00000000-0000-4000-b000-000000000001', 'STOCK_MANAGE', 'GRANT', 'CAMPUS', 'Phó hiệu trưởng nhập kho khô tại cơ sở phụ trách', '00000000-0000-4000-a000-000000000002'),
-    ('00000000-0000-4000-b000-000000000001', 'FOOD_SAFETY_APPROVE', 'GRANT', 'CAMPUS', 'Phó hiệu trưởng duyệt lưu mẫu, hủy mẫu thức ăn tại cơ sở phụ trách', '00000000-0000-4000-a000-000000000002')
+    ('00000000-0000-4000-a000-000000000003', 'STOCK_MANAGE', 'GRANT', 'SCHOOL', 'Phó hiệu trưởng phụ trách dinh dưỡng nhập kho khô, kiểm nhận hàng tươi hai cơ sở', '00000000-0000-4000-a000-000000000002'),
+    ('00000000-0000-4000-a000-000000000003', 'FOOD_SAFETY_APPROVE', 'GRANT', 'SCHOOL', 'Phó hiệu trưởng phụ trách dinh dưỡng duyệt lưu mẫu, hủy mẫu thức ăn hai cơ sở', '00000000-0000-4000-a000-000000000002'),
+    ('00000000-0000-4000-a000-000000000003', 'MEAL_COUNT_CONFIRM', 'GRANT', 'SCHOOL', 'Phó hiệu trưởng phụ trách dinh dưỡng xác nhận số suất hai cơ sở', '00000000-0000-4000-a000-000000000002'),
+    ('00000000-0000-4000-b000-000000000001', 'MEAL_COUNT_CONFIRM', 'REVOKE', NULL, 'Phó hiệu trưởng phụ trách chuyên môn, không làm việc bán trú', '00000000-0000-4000-a000-000000000002')
 ) AS v (keycloak_user_id, permission_code, effect, scope, reason, granted_by)
 JOIN user_accounts u ON u.keycloak_user_id = v.keycloak_user_id
 JOIN user_accounts gb ON gb.keycloak_user_id = v.granted_by

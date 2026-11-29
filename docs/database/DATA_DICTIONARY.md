@@ -1028,8 +1028,9 @@ Mục đích: một bảng cho cả ma trận quyền theo role do Hiệu trư�
 | campus_id | BIGINT | có | FK `campuses`, chỉ GRANT `scope = CAMPUS` (CHECK `ck_permission_grants_campus`): điểm trường HT giao cụ thể, PHT chỉ sửa việc đó ở điểm trường này, kể cả khác điểm trường phụ trách; NULL = điểm trường đang phân công. Migration V167 | AUTH-20 |
 | reason | VARCHAR(500) | có | Lý do; bắt buộc ở dòng người | AUTH-14 |
 | granted_by | BIGINT | có | FK `user_accounts`: người bật ô ma trận (null với dòng seed) / người sửa ngoại lệ gần nhất (bắt buộc, CHECK khác `user_id`) | AUTH-12, AUTH-14 |
+| school_year_id | BIGINT | có | FK `school_years`, chỉ dòng người (CHECK `ck_permission_grants_year_only_user_rows`): năm học của việc HT giao riêng; chỉ tính khi năm đó đang hoạt động, năm đóng thì job ghi lịch sử "Hết hạn cùng năm học …" rồi xoá. NULL chỉ khi hệ thống chưa có năm học nào. Migration V214 | AUTH-30 |
 | created_at, updated_at | TIMESTAMPTZ | không | Thời điểm tạo/sửa | — |
-Index: `uk_permission_grants_role_permission` (role, permission_code) WHERE role IS NOT NULL; `uk_permission_grants_user_permission` (user_id, permission_code) WHERE user_id IS NOT NULL.
+Index: `idx_permission_grants_school_year_id` (school_year_id) WHERE school_year_id IS NOT NULL; `uk_permission_grants_role_permission` (role, permission_code) WHERE role IS NOT NULL; `uk_permission_grants_user_permission` (user_id, permission_code) WHERE user_id IS NOT NULL.
 
 ## permission_change_log  (module: identity-access, scope: SYSTEM)
 Mục đích: lịch sử mọi thay đổi ma trận/ngoại lệ, chỉ thêm (AUTH-14). Migration: V7, V40 (`before_scope`, `after_scope`), V167 (`before_campus_id`, `after_campus_id`).

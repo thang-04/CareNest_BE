@@ -52,6 +52,10 @@ public class UserPermissionOverride {
     @Column(name = "campus_id")
     private Long campusId;
 
+    // AUTH-30: năm học của việc giao riêng; năm đóng thì dòng hết hiệu lực. Null chỉ khi hệ thống chưa có năm học nào
+    @Column(name = "school_year_id")
+    private Long schoolYearId;
+
     @Column(nullable = false, length = 500)
     private String reason;
 
@@ -107,6 +111,10 @@ public class UserPermissionOverride {
         this.campusId = newCampusId;
         this.reason = newReason;
         this.createdBy = changedBy;
+    }
+
+    public void assignSchoolYear(Long newSchoolYearId) {
+        this.schoolYearId = newSchoolYearId;
     }
 
     public static PermissionScope defaultScope(PermissionEffect effect) {

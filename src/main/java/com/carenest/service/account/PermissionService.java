@@ -1,5 +1,6 @@
 package com.carenest.service.account;
 
+import com.carenest.dto.account.CarryOverPermissionOverridesRequest;
 import com.carenest.dto.account.PermissionChangeLogResponse;
 import com.carenest.dto.account.PermissionResponse;
 import com.carenest.dto.account.RolePermissionResponse;
@@ -41,6 +42,10 @@ public interface PermissionService {
 
     UserPermissionOverridesResponse updatePermissionOverrides(
             CurrentUser actor, Long userId, UpdatePermissionOverridesRequest request);
+
+    /** AUTH-30: giữ mọi việc giao riêng của người sang năm sắp tới (chỉ khi đã tới giai đoạn chuẩn bị). */
+    UserPermissionOverridesResponse carryOverPermissionOverrides(
+            CurrentUser actor, Long userId, CarryOverPermissionOverridesRequest request);
 
     /** Xóa mọi ngoại lệ của tài khoản kèm lịch sử (đổi/thu hồi vai trò, AUTH-25); chạy trong transaction người gọi. */
     void clearPermissionOverrides(Long actorUserId, Long userId, String reason);

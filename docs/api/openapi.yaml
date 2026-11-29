@@ -276,6 +276,31 @@ paths:
           description: OK
       tags:
       - permission-controller
+  /api/accounts/{userId}/permission-overrides/carry-over:
+    post:
+      operationId: carryOverPermissionOverrides
+      parameters:
+      - in: path
+        name: userId
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CarryOverPermissionOverridesRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ResponseJsonUserPermissionOverridesResponse"
+          description: OK
+      tags:
+      - permission-controller
   /api/accounts/{userId}/profile:
     patch:
       operationId: updateProfile
@@ -13196,6 +13221,15 @@ components:
           format: int64
         leadsGroup:
           type: string
+    CarryOverPermissionOverridesRequest:
+      type: object
+      properties:
+        reason:
+          type: string
+          maxLength: 400
+          minLength: 0
+      required:
+      - reason
     CatalogStatusRequest:
       type: object
       properties:
@@ -18154,6 +18188,8 @@ components:
     FreshForecastDay:
       type: object
       properties:
+        balanceMissing:
+          type: boolean
         date:
           type: string
           format: date

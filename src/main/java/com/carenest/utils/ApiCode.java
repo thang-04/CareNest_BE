@@ -157,6 +157,11 @@ public enum ApiCode {
     // AUTH-27: ảnh phụ huynh bắt buộc (App chặn khi thiếu) ⇒ tài khoản có role phụ huynh chỉ thay, không xóa
     ACCOUNT_PHOTO_REQUIRED(
             1145, HttpStatus.FORBIDDEN, "Tài khoản phụ huynh bắt buộc có ảnh chân dung, chỉ đổi được sang ảnh khác"),
+    // AUTH-02 (user chốt 29/11/2026): mỗi điểm trường một PHT ⇒ số PHT đang hoạt động không vượt số điểm trường
+    VICE_PRINCIPAL_LIMIT_REACHED(
+            1149,
+            HttpStatus.CONFLICT,
+            "Mỗi điểm trường chỉ có một Phó hiệu trưởng; trường đã đủ {0} Phó hiệu trưởng đang hoạt động. Khóa tài khoản Phó hiệu trưởng cũ trước"),
 
     // ========== 12xx THÔNG BÁO ==========
     NOTIFICATION_NOT_FOUND(1201, HttpStatus.NOT_FOUND, "Không tìm thấy thông báo"),
@@ -713,6 +718,8 @@ public enum ApiCode {
     DAY_BALANCE_NO_MENU(6143, HttpStatus.CONFLICT, "Ngày {0} chưa có thực đơn để cân đối"),
     DAY_BALANCE_INPUT_INVALID(6144, HttpStatus.BAD_REQUEST, "Số liệu cân đối không hợp lệ: {0}"),
     FRESH_CHECK_HANDLING_INVALID(6145, HttpStatus.BAD_REQUEST, "Xử lý chênh lệch {0} chưa hợp lệ: {1}"),
+    FRESH_FORECAST_BALANCE_MISSING(
+            6146, HttpStatus.CONFLICT, "Chưa cân đối khẩu phần lần 1 ngày {0}, cân đối xong mới lập được bản dự trù"),
     FOOD_PRICE_NOT_FOUND(6095, HttpStatus.NOT_FOUND, "Không tìm thấy mức giá"),
     FOOD_PRICE_DATE_PAST(
             6096, HttpStatus.BAD_REQUEST, "Ngày hiệu lực phải từ hôm nay trở đi, giá các ngày đã qua giữ nguyên"),
