@@ -64,6 +64,9 @@ class EduClassDocTeamSourceTest {
     com.carenest.repository.eduplan.EduPlanBranchTemplateRepository templateRepository;
 
     @Mock
+    com.carenest.repository.eduplan.EduBreakRepository breakRepository;
+
+    @Mock
     Clock clock;
 
     @InjectMocks
@@ -231,6 +234,46 @@ class EduClassDocTeamSourceTest {
 
         assertDraftMemberEditable(theme, semester);
         assertDraftMemberEditable(day, dossier);
+    }
+
+    @Test
+    void unsavedClassInheritsTeamBranchNamesButSavedCalendarWins() {
+        var theme = mock(com.carenest.entity.eduplan.EduTheme.class);
+        when(theme.getId()).thenReturn(31L);
+        when(theme.getStartDate()).thenReturn(LocalDate.of(2026, 9, 7));
+        when(theme.getEndDate()).thenReturn(LocalDate.of(2026, 9, 25));
+        when(themeRepository.findAllByYearPlanIdOrderBySortOrderAsc(20L)).thenReturn(List.of(theme));
+        when(breakRepository.findAllByYearPlanIdOrderBySortOrderAsc(20L)).thenReturn(List.of());
+        when(templateRepository.findAllByYearPlanIdOrderBySortOrderAsc(20L))
+                .thenReturn(List.of(
+                        com.carenest.entity.eduplan.EduPlanBranchTemplate.create(
+                                20L,
+                                31L,
+                                null,
+                                null,
+                                "Gia đình",
+                                LocalDate.of(2026, 9, 7),
+                                LocalDate.of(2026, 9, 18),
+                                0),
+                        // mẫu chưa có ngày không tự phủ tuần
+                        com.carenest.entity.eduplan.EduPlanBranchTemplate.create(
+                                20L, 31L, null, null, "Không ngày", null, null, 1)));
+        ReflectionTestUtils.setField(service, "objectMapper", new tools.jackson.databind.ObjectMapper());
+
+        var inherited = (tools.jackson.databind.JsonNode)
+                ReflectionTestUtils.invokeMethod(service, "branchNames", 20L, List.<EduClassDoc>of());
+
+        assertThat(inherited.path("2026-09-07").asString()).isEqualTo("Gia đình");
+        assertThat(inherited.path("2026-09-14").asString()).isEqualTo("Gia đình");
+        assertThat(inherited.has("2026-09-21")).isFalse();
+
+        var saved = EduClassDoc.create("bp_1_20", EduClassDoc.BRANCH, 1L, 20L, null, null, 9L);
+        saved.changeContent("{\"names\":{\"2026-09-07\":\"\"}}", 9L);
+        var own = (tools.jackson.databind.JsonNode)
+                ReflectionTestUtils.invokeMethod(service, "branchNames", 20L, List.of(saved));
+
+        assertThat(own.path("2026-09-07").asString()).isEmpty();
+        assertThat(own.has("2026-09-14")).isFalse();
     }
 
     private void assertDraftMemberEditable(EduClassDoc member, EduClassDoc root) {
