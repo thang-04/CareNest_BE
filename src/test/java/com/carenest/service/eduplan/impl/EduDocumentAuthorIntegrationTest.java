@@ -56,7 +56,7 @@ class EduDocumentAuthorIntegrationTest {
         @Bean
         @Primary
         Clock fixedClock() {
-            return Clock.fixed(Instant.parse("2026-10-22T03:00:00Z"), ZoneId.of("Asia/Ho_Chi_Minh"));
+            return new EduTestClock(Instant.parse("2026-10-22T03:00:00Z"), ZoneId.of("Asia/Ho_Chi_Minh"));
         }
     }
 
@@ -148,7 +148,7 @@ class EduDocumentAuthorIntegrationTest {
                 null,
                 List.of());
         UUID vpSession = UUID.randomUUID();
-        var annualDraft = yearPlanService.createYearPlan(
+        var annualDraft = createYearPlanInConfiguredYear(
                 vicePrincipal, annualReq, new YearPlanEditRequest(vpSession, 0L, UUID.randomUUID()));
         var annualSub = yearPlanService.submitYearPlan(
                 vicePrincipal,
@@ -283,8 +283,10 @@ class EduDocumentAuthorIntegrationTest {
         classDocRepository.saveAndFlush(branch);
         classDocRepository.saveAndFlush(com.carenest.entity.eduplan.EduClassDoc.create(
                 "tp_" + classId + "_" + themeId, "theme", classId, yearPlan.id(), themeId, null, teacher1.userId()));
-        classDocRepository.saveAndFlush(com.carenest.entity.eduplan.EduClassDoc.create(
-                themeKey, "dossier", classId, yearPlan.id(), themeId, null, teacher1.userId()));
+        // EDU-98: kế hoạch tổ ban hành đã tạo sẵn hồ sơ chủ đề cho lớp
+        if (classDocRepository.findByDocKey(themeKey).isEmpty())
+            classDocRepository.saveAndFlush(com.carenest.entity.eduplan.EduClassDoc.create(
+                    themeKey, "dossier", classId, yearPlan.id(), themeId, null, teacher1.userId()));
         // EDU-80: kế hoạch giáo dục ngày chỉ gửi được khi mọi MT của chủ đề được xếp vào ngày dạy
         String goalIds = String.join(
                 ",",
@@ -367,7 +369,7 @@ class EduDocumentAuthorIntegrationTest {
 
         // Cố tạo year plan bị cấm tạo
         YearPlanRequest req = new YearPlanRequest(schoolYear, ageGroup3, "KH", "", List.of(), List.of(), List.of());
-        assertThatThrownBy(() -> yearPlanService.createYearPlan(
+        assertThatThrownBy(() -> createYearPlanInConfiguredYear(
                         teacherVp, req, new YearPlanEditRequest(session(teacherVp), 0L, UUID.randomUUID())))
                 .isInstanceOf(GlobalException.class)
                 .satisfies(ex ->
@@ -409,4 +411,20 @@ class EduDocumentAuthorIntegrationTest {
         var versions = jdbc.queryForList("SELECT version FROM edu_class_docs WHERE doc_key=?", Long.class, key);
         return versions.isEmpty() ? -1L : versions.getFirst();
     }
+
+    /** EDU-55: kế hoạch năm chỉ nhận nhóm tuổi đã cấu hình cho năm học; dữ liệu test chèn thẳng nên gắn mọi nhóm tuổi vào năm. */
+    private com.carenest.dto.eduplan.YearPlanDetailResponse createYearPlanInConfiguredYear(
+            com.carenest.security.CurrentUser user,
+            com.carenest.dto.eduplan.YearPlanRequest request,
+            com.carenest.dto.eduplan.YearPlanEditRequest edit) {
+        jdbc.update(
+                "INSERT INTO school_year_age_group_members (school_year_id, age_group_id, name, short_name,"
+                        + " age_from_months, age_to_months, meal_sessions, max_class_size, nutrition_note)"
+                        + " SELECT y.id, g.id, g.name, g.short_name, g.age_from_months, g.age_to_months, g.meal_sessions,"
+                        + " g.max_class_size, g.nutrition_note FROM school_years y CROSS JOIN age_groups g ON CONFLICT DO NOTHING");
+        return EduTestClock.beforeThemes(testClock, request, () -> yearPlanService.createYearPlan(user, request, edit));
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    private java.time.Clock testClock;
 }

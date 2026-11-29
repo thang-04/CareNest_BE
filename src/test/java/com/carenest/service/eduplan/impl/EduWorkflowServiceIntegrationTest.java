@@ -479,7 +479,7 @@ class EduWorkflowServiceIntegrationTest {
                 com.carenest.utils.enums.EduPlanLevel.SCHOOL_YEAR,
                 null,
                 java.util.List.of());
-        var annual = yearPlans.createYearPlan(fixture.vp(), request, editContext(0L));
+        var annual = createYearPlanInConfiguredYear(fixture.vp(), request, editContext(0L));
         var sent = yearPlans.submitYearPlan(fixture.vp(), annual.id(), null, editContext(annual.revision()));
         // Chuỗi còn người duyệt ⇒ không ban hành thẳng
         assertThatThrownBy(
@@ -570,7 +570,7 @@ class EduWorkflowServiceIntegrationTest {
                 com.carenest.utils.enums.EduPlanLevel.SCHOOL_YEAR,
                 null,
                 java.util.List.of());
-        var annual = yearPlans.createYearPlan(fixture.vp(), request, editContext(0L));
+        var annual = createYearPlanInConfiguredYear(fixture.vp(), request, editContext(0L));
         var sent = yearPlans.submitYearPlan(fixture.vp(), annual.id(), null, editContext(annual.revision()));
         var issue = editContext(sent.revision());
         var published = yearPlans.issueYearPlan(principal, annual.id(), null, issue);
@@ -1029,5 +1029,30 @@ class EduWorkflowServiceIntegrationTest {
         plan.initializePlanSource(
                 com.carenest.utils.enums.EduPlanLevel.TEAM, null, true, "{\"mode\":\"LEGACY_UNBOUNDED\"}");
         return plan;
+    }
+
+    /** EDU-55: kế hoạch năm chỉ nhận nhóm tuổi đã cấu hình cho năm học; dữ liệu test chèn thẳng nên gắn mọi nhóm tuổi vào năm. */
+    private com.carenest.dto.eduplan.YearPlanDetailResponse createYearPlanInConfiguredYear(
+            com.carenest.security.CurrentUser user,
+            com.carenest.dto.eduplan.YearPlanRequest request,
+            com.carenest.dto.eduplan.YearPlanEditRequest edit) {
+        jdbc.update(
+                "INSERT INTO school_year_age_group_members (school_year_id, age_group_id, name, short_name,"
+                        + " age_from_months, age_to_months, meal_sessions, max_class_size, nutrition_note)"
+                        + " SELECT y.id, g.id, g.name, g.short_name, g.age_from_months, g.age_to_months, g.meal_sessions,"
+                        + " g.max_class_size, g.nutrition_note FROM school_years y CROSS JOIN age_groups g ON CONFLICT DO NOTHING");
+        return EduTestClock.beforeThemes(testClock, request, () -> yearPlans.createYearPlan(user, request, edit));
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    private java.time.Clock testClock;
+
+    @org.springframework.boot.test.context.TestConfiguration
+    static class TestClockConfig {
+        @org.springframework.context.annotation.Bean
+        @org.springframework.context.annotation.Primary
+        java.time.Clock fixedClock() {
+            return new EduTestClock(Instant.now(), java.time.ZoneId.of("Asia/Ho_Chi_Minh"));
+        }
     }
 }

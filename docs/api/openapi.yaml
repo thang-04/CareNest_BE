@@ -5282,6 +5282,7 @@ paths:
           enum:
           - MAIN
           - REVIEW
+          - BRANCH
           - OVERDUE
       - in: query
         name: classId
@@ -5702,6 +5703,7 @@ paths:
           enum:
           - MAIN
           - REVIEW
+          - BRANCH
           - OVERDUE
       - in: query
         name: classId
@@ -30578,6 +30580,9 @@ components:
         deadlineState:
           type: string
         extendedTo:
+          type: string
+          format: date
+        extensionBefore:
           type: string
           format: date
         reviewDeadline:
