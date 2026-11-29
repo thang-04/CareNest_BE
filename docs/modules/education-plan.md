@@ -173,7 +173,7 @@ EDU-25/26/27: mỗi phiên bản là một dòng `edu_year_plans` (`version_no`,
 
 ## Lấy mục tiêu từ kế hoạch có sẵn (user chốt 28/10/2026)
 
-EDU-24: quyền lấy mục tiêu theo EDU-06/24 hiện hành; TT được lấy bản đã ban hành khác tuổi theo delta30/10, không suy quyền này cho nguồn tạo TEAM (bắt buộc cùng năm/tuổi). Tích từng mục tiêu hoặc tất cả trong một nguồn; chỉ chép mục tiêu/nội dung, không chép chủ đề, đợt nghỉ, lịch hoặc dấu tích. Giữ dữ liệu đích, bản nguồn và luồng sửa ba bước. Source Web đã triển khai, 13/13 E2E thật đạt và T019/T021 hoàn tất: [feature003](../../specs/003-import-year-plan-goals/spec.md).
+EDU-24 (Tiền 30/11/2026): mọi vai trò chỉ lấy mục tiêu từ kế hoạch năm có cùng hai mốc tháng theo cấu hình năm nguồn và năm đích. Hộp thoại khóa nhóm tuổi sau khi chọn nhóm ở kế hoạch đích và vẫn cho đổi năm nguồn. Quyền đọc nguồn vẫn theo phạm vi hiện hành (Tổ trưởng chỉ đọc nhóm của mình theo Tiền 25/11/2026). Tích từng mục tiêu hoặc tất cả trong một nguồn và chỉ chép mục tiêu/nội dung. Khi lưu, BE đối chiếu liên kết Chương trình Bộ với khoảng tháng của nhóm trong năm đích (EDU-28). Giữ dữ liệu đích, bản nguồn và lưu tay.
 
 ## Lấy mục tiêu từ Chương trình của Bộ (Tiền chốt 28/10/2026)
 
