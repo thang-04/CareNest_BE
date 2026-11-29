@@ -9,9 +9,12 @@ import com.carenest.repository.eduplan.EduPlanRepository;
 import com.carenest.repository.eduplan.EduThemeRepository;
 import com.carenest.service.organization.ClassroomService;
 import com.carenest.service.organization.SchoolYearService;
+import com.carenest.service.organization.StaffAssignmentService;
 import com.carenest.utils.enums.EduPlanLevel;
 import com.carenest.utils.enums.EduPlanStatus;
 import com.carenest.utils.enums.SchoolYearStatus;
+import java.time.Clock;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -42,6 +45,8 @@ public class EduClassRootSeeder {
     private final EduThemeRepository themeRepository;
     private final ClassroomService classroomService;
     private final SchoolYearService schoolYearService;
+    private final StaffAssignmentService staffAssignmentService;
+    private final Clock clock;
 
     /** Gọi trong giao dịch ban hành; kế hoạch không phải tổ hoặc chưa ban hành thì bỏ qua. */
     public int seed(EduPlan plan) {
@@ -58,10 +63,20 @@ public class EduClassRootSeeder {
             List<Long> themeIds = themeRepository.findAllByYearPlanIdOrderBySortOrderAsc(plan.getId()).stream()
                     .map(EduTheme::getId)
                     .toList();
-            List<EduClassDoc> created = new ArrayList<>();
-            classroomService.findYearClassrooms(plan.getSchoolYearId()).stream()
+            List<Long> classIds = classroomService.findYearClassrooms(plan.getSchoolYearId()).stream()
                     .filter(c -> Objects.equals(c.ageGroupId(), plan.getAgeGroupId()))
-                    .forEach(c -> created.addAll(missingRoots(c.id(), plan, themeIds, year)));
+                    .map(c -> c.id())
+                    .toList();
+            // Người tạo tính là tác giả (luật không tự duyệt) ⇒ ghi GVCN hiện hành như khi GVCN tự lưu lần đầu;
+            // lớp chưa có GVCN thì để lần lưu đầu tạo như trước
+            Map<Long, Long> homerooms = classIds.isEmpty()
+                    ? Map.of()
+                    : staffAssignmentService.findHomeroomTeacherIds(classIds, LocalDate.now(clock));
+            List<EduClassDoc> created = new ArrayList<>();
+            for (Long classId : classIds) {
+                Long homeroom = homerooms.get(classId);
+                if (homeroom != null) created.addAll(missingRoots(classId, plan, themeIds, year, homeroom));
+            }
             if (!created.isEmpty()) classDocRepository.saveAllAndFlush(created);
             log.info("{}|END|created={}", prefix, created.size());
             return created.size();
@@ -98,7 +113,8 @@ public class EduClassRootSeeder {
         }
     }
 
-    List<EduClassDoc> missingRoots(Long classId, EduPlan plan, List<Long> themeIds, SchoolYearDetailResponse year) {
+    List<EduClassDoc> missingRoots(
+            Long classId, EduPlan plan, List<Long> themeIds, SchoolYearDetailResponse year, Long userId) {
         Set<String> keys = classDocRepository.findAllByClassroomIdAndYearPlanId(classId, plan.getId()).stream()
                 .map(EduClassDoc::getDocKey)
                 .collect(Collectors.toSet());
@@ -106,14 +122,13 @@ public class EduClassRootSeeder {
         // Cùng khóa với EduClassDocServiceImpl.ensureRoots để lần lưu sau không tạo trùng
         if (EduSemesters.configured(year))
             for (int no = 1; no <= 2; no++) {
-                EduClassDoc semester = EduClassDoc.createSemester(classId, plan.getId(), no, plan.getOwnerId());
+                EduClassDoc semester = EduClassDoc.createSemester(classId, plan.getId(), no, userId);
                 if (!keys.contains(semester.getDocKey())) created.add(semester);
             }
         for (Long themeId : themeIds) {
             String key = "ds_" + classId + "_" + themeId;
             if (!keys.contains(key))
-                created.add(EduClassDoc.create(
-                        key, EduClassDoc.DOSSIER, classId, plan.getId(), themeId, null, plan.getOwnerId()));
+                created.add(EduClassDoc.create(key, EduClassDoc.DOSSIER, classId, plan.getId(), themeId, null, userId));
         }
         return created;
     }

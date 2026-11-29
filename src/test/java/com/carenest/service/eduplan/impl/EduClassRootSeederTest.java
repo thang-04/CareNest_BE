@@ -2,6 +2,7 @@ package com.carenest.service.eduplan.impl;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -18,11 +19,16 @@ import com.carenest.repository.eduplan.EduPlanRepository;
 import com.carenest.repository.eduplan.EduThemeRepository;
 import com.carenest.service.organization.ClassroomService;
 import com.carenest.service.organization.SchoolYearService;
+import com.carenest.service.organization.StaffAssignmentService;
 import com.carenest.utils.enums.EduPlanLevel;
 import com.carenest.utils.enums.EduPlanStatus;
 import com.carenest.utils.enums.SchoolYearStatus;
+import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -57,6 +63,12 @@ class EduClassRootSeederTest {
     @Mock
     private SchoolYearService schoolYearService;
 
+    @Mock
+    private StaffAssignmentService staffAssignmentService;
+
+    @Mock
+    private Clock clock;
+
     @InjectMocks
     private EduClassRootSeeder seeder;
 
@@ -67,6 +79,10 @@ class EduClassRootSeederTest {
         List<EduTheme> themes = List.of(theme(7L), theme(8L));
         when(themeRepository.findAllByYearPlanIdOrderBySortOrderAsc(PLAN)).thenReturn(themes);
         when(schoolYearService.findSchoolYearDetail(YEAR)).thenReturn(Optional.of(year(true)));
+        when(clock.getZone()).thenReturn(ZoneOffset.UTC);
+        when(clock.instant()).thenReturn(Instant.parse("2026-11-29T10:00:00Z"));
+        when(staffAssignmentService.findHomeroomTeacherIds(anyCollection(), any()))
+                .thenReturn(Map.of(1L, 5L, 2L, 6L));
     }
 
     @Test
@@ -77,6 +93,8 @@ class EduClassRootSeederTest {
         int created = seeder.seed(plan);
 
         assertThat(created).isEqualTo(8);
+        // Người tạo là GVCN của lớp (tính là tác giả), không phải tổ trưởng soạn kế hoạch tổ
+        assertThat(saved()).allMatch(d -> d.getCreatedBy().equals(d.getClassroomId() == 1L ? 5L : 6L));
         assertThat(saved())
                 .extracting(EduClassDoc::getDocKey)
                 .containsExactlyInAnyOrder(
@@ -86,7 +104,7 @@ class EduClassRootSeederTest {
     @Test
     void existingRootsAreKeptAndSemestersSkippedWhenYearHasNoSemesterDates() {
         when(schoolYearService.findSchoolYearDetail(YEAR)).thenReturn(Optional.of(year(false)));
-        EduClassDoc existing = EduClassDoc.create("ds_1_7", EduClassDoc.DOSSIER, 1L, PLAN, 7L, null, 9L);
+        EduClassDoc existing = EduClassDoc.create("ds_1_7", EduClassDoc.DOSSIER, 1L, PLAN, 7L, null, 5L);
         when(classDocRepository.findAllByClassroomIdAndYearPlanId(1L, PLAN)).thenReturn(List.of(existing));
         when(classDocRepository.findAllByClassroomIdAndYearPlanId(2L, PLAN)).thenReturn(List.of());
 
@@ -94,6 +112,18 @@ class EduClassRootSeederTest {
         seeder.seed(plan);
 
         assertThat(saved()).extracting(EduClassDoc::getDocKey).containsExactlyInAnyOrder("ds_1_8", "ds_2_7", "ds_2_8");
+    }
+
+    @Test
+    void classWithoutHomeroomTeacherIsLeftForTheFirstSave() {
+        when(staffAssignmentService.findHomeroomTeacherIds(anyCollection(), any()))
+                .thenReturn(Map.of(2L, 6L));
+        when(classDocRepository.findAllByClassroomIdAndYearPlanId(any(), any())).thenReturn(List.of());
+        EduPlan plan = plan(EduPlanLevel.TEAM, EduPlanStatus.APPROVED, 1);
+
+        seeder.seed(plan);
+
+        assertThat(saved()).allMatch(d -> d.getClassroomId() == 2L);
     }
 
     @Test
