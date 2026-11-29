@@ -12,6 +12,7 @@ import com.carenest.entity.eduplan.EduPlanSubDomain;
 import com.carenest.entity.eduplan.EduTheme;
 import com.carenest.exception.GlobalException;
 import com.carenest.repository.eduplan.EduBreakRepository;
+import com.carenest.repository.eduplan.EduContentThemeTickRepository;
 import com.carenest.repository.eduplan.EduGoalContentRepository;
 import com.carenest.repository.eduplan.EduPlanExpectedResultRepository;
 import com.carenest.repository.eduplan.EduPlanGoalRepository;
@@ -73,6 +74,7 @@ class EduWorkflowPublicationTest {
                 expectedResultRepository,
                 goalRepository,
                 goalContentRepository,
+                mock(EduContentThemeTickRepository.class),
                 templateRepository,
                 new tools.jackson.databind.ObjectMapper());
     }

@@ -1,7 +1,9 @@
 package com.carenest.service.eduplan.impl;
 
+import com.carenest.dto.common.FieldErrorResponse;
 import com.carenest.dto.organization.SchoolYearResponse;
 import com.carenest.entity.eduplan.EduBreak;
+import com.carenest.entity.eduplan.EduContentThemeTick;
 import com.carenest.entity.eduplan.EduGoalContent;
 import com.carenest.entity.eduplan.EduGoalRow;
 import com.carenest.entity.eduplan.EduPlan;
@@ -9,6 +11,7 @@ import com.carenest.entity.eduplan.EduPlanBranchTemplate;
 import com.carenest.entity.eduplan.EduTheme;
 import com.carenest.exception.GlobalException;
 import com.carenest.repository.eduplan.EduBreakRepository;
+import com.carenest.repository.eduplan.EduContentThemeTickRepository;
 import com.carenest.repository.eduplan.EduGoalContentRepository;
 import com.carenest.repository.eduplan.EduPlanExpectedResultRepository;
 import com.carenest.repository.eduplan.EduPlanGoalRepository;
@@ -48,6 +51,7 @@ public class YearPlanPublicationValidator {
     private final EduPlanExpectedResultRepository expectedResultRepository;
     private final EduPlanGoalRepository goalRepository;
     private final EduGoalContentRepository goalContentRepository;
+    private final EduContentThemeTickRepository tickRepository;
     private final com.carenest.repository.eduplan.EduPlanBranchTemplateRepository templateRepository;
     private final tools.jackson.databind.ObjectMapper objectMapper;
 
@@ -138,8 +142,11 @@ public class YearPlanPublicationValidator {
         }
 
         List<EduGoalRow> rows = findRows(plan.getId());
-        boolean hasGoal = rows.stream().anyMatch(row -> row.getKind() == EduGoalRowKind.GOAL);
-        if (!hasGoal) {
+        Set<Long> goalIds = rows.stream()
+                .filter(row -> row.getKind() == EduGoalRowKind.GOAL)
+                .map(EduGoalRow::getId)
+                .collect(Collectors.toSet());
+        if (goalIds.isEmpty()) {
             throw GlobalException.of(ApiCode.PLAN_GOAL_REQUIRED);
         }
         if (rows.stream()
@@ -148,8 +155,60 @@ public class YearPlanPublicationValidator {
             throw GlobalException.of(ApiCode.GOAL_CONTENT_REQUIRED);
         }
 
-        requireUniqueNames(rows);
+        List<EduGoalContent> contents = goalContentRepository.findAllByGoalRowIdInOrderBySortOrderAsc(goalIds);
+        requireUniqueNames(rows, contents);
         requireAllOrNoSubDomains(rows);
+        if (plan.getPlanLevel() == EduPlanLevel.SCHOOL_YEAR) {
+            requireGoalsForExpectedResults(rows);
+        } else if (plan.getPlanLevel() == EduPlanLevel.TEAM && !themes.isEmpty()) {
+            List<Long> themeIds = themes.stream().map(EduTheme::getId).toList();
+            requireContentsForThemes(themes, contents, tickRepository.findAllByThemeIdIn(themeIds));
+        }
+    }
+
+    static void requireGoalsForExpectedResults(List<EduGoalRow> rows) {
+        Set<Long> groupsWithGoals = rows.stream()
+                .filter(row -> row.getKind() == EduGoalRowKind.GOAL
+                        && row.getText() != null
+                        && !row.getText().isBlank())
+                .map(EduGoalRow::getExpectedResultId)
+                .collect(Collectors.toSet());
+        rows.stream()
+                .filter(row -> row.getKind() == EduGoalRowKind.GROUP
+                        && row.getText() != null
+                        && !row.getText().isBlank()
+                        && !groupsWithGoals.contains(row.getId()))
+                .findFirst()
+                .ifPresent(group -> {
+                    throw GlobalException.withFieldErrors(
+                            ApiCode.INVALID_REQUEST_DATA,
+                            List.of(new FieldErrorResponse(
+                                    "group." + group.getId(),
+                                    "Nhóm kết quả mong đợi \"" + group.getText() + "\" cần ít nhất một mục tiêu.")));
+                });
+    }
+
+    static void requireContentsForThemes(
+            List<EduTheme> themes, List<EduGoalContent> contents, List<EduContentThemeTick> ticks) {
+        Set<Long> nonBlankContentIds = contents.stream()
+                .filter(content ->
+                        content.getText() != null && !content.getText().isBlank())
+                .map(EduGoalContent::getId)
+                .collect(Collectors.toSet());
+        Set<Long> allocatedThemes = ticks.stream()
+                .filter(tick -> nonBlankContentIds.contains(tick.getContentId()))
+                .map(EduContentThemeTick::getThemeId)
+                .collect(Collectors.toSet());
+        themes.stream()
+                .filter(theme -> !allocatedThemes.contains(theme.getId()))
+                .findFirst()
+                .ifPresent(theme -> {
+                    throw GlobalException.withFieldErrors(
+                            ApiCode.INVALID_REQUEST_DATA,
+                            List.of(new FieldErrorResponse(
+                                    "theme." + theme.getId(),
+                                    "Chủ đề \"" + theme.getName() + "\" cần được tích ít nhất một nội dung.")));
+                });
     }
 
     private void requireDatesInSchoolYear(SchoolYearResponse year, List<EduTheme> themes, List<EduBreak> breaks) {
@@ -334,15 +393,9 @@ public class YearPlanPublicationValidator {
                 });
     }
 
-    private void requireUniqueNames(List<EduGoalRow> rows) {
-        Set<Long> goalIds = rows.stream()
-                .filter(row -> row.getKind() == EduGoalRowKind.GOAL)
-                .map(EduGoalRow::getId)
-                .collect(Collectors.toSet());
-        Map<Long, List<EduGoalContent>> contentsByGoal = goalIds.isEmpty()
-                ? Map.of()
-                : goalContentRepository.findAllByGoalRowIdInOrderBySortOrderAsc(goalIds).stream()
-                        .collect(Collectors.groupingBy(EduGoalContent::getGoalRowId));
+    private void requireUniqueNames(List<EduGoalRow> rows, List<EduGoalContent> contents) {
+        Map<Long, List<EduGoalContent>> contentsByGoal =
+                contents.stream().collect(Collectors.groupingBy(EduGoalContent::getGoalRowId));
         Set<String> names = new HashSet<>();
         for (EduGoalRow row : rows) {
             String scope = row.getKind() == EduGoalRowKind.SUB
@@ -352,9 +405,9 @@ public class YearPlanPublicationValidator {
                 throw GlobalException.of(
                         ApiCode.GOAL_NAME_DUPLICATE, row.getText().trim());
             }
-            Set<String> contents = new HashSet<>();
+            Set<String> namesForGoal = new HashSet<>();
             for (EduGoalContent content : contentsByGoal.getOrDefault(row.getId(), List.of())) {
-                if (!contents.add(nameKey(content.getText()))) {
+                if (!namesForGoal.add(nameKey(content.getText()))) {
                     throw GlobalException.of(
                             ApiCode.GOAL_NAME_DUPLICATE, content.getText().trim());
                 }

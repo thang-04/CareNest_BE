@@ -247,9 +247,11 @@ class EduClassDocServiceIntegrationTest {
                 "SELECT id FROM edu_goal_contents WHERE goal_id IN (SELECT id FROM edu_plan_goals WHERE team_plan_id = ?) LIMIT 1",
                 Long.class,
                 draft.id());
-        Long themeId1 = jdbc.queryForObject(
-                "SELECT id FROM edu_themes WHERE team_plan_id = ? AND abbr = 'TMN'", Long.class, draft.id());
-        jdbc.update("INSERT INTO edu_content_theme_ticks (content_id, theme_id) VALUES (?, ?)", contentId, themeId1);
+        jdbc.update(
+                "INSERT INTO edu_content_theme_ticks (content_id, theme_id)"
+                        + " SELECT ?, id FROM edu_themes WHERE team_plan_id = ?",
+                contentId,
+                draft.id());
 
         YearPlanDetailResponse submitted = yearPlanService.submitYearPlan(
                 leader,
