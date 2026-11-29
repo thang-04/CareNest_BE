@@ -20,9 +20,7 @@ public final class SetupRequiredAuthenticator implements Authenticator {
     public void authenticate(AuthenticationFlowContext context) {
         UserModel user = context.getUser();
         String clientId = context.getAuthenticationSession().getClient().getClientId();
-        if (!SetupCapabilities.isGatewayClient(clientId)
-                || user == null
-                || !user.isEnabled()) {
+        if (!SetupCapabilities.isGatewayClient(clientId) || user == null || !user.isEnabled()) {
             context.failure(AuthenticationFlowError.INVALID_USER);
             return;
         }

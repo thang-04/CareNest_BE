@@ -23,6 +23,7 @@ final class SetupCapabilities {
     static boolean isGatewayClient(String clientId) {
         return GATEWAY_CLIENT.equals(clientId) || MOBILE_GATEWAY_CLIENT.equals(clientId);
     }
+
     private static final SecureRandom RANDOM = new SecureRandom();
     private final SingleUseObjectProvider cache;
     private final RealmModel realm;
@@ -118,9 +119,8 @@ final class SetupCapabilities {
     Map<String, String> require(String token) {
         if (token == null || !token.matches("[A-Za-z0-9_-]{43}")) throw invalid();
         Map<String, String> notes = cache.get(key(token));
-        if (notes == null
-                || !realm.getId().equals(notes.get("realmId"))
-                || !isGatewayClient(notes.get("clientId"))) throw invalid();
+        if (notes == null || !realm.getId().equals(notes.get("realmId")) || !isGatewayClient(notes.get("clientId")))
+            throw invalid();
         try {
             if (clock.instant().getEpochSecond() >= Long.parseLong(notes.get("expiresAt"))) throw invalid();
         } catch (NumberFormatException ex) {
