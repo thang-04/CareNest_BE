@@ -230,7 +230,8 @@ class EnrollmentServiceImplTest {
     }
 
     private static Child child(long id, String fullName) {
-        Child child = Child.enroll("TR" + id, fullName, LocalDate.of(2022, 3, 15), Gender.FEMALE, true, null, FROM);
+        Child child =
+                Child.enroll("TR" + id, fullName, LocalDate.of(2022, 3, 15), Gender.FEMALE, true, null, FROM, true);
         ReflectionTestUtils.setField(child, "id", id);
         return child;
     }

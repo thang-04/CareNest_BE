@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.willThrow;
 import static org.mockito.Mockito.inOrder;
@@ -127,18 +128,17 @@ class SelectedParentAccountServiceImplTest {
         @Test
         @DisplayName("HT toàn trường ⇒ không tra điểm trường, trả tài khoản người nhận")
         void principalSkipsCampusCheck() {
-            given(staffAccessPolicy.managesWholeSchool(PRINCIPAL)).willReturn(true);
             given(childIntakeService.findRecipientAccountId(CHILD_ID)).willReturn(Optional.of(60L));
 
             assertThat(service.selectedAccountId(PRINCIPAL, CHILD_ID)).isEqualTo(60L);
+            verify(staffAccessPolicy).checkCanReadChildGuardians(PRINCIPAL, CHILD_ID);
             verify(childIntakeService, never()).findChildSummaries(any());
         }
 
         @Test
         @DisplayName("G94-180/CHD-02: PHT điểm trường của trẻ chờ xếp lớp ⇒ được xem; chưa chọn người nhận ⇒ null")
         void viceOfChildCampusWithoutRecipient() {
-            givenViceManages(CAMPUS_A);
-            givenChild(ChildStatus.PENDING_PLACEMENT, CAMPUS_A);
+
             given(childIntakeService.findRecipientAccountId(CHILD_ID)).willReturn(Optional.empty());
 
             assertThat(service.selectedAccountId(VICE, CHILD_ID)).isNull();
@@ -147,9 +147,9 @@ class SelectedParentAccountServiceImplTest {
         @Test
         @DisplayName("G94-180/AUTH-18: PHT điểm trường khác ⇒ CHILD_GUARDIAN_MANAGE_DENIED")
         void viceOfOtherCampusIsDenied() {
-            givenViceManages(CAMPUS_A);
-            givenChild(ChildStatus.ACTIVE, CAMPUS_B);
-
+            willThrow(GlobalException.of(ApiCode.CHILD_GUARDIAN_MANAGE_DENIED))
+                    .given(staffAccessPolicy)
+                    .checkCanReadChildGuardians(VICE, CHILD_ID);
             assertDenied(() -> service.selectedAccountId(VICE, CHILD_ID));
             verify(childIntakeService, never()).findRecipientAccountId(anyLong());
         }
@@ -165,7 +165,7 @@ class SelectedParentAccountServiceImplTest {
             given(staffAccessPolicy.managesWholeSchool(VICE)).willReturn(false);
             given(childIntakeService.findChildSummaries(List.of(CHILD_ID))).willReturn(List.of());
 
-            assertDenied(() -> service.candidates(VICE, CHILD_ID));
+            assertDenied(() -> service.checkManageScope(VICE, CHILD_ID));
         }
 
         @Test
@@ -174,7 +174,7 @@ class SelectedParentAccountServiceImplTest {
             given(staffAccessPolicy.managesWholeSchool(VICE)).willReturn(false);
             givenChild(ChildStatus.LEFT, CAMPUS_A);
 
-            assertDenied(() -> service.candidates(VICE, CHILD_ID));
+            assertDenied(() -> service.checkManageScope(VICE, CHILD_ID));
             verify(childIntakeService, never()).accountCandidates(anyLong());
         }
 
@@ -184,7 +184,7 @@ class SelectedParentAccountServiceImplTest {
             given(staffAccessPolicy.managesWholeSchool(VICE)).willReturn(false);
             givenChild(ChildStatus.PENDING_PLACEMENT, null);
 
-            assertDenied(() -> service.candidates(VICE, CHILD_ID));
+            assertDenied(() -> service.checkManageScope(VICE, CHILD_ID));
         }
     }
 
@@ -229,7 +229,6 @@ class SelectedParentAccountServiceImplTest {
         @Test
         @DisplayName("Phụ huynh chưa liên kết trẻ nào ⇒ PHT bị từ chối")
         void parentWithoutChildrenIsDenied() {
-            givenViceManages(CAMPUS_A);
             given(guardianChildLinkService.findChildIdsOfGuardian(60L)).willReturn(List.of());
             given(childIntakeService.findChildSummaries(List.of())).willReturn(List.of());
 
@@ -244,12 +243,11 @@ class SelectedParentAccountServiceImplTest {
         @Test
         @DisplayName("Trong phạm vi ⇒ trả danh sách phụ huynh trên hồ sơ")
         void returnsCandidatesInScope() {
-            givenViceManages(CAMPUS_A);
-            givenChild(ChildStatus.ACTIVE, CAMPUS_A);
             List<ChildGuardianResponse> candidates = List.of(chosen(PHONE, CITIZEN_ID, "Mẹ giả"));
             given(childIntakeService.accountCandidates(CHILD_ID)).willReturn(candidates);
 
             assertThat(service.candidates(VICE, CHILD_ID)).isEqualTo(candidates);
+            verify(staffAccessPolicy).checkCanReadChildGuardians(VICE, CHILD_ID);
         }
     }
 
@@ -336,7 +334,9 @@ class SelectedParentAccountServiceImplTest {
             assertThat(saved.getValue().getEmail()).isEqualTo("me.gia@example.test");
             assertThat(saved.getValue().getPrimaryRole()).isEqualTo(CareNestRole.PARENT);
             assertThat(saved.getValue().getKeycloakUserId()).isEqualTo("kc-new");
-            assertThat(results).containsExactly(new ActivationResult(70L, "Mẹ giả", PHONE, true, SmsStatus.SENT));
+            assertThat(results)
+                    .containsExactly(
+                            new ActivationResult(70L, "Mẹ giả", PHONE, true, SmsStatus.SENT, "TEMPORARY_PASSWORD"));
             assertThat(results.toString()).doesNotContain(TEMP_PASS);
         }
 
@@ -400,7 +400,9 @@ class SelectedParentAccountServiceImplTest {
             order.verify(activationCodes).store(70L, ACTIVATION_CODE);
             order.verify(smsSender).sendActivationCode(saved.getValue(), ACTIVATION_CODE);
             assertThat(identity.getValue()).isEqualTo(new NewIdentityUser(PHONE, null, "Mẹ giả", null));
-            assertThat(results).containsExactly(new ActivationResult(70L, "Mẹ giả", PHONE, true, SmsStatus.SENT));
+            assertThat(results)
+                    .containsExactly(
+                            new ActivationResult(70L, "Mẹ giả", PHONE, true, SmsStatus.SENT, "ACTIVATION_CODE"));
             assertThat(results.toString()).doesNotContain(ACTIVATION_CODE);
             verifyNoInteractions(passwordGenerator);
             verify(smsSender, never()).sendActivation(any(), any());
@@ -441,7 +443,7 @@ class SelectedParentAccountServiceImplTest {
             verify(userAccountRepository, never()).findByUsername(anyString());
             verifyNoInteractions(identityProviderClient, passwordGenerator, smsSender, activationCodes);
             assertThat(results)
-                    .containsExactly(new ActivationResult(60L, "Mẹ giả (tài khoản)", "0900000009", false, null));
+                    .containsExactly(new ActivationResult(60L, "Mẹ giả (tài khoản)", "0900000009", false, null, null));
         }
 
         @Test
@@ -581,8 +583,8 @@ class SelectedParentAccountServiceImplTest {
     }
 
     private void givenViceManages(long campusId) {
-        given(staffAccessPolicy.managesWholeSchool(VICE)).willReturn(false);
-        given(staffAccessPolicy.managedCampusIds(VICE)).willReturn(Set.of(campusId));
+        given(staffAccessPolicy.canEditCampus(eq(VICE), eq(Permission.PARENT_ACCOUNT_MANAGE), anyLong()))
+                .willAnswer(call -> Long.valueOf(campusId).equals(call.getArgument(2)));
     }
 
     private void givenChild(ChildStatus status, Long campusId) {

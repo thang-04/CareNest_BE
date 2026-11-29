@@ -29,6 +29,7 @@ import com.carenest.dto.child.GuardianRecord;
 import com.carenest.dto.child.LinkedChildResponse;
 import com.carenest.dto.child.ParentAccountLookupResponse;
 import com.carenest.dto.common.FieldErrorResponse;
+import com.carenest.dto.common.ImageContent;
 import com.carenest.entity.account.UserAccount;
 import com.carenest.exception.GlobalException;
 import com.carenest.integration.keycloak.IdentityProviderClient;
@@ -109,7 +110,8 @@ class ChildEnrollmentServiceImplTest {
     private static final CurrentUser VICE_WITHOUT_ACCOUNTS = new CurrentUser(
             4L, "kc-4", "vp2", "PHT 2 giả", null, Set.of(CareNestRole.VICE_PRINCIPAL), Set.of(Permission.CHILD_ENROLL));
     private static final EnrollChildRequest REQUEST = new EnrollChildRequest(null, null, null, CAMPUS_A);
-    private static final EnrollmentPhotos PHOTOS = new EnrollmentPhotos(null, Map.of());
+    private static final ImageContent PHOTO = new ImageContent(new byte[] {1}, "image/jpeg");
+    private static final EnrollmentPhotos PHOTOS = new EnrollmentPhotos(PHOTO, Map.of(0, PHOTO));
     private static final Map<String, List<MultipartFile>> FILES =
             Map.of("childPhoto", List.of(new MockMultipartFile("childPhoto", "be.jpg", "image/jpeg", new byte[] {1})));
 
@@ -418,7 +420,12 @@ class ChildEnrollmentServiceImplTest {
             assertThat(response.child()).isSameAs(view);
             assertThat(response.guardianAccounts())
                     .containsExactly(new GuardianAccountResultResponse(
-                            "Mẹ giả", MOTHER_PHONE, GuardianAccountResult.CREATED, false, SmsStatus.SENT));
+                            "Mẹ giả",
+                            MOTHER_PHONE,
+                            GuardianAccountResult.CREATED,
+                            false,
+                            SmsStatus.SENT,
+                            "TEMPORARY_PASSWORD"));
             assertThat(response.toString()).doesNotContain(TEMP_PASS);
         }
 
@@ -484,7 +491,12 @@ class ChildEnrollmentServiceImplTest {
             assertThat(identity.getValue()).isEqualTo(new NewIdentityUser(MOTHER_PHONE, null, "Mẹ giả", null));
             assertThat(response.guardianAccounts())
                     .containsExactly(new GuardianAccountResultResponse(
-                            "Mẹ giả", MOTHER_PHONE, GuardianAccountResult.CREATED, false, SmsStatus.SENT));
+                            "Mẹ giả",
+                            MOTHER_PHONE,
+                            GuardianAccountResult.CREATED,
+                            false,
+                            SmsStatus.SENT,
+                            "ACTIVATION_CODE"));
             assertThat(response.guardianAccounts().toString()).doesNotContain(ACTIVATION_CODE);
             verifyNoInteractions(passwordGenerator);
             verify(smsSender, never()).sendActivation(any(), any());
@@ -553,7 +565,7 @@ class ChildEnrollmentServiceImplTest {
             assertThat(written.relationship()).isEqualTo(GuardianRelationship.MOTHER);
             assertThat(response.guardianAccounts())
                     .containsExactly(new GuardianAccountResultResponse(
-                            "Mẹ giả (tài khoản)", "0900000009", GuardianAccountResult.LINKED, false, null));
+                            "Mẹ giả (tài khoản)", "0900000009", GuardianAccountResult.LINKED, false, null, null));
             verifyNoInteractions(identityProviderClient, passwordGenerator, activationCodes);
             verifyNoSmsSent();
         }
@@ -604,7 +616,7 @@ class ChildEnrollmentServiceImplTest {
 
             assertThat(response.guardianAccounts())
                     .containsExactly(new GuardianAccountResultResponse(
-                            "Mẹ giả", MOTHER_PHONE, GuardianAccountResult.NOT_ACTIVATED, false, null));
+                            "Mẹ giả", MOTHER_PHONE, GuardianAccountResult.NOT_ACTIVATED, false, null, null));
             verify(childPhotoService).attachToEnrollment(CHILD_ID, PHOTOS);
             verifyNoInteractions(identityProviderClient, passwordGenerator, activationCodes);
             verifyNoSmsSent();
@@ -645,7 +657,7 @@ class ChildEnrollmentServiceImplTest {
             // Hồ sơ giữ thông tin trên form, phụ huynh chờ người có quyền kích hoạt
             assertThat(response.guardianAccounts())
                     .containsExactly(new GuardianAccountResultResponse(
-                            "Mẹ giả", MOTHER_PHONE, GuardianAccountResult.NOT_ACTIVATED, false, null));
+                            "Mẹ giả", MOTHER_PHONE, GuardianAccountResult.NOT_ACTIVATED, false, null, null));
             verify(userAccountRepository, never()).claimCitizenId(anyLong(), any());
             verifyNoInteractions(identityProviderClient, passwordGenerator, activationCodes);
             verifyNoSmsSent();
@@ -760,7 +772,10 @@ class ChildEnrollmentServiceImplTest {
         EnrollmentDraft draft = new EnrollmentDraft(
                 "Bé giả", LocalDate.of(2022, 3, 15), Gender.MALE, List.of(guardians), null, null, null, CAMPUS_A);
         given(childIntakeService.prepareEnrollment(actor, REQUEST)).willReturn(draft);
-        given(childPhotoService.validatePhotos(guardians.length, files)).willReturn(PHOTOS);
+        EnrollmentPhotos photos = files.isEmpty()
+                ? new EnrollmentPhotos(null, Map.of())
+                : guardians.length == 1 ? PHOTOS : new EnrollmentPhotos(PHOTO, Map.of(0, PHOTO, 1, PHOTO));
+        given(childPhotoService.validatePhotos(guardians.length, files)).willReturn(photos);
         return draft;
     }
 

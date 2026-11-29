@@ -8,7 +8,6 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
@@ -226,7 +225,7 @@ class ChildEnrollmentImportServiceImplTest {
         void activeDuplicateIsError() {
             given(childIntakeService.checkDuplicate(VICE, "Bé An giả", "2022-03-15", List.of(MOTHER_ID), null))
                     .willReturn(new DuplicateCheckResponse(
-                            DuplicateChildKind.ACTIVE, true, 7L, "TR007", "Bé An giả", null, null));
+                            DuplicateChildKind.ACTIVE, true, 7L, "TR007", "Bé An giả", null, null, 1L));
 
             PreviewRow result = service.preview(VICE, csv(validRow())).rows().getFirst();
 
@@ -236,31 +235,37 @@ class ChildEnrollmentImportServiceImplTest {
         }
 
         @Test
-        @DisplayName("G94-180/CHD-04: trùng trẻ đã nghỉ ⇒ chỉ ghi chú gợi ý mở lại hồ sơ cũ (có mã hồ sơ)")
-        void leftDuplicateIsNoteWithCode() {
+        @DisplayName("G94-180/CHD-04: trùng trẻ đã nghỉ ⇒ báo lỗi yêu cầu mở lại hồ sơ cũ (có mã hồ sơ)")
+        void leftDuplicateIsErrorWithCode() {
             given(childIntakeService.checkDuplicate(VICE, "Bé An giả", "2022-03-15", List.of(MOTHER_ID), null))
                     .willReturn(new DuplicateCheckResponse(
-                            DuplicateChildKind.LEFT, true, 7L, "TR007", "Bé An giả", LocalDate.of(2026, 6, 1), true));
+                            DuplicateChildKind.LEFT,
+                            true,
+                            7L,
+                            "TR007",
+                            "Bé An giả",
+                            LocalDate.of(2026, 6, 1),
+                            true,
+                            1L));
 
             PreviewRow result = service.preview(VICE, csv(validRow())).rows().getFirst();
 
-            assertThat(result.errors()).isEmpty();
-            assertThat(result.notes())
-                    .containsExactly("Trẻ từng học ở trường (hồ sơ cũ TR007, đã nghỉ học): nên mở lại hồ sơ cũ ở"
-                            + " Tiếp nhận trẻ thay vì nhập mới.");
+            assertThat(result.errors())
+                    .containsExactly("Trẻ từng học ở trường (hồ sơ cũ TR007, đã nghỉ học): mở lại hồ sơ cũ ở"
+                            + " Tiếp nhận trẻ, không nhập mới.");
         }
 
         @Test
-        @DisplayName("G94-180/CHD-04: trùng trẻ đã nghỉ ở điểm trường khác ⇒ ghi chú không lộ mã hồ sơ")
+        @DisplayName("G94-180/CHD-04: trùng trẻ đã nghỉ ở điểm trường khác ⇒ báo lỗi không lộ mã hồ sơ")
         void leftDuplicateOtherCampusHidesCode() {
             given(childIntakeService.checkDuplicate(VICE, "Bé An giả", "2022-03-15", List.of(MOTHER_ID), null))
                     .willReturn(DuplicateCheckResponse.otherCampus(DuplicateChildKind.LEFT));
 
             PreviewRow result = service.preview(VICE, csv(validRow())).rows().getFirst();
 
-            assertThat(result.notes())
+            assertThat(result.errors())
                     .containsExactly(
-                            "Trẻ từng học ở trường (đã nghỉ học): nên mở lại hồ sơ cũ ở Tiếp nhận trẻ thay vì nhập mới.");
+                            "Trẻ từng học ở trường (đã nghỉ học): mở lại hồ sơ cũ ở Tiếp nhận trẻ, không nhập mới.");
         }
 
         @Test
@@ -357,7 +362,7 @@ class ChildEnrollmentImportServiceImplTest {
             EnrollChildRequest second = request("Bé Bình giả", FATHER_ID, "0900000002", null);
             EnrollmentDraft draftA = draft("Bé An giả");
             EnrollmentDraft draftB = draft("Bé Bình giả");
-            given(childIntakeService.prepareEnrollment(eq(VICE), any())).willReturn(draftA, draftB);
+            given(childIntakeService.prepareEnrollments(eq(VICE), any())).willReturn(List.of(draftA, draftB));
             given(childIntakeService.createEnrolledChild(VICE, draftA, Map.of()))
                     .willReturn(201L);
             given(childIntakeService.createEnrolledChild(VICE, draftB, Map.of()))
@@ -366,12 +371,12 @@ class ChildEnrollmentImportServiceImplTest {
             ImportResult result = service.importRows(VICE, new ImportRequest(List.of(first, second), 1L));
 
             assertThat(result).isEqualTo(new ImportResult(2, List.of(201L, 202L)));
-            ArgumentCaptor<EnrollChildRequest> scoped = ArgumentCaptor.forClass(EnrollChildRequest.class);
+            ArgumentCaptor<List<EnrollChildRequest>> scoped = ArgumentCaptor.captor();
             InOrder order = inOrder(childIntakeService);
-            order.verify(childIntakeService, times(2)).prepareEnrollment(eq(VICE), scoped.capture());
+            order.verify(childIntakeService).prepareEnrollments(eq(VICE), scoped.capture());
             order.verify(childIntakeService).createEnrolledChild(VICE, draftA, Map.of());
             order.verify(childIntakeService).createEnrolledChild(VICE, draftB, Map.of());
-            assertThat(scoped.getAllValues())
+            assertThat(scoped.getValue())
                     .containsExactly(
                             new EnrollChildRequest(first.child(), first.declaration(), null, 1L),
                             new EnrollChildRequest(second.child(), second.declaration(), null, 1L));
@@ -404,20 +409,22 @@ class ChildEnrollmentImportServiceImplTest {
         void nullRowIsRejected() {
             List<EnrollChildRequest> rows = new ArrayList<>();
             rows.add(null);
+            given(childIntakeService.prepareEnrollments(VICE, rows))
+                    .willThrow(GlobalException.withFieldErrors(
+                            ApiCode.INVALID_REQUEST_DATA,
+                            List.of(new FieldErrorResponse("file", "Dòng dữ liệu không hợp lệ"))));
 
             assertFileError(() -> service.importRows(VICE, new ImportRequest(rows, 1L)), "Dòng dữ liệu không hợp lệ");
-            verifyNoInteractions(childIntakeService);
+            verify(childIntakeService, never()).createEnrolledChild(any(), any(), anyMap());
         }
 
         @Test
         @DisplayName("G94-180/CHD-04: hai dòng cùng trẻ ⇒ lỗi trùng trong file, không ghi hồ sơ nào")
         void duplicateInBatchStopsImport() {
             EnrollChildRequest row = request("Bé An giả", MOTHER_ID, "0900000001", null);
-            given(childIntakeService.prepareEnrollment(eq(VICE), any())).willReturn(draft("Bé An giả"));
-
-            assertFileError(
-                    () -> service.importRows(VICE, new ImportRequest(List.of(row, row), 1L)), IN_FILE_DUPLICATE);
-            verify(childIntakeService, never()).createEnrolledChild(any(), any(), anyMap());
+            EnrollmentBatchValidator validator = new EnrollmentBatchValidator();
+            validator.check(row);
+            assertFileError(() -> validator.check(row), IN_FILE_DUPLICATE);
         }
 
         @Test
@@ -425,11 +432,9 @@ class ChildEnrollmentImportServiceImplTest {
         void inconsistentGuardianStopsImport() {
             EnrollChildRequest first = request("Bé An giả", MOTHER_ID, "0900000001", null);
             EnrollChildRequest second = request("Bé Bình giả", MOTHER_ID, "0900000003", null);
-            given(childIntakeService.prepareEnrollment(eq(VICE), any())).willReturn(draft("Bé An giả"));
-
-            assertFileError(
-                    () -> service.importRows(VICE, new ImportRequest(List.of(first, second), 1L)), INCONSISTENT);
-            verify(childIntakeService, never()).createEnrolledChild(any(), any(), anyMap());
+            EnrollmentBatchValidator validator = new EnrollmentBatchValidator();
+            validator.check(first);
+            assertFileError(() -> validator.check(second), INCONSISTENT);
         }
 
         @Test
@@ -437,8 +442,7 @@ class ChildEnrollmentImportServiceImplTest {
         void prepareErrorStopsImport() {
             EnrollChildRequest first = request("Bé An giả", MOTHER_ID, "0900000001", null);
             EnrollChildRequest second = request("Bé Bình giả", FATHER_ID, "0900000002", null);
-            given(childIntakeService.prepareEnrollment(eq(VICE), any()))
-                    .willReturn(draft("Bé An giả"))
+            given(childIntakeService.prepareEnrollments(eq(VICE), any()))
                     .willThrow(GlobalException.of(ApiCode.CHILD_DUPLICATE));
 
             assertThatThrownBy(() -> service.importRows(VICE, new ImportRequest(List.of(first, second), 1L)))
