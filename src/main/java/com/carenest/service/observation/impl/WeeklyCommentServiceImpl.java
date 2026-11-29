@@ -1093,7 +1093,7 @@ public class WeeklyCommentServiceImpl implements WeeklyCommentService {
             source = "LESSON_PLAN";
         } else {
             from = max(monday, cls.yearStart());
-            to = min(monday.plusDays(SCHOOL_WEEK_DAYS), cls.yearEnd());
+            to = lastSchoolDay(from, min(monday.plusDays(SCHOOL_WEEK_DAYS), cls.yearEnd()));
             source = "CALENDAR";
         }
         LocalDate today = rules.today();
@@ -1109,6 +1109,16 @@ public class WeeklyCommentServiceImpl implements WeeklyCommentService {
                 deadline,
                 today.isAfter(deadline),
                 unlockedUntil);
+    }
+
+    // Ngày học cuối trong khoảng theo lịch trường; cả khoảng không có ngày học thì giữ ngày cuối khoảng
+    private LocalDate lastSchoolDay(LocalDate from, LocalDate to) {
+        for (LocalDate d = to; !d.isBefore(from); d = d.minusDays(1)) {
+            if (rules.isSchoolDay(d)) {
+                return d;
+            }
+        }
+        return to;
     }
 
     // Ngày học thứ n sau ngày đã cho (bỏ thứ 7, CN, ngày nghỉ); không tìm thấy trong khoảng quét ⇒ ngày cuối đã xét

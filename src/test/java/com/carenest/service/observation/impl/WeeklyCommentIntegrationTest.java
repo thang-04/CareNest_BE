@@ -574,6 +574,47 @@ class WeeklyCommentIntegrationTest {
     }
 
     @Test
+    @DisplayName(
+            "OBS-29: lớp chưa có giáo án, cuối tuần nghỉ thì tuần kết thúc và mở từ ngày học cuối theo lịch trường")
+    void calendarWeekEndsOnLastSchoolDay() {
+        long yearId = jdbc.queryForObject("SELECT school_year_id FROM classrooms WHERE id = ?", Long.class, classA);
+        jdbc.update(
+                "INSERT INTO school_holidays (school_year_id, start_date, end_date, name) VALUES (?, ?, ?, 'Nghỉ')",
+                yearId,
+                WEEK.plusDays(3),
+                WEEK.plusDays(4));
+        // Thứ Ba: ngày học cuối là thứ Tư nên chưa mở
+        CLOCK.set(Instant.parse("2026-10-27T03:00:00Z"));
+        WeekOption before = service.getBoard(teacherA, classA, WEEK).week();
+        assertThat(before.openFrom()).isEqualTo(WEEK.plusDays(2));
+        assertThat(before.open()).isFalse();
+
+        CLOCK.set(Instant.parse("2026-10-28T03:00:00Z"));
+        WeeklyCommentBoardResponse board = service.getBoard(teacherA, classA, WEEK);
+        assertThat(board.week().source()).isEqualTo("CALENDAR");
+        assertThat(board.week().from()).isEqualTo(WEEK);
+        assertThat(board.week().to()).isEqualTo(WEEK.plusDays(2));
+        assertThat(board.week().open()).isTrue();
+        assertThat(board.canEdit()).isTrue();
+        // Hạn vẫn là ngày học đầu tiên sau tuần
+        assertThat(board.week().deadline()).isEqualTo(WEEK.plusDays(7));
+    }
+
+    @Test
+    @DisplayName("OBS-29: lớp chưa có giáo án, nghỉ cả tuần thì giữ tuần thứ Hai–thứ Sáu")
+    void calendarWeekFullyOffKeepsFriday() {
+        long yearId = jdbc.queryForObject("SELECT school_year_id FROM classrooms WHERE id = ?", Long.class, classA);
+        jdbc.update(
+                "INSERT INTO school_holidays (school_year_id, start_date, end_date, name) VALUES (?, ?, ?, 'Nghỉ')",
+                yearId,
+                WEEK,
+                WEEK.plusDays(4));
+        CLOCK.set(NOW);
+
+        assertThat(service.getBoard(teacherA, classA, WEEK).week().to()).isEqualTo(WEEK.plusDays(4));
+    }
+
+    @Test
     @DisplayName("OBS-29: việc sáng ngày học cuối tạo nháp còn thiếu, chạy lại không trùng, không đè bản cô đã sửa")
     void openWeekDraftJobIsIdempotent() {
         CLOCK.set(Instant.parse("2026-10-29T03:00:00Z"));
