@@ -366,6 +366,7 @@ jobs:
       CADDY_DIR: /data/thangnd/CAPSTONE/caddy
       SITE_FILE: carenest-auth-dev.caddy
       AUTH_DISCOVERY_URL: https://auth-dev.carenest.edu.vn/realms/carenest/.well-known/openid-configuration
+      CARENEST_PWA_ORIGIN: https://app-dev.carenest.edu.vn
       VPS_HOST: ${{ secrets.VPS_HOST }}
       VPS_PORT: ${{ secrets.VPS_PORT }}
       VPS_USER: ${{ secrets.VPS_USER }}
