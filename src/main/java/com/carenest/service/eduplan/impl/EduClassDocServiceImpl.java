@@ -1095,15 +1095,27 @@ public class EduClassDocServiceImpl implements EduClassDocService {
                             || (accessPolicy.isVicePrincipal(currentUser)
                                     && accessPolicy.hasPermission(
                                             currentUser, com.carenest.utils.enums.Permission.EDU_ACADEMIC_DUTY)));
-            Set<Long> branchGroups = branchView && !schoolwideBranch
-                    ? staffAssignmentService.findScopedTeamLeaderAgeGroupIds(currentUser.userId(), schoolYearId, today)
-                    : Set.of();
+            Set<Long> branchGroups = new LinkedHashSet<>(
+                    branchView && !schoolwideBranch
+                            ? staffAssignmentService.findScopedTeamLeaderAgeGroupIds(
+                                    currentUser.userId(), schoolYearId, today)
+                            : Set.of());
+            // EDU-98 (Tiền 30/11/2026): Tổ trưởng dạy lớp ở nhóm tuổi khác vẫn thấy lớp mình, nhóm cố định gồm cả nhóm
+            // lớp đó
+            Set<Long> taughtClasses = branchGroups.isEmpty()
+                    ? Set.of()
+                    : staffAssignmentService.findCurrentTeacherClassroomIds(currentUser.userId(), today);
             List<ClassroomInfoResponse> visible = schoolwideBranch || !branchGroups.isEmpty()
                     ? classroomService.findYearClassrooms(schoolYearId).stream()
                             .filter(cls -> schoolwideBranch
+                                    || taughtClasses.contains(cls.id())
                                     || (cls.ageGroupId() != null && branchGroups.contains(cls.ageGroupId())))
                             .toList()
                     : visibleClasses(currentUser, schoolYearId, today);
+            if (!schoolwideBranch)
+                visible.stream()
+                        .filter(cls -> taughtClasses.contains(cls.id()) && cls.ageGroupId() != null)
+                        .forEach(cls -> branchGroups.add(cls.ageGroupId()));
             List<ClassroomInfoResponse> classes = visible.stream()
                     .filter(c -> onlyClassId == null || onlyClassId.equals(c.id()))
                     .toList();

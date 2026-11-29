@@ -124,6 +124,23 @@ class EduBranchViewScopeTest {
         verify(classDocRepository).findAllByClassroomIdInOrderByIdAsc(List.of(2L));
     }
 
+    @Test
+    void teamLeaderAlsoSeesOwnClassOfAnotherAgeGroup() {
+        // EDU-98 (Tiền 30/11/2026): Tổ trưởng nhóm Nhỡ dạy lớp 3 (nhóm Lớn) vẫn thấy lớp mình, nhóm cố định gồm cả nhóm
+        // Lớn
+        var user = user(CareNestRole.TEACHER);
+        when(accessPolicy.canView(user)).thenReturn(true);
+        when(staffAssignmentService.findScopedTeamLeaderAgeGroupIds(user.userId(), YEAR, TODAY))
+                .thenReturn(Set.of(10L));
+        when(staffAssignmentService.findCurrentTeacherClassroomIds(user.userId(), TODAY))
+                .thenReturn(Set.of(3L));
+
+        var result = service.getBranchView(user, YEAR, null);
+
+        assertThat(result.classes()).extracting(item -> item.id()).containsExactly("1", "2", "3");
+        assertThat(result.fixedBranchAgeGroups()).containsExactly("ag-4", "ag-5");
+    }
+
     private static CurrentUser user(CareNestRole role) {
         return new CurrentUser(7L, "kc-7", "user", "Người xem", null, Set.of(role));
     }
