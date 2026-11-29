@@ -232,6 +232,7 @@ public class AttendanceServiceImpl implements AttendanceService {
                     healthEntryRepository
                             .findByClassroomIdInAndDateOrderByRecordedAtDescIdDesc(List.of(classId), day)
                             .stream()
+                            .filter(e -> !e.isMistaken())
                             .collect(Collectors.groupingBy(DailyHealthEntry::getChildId));
             Map<Long, LeaveTag> leaves =
                     leaveTags(children.stream().map(ClassChildResponse::id).collect(Collectors.toSet()), day, cls);

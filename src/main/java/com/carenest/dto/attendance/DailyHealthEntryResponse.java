@@ -26,7 +26,11 @@ public record DailyHealthEntryResponse(
         String notificationStatus,
         Long recordedBy,
         String recordedByName,
-        Instant recordedAt) {
+        Instant recordedAt,
+        Mistake mistake) {
+
+    /** Có giá trị khi lần ghi nhận bị đánh dấu ghi nhầm (HLT-22). */
+    public record Mistake(Long markedBy, String markedByName, Instant markedAt, String reason) {}
 
     public record Referral(
             String place, @JsonFormat(pattern = "HH:mm") LocalTime time, String escort, String escortPhone) {}

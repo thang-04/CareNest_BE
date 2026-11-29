@@ -56,6 +56,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -113,7 +114,42 @@ public class DailyHealthServiceImpl implements DailyHealthService {
                     entries,
                     handedOverAt,
                     contacts(childId),
-                    historyStatus(cls, childId));
+                    historyStatus(cls, childId),
+                    handedOverAt == null && day.equals(rules.today()) && canMarkIn(currentUser, cls, day));
+            log.info("{}|END", logPrefix);
+            return result;
+        } catch (RuntimeException ex) {
+            log.warn("{}|ERROR|type={}", logPrefix, ex.getClass().getSimpleName());
+            throw ex;
+        }
+    }
+
+    @Override
+    public DailyHealthEntryResponse markMistaken(CurrentUser currentUser, Long entryId, String reason) {
+        String logPrefix = LOG_PREFIX + "|markMistaken|userId=" + currentUser.userId() + "|entryId=" + entryId;
+        log.info("{}|START", logPrefix);
+        try {
+            DailyHealthEntry entry = entryRepository
+                    .findForUpdate(entryId)
+                    .orElseThrow(() -> GlobalException.of(ApiCode.HEALTH_ENTRY_NOT_FOUND));
+            ClassroomInfoResponse cls = classroomService
+                    .findClassroomInfo(entry.getClassroomId())
+                    .orElseThrow(() -> GlobalException.of(ApiCode.CLASS_NOT_FOUND));
+            if (!canMarkIn(currentUser, cls, entry.getDate())) {
+                throw GlobalException.of(ApiCode.CLASS_ACCESS_DENIED);
+            }
+            // HLT-22: chỉ trong ngày ghi và trước khi trả trẻ; ngày cũ được mở lại điểm danh cũng không
+            if (!entry.getDate().equals(rules.today()) || handedOverAt(entry.getChildId(), entry.getDate()) != null) {
+                throw GlobalException.of(ApiCode.HEALTH_MISTAKE_CLOSED);
+            }
+            if (entry.isMistaken()) {
+                throw GlobalException.of(ApiCode.HEALTH_ENTRY_ALREADY_MISTAKEN);
+            }
+            entry.markMistaken(currentUser.userId(), reason.trim(), rules.now());
+            if (entry.getObservation() == HealthObservation.NOTED) {
+                notifyCorrection(entry.getChildId(), entry.getDate());
+            }
+            DailyHealthEntryResponse result = toViews(List.of(entry)).getFirst();
             log.info("{}|END", logPrefix);
             return result;
         } catch (RuntimeException ex) {
@@ -182,7 +218,7 @@ public class DailyHealthServiceImpl implements DailyHealthService {
                     && entryRepository
                             .findByChildIdAndDateOrderByRecordedAtDescIdDesc(request.childId(), request.date())
                             .stream()
-                            .noneMatch(e -> e.getObservation() == HealthObservation.NOTED);
+                            .noneMatch(e -> !e.isMistaken() && e.getObservation() == HealthObservation.NOTED);
             DailyHealthEntry entry = entryRepository.save(DailyHealthEntry.builder()
                     .requestId(request.requestId())
                     .childId(request.childId())
@@ -265,8 +301,10 @@ public class DailyHealthServiceImpl implements DailyHealthService {
                     recordRepository.findByClassroomIdInAndDate(classIds, date).stream()
                             .filter(r -> r.getStatus() == AttendanceStatus.PRESENT)
                             .collect(Collectors.groupingBy(AttendanceRecord::getClassroomId));
-            List<DailyHealthEntryResponse> dayEntries =
-                    toViews(entryRepository.findByClassroomIdInAndDateOrderByRecordedAtDescIdDesc(classIds, date));
+            List<DailyHealthEntryResponse> dayEntries = toViews(
+                    entryRepository.findByClassroomIdInAndDateOrderByRecordedAtDescIdDesc(classIds, date).stream()
+                            .filter(e -> !e.isMistaken())
+                            .toList());
             Map<Long, Set<Long>> childrenByClass = enrollmentService.findChildIdsInClassrooms(classIds, date);
             Set<Long> childIds = childrenByClass.values().stream()
                     .flatMap(Collection::stream)
@@ -376,7 +414,8 @@ public class DailyHealthServiceImpl implements DailyHealthService {
                     toViews(entries),
                     handedOverAt(childId, date),
                     contacts(childId),
-                    historyStatus(cls, childId));
+                    historyStatus(cls, childId),
+                    false);
             log.info("{}|END", logPrefix);
             return result;
         } catch (RuntimeException ex) {
@@ -457,6 +496,31 @@ public class DailyHealthServiceImpl implements DailyHealthService {
                 childId);
     }
 
+    // Thông báo đính chính không chứa triệu chứng, cùng nguyên tắc với thông báo "cần lưu ý"
+    private void notifyCorrection(Long childId, LocalDate date) {
+        List<Long> guardians = guardianChildLinkService.findLinksOfChild(childId).stream()
+                .map(GuardianLinkResponse::userId)
+                .toList();
+        if (guardians.isEmpty()) {
+            return;
+        }
+        notificationService.notifyUsers(
+                guardians,
+                NotificationType.DAILY_HEALTH_NOTED,
+                "Đính chính ghi nhận sức khỏe của bé",
+                "Một ghi nhận sức khỏe của bé ngày "
+                        + DateTimeFormatter.ofPattern("dd/MM/yyyy").format(date)
+                        + " là ghi nhầm. Mở ứng dụng để xem thông tin hiện tại.",
+                childId);
+    }
+
+    // Mọi giáo viên được ghi sức khỏe của lớp ngày đó, không riêng người đã ghi
+    private boolean canMarkIn(CurrentUser user, ClassroomInfoResponse cls, LocalDate date) {
+        return cls.yearStatus() == SchoolYearStatus.ACTIVE
+                && user.hasPermission(Permission.DAILY_HEALTH_RECORD)
+                && rules.canRecordDay(user, cls, date);
+    }
+
     private boolean isPresent(Long childId, Long classId, LocalDate date) {
         return recordRepository.findByChildIdInAndDate(List.of(childId), date).stream()
                 .anyMatch(r -> r.getClassroomId().equals(classId) && r.getStatus() == AttendanceStatus.PRESENT);
@@ -471,8 +535,10 @@ public class DailyHealthServiceImpl implements DailyHealthService {
     }
 
     private List<DailyHealthEntryResponse> toViews(List<DailyHealthEntry> entries) {
-        Map<Long, String> names = accountService.findFullNames(
-                entries.stream().map(DailyHealthEntry::getRecordedBy).collect(Collectors.toSet()));
+        Map<Long, String> names = accountService.findFullNames(entries.stream()
+                .flatMap(e -> Stream.of(e.getRecordedBy(), e.getMistakenBy()))
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet()));
         return entries.stream()
                 .map(e -> new DailyHealthEntryResponse(
                         e.getId(),
@@ -495,7 +561,14 @@ public class DailyHealthServiceImpl implements DailyHealthService {
                         e.getNotificationStatus(),
                         e.getRecordedBy(),
                         names.get(e.getRecordedBy()),
-                        e.getRecordedAt()))
+                        e.getRecordedAt(),
+                        e.isMistaken()
+                                ? new DailyHealthEntryResponse.Mistake(
+                                        e.getMistakenBy(),
+                                        names.get(e.getMistakenBy()),
+                                        e.getMistakenAt(),
+                                        e.getMistakenReason())
+                                : null))
                 .toList();
     }
 
@@ -518,8 +591,8 @@ public class DailyHealthServiceImpl implements DailyHealthService {
             // Danh sách xếp mới nhất trước: lấy lần ghi nhận đầu tiên của mỗi trẻ / ngày
             Map<String, ChildDaySigns> latest = new LinkedHashMap<>();
             if (!childIds.isEmpty()) {
-                entryRepository
-                        .findByChildIdInAndDateBetweenOrderByRecordedAtDescIdDesc(childIds, from, to)
+                entryRepository.findByChildIdInAndDateBetweenOrderByRecordedAtDescIdDesc(childIds, from, to).stream()
+                        .filter(e -> !e.isMistaken())
                         .forEach(e -> latest.putIfAbsent(
                                 e.getChildId() + "|" + e.getDate(),
                                 new ChildDaySigns(
@@ -545,8 +618,8 @@ public class DailyHealthServiceImpl implements DailyHealthService {
         try {
             List<ChildHealthEntry> result = new ArrayList<>();
             if (!childIds.isEmpty()) {
-                entryRepository
-                        .findByChildIdInAndDateBetweenOrderByRecordedAtDescIdDesc(childIds, from, to)
+                entryRepository.findByChildIdInAndDateBetweenOrderByRecordedAtDescIdDesc(childIds, from, to).stream()
+                        .filter(e -> !e.isMistaken())
                         .forEach(e -> result.add(new ChildHealthEntry(
                                 e.getChildId(),
                                 e.getClassroomId(),

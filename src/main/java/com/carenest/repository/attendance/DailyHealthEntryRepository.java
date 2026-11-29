@@ -1,11 +1,13 @@
 package com.carenest.repository.attendance;
 
 import com.carenest.entity.attendance.DailyHealthEntry;
+import jakarta.persistence.LockModeType;
 import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 
 public interface DailyHealthEntryRepository extends JpaRepository<DailyHealthEntry, Long> {
@@ -17,6 +19,11 @@ public interface DailyHealthEntryRepository extends JpaRepository<DailyHealthEnt
     Integer lockRequest(Long recordedBy, String requestId);
 
     Optional<DailyHealthEntry> findByRecordedByAndRequestId(Long recordedBy, String requestId);
+
+    // Khóa dòng: hai cô cùng đánh dấu thì người sau thấy dòng đã được đánh dấu
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT e FROM DailyHealthEntry e WHERE e.id = :id")
+    Optional<DailyHealthEntry> findForUpdate(Long id);
 
     List<DailyHealthEntry> findByChildIdAndDateOrderByRecordedAtDescIdDesc(Long childId, LocalDate date);
 

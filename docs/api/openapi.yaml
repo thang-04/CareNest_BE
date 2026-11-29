@@ -5046,6 +5046,31 @@ paths:
           description: Created
       tags:
       - daily-health-controller
+  /api/daily-health-entries/{entryId}/mistake:
+    post:
+      operationId: markMistaken
+      parameters:
+      - in: path
+        name: entryId
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DailyHealthMistakeRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ResponseJsonDailyHealthEntryResponse"
+          description: OK
+      tags:
+      - daily-health-controller
   /api/daily-health/overview:
     get:
       operationId: getOverview
@@ -13268,6 +13293,8 @@ components:
     ChildDay:
       type: object
       properties:
+        canMarkMistake:
+          type: boolean
         canRecord:
           type: boolean
         childId:
@@ -15259,6 +15286,8 @@ components:
         id:
           type: integer
           format: int64
+        mistake:
+          $ref: "#/components/schemas/Mistake"
         note:
           type: string
         notificationStatus:
@@ -15293,6 +15322,15 @@ components:
             - OTHER
         temperature:
           type: number
+    DailyHealthMistakeRequest:
+      type: object
+      properties:
+        reason:
+          type: string
+          maxLength: 300
+          minLength: 0
+      required:
+      - reason
     DailyHealthRequest:
       type: object
       properties:
@@ -21588,6 +21626,19 @@ components:
         updatedAt:
           type: string
           format: date-time
+    Mistake:
+      type: object
+      properties:
+        markedAt:
+          type: string
+          format: date-time
+        markedBy:
+          type: integer
+          format: int64
+        markedByName:
+          type: string
+        reason:
+          type: string
     MovedTo:
       type: object
       properties:

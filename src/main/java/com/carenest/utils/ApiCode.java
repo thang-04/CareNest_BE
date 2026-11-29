@@ -565,6 +565,9 @@ public enum ApiCode {
             5041, HttpStatus.FORBIDDEN, "Chỉ giáo viên phụ trách lớp của trẻ được sửa và duyệt giải thích xu hướng"),
     // Ngày đo, ngày khám thứ 2–6 trẻ có điểm danh vắng (HLT-01, user chốt 2026-11-24)
     HEALTH_CHILD_ABSENT(5042, HttpStatus.CONFLICT, "Trẻ vắng ngày {0} (điểm danh). Nhập khi trẻ có mặt."),
+    HEALTH_ENTRY_NOT_FOUND(5043, HttpStatus.NOT_FOUND, "Không tìm thấy lần ghi nhận sức khỏe"),
+    HEALTH_ENTRY_ALREADY_MISTAKEN(5044, HttpStatus.CONFLICT, "Lần ghi nhận này đã được đánh dấu ghi nhầm"),
+    HEALTH_MISTAKE_CLOSED(5045, HttpStatus.CONFLICT, "Chỉ đánh dấu ghi nhầm trong ngày ghi và trước khi trả trẻ"),
 
     // ========== 60xx DINH DƯỠNG (BÁO ĂN & SỔ BÁO ĂN) ==========
     MEAL_SESSION_NOT_SERVED(6001, HttpStatus.BAD_REQUEST, "Bữa ăn không thuộc nhóm tuổi của lớp, chọn lại bữa ăn"),
