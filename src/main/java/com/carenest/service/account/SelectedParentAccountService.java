@@ -5,6 +5,8 @@ import com.carenest.security.CurrentUser;
 import java.util.List;
 
 public interface SelectedParentAccountService {
+    void checkManageScope(CurrentUser actor, Long childId);
+
     List<ChildGuardianResponse> candidates(CurrentUser actor, Long childId);
 
     Long selectedAccountId(CurrentUser actor, Long childId);
@@ -22,5 +24,6 @@ public interface SelectedParentAccountService {
             String fullName,
             String username,
             boolean newAccount,
-            com.carenest.utils.enums.SmsStatus smsStatus) {}
+            com.carenest.utils.enums.SmsStatus smsStatus,
+            String credential) {}
 }

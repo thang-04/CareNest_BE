@@ -1,5 +1,20 @@
 # Module — child
 
+## Đồng bộ BR bổ sung 27/11/2026
+
+- CP-22/GEN-01 theo file yêu cầu ngoài repo: HT/PHT còn phân công đọc danh sách, hồ sơ, khai báo, lịch sử, ảnh trẻ/PH và tài khoản PH toàn trường. Đọc dùng `CampusAccessPolicy.canReadAllCampuses`, ghi vẫn theo campus quản lý; không tái sử dụng cờ đọc làm cờ ghi.
+- Tổng quan tài khoản PH yêu cầu vai trò quản lý đang có phân công; GV được cấp thêm mã API vẫn không được đọc bảng tài khoản. `canManage` của từng trẻ giữ phạm vi ghi cũ.
+- CP-21: `POST /parent-accounts/{userId}/temporary-password` trả `userId`, `username`, `smsStatus`; mật khẩu chỉ gửi qua SMS đang cấu hình với purpose `PASSWORD_RESET`. Không trả mật khẩu; lỗi SMS trả FAILED, không báo đã gửi thành công.
+- Xem [plan 27/11](../plans/active/2026-11-27-br-read-scope-parent-password.md) để đối chiếu nguồn và kiểm chứng.
+
+## Đối chiếu BR ngày 26/11/2026
+
+- CP-06/CP-13 của bản BR ngoài repo được kiểm tại tiếp nhận và nhập file. Hồ sơ trùng trẻ đã nghỉ trả 409 `CHILD_DUPLICATE_LEFT`; preview nhập file xếp dòng đó vào lỗi và hướng dẫn mở lại hồ sơ cũ.
+- CP-17 bổ sung `PUT /children/{childId}/photo` và `PUT /children/{childId}/guardian-photos/{guardianId}`, multipart `photo` và `reason`. Cần `CHILD_PROFILE_EDIT`, phạm vi quản lý trẻ và lý do tối đa 300 ký tự. Giáo viên phải qua luồng yêu cầu sửa hồ sơ, trẻ đã nghỉ bị chặn. Response là `ChildViewResponse`.
+- Thay ảnh dùng khóa dòng trẻ trong cùng giao dịch với metadata và lịch sử UPDATED. Lịch sử ghi “Ảnh của trẻ” hoặc “Ảnh phụ huynh n”. Object mới được dọn khi rollback, object cũ được dọn sau commit. Danh sách trẻ thêm `photoMissing` khi thiếu ảnh trẻ hoặc bất kỳ phụ huynh nào.
+- Kết quả tiếp nhận và kích hoạt tài khoản thêm `credential`, nhận `ACTIVATION_CODE`, `TEMPORARY_PASSWORD` hoặc null khi chỉ liên kết tài khoản đã có. FE dùng trường này để hiển thị đúng loại thông tin đã gửi.
+- Lỗi ngày sinh khi sửa hồ sơ ghi ngày đầu tiên đi học theo định dạng dd/MM/yyyy.
+
 Feature: `child` (trong `controller/`, `service/`, `repository/`, ... — `docs/architecture/PACKAGE_STRUCTURE.md`) · Status: đang làm (bảng scope)
 
 ## Mục đích
@@ -97,6 +112,8 @@ Thay đổi enrollment ảnh hưởng điểm danh/suất ăn ⇒ `docs/business
 
 User duyệt thêm ảnh tùy chọn của trẻ và từng ChildGuardian trong cùng request tiếp nhận; không ghi đè ảnh tài khoản. POST /children/enrollments giữ JSON, nhận thêm multipart payload JSON + childPhoto/guardianPhoto0..2 (JPEG/PNG/WEBP ≤2 MiB). V68 lưu metadata nullable, tệp private S3 qua `FileStorage` loại `CHILD_AVATAR` (thư mục `avatars/children/`, spec 017; giới hạn theo cấu hình kho). GET /children/{id}/photo và /children/{id}/guardian-photos/{guardianId} kiểm phạm vi đọc; PHT còn phân công đọc mọi campus theo AUTH-20 kể cả trẻ chờ xếp lớp. GET /children/{id}/profile trả child view để Web mở lại hồ sơ; thông tin quản trị tài khoản/SMS chỉ có khi người đọc quản lý tài khoản ở đúng campus. Không bổ sung PUT sửa hồ sơ trong task này. Chi tiết: specs/012-child-enrollment-photos/contracts/enrollment-photos.md. Spec 017: thêm `GET /children/{id}/photo/url`, `/children/{id}/guardian-photos/{guardianId}/url` trả liên kết S3 có hạn 15 phút (cùng quyền), xem `docs/system/EDUCATION_MEDIA_S3.md`.
 
+**26/11/2026 (G94-180/CHD-15):** ảnh của trẻ và ảnh từng phụ huynh thành **bắt buộc** khi tiếp nhận qua API. `ChildEnrollmentServiceImpl.enrollWithPhotos` kiểm sau `validatePhotos` (400 ô `photo`, `guardians.{i}.photo`); endpoint JSON gọi cùng đường với ảnh rỗng nên luôn báo thiếu ảnh. `enroll()` không kiểm ảnh, chỉ dùng nội bộ và kiểm thử. Nhập Excel không bắt buộc ảnh.
+
 ## Thiết kế chọn người nhận tài khoản — 05/11/2026
 
 User yêu cầu chọn một guardian làm người nhận tài khoản, form kích hoạt ngay khi lưu, Excel sau nhập ở màn quản lý tài khoản. Không lọc bỏ guardian gốc hoặc ảnh/người đón. Đây là thiết kế chưa implement, plan `docs/plans/completed/2026-11-05-selected-parent-account.md`, Spec013; luồng source hiện tại vẫn tạo/kích hoạt cả danh sách. Các endpoint import/pending/activation FE hiện khai nhưng BE chưa có phải được triển khai/kiểm scope nếu duyệt thay đổi.
@@ -125,3 +142,18 @@ Plan `docs/plans/completed/2026-11-25-test-log-round-2.md` (G94-180/CHD-03, user
 - Sĩ số (`EnrollmentRepository.countOccupyingFrom`, dùng ở xếp / chuyển lớp, tiếp nhận và danh sách lớp xếp được): trẻ có `scheduled_leave_on` ≤ ngày vào lớp không tính.
 - Xếp / chuyển lớp (`POST /children/{id}/placement`): trẻ có lịch nghỉ mà ngày vào lớp mới ≥ ngày nghỉ ⇒ lỗi ô `effectiveDate` "Trẻ nghỉ học từ dd/MM/yyyy. Hủy lịch nghỉ trước khi xếp lớp từ ngày này".
 - Test: `ChildRecordServiceImplTest`, `ChildRecordIntegrationTest`, `ScheduledLeaveJobIntegrationTest`, `WithdrawNewYearBoardIntegrationTest`, `ChildEnrollmentControllerTest`.
+
+## Năm học của trẻ cho App phụ huynh — 25/11/2026
+
+- `GET /children/{childId}/school-years` (TBD-4, `ChildSchoolYearController` → `ChildSchoolYearService`, `hasRole('PARENT')`): các năm trẻ có học lớp, mới trước, `{ schoolYearId, name, startDate, endDate, status, className }`. Chỉ phụ huynh liên kết (AUTH-04, khác ⇒ 403 `4108`). Lớp theo năm = lớp vào sau cùng trong năm (enrollment), rồi lớp xếp năm mới (`class_placements` PROMOTE/STAY), rồi lớp của `planned_admissions` PENDING/PLACED. Năm PLANNED chỉ hiện từ ngày mở chuẩn bị (CFG-YR-05); không có lớp đích (ra trường, nghỉ) ⇒ không có năm đó.
+- `requireChildYear` (dùng ở module khác để lọc dữ liệu phụ huynh theo năm): năm không thấy được ⇒ 404 `SCHOOL_YEAR_NOT_FOUND` (2001). Test: `ChildSchoolYearIntegrationTest`.
+
+
+## Đối chiếu BR bổ sung 36–78 ngày 27/11/2026
+
+- GEN-02: CHILD_ENROLL, CHILD_PROFILE_EDIT, CHILD_PLACEMENT và PARENT_ACCOUNT_MANAGE hỗ trợ SCHOOL, campus được chỉ định, hoặc phân công mặc định qua CampusAccessPolicy.canEditCampus. Vẫn cần phân công đang hiệu lực; giáo viên chỉ gửi đề xuất trong lớp mình, không nhận phạm vi SCHOOL/pinned cho CHILD_PROFILE_EDIT.
+- Người nhận thông báo yêu cầu sửa hồ sơ/đổi số dùng cùng quyền và phạm vi với quyền duyệt (CampusPermissionRecipients), kể cả PHT được giao sang campus khác. ParentAccountRowResponse có canManage cho dashboard; quyền đọc toàn trường không cấp thêm quyền ghi.
+- CP-03: tiếp nhận form/import/năm sau kiểm từ đủ3 tới72 tháng tròn tại ngày tiếp nhận bằng ChronoUnit.MONTHS. Không giữ mốc2018; sửa/mở lại không kiểm giới hạn tuổi. Ngày sinh vẫn không sau hôm nay.
+- CP-21: gửi lại mã cần xác nhận; ActivationCodeResponse chỉ có userId, username, smsStatus, expiresAt. Mã chỉ gửi SMS, không trả API, không có phiếu/in. SMS đổi số được gửi qua gateway đang cấu hình; thông báo người gửi sau kết quả SMS, không báo thành công trước khi gửi.
+- CP-17: thay ảnh giữ hành động UPDATED, nội dung ghi Đổi ảnh của trẻ/phụ huynh. FE thêm nhãn Thiếu ảnh.
+- Chi tiết và kiểm chứng: docs/plans/active/2026-11-27-br-follow-up-36-75.md.

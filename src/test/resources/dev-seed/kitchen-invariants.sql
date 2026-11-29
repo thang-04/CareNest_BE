@@ -110,3 +110,11 @@ WHERE s.disposed_at IS NOT NULL AND s.disposed_at < s.sampled_at + INTERVAL '24 
 UNION ALL
 SELECT 'food_sample_in_future', count(*) FROM food_samples s
 WHERE s.sampled_at > now() OR s.disposed_at > now() OR s.approved_at > now() OR s.disposal_approved_at > now()
+UNION ALL
+-- Định mức seed có cơ cấu áp dụng P:L:G (NUT-28): đủ ba số, tổng 100, mỗi số trong khoảng của chính phiên bản
+SELECT 'meal_config_applied_structure_invalid', count(*) FROM age_group_meal_configs c
+WHERE c.applied_protein_pct IS NULL OR c.applied_lipid_pct IS NULL OR c.applied_glucid_pct IS NULL
+   OR c.applied_protein_pct + c.applied_lipid_pct + c.applied_glucid_pct <> 100
+   OR c.applied_protein_pct NOT BETWEEN c.protein_pct_min AND c.protein_pct_max
+   OR c.applied_lipid_pct NOT BETWEEN c.lipid_pct_min AND c.lipid_pct_max
+   OR c.applied_glucid_pct NOT BETWEEN c.glucid_pct_min AND c.glucid_pct_max

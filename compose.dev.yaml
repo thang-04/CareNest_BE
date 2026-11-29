@@ -72,6 +72,7 @@ services:
       KEYCLOAK_ISSUER_URI: https://auth-dev.carenest.edu.vn/realms/carenest
       KEYCLOAK_JWK_SET_URI: http://127.0.0.1:18322/realms/carenest/protocol/openid-connect/certs
       KEYCLOAK_AUDIENCE: carenest-api
+      CARENEST_MOBILE_CLIENT_IDS: carenest-mobile,carenest-pwa
       KEYCLOAK_BASE_URL: http://127.0.0.1:18322
       KEYCLOAK_ADMIN_CLIENT_SECRET: ${KEYCLOAK_ADMIN_CLIENT_SECRET}
       KEYCLOAK_ACTIONS_EMAIL_ENABLED: "true"

@@ -175,6 +175,7 @@ class ChildRecordServiceImplTest {
         enrollment = Enrollment.start(CHILD_ID, CLASS_ID, LocalDate.of(2026, 9, 1));
         given(childRepository.findById(CHILD_ID)).willReturn(Optional.of(child));
         given(policy.managesWholeSchool(PRINCIPAL)).willReturn(true);
+        given(policy.canEditCampus(eq(PRINCIPAL), any(), eq(CAMPUS_ID))).willReturn(true);
         given(enrollmentRepository.findActiveByChildIdIn(List.of(CHILD_ID), TODAY))
                 .willReturn(List.of(enrollment));
         given(enrollmentRepository.findOpenByChildId(CHILD_ID, TODAY)).willReturn(List.of(enrollment));
@@ -905,6 +906,12 @@ class ChildRecordServiceImplTest {
                         ex -> assertThat(ex.getFieldErrors())
                                 .extracting(FieldErrorResponse::field)
                                 .contains("dateOfBirth", "guardians"));
+        assertThatThrownBy(() -> service.prepareEdit(PRINCIPAL, CHILD_ID, request))
+                .isInstanceOfSatisfying(
+                        GlobalException.class,
+                        ex -> assertThat(ex.getFieldErrors())
+                                .contains(new FieldErrorResponse(
+                                        "dateOfBirth", "Ngày sinh không được sau ngày đầu tiên đi học (01/09/2026)")));
     }
 
     @Test
