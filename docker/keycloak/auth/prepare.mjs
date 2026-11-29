@@ -5,10 +5,25 @@ import { createPwaClient } from './pwa-client.mjs';
 
 export function createAuthRealm(base, { pwaOrigin } = {}) {
   const realm = structuredClone(base);
-  if (realm.clients.some((client) => client.clientId === 'carenest-auth-gateway')) {
+  if (realm.clients.some((client) => ['carenest-auth-gateway', 'carenest-mobile-gateway'].includes(client.clientId))) {
     throw new Error('Gateway client already exists in the base realm; inspect before replacing it');
   }
   realm.emailTheme = 'carenest-auth';
+  realm.clients.push({
+    clientId: 'carenest-mobile-gateway', name: 'CareNest private Mobile auth gateway',
+    enabled: false, protocol: 'openid-connect', publicClient: false,
+    clientAuthenticatorType: 'client-secret', secret: '${KEYCLOAK_MOBILE_AUTH_GATEWAY_CLIENT_SECRET}',
+    standardFlowEnabled: false, implicitFlowEnabled: false,
+    directAccessGrantsEnabled: true, serviceAccountsEnabled: false,
+    redirectUris: [], webOrigins: [],
+    protocolMappers: [{
+      name: 'carenest-api-audience', protocol: 'openid-connect', protocolMapper: 'oidc-audience-mapper',
+      consentRequired: false, config: {
+        'included.custom.audience': 'carenest-api', 'id.token.claim': 'false',
+        'access.token.claim': 'true', 'introspection.token.claim': 'true',
+      },
+    }],
+  });
   realm.clients.push({
     clientId: 'carenest-auth-gateway', name: 'CareNest private Web auth gateway',
     enabled: false, protocol: 'openid-connect', publicClient: false,

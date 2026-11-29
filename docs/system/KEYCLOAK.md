@@ -114,7 +114,7 @@ Dùng để hiểu cấu hình, hoặc dựng môi trường không có file imp
 
 ## 5. Lấy token và gọi API (dev)
 
-Chỉ dev: password grant qua client `carenest-dev`. Web/Mobile thật dùng Authorization Code + PKCE, không gửi mật khẩu qua app.
+Chỉ dev: password grant trực tiếp qua public client `carenest-dev`. Bản Web/Mobile PKCE cũ vẫn dùng Authorization Code + PKCE. Form Mobile mới (ADR-0027) gửi mật khẩu qua HTTPS tới BE gateway riêng; BE dùng confidential client `carenest-mobile-gateway` đã bootstrap. Không bật Direct Grant trên public client `carenest-mobile` và không đưa client secret vào App.
 
 PowerShell:
 
