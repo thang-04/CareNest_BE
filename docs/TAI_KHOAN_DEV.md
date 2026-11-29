@@ -14,8 +14,8 @@
 | --- | --- | --- | --- | --- | --- | --- |
 | Hoàng Công Lâm | `admin` | lam.hoangcong@thuonghong.carenest.edu.vn | ADMIN | Quản trị hệ thống | — |  |
 | Hoàng Minh Tuyết | `principal` | tuyet.hoangminh@thuonghong.carenest.edu.vn | PRINCIPAL | Hiệu trưởng | Toàn trường |  |
-| Lê Thị Tâm | `viceprincipal` | tam.lethi@thuonghong.carenest.edu.vn | VICE_PRINCIPAL | Phó hiệu trưởng phụ trách dinh dưỡng – Cơ sở 1 | Cơ sở 1 | được cấp thêm quyền NUTRITION_MANAGE; được cấp thêm quyền MENU_MANAGE; được cấp thêm quyền STOCK_MANAGE; được cấp thêm quyền FOOD_SAFETY_APPROVE |
-| Bùi Thị Phương | `0376860053` | phuong.buithi@thuonghong.carenest.edu.vn | VICE_PRINCIPAL | Phó hiệu trưởng phụ trách chuyên môn – Cơ sở 2 | Cơ sở 2 | được cấp thêm quyền STOCK_MANAGE; được cấp thêm quyền FOOD_SAFETY_APPROVE |
+| Lê Thị Tâm | `viceprincipal` | tam.lethi@thuonghong.carenest.edu.vn | VICE_PRINCIPAL | Phó hiệu trưởng phụ trách dinh dưỡng – Cơ sở 1 | Cơ sở 1 | được cấp thêm quyền NUTRITION_MANAGE; được cấp thêm quyền MENU_MANAGE; được cấp thêm quyền STOCK_MANAGE; được cấp thêm quyền FOOD_SAFETY_APPROVE; được cấp thêm quyền MEAL_COUNT_CONFIRM |
+| Bùi Thị Phương | `0376860053` | phuong.buithi@thuonghong.carenest.edu.vn | VICE_PRINCIPAL | Phó hiệu trưởng phụ trách chuyên môn – Cơ sở 2 | Cơ sở 2 | bị bớt quyền MEAL_COUNT_CONFIRM |
 | Kiều Thu Nga | `0343484905` | nga.kieuthu@thuonghong.carenest.edu.vn | TEACHER | Giáo viên chủ nhiệm Lớp Nhà trẻ 1, tổ trưởng chuyên môn | Lớp Nhà trẻ 1 (chủ nhiệm); Tổ trưởng ag-2 |  |
 | Nguyễn Thu Mai | `0961275843` | mai.nguyenthu@thuonghong.carenest.edu.vn | TEACHER | Giáo viên Lớp Nhà trẻ 1 | Lớp Nhà trẻ 1 |  |
 | Lê Mai Tuyết | `0934952716` | tuyet.lemai@thuonghong.carenest.edu.vn | TEACHER | Giáo viên chủ nhiệm Lớp Mầm 1 | Lớp Mầm 1 (chủ nhiệm) |  |

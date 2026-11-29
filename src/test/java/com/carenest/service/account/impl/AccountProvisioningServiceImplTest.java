@@ -37,6 +37,7 @@ import com.carenest.service.account.AuthStateStore;
 import com.carenest.service.account.PermissionService;
 import com.carenest.service.child.EnrollmentService;
 import com.carenest.service.child.GuardianChildLinkService;
+import com.carenest.service.organization.CampusService;
 import com.carenest.service.organization.StaffAssignmentService;
 import com.carenest.utils.ApiCode;
 import com.carenest.utils.enums.CareNestRole;
@@ -77,6 +78,7 @@ class AccountProvisioningServiceImplTest {
     private final GuardianChildLinkService guardianChildLinkService = mock(GuardianChildLinkService.class);
     private final EnrollmentService enrollmentService = mock(EnrollmentService.class);
     private final PermissionService permissionService = mock(PermissionService.class);
+    private final CampusService campusService = mock(CampusService.class);
     private final AccountProvisioningServiceImpl service = new AccountProvisioningServiceImpl(
             userAccountRepository,
             identityProviderClient,
@@ -94,10 +96,13 @@ class AccountProvisioningServiceImplTest {
             guardianChildLinkService,
             enrollmentService,
             permissionService,
+            campusService,
             Clock.fixed(Instant.parse("2026-10-17T03:00:00Z"), ZoneOffset.UTC));
 
     @BeforeEach
     void setUpRepository() {
+        // Mặc định trường 2 điểm trường, chưa có PHT nào: còn chỗ cho PHT mới
+        given(campusService.countActiveCampuses()).willReturn(2L);
         given(userAccountRepository.saveAndFlush(any())).willAnswer(invocation -> {
             UserAccount account = invocation.getArgument(0);
             ReflectionTestUtils.setField(account, "id", 42L);
@@ -1102,5 +1107,63 @@ class AccountProvisioningServiceImplTest {
         assertThatThrownBy(() -> service.resetTemporaryPassword(PRINCIPAL, 42L, "New-Temp-1"))
                 .extracting("apiCode")
                 .isEqualTo(ApiCode.PASSWORD_RESET_SESSION_REVOKE_FAILED);
+    }
+
+    @Test
+    @DisplayName("AUTH-02: đủ PHT đang hoạt động bằng số điểm trường ⇒ không tạo thêm PHT, chưa đụng Keycloak")
+    void rejectsViceAccountWhenEveryCampusHasOne() {
+        given(staffAssignmentService.resolveCampusId(StaffRole.VICE_PRINCIPAL, 5L, null))
+                .willReturn(5L);
+        given(userAccountRepository.countByPrimaryRoleAndStatus(CareNestRole.VICE_PRINCIPAL, UserStatus.ACTIVE))
+                .willReturn(2L);
+
+        assertThatThrownBy(() -> service.createAccount(
+                        PRINCIPAL,
+                        new CreateAccountRequest(
+                                "0912000001",
+                                "PHT C",
+                                "pht.c@example.test",
+                                CareNestRole.VICE_PRINCIPAL,
+                                "Temp-Pass-1",
+                                new StaffAssignmentScopeRequest(5L, null),
+                                null)))
+                .extracting("apiCode")
+                .isEqualTo(ApiCode.VICE_PRINCIPAL_LIMIT_REACHED);
+        verify(identityProviderClient, never()).createUser(any());
+    }
+
+    @Test
+    @DisplayName("AUTH-02: đủ PHT ⇒ không đổi GV sang PHT; tạo GV vẫn được")
+    void rejectsRoleChangeToViceWhenEveryCampusHasOne() {
+        givenStaff(42L, CareNestRole.TEACHER);
+        given(staffAssignmentService.resolveCampusId(StaffRole.VICE_PRINCIPAL, 5L, null))
+                .willReturn(5L);
+        given(userAccountRepository.countByPrimaryRoleAndStatus(CareNestRole.VICE_PRINCIPAL, UserStatus.ACTIVE))
+                .willReturn(2L);
+
+        assertThatThrownBy(() -> service.changeStaffRole(
+                        PRINCIPAL,
+                        42L,
+                        new ChangeStaffRoleRequest(
+                                CareNestRole.VICE_PRINCIPAL, new StaffAssignmentScopeRequest(5L, null))))
+                .extracting("apiCode")
+                .isEqualTo(ApiCode.VICE_PRINCIPAL_LIMIT_REACHED);
+        verify(identityProviderClient, never()).assignRealmRole(anyString(), anyString());
+    }
+
+    @Test
+    @DisplayName("AUTH-02: đủ PHT ⇒ không mở khóa PHT cũ; khóa PHT vẫn được")
+    void rejectsViceReactivationWhenEveryCampusHasOne() {
+        UserAccount vice = UserAccount.create(KC_ID, "0912000009", null, "PHT cũ", CareNestRole.VICE_PRINCIPAL);
+        ReflectionTestUtils.setField(vice, "id", 42L);
+        vice.changeStatus(UserStatus.INACTIVE);
+        given(userAccountRepository.findById(42L)).willReturn(Optional.of(vice));
+        given(userAccountRepository.countByPrimaryRoleAndStatus(CareNestRole.VICE_PRINCIPAL, UserStatus.ACTIVE))
+                .willReturn(2L);
+
+        assertThatThrownBy(() -> service.updateAccountStatus(PRINCIPAL, 42L, UserStatus.ACTIVE))
+                .extracting("apiCode")
+                .isEqualTo(ApiCode.VICE_PRINCIPAL_LIMIT_REACHED);
+        verify(identityProviderClient, never()).setUserEnabled(anyString(), eq(true));
     }
 }

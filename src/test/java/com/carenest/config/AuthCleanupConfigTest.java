@@ -16,7 +16,8 @@ class AuthCleanupConfigTest {
         var store = mock(AuthStateStore.class);
         var auth = mock(AuthService.class);
         Instant now = Instant.parse("2026-10-12T00:00:00Z");
-        var cleanup = new AuthCleanupConfig(properties, store, auth, Clock.fixed(now, ZoneOffset.UTC));
+        var cleanup = new AuthCleanupConfig(
+                properties, store, auth, Clock.fixed(now, ZoneOffset.UTC), new ParentRecoveryProperties(null));
         cleanup.removeExpiredAuthState();
         verifyNoInteractions(store, auth);
         when(properties.enabled()).thenReturn(true);

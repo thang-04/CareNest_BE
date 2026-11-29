@@ -46,4 +46,7 @@ public interface CampusService {
 
     /** Trạng thái điểm trường cho module khác (tiếp nhận trẻ chỉ vào điểm trường đang hoạt động); không có ⇒ rỗng. */
     Optional<CampusStatus> findCampusStatus(Long campusId);
+
+    /** Số điểm trường đang hoạt động; tài khoản dùng để giới hạn số Phó hiệu trưởng (AUTH-02). */
+    long countActiveCampuses();
 }

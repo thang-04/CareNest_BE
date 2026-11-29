@@ -22,6 +22,8 @@ services:
       KC_HTTP_ENABLED: "true"
       KC_HTTP_HOST: 127.0.0.1
       KC_HTTP_PORT: "18322"
+      CARENEST_RECOVERY_URL: ${CARENEST_RECOVERY_URL:-http://127.0.0.1:18311/api/internal/auth/parent-password-recovery}
+      CARENEST_RECOVERY_SECRET: ${CARENEST_RECOVERY_SECRET:-}
       KC_HTTP_MANAGEMENT_PORT: "18323"
       KC_PROXY_HEADERS: xforwarded
       KC_HOSTNAME: https://auth-dev.carenest.edu.vn
@@ -65,6 +67,7 @@ services:
       CARENEST_PUSH_WORKER_ENABLED: ${CARENEST_PUSH_WORKER_ENABLED:-true}
       SERVER_ADDRESS: 127.0.0.1
       SERVER_PORT: "18311"
+      CARENEST_RECOVERY_SECRET: ${CARENEST_RECOVERY_SECRET:-}
       DB_URL: jdbc:postgresql://127.0.0.1:18330/carenest_dev
       DB_USERNAME: carenest_dev
       DB_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required, see deploy/dev.env.example}
@@ -73,7 +76,7 @@ services:
       KEYCLOAK_ISSUER_URI: https://auth-dev.carenest.edu.vn/realms/carenest
       KEYCLOAK_JWK_SET_URI: http://127.0.0.1:18322/realms/carenest/protocol/openid-connect/certs
       KEYCLOAK_AUDIENCE: carenest-api
-      CARENEST_MOBILE_CLIENT_IDS: carenest-mobile,carenest-pwa
+      CARENEST_MOBILE_CLIENT_IDS: carenest-mobile,carenest-pwa,carenest-mobile-gateway
       KEYCLOAK_BASE_URL: http://127.0.0.1:18322
       KEYCLOAK_ADMIN_CLIENT_SECRET: ${KEYCLOAK_ADMIN_CLIENT_SECRET}
       KEYCLOAK_ACTIONS_EMAIL_ENABLED: "true"

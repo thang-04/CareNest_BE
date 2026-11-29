@@ -16,11 +16,15 @@ public class AuthCleanupConfig {
     private final AuthService authService;
     private final Clock clock;
 
+    private final ParentRecoveryProperties parentRecovery;
+
     public AuthCleanupConfig(
             AuthProperties properties,
             AuthStateStore state,
             AuthService authService,
-            @Qualifier(ClockConfig.SYSTEM_CLOCK) Clock clock) {
+            @Qualifier(ClockConfig.SYSTEM_CLOCK) Clock clock,
+            ParentRecoveryProperties parentRecovery) {
+        this.parentRecovery = parentRecovery;
         this.properties = properties;
         this.state = state;
         this.authService = authService;
@@ -29,8 +33,8 @@ public class AuthCleanupConfig {
 
     @Scheduled(fixedDelay = 60000, initialDelay = 60000)
     public void removeExpiredAuthState() {
-        if (!properties.enabled()) return;
+        if (!properties.enabled() && !parentRecovery.enabled()) return;
         state.cleanup(clock.instant());
-        authService.expireTakeovers();
+        if (properties.enabled()) authService.expireTakeovers();
     }
 }

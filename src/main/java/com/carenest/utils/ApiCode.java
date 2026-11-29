@@ -157,6 +157,11 @@ public enum ApiCode {
     // AUTH-27: ảnh phụ huynh bắt buộc (App chặn khi thiếu) ⇒ tài khoản có role phụ huynh chỉ thay, không xóa
     ACCOUNT_PHOTO_REQUIRED(
             1145, HttpStatus.FORBIDDEN, "Tài khoản phụ huynh bắt buộc có ảnh chân dung, chỉ đổi được sang ảnh khác"),
+    // AUTH-02 (user chốt 29/11/2026): mỗi điểm trường một PHT ⇒ số PHT đang hoạt động không vượt số điểm trường
+    VICE_PRINCIPAL_LIMIT_REACHED(
+            1149,
+            HttpStatus.CONFLICT,
+            "Mỗi điểm trường chỉ có một Phó hiệu trưởng; trường đã đủ {0} Phó hiệu trưởng đang hoạt động. Khóa tài khoản Phó hiệu trưởng cũ trước"),
 
     // ========== 12xx THÔNG BÁO ==========
     NOTIFICATION_NOT_FOUND(1201, HttpStatus.NOT_FOUND, "Không tìm thấy thông báo"),

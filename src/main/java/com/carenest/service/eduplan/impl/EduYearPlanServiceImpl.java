@@ -1430,7 +1430,7 @@ public class EduYearPlanServiceImpl implements EduYearPlanService {
         Set<Long> approved = new HashSet<>();
         for (var age : schoolStructureService.findAgeGroups()) {
             if (accessPolicy.canAuthorYearPlan(user, policy, schoolYearId, age.id())) full.add(age.id());
-            // GV (chủ nhiệm hoặc GV thứ hai) và Tổ trưởng xem bản ban hành của nhóm tuổi mình, gồm kế hoạch năm
+            // GV (phụ trách chính hoặc GV thứ hai) và Tổ trưởng xem bản ban hành của nhóm tuổi mình, gồm kế hoạch năm
             if (accessPolicy.isTeacherOfAgeGroup(user, age.id())
                     || accessPolicy.isTeamLeaderOf(user, schoolYearId, age.id())) approved.add(age.id());
         }

@@ -31,6 +31,8 @@ public interface CampusRepository extends JpaRepository<Campus, Long> {
 
     boolean existsByIdAndStatus(Long id, CampusStatus status);
 
+    long countByStatus(CampusStatus status);
+
     // Lớp của năm đang hoạt động hoặc sắp diễn ra ở điểm trường: chặn ngừng hoạt động
     @Query("select count(c) from Classroom c, SchoolYear y where y.id = c.schoolYearId and c.campusId = :campusId"
             + " and y.status <> com.carenest.utils.enums.SchoolYearStatus.CLOSED")
