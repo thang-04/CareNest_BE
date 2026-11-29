@@ -938,8 +938,7 @@ public class EduYearPlanServiceImpl implements EduYearPlanService {
             EduPlan plan = loadPlanForUpdate(currentUser, planId, false);
             String reason = note == null ? "" : note.trim();
             LocalDate today = LocalDate.now(clock);
-            if (reason.isEmpty())
-                throw GlobalException.of(ApiCode.INVALID_VALUE, "lý do hoặc hạn mở lại");
+            if (reason.isEmpty()) throw GlobalException.of(ApiCode.INVALID_VALUE, "lý do hoặc hạn mở lại");
             EduDeadline.requireExtensionDate(deadline, today, extensionBefore(plan));
             // EDU-109 (9): giữ action cũ cho tương thích, cùng điều kiện với mở khóa (unlock)
             if (!reopenable(plan)) throw GlobalException.of(ApiCode.INVALID_VALUE, "chỉ mở hạn khi đã quá hạn");
@@ -2025,7 +2024,8 @@ public class EduYearPlanServiceImpl implements EduYearPlanService {
                     && requestTheme.startDate() != null
                     && requestTheme.startDate().isBefore(today)
                     && !requestTheme.startDate().equals(theme.getStartDate())) {
-                throw GlobalException.of(ApiCode.EDUCATION_CALENDAR_INVALID,
+                throw GlobalException.of(
+                        ApiCode.EDUCATION_CALENDAR_INVALID,
                         "Ngày bắt đầu chủ đề \"" + trimToEmpty(requestTheme.name()) + "\" không được trước hôm nay");
             }
             theme.update(
@@ -2373,7 +2373,8 @@ public class EduYearPlanServiceImpl implements EduYearPlanService {
     }
 
     private LocalDate extensionBefore(EduPlan plan) {
-        return schoolStructureService.findSchoolYear(plan.getSchoolYearId())
+        return schoolStructureService
+                .findSchoolYear(plan.getSchoolYearId())
                 .map(SchoolYearResponse::endDate)
                 .orElse(null);
     }

@@ -37,7 +37,8 @@ final class EduDeadline {
             throw GlobalException.of(ApiCode.INVALID_VALUE, "chưa có ngày kết thúc của hồ sơ để mở hạn");
         }
         if (!deadline.isBefore(extensionBefore)) {
-            throw GlobalException.of(ApiCode.INVALID_VALUE,
+            throw GlobalException.of(
+                    ApiCode.INVALID_VALUE,
                     "hạn mới phải trước " + extensionBefore.format(DateTimeFormatter.ofPattern("dd/MM/yyyy")));
         }
     }

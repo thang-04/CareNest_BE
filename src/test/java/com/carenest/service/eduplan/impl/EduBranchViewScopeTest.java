@@ -37,27 +37,49 @@ class EduBranchViewScopeTest {
     private static final Long YEAR = 17L;
     private static final LocalDate TODAY = LocalDate.of(2026, 11, 29);
 
-    @Mock private EduClassDocRepository classDocRepository;
-    @Mock private EduPlanRepository yearPlanRepository;
-    @Mock private EduWorkflowService eduWorkflowService;
-    @Mock private EduPlanAccessPolicy accessPolicy;
-    @Mock private ClassroomService classroomService;
-    @Mock private StaffAssignmentService staffAssignmentService;
-    @Mock private SchoolStructureService schoolStructureService;
-    @Mock private SchoolYearService schoolYearService;
-    @Mock private AccountService accountService;
-    @Mock private Clock clock;
-    @InjectMocks private EduClassDocServiceImpl service;
+    @Mock
+    private EduClassDocRepository classDocRepository;
+
+    @Mock
+    private EduPlanRepository yearPlanRepository;
+
+    @Mock
+    private EduWorkflowService eduWorkflowService;
+
+    @Mock
+    private EduPlanAccessPolicy accessPolicy;
+
+    @Mock
+    private ClassroomService classroomService;
+
+    @Mock
+    private StaffAssignmentService staffAssignmentService;
+
+    @Mock
+    private SchoolStructureService schoolStructureService;
+
+    @Mock
+    private SchoolYearService schoolYearService;
+
+    @Mock
+    private AccountService accountService;
+
+    @Mock
+    private Clock clock;
+
+    @InjectMocks
+    private EduClassDocServiceImpl service;
 
     @BeforeEach
     void setUp() {
         when(clock.getZone()).thenReturn(ZoneOffset.UTC);
         when(clock.instant()).thenReturn(Instant.parse("2026-11-29T10:00:00Z"));
-        when(classroomService.findYearClassrooms(YEAR)).thenReturn(List.of(
-                classroom(1L, 1L, 10L), classroom(2L, 2L, 10L), classroom(3L, 2L, 11L)));
-        when(schoolStructureService.findAgeGroups()).thenReturn(List.of(
-                new AgeGroupResponse(10L, "ag-4", "Nhỡ", "Nhỡ", (short) 1),
-                new AgeGroupResponse(11L, "ag-5", "Lớn", "Lớn", (short) 2)));
+        when(classroomService.findYearClassrooms(YEAR))
+                .thenReturn(List.of(classroom(1L, 1L, 10L), classroom(2L, 2L, 10L), classroom(3L, 2L, 11L)));
+        when(schoolStructureService.findAgeGroups())
+                .thenReturn(List.of(
+                        new AgeGroupResponse(10L, "ag-4", "Nhỡ", "Nhỡ", (short) 1),
+                        new AgeGroupResponse(11L, "ag-5", "Lớn", "Lớn", (short) 2)));
     }
 
     @Test
@@ -78,7 +100,8 @@ class EduBranchViewScopeTest {
     void teamLeaderSeesAllAssignedGroupClassesAndCannotLoadAnotherGroupById() {
         var user = user(CareNestRole.TEACHER);
         when(accessPolicy.canView(user)).thenReturn(true);
-        when(staffAssignmentService.findScopedTeamLeaderAgeGroupIds(user.userId(), YEAR, TODAY)).thenReturn(Set.of(10L));
+        when(staffAssignmentService.findScopedTeamLeaderAgeGroupIds(user.userId(), YEAR, TODAY))
+                .thenReturn(Set.of(10L));
 
         var result = service.getBranchView(user, YEAR, 3L);
 
@@ -92,7 +115,8 @@ class EduBranchViewScopeTest {
     void selectingAnotherClassInTheAssignedGroupLoadsOnlyItsSchedule() {
         var user = user(CareNestRole.TEACHER);
         when(accessPolicy.canView(user)).thenReturn(true);
-        when(staffAssignmentService.findScopedTeamLeaderAgeGroupIds(user.userId(), YEAR, TODAY)).thenReturn(Set.of(10L));
+        when(staffAssignmentService.findScopedTeamLeaderAgeGroupIds(user.userId(), YEAR, TODAY))
+                .thenReturn(Set.of(10L));
 
         var result = service.getBranchView(user, YEAR, 2L);
 
@@ -105,6 +129,7 @@ class EduBranchViewScopeTest {
     }
 
     private static ClassroomInfoResponse classroom(Long id, Long campus, Long ageGroup) {
-        return new ClassroomInfoResponse(id, "Lớp " + id, campus, YEAR, null, null, null, ageGroup, List.of(), null, null);
+        return new ClassroomInfoResponse(
+                id, "Lớp " + id, campus, YEAR, null, null, null, ageGroup, List.of(), null, null);
     }
 }

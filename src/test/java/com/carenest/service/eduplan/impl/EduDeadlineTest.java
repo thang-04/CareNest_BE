@@ -16,10 +16,14 @@ class EduDeadlineTest {
     void extensionMustBeInsideTheOpenDateInterval() {
         LocalDate end = HAN.plusDays(3);
         EduDeadline.requireExtensionDate(end.minusDays(1), HAN, end);
-        assertThatThrownBy(() -> EduDeadline.requireExtensionDate(HAN, HAN, end)).isInstanceOf(GlobalException.class);
-        assertThatThrownBy(() -> EduDeadline.requireExtensionDate(end, HAN, end)).isInstanceOf(GlobalException.class);
-        assertThatThrownBy(() -> EduDeadline.requireExtensionDate(end.plusDays(1), HAN, end)).isInstanceOf(GlobalException.class);
-        assertThatThrownBy(() -> EduDeadline.requireExtensionDate(end, HAN, null)).isInstanceOf(GlobalException.class);
+        assertThatThrownBy(() -> EduDeadline.requireExtensionDate(HAN, HAN, end))
+                .isInstanceOf(GlobalException.class);
+        assertThatThrownBy(() -> EduDeadline.requireExtensionDate(end, HAN, end))
+                .isInstanceOf(GlobalException.class);
+        assertThatThrownBy(() -> EduDeadline.requireExtensionDate(end.plusDays(1), HAN, end))
+                .isInstanceOf(GlobalException.class);
+        assertThatThrownBy(() -> EduDeadline.requireExtensionDate(end, HAN, null))
+                .isInstanceOf(GlobalException.class);
     }
 
     private static String state(LocalDate today, boolean approved, LocalDate firstRelease, LocalDate extended) {

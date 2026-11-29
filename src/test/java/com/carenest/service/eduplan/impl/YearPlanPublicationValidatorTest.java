@@ -34,7 +34,8 @@ class YearPlanPublicationValidatorTest {
         var nextDay = new EduTeachingCalendar.BreakRange(end.plusDays(1), null);
 
         YearPlanPublicationValidator.requireNonOverlappingBreaks(List.of(nextDay, breakRange));
-        assertThatThrownBy(() -> YearPlanPublicationValidator.requireNonOverlappingBreaks(List.of(overlappingDay, breakRange)))
+        assertThatThrownBy(() ->
+                        YearPlanPublicationValidator.requireNonOverlappingBreaks(List.of(overlappingDay, breakRange)))
                 .isInstanceOf(GlobalException.class);
     }
 

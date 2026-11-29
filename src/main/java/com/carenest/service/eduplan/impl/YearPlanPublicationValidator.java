@@ -15,9 +15,9 @@ import com.carenest.repository.eduplan.EduPlanGoalRepository;
 import com.carenest.repository.eduplan.EduPlanSubDomainRepository;
 import com.carenest.repository.eduplan.EduThemeRepository;
 import com.carenest.service.organization.SchoolStructureService;
-import com.carenest.utils.enums.EduPlanLevel;
 import com.carenest.utils.ApiCode;
 import com.carenest.utils.enums.EduGoalRowKind;
+import com.carenest.utils.enums.EduPlanLevel;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -169,7 +169,8 @@ public class YearPlanPublicationValidator {
     static void requireNonOverlappingBreaks(List<EduTeachingCalendar.BreakRange> breaks) {
         LocalDate previousEnd = null;
         var sortedBreaks = breaks.stream()
-                .filter(item -> item.start() != null && (item.end() == null || !item.end().isBefore(item.start())))
+                .filter(item -> item.start() != null
+                        && (item.end() == null || !item.end().isBefore(item.start())))
                 .sorted(java.util.Comparator.comparing(EduTeachingCalendar.BreakRange::start))
                 .toList();
         for (var item : sortedBreaks) {
