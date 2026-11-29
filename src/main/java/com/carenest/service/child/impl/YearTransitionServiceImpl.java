@@ -180,20 +180,26 @@ public class YearTransitionServiceImpl implements YearTransitionService {
                         boolean graduatingClass = !sourceChildren.isEmpty()
                                 && sourceChildren.stream().allMatch(child -> oldEnoughToGraduate(setup, child));
                         List<PlacementBoardResponse.ChildPlacement> children = sourceChildren.stream()
-                                .map(child -> new PlacementBoardResponse.ChildPlacement(
-                                        child.getId(),
-                                        null,
-                                        child.getFullName(),
-                                        null,
-                                        child.getDateOfBirth(),
-                                        board.placementOf(child.getId()),
-                                        completion.get(child.getId()),
-                                        yearEndConfirmed.contains(child.getId()),
-                                        // CFG-YR-04: xét từng trẻ để lớp lẫn tuổi vẫn chọn được ra trường
-                                        oldEnoughToGraduate(setup, child)
-                                                && (graduatingClass
-                                                        || isOldestGroup(setup, c.ageGroupId())
-                                                        || ageMonths(setup, child) >= 72)))
+                                .map(child -> {
+                                    // CFG-YR-03: gợi ý nhóm tuổi và lớp theo tuổi từng trẻ tại ngày khai giảng
+                                    Long ageGroup = ageGroupOf(setup, child);
+                                    return new PlacementBoardResponse.ChildPlacement(
+                                            child.getId(),
+                                            null,
+                                            child.getFullName(),
+                                            null,
+                                            child.getDateOfBirth(),
+                                            board.placementOf(child.getId()),
+                                            completion.get(child.getId()),
+                                            yearEndConfirmed.contains(child.getId()),
+                                            // CFG-YR-04: xét từng trẻ để lớp lẫn tuổi vẫn chọn được ra trường
+                                            oldEnoughToGraduate(setup, child)
+                                                    && (graduatingClass
+                                                            || isOldestGroup(setup, c.ageGroupId())
+                                                            || ageMonths(setup, child) >= 72),
+                                            ageGroup,
+                                            ageGroup == null ? null : board.suggestTarget(c.campusId(), ageGroup));
+                                })
                                 .sorted(Comparator.comparing(PlacementBoardResponse.ChildPlacement::fullName))
                                 .toList();
                         return new PlacementBoardResponse.SourceClass(

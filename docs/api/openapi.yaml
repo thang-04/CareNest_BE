@@ -13453,6 +13453,12 @@ components:
           $ref: "#/components/schemas/Placement"
         programCompleted:
           type: boolean
+        suggestedAgeGroupId:
+          type: integer
+          format: int64
+        suggestedTargetId:
+          type: integer
+          format: int64
         yearEndConfirmed:
           type: boolean
     ChildPlacementResponse:
