@@ -1850,8 +1850,8 @@ class EduClassDocServiceIntegrationTest {
 
     @Test
     @DisplayName(
-            "Spec 004 Q1, FR-010a: giáo án ngày soạn/lưu được khi kế hoạch giáo dục chủ đề chưa ban hành; kế hoạch giáo dục ngày chưa gửi được")
-    void dayPlanSavesBeforeSemesterRelease() {
+            "EDU-118 (thay Spec 004 Q1): giáo án ngày mới chưa tạo được khi kế hoạch giáo dục chủ đề chưa ban hành; kế hoạch giáo dục ngày chưa gửi được")
+    void newDayPlanBlockedBeforeSemesterRelease() {
         String key = "bp_" + classId + "_" + plan.id();
         service.saveClassDoc(
                 teacher, "branch", key, branch(names("2026-09-07", "2026-09-21", "2026-09-28")), versionOf(key), null);
@@ -1863,11 +1863,10 @@ class EduClassDocServiceIntegrationTest {
         var days = day.putArray("days");
         for (int i = 0; i < 5; i++)
             days.addObject().put("date", LocalDate.of(2026, 9, 7).plusDays(i).toString());
-        ObjectNode saved =
-                service.saveClassDoc(teacher, "day", dayKey, day, -1L, versionOf("ds_" + classId + "_" + theme1));
-        assertThat(saved.path("status").asString()).isEqualTo("DRAFT");
-        assertThat(saved.path("containerKey").asString()).isEqualTo("ds_" + classId + "_" + theme1);
         String ds = "ds_" + classId + "_" + theme1;
+        assertErrorCode(
+                () -> service.saveClassDoc(teacher, "day", dayKey, day, -1L, versionOf(ds)),
+                ApiCode.DAY_PLAN_SEMESTER_NOT_RELEASED);
         assertErrorCode(
                 () -> service.actOnClassDoc(teacher, "dossier", ds, submit(), versionOf(ds)),
                 ApiCode.SEMESTER_PACKAGE_NOT_RELEASED);
@@ -2262,9 +2261,10 @@ class EduClassDocServiceIntegrationTest {
                 branch(names("2026-09-07", "2026-09-21", "2026-09-28")),
                 versionOf(branchKey),
                 rootVersionOf("branch", branch(names("2026-09-07", "2026-09-21", "2026-09-28"))));
+        // EDU-118: giáo án ngày mới chỉ tạo khi kế hoạch giáo dục chủ đề của học kỳ đã ban hành
         assertErrorCode(
                 () -> service.saveClassDoc(teacher, "day", dayKey, dayWith("2026-09-07", edited), -1L, versionOf(ds)),
-                ApiCode.SEMESTER_PACKAGE_NOT_RELEASED);
+                ApiCode.DAY_PLAN_SEMESTER_NOT_RELEASED);
 
         approveBranch();
         ObjectNode saved = saveDay("2026-09-07", edited);
