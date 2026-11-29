@@ -8115,6 +8115,88 @@ paths:
           description: OK
       tags:
       - meal-count-controller
+  /api/mobile/auth/login:
+    post:
+      operationId: mobileAuthLogin
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MobileAuthLogin"
+        required: true
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ResponseJsonMobileAuthSession"
+          description: Mobile session issued
+        "428":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ResponseJsonMobileAuthSession"
+          description: Verified temporary password requires first-login setup
+      security: []
+      tags:
+      - mobile-auth-controller
+  /api/mobile/auth/logout:
+    post:
+      operationId: mobileAuthLogout
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MobileAuthRefresh"
+        required: true
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ResponseJsonVoid"
+          description: OK
+      security: []
+      tags:
+      - mobile-auth-controller
+  /api/mobile/auth/password/setup:
+    post:
+      operationId: mobileAuthSetupPassword
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MobileAuthSetup"
+        required: true
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ResponseJsonVoid"
+          description: OK
+      security: []
+      tags:
+      - mobile-auth-controller
+  /api/mobile/auth/refresh:
+    post:
+      operationId: mobileAuthRefresh
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MobileAuthRefresh"
+        required: true
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ResponseJsonMobileAuthSession"
+          description: OK
+      security: []
+      tags:
+      - mobile-auth-controller
   /api/notification-rules:
     get:
       operationId: listRules
@@ -21564,6 +21646,64 @@ components:
         updatedAt:
           type: string
           format: date-time
+    MobileAuthLogin:
+      type: object
+      properties:
+        identifier:
+          type: string
+          maxLength: 255
+          minLength: 0
+        password:
+          type: string
+          maxLength: 128
+          minLength: 0
+      required:
+      - identifier
+      - password
+    MobileAuthRefresh:
+      type: object
+      properties:
+        refreshToken:
+          type: string
+          maxLength: 4096
+          minLength: 0
+      required:
+      - refreshToken
+    MobileAuthSession:
+      type: object
+      properties:
+        accessToken:
+          type: string
+        account:
+          $ref: "#/components/schemas/MyAccountResponse"
+        changeToken:
+          type: string
+        expiresAt:
+          type: string
+          format: date-time
+        passwordChangeRequired:
+          type: boolean
+        refreshToken:
+          type: string
+    MobileAuthSetup:
+      type: object
+      properties:
+        changeToken:
+          type: string
+          minLength: 1
+          pattern: "[A-Za-z0-9_-]{43}"
+        confirmPassword:
+          type: string
+          maxLength: 128
+          minLength: 8
+        newPassword:
+          type: string
+          maxLength: 128
+          minLength: 8
+      required:
+      - changeToken
+      - confirmPassword
+      - newPassword
     MovedTo:
       type: object
       properties:
@@ -27120,6 +27260,19 @@ components:
           format: int32
         data:
           $ref: "#/components/schemas/MenuTemplateResponse"
+        desc:
+          type: string
+        errorCode:
+          type: integer
+          format: int32
+    ResponseJsonMobileAuthSession:
+      type: object
+      properties:
+        code:
+          type: integer
+          format: int32
+        data:
+          $ref: "#/components/schemas/MobileAuthSession"
         desc:
           type: string
         errorCode:
