@@ -178,6 +178,24 @@ paths:
           description: OK
       tags:
       - account-photo-controller
+  /api/accounts/me/profile:
+    patch:
+      operationId: updateMyProfile
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateMyProfileRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ResponseJsonMyAccountResponse"
+          description: OK
+      tags:
+      - account-controller
   /api/accounts/photos/urls:
     post:
       operationId: findPhotoUrls
@@ -5089,6 +5107,24 @@ paths:
           description: OK
       tags:
       - edu-ai-controller
+  /api/education-plans/ai/class-contents:
+    post:
+      operationId: rewriteClassContents
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ClassContents"
+        required: true
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ResponseJsonEduAiGoalContentMapResponse"
+          description: OK
+      tags:
+      - edu-ai-controller
   /api/education-plans/ai/class-docs/day/{docKey}/edit:
     post:
       operationId: editDay
@@ -5213,6 +5249,11 @@ paths:
         schema:
           type: integer
           format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GoalContents"
       responses:
         "200":
           content:
@@ -6383,25 +6424,6 @@ paths:
             '*/*':
               schema:
                 $ref: "#/components/schemas/ResponseJsonYearPlanDetailResponse"
-          description: OK
-      tags:
-      - edu-year-plan-controller
-  /api/education-plans/goals/{planId}/previous-year-ticks:
-    get:
-      operationId: getPreviousYearTicks
-      parameters:
-      - in: path
-        name: planId
-        required: true
-        schema:
-          type: integer
-          format: int64
-      responses:
-        "200":
-          content:
-            '*/*':
-              schema:
-                $ref: "#/components/schemas/ResponseJsonPreviousYearTicksResponse"
           description: OK
       tags:
       - edu-year-plan-controller
@@ -13614,6 +13636,8 @@ components:
           type: string
         fullName:
           type: string
+        graduationEligible:
+          type: boolean
         id:
           type: integer
           format: int64
@@ -14165,6 +14189,29 @@ components:
         updatedAt:
           type: string
           format: date-time
+    ClassContents:
+      type: object
+      properties:
+        classId:
+          type: integer
+          format: int64
+        goals:
+          type: array
+          items:
+            $ref: "#/components/schemas/ClassGoal"
+          maxItems: 60
+          minItems: 1
+        situation:
+          type: string
+          maxLength: 500
+          minLength: 0
+        yearPlanId:
+          type: integer
+          format: int64
+      required:
+      - classId
+      - goals
+      - yearPlanId
     ClassDocActionRequest:
       type: object
       properties:
@@ -14197,6 +14244,25 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/StaffItem"
+    ClassGoal:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        lineIndex:
+          type: integer
+          format: int32
+        lines:
+          type: array
+          items:
+            type: string
+            maxLength: 1000
+            minLength: 0
+          maxItems: 20
+          minItems: 0
+      required:
+      - id
     ClassItem:
       type: object
       properties:
@@ -16606,14 +16672,15 @@ components:
     EduAiGoalContentMatchResponse:
       type: object
       properties:
-        curriculumContentId:
-          type: integer
-          format: int64
         from:
           type: string
         goalId:
           type: integer
           format: int64
+        ref:
+          $ref: "#/components/schemas/RagRef"
+        source:
+          type: string
         text:
           type: string
     EduAiRagHitResponse:
@@ -18160,6 +18227,18 @@ components:
           format: int32
         text:
           type: string
+    GoalContents:
+      type: object
+      properties:
+        exclude:
+          type: object
+          additionalProperties:
+            type: array
+            items:
+              type: string
+        goalId:
+          type: integer
+          format: int64
     GoalCount:
       type: object
       properties:
@@ -21502,6 +21581,8 @@ components:
     MyAccountResponse:
       type: object
       properties:
+        address:
+          type: string
         assignments:
           type: array
           items:
@@ -21511,10 +21592,18 @@ components:
           items:
             type: integer
             format: int64
+        dateOfBirth:
+          type: string
+          format: date
         email:
           type: string
         fullName:
           type: string
+        gender:
+          type: string
+          enum:
+          - MALE
+          - FEMALE
         passwordChangedAt:
           type: string
           format: date-time
@@ -23803,56 +23892,6 @@ components:
         to:
           type: string
           format: date
-    PreviousYearTicksResponse:
-      type: object
-      properties:
-        reason:
-          type: string
-        source:
-          $ref: "#/components/schemas/PreviousYearTicksSource"
-        themes:
-          type: array
-          items:
-            $ref: "#/components/schemas/PreviousYearTicksTheme"
-        ticks:
-          type: array
-          items:
-            $ref: "#/components/schemas/PreviousYearTicksTick"
-    PreviousYearTicksSource:
-      type: object
-      properties:
-        code:
-          type: string
-        planId:
-          type: integer
-          format: int64
-        schoolYearId:
-          type: integer
-          format: int64
-        schoolYearName:
-          type: string
-        versionNo:
-          type: integer
-          format: int32
-    PreviousYearTicksTheme:
-      type: object
-      properties:
-        id:
-          type: integer
-          format: int64
-        name:
-          type: string
-    PreviousYearTicksTick:
-      type: object
-      properties:
-        domainId:
-          type: integer
-          format: int64
-        text:
-          type: string
-        themeId:
-          type: integer
-          format: int64
     ProgramCompletionRequest:
       type: object
       properties:
@@ -24154,6 +24193,15 @@ components:
         mealRate:
           type: integer
           format: int32
+    RagRef:
+      type: object
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        url:
+          type: string
     ReadmitChildRequest:
       type: object
       properties:
@@ -27479,19 +27527,6 @@ components:
         errorCode:
           type: integer
           format: int32
-    ResponseJsonPreviousYearTicksResponse:
-      type: object
-      properties:
-        code:
-          type: integer
-          format: int32
-        data:
-          $ref: "#/components/schemas/PreviousYearTicksResponse"
-        desc:
-          type: string
-        errorCode:
-          type: integer
-          format: int32
     ResponseJsonProgramCompletionResponse:
       type: object
       properties:
@@ -30472,6 +30507,21 @@ components:
           $ref: "#/components/schemas/EnrollmentChildInput"
         reason:
           type: string
+    UpdateMyProfileRequest:
+      type: object
+      properties:
+        address:
+          type: string
+          maxLength: 255
+          minLength: 0
+        dateOfBirth:
+          type: string
+          format: date
+        gender:
+          type: string
+          enum:
+          - MALE
+          - FEMALE
     UpdatePermissionOverridesRequest:
       type: object
       properties:
@@ -31805,6 +31855,11 @@ components:
           enum:
           - SCHOOL_YEAR
           - TEAM
+        reviewedSourceItemIds:
+          type: array
+          items:
+            type: integer
+            format: int64
         schoolYearId:
           type: integer
           format: int64

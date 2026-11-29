@@ -188,7 +188,12 @@ public class YearTransitionServiceImpl implements YearTransitionService {
                                         child.getDateOfBirth(),
                                         board.placementOf(child.getId()),
                                         completion.get(child.getId()),
-                                        yearEndConfirmed.contains(child.getId())))
+                                        yearEndConfirmed.contains(child.getId()),
+                                        // CFG-YR-04: xét từng trẻ để lớp lẫn tuổi vẫn chọn được ra trường
+                                        oldEnoughToGraduate(setup, child)
+                                                && (graduatingClass
+                                                        || isOldestGroup(setup, c.ageGroupId())
+                                                        || ageMonths(setup, child) >= 72)))
                                 .sorted(Comparator.comparing(PlacementBoardResponse.ChildPlacement::fullName))
                                 .toList();
                         return new PlacementBoardResponse.SourceClass(

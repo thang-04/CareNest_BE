@@ -39,7 +39,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 /**
  * Kho thực phẩm › kho khô theo điểm trường: phiếu nhập, tồn theo lô, lịch sử nhập/trừ, phần thiếu (NUT-11), xuất kho
- * trả NCC và xuất hủy lô hết hạn (NUT-29, NUT-30).
+ * trả NCC và xuất hủy lô hết hạn hoặc hư hỏng (NUT-29, NUT-30).
  */
 @RestController
 @RequestMapping("/nutrition/stock")

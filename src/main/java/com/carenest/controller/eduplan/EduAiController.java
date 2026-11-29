@@ -85,12 +85,25 @@ public class EduAiController {
     @PostMapping("/year-plans/{planId}/goal-content-map")
     @PreAuthorize("hasAnyRole('PRINCIPAL', 'VICE_PRINCIPAL', 'TEACHER')")
     public ResponseEntity<ResponseJson<EduAiResponse.GoalContentMap>> matchGoalContents(
-            @PathVariable Long planId, CurrentUser currentUser) {
+            @PathVariable Long planId,
+            @Valid @RequestBody(required = false) EduAiRequest.GoalContents request,
+            CurrentUser currentUser) {
         String logPrefix = LOG_PREFIX + "|matchGoalContents|userId=" + currentUser.userId() + "|planId=" + planId;
         log.info("{}|START", logPrefix);
-        EduAiResponse.GoalContentMap result = eduAiService.matchGoalContents(currentUser, planId);
+        EduAiResponse.GoalContentMap result = eduAiService.matchGoalContents(currentUser, planId, request);
         log.info("{}|END", logPrefix);
         return ResponseJson.toJsonWithData(ApiCode.SUCCESSFUL, "Match goal contents success", result);
+    }
+
+    @PostMapping("/class-contents")
+    @PreAuthorize("hasAnyRole('PRINCIPAL', 'VICE_PRINCIPAL', 'TEACHER')")
+    public ResponseEntity<ResponseJson<EduAiResponse.GoalContentMap>> rewriteClassContents(
+            @Valid @RequestBody EduAiRequest.ClassContents request, CurrentUser currentUser) {
+        String logPrefix = LOG_PREFIX + "|rewriteClassContents|userId=" + currentUser.userId();
+        log.info("{}|START", logPrefix);
+        EduAiResponse.GoalContentMap result = eduAiService.rewriteClassContents(currentUser, request);
+        log.info("{}|END", logPrefix);
+        return ResponseJson.toJsonWithData(ApiCode.SUCCESSFUL, "Rewrite class contents success", result);
     }
 
     /** RAG bước (a): thử truy xuất đoạn tham khảo (MT, hoạt động, giáo án mẫu); chỉ đọc kho công khai. */
