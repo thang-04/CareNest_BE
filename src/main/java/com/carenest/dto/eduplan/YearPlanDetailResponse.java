@@ -61,7 +61,8 @@ public record YearPlanDetailResponse(
             boolean timeLocked,
             boolean canUnlock,
             ReviewDeadline reviewDeadline,
-            Long daysLeft) {
+            Long daysLeft,
+            LocalDate extensionBefore) {
         public TimeLock(
                 LocalDate deadline,
                 LocalDate extendedTo,
@@ -69,7 +70,7 @@ public record YearPlanDetailResponse(
                 boolean timeLocked,
                 boolean canUnlock,
                 ReviewDeadline reviewDeadline) {
-            this(deadline, extendedTo, deadlineState, timeLocked, canUnlock, reviewDeadline, null);
+            this(deadline, extendedTo, deadlineState, timeLocked, canUnlock, reviewDeadline, null, null);
         }
     }
 

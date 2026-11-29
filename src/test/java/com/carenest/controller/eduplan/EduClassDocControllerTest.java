@@ -83,6 +83,13 @@ class EduClassDocControllerTest {
                         .with(jwtTeacher))
                 .andExpect(status().isOk());
         verify(service).getClassDocs(teacher, 1L);
+        mvc.perform(get("/api/education-plans/class-docs")
+                        .param("schoolYearId", "1")
+                        .param("classId", "3")
+                        .param("view", "BRANCH")
+                        .with(jwtTeacher))
+                .andExpect(status().isOk());
+        verify(service).getBranchView(teacher, 1L, 3L);
     }
 
     @Test
