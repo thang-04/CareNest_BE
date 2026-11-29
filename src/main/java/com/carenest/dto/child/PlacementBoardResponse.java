@@ -63,7 +63,9 @@ public record PlacementBoardResponse(
             Placement placement,
             Boolean programCompleted,
             boolean yearEndConfirmed,
-            boolean graduationEligible) {}
+            boolean graduationEligible,
+            Long suggestedAgeGroupId,
+            Long suggestedTargetId) {}
 
     public record Placement(
             Long schoolYear,

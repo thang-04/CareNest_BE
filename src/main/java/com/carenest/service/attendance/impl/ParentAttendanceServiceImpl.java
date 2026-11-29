@@ -193,7 +193,8 @@ public class ParentAttendanceServiceImpl implements ParentAttendanceService {
                     healthEntryRepository
                             .findByChildIdInAndDateBetweenOrderByRecordedAtDescIdDesc(List.of(childId), from, to)
                             .stream()
-                            .filter(e -> child.classOn(e.getDate()) != null)
+                            // HLT-22: phụ huynh không thấy dòng ghi nhầm
+                            .filter(e -> !e.isMistaken() && child.classOn(e.getDate()) != null)
                             .toList();
             Map<Long, String> names = accountService.findFullNames(entries.stream()
                     .map(DailyHealthEntry::getRecordedBy)

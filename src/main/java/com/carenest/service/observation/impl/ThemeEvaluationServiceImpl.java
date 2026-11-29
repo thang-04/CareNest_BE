@@ -294,6 +294,10 @@ public class ThemeEvaluationServiceImpl implements ThemeEvaluationService {
                         rules.now()));
             }
             Matrix base = matrixOf(cls, theme, evaluation, revising);
+            // OBS-27: bảng không có mục tiêu thì không có gì để xác nhận
+            if (base.goals().isEmpty()) {
+                throw GlobalException.of(ApiCode.THEME_EVALUATION_NO_GOALS);
+            }
             List<StoredCell> manual = overrides(base, request.cells(), cls);
             // Xác nhận: lưu cả bảng (kết quả tính + ô sửa tay) để sau này kế hoạch hay đánh giá ngày đổi cũng không đổi
             Matrix finalMatrix = base.withManual(manual);
@@ -966,7 +970,7 @@ public class ThemeEvaluationServiceImpl implements ThemeEvaluationService {
     private ThemeEvaluationResponse view(
             CurrentUser user, ClassroomInfoResponse cls, ThemeRow theme, ThemeEvaluation saved, boolean revise) {
         ThemeEvaluationResponse frozen = revise ? null : snapshot(saved);
-        if (frozen != null) return frozen.withCanRevise(canRevise(user, cls, saved));
+        if (frozen != null) return frozen.withCanRevise(!frozen.goals().isEmpty() && canRevise(user, cls, saved));
         Matrix matrix = matrixOf(cls, theme, saved, revise);
         LocalDate today = rules.today();
         boolean confirmed = saved != null && saved.isConfirmed() && !revise;
@@ -1066,6 +1070,7 @@ public class ThemeEvaluationServiceImpl implements ThemeEvaluationService {
                 PASS_PERCENT,
                 canEdit,
                 !confirmed
+                        && !goals.isEmpty()
                         && user.hasPermission(Permission.ASSESSMENT_CONFIRM)
                         && rules.canRecordPeriod(user, cls)
                         && rules.isHomeroom(user, cls)
@@ -1074,7 +1079,7 @@ public class ThemeEvaluationServiceImpl implements ThemeEvaluationService {
                 confirmedByName,
                 confirmed ? saved.getConfirmedAt() : null,
                 signers(cls, theme, today),
-                confirmed && canRevise(user, cls, saved));
+                confirmed && !goals.isEmpty() && canRevise(user, cls, saved));
     }
 
     // Tên tại ngày cuối chủ đề (chủ đề chưa kết thúc: hôm nay); PHT không rõ người ban hành thì lấy PHT duy nhất

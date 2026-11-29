@@ -86,7 +86,8 @@ class AttendanceServiceImplTest {
                 mock(NotificationService.class),
                 mock(com.carenest.repository.attendance.PickupRecordRepository.class),
                 new EarlyPickupRule(mock(com.carenest.service.organization.AttendanceCutoffService.class)),
-                mealGuard);
+                mealGuard,
+                mock(com.carenest.service.organization.SchoolStructureService.class));
         when(classrooms.findClassroomInfo(CLASS))
                 .thenReturn(Optional.of(new ClassroomInfoResponse(
                         CLASS,

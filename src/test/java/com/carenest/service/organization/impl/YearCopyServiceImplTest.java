@@ -125,7 +125,18 @@ class YearCopyServiceImplTest {
         given(staffAssignmentRepository.findCurrentTeachers(eq(List.of(10L)), any()))
                 .willReturn(List.of(
                         StaffAssignment.teacher(7L, 10L, true, source.getStartDate(), source.getEndDate(), 2L),
-                        StaffAssignment.teacher(8L, 10L, false, source.getStartDate(), source.getEndDate(), 2L)));
+                        StaffAssignment.teacher(8L, 10L, false, source.getStartDate(), source.getEndDate(), 2L),
+                        // AUTH-24: người dạy thay không được chép sang năm mới
+                        StaffAssignment.create(
+                                30L,
+                                com.carenest.utils.enums.StaffRole.TEACHER,
+                                null,
+                                10L,
+                                source.getStartDate(),
+                                source.getEndDate(),
+                                2L,
+                                true,
+                                7L)));
         given(staffAssignmentRepository.findInactiveUserIds(anyCollection())).willReturn(List.of(8L));
         given(roomRepository.findUserNames(anyCollection())).willReturn(List.of());
         given(teacherDirectory.findTeachers(TODAY))

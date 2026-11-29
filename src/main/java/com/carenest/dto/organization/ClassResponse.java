@@ -26,4 +26,7 @@ public record ClassResponse(
         boolean noRoom,
         String fill,
         // Tên giáo viên kèm theo (năm đã kết thúc vẫn hiện đúng người)
-        List<ClassTeachersResponse.Teacher> teachers) {}
+        List<ClassTeachersResponse.Teacher> teachers,
+        // Người đang hoặc sắp dạy thay, nằm trong teacherIds để giữ quyền xem nhưng không tính vào số giáo viên
+        // (AUTH-24)
+        List<Long> substituteTeacherIds) {}

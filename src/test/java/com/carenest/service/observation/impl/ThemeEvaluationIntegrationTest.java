@@ -528,6 +528,23 @@ class ThemeEvaluationIntegrationTest {
     }
 
     @Test
+    @DisplayName("OBS-27: chủ đề chưa có mục tiêu thì không xác nhận được")
+    void themeWithoutGoalsCannotBeConfirmed() {
+        jdbc.update("INSERT INTO edu_themes (id, team_plan_id, sort_order, name, start_date, end_date)"
+                + " OVERRIDING SYSTEM VALUE VALUES (9209, 9002, 9, 'Chủ đề trống', '2026-09-07', '2026-09-30')");
+
+        assertThat(service.get(teacher, classA, 9209L).canConfirm()).isFalse();
+        expectCode(
+                () -> service.confirm(teacher, new ThemeEvaluationRequest(classA, 9209L, "Ghi chú", List.of())),
+                ApiCode.THEME_EVALUATION_NO_GOALS);
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM theme_evaluations WHERE classroom_id = ? AND confirmed_at IS NOT NULL",
+                        Long.class,
+                        classA))
+                .isZero();
+    }
+
+    @Test
     @DisplayName("Cần chốt 15/11/2026: GV phụ trách lớp lưu được bảng chủ đề, chỉ GV phụ trách chính xác nhận")
     void onlyHomeroomTeacherConfirmsTheme() {
         CurrentUser other = user("theme-other", CareNestRole.TEACHER);

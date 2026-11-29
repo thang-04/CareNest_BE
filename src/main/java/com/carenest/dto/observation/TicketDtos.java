@@ -65,7 +65,11 @@ public final class TicketDtos {
             List<TicketPeriod> periods,
             TicketPeriod period,
             List<TicketBoardRow> rows,
-            Map<String, Integer> rules) {}
+            Map<String, Integer> rules,
+            List<TicketPeriodStatus> periodStatus) {}
+
+    /** Số trẻ đủ điều kiện của kỳ và số trẻ trong đó chưa được phát (để phát bù). */
+    public record TicketPeriodStatus(LocalDate start, int eligible, int pending) {}
 
     public record IssueTicketsRequest(
             @NotNull Long classId,

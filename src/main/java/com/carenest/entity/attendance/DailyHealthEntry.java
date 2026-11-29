@@ -22,7 +22,7 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 
-/** Một lần ghi nhận sức khỏe trong ngày của trẻ; chỉ thêm, không sửa. */
+/** Một lần ghi nhận sức khỏe trong ngày của trẻ; không sửa nội dung, không xóa, chỉ đánh dấu ghi nhầm. */
 @Getter
 @Entity
 @Table(name = "daily_health_entries")
@@ -89,6 +89,25 @@ public class DailyHealthEntry {
 
     @Column(name = "recorded_at", nullable = false)
     private Instant recordedAt;
+
+    @Column(name = "mistaken_by")
+    private Long mistakenBy;
+
+    @Column(name = "mistaken_at")
+    private Instant mistakenAt;
+
+    @Column(name = "mistaken_reason", length = 300)
+    private String mistakenReason;
+
+    public boolean isMistaken() {
+        return mistakenAt != null;
+    }
+
+    public void markMistaken(Long userId, String reason, Instant at) {
+        this.mistakenBy = userId;
+        this.mistakenReason = reason;
+        this.mistakenAt = at;
+    }
 
     @Builder
     private DailyHealthEntry(

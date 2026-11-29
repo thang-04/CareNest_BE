@@ -8,6 +8,7 @@ import com.carenest.dto.organization.TeacherAssignmentResponse;
 import com.carenest.dto.organization.TeacherCandidateResponse;
 import com.carenest.dto.organization.TeamLeaderRequest;
 import com.carenest.dto.organization.TeamLeaderResponse;
+import com.carenest.dto.organization.UnavailableSubstituteResponse;
 import com.carenest.entity.organization.Classroom;
 import com.carenest.entity.organization.SchoolYear;
 import com.carenest.entity.organization.StaffAssignment;
@@ -35,6 +36,7 @@ import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -63,6 +65,7 @@ public class TeacherAssignmentServiceImpl implements TeacherAssignmentService {
     private final CampusAccessPolicy campusAccessPolicy;
     private final SchoolStructureMapper schoolStructureMapper;
     private final TeacherClassRules teacherClassRules;
+    private final SubstituteCoverageRule substituteCoverageRule;
     private final NotificationService notificationService;
 
     @Override
@@ -85,7 +88,8 @@ public class TeacherAssignmentServiceImpl implements TeacherAssignmentService {
                             .toList();
             Set<Long> visibleCampusIds =
                     classes.stream().map(Classroom::getCampusId).collect(Collectors.toSet());
-            List<TeacherCandidateResponse> teachers = teacherDirectory.findTeachers(schoolConfigAccess.today()).stream()
+            List<TeacherCandidateResponse> everyTeacher = teacherDirectory.findTeachers(schoolConfigAccess.today());
+            List<TeacherCandidateResponse> teachers = everyTeacher.stream()
                     .filter(t ->
                             t.campusIds().isEmpty() || t.campusIds().stream().anyMatch(visibleCampusIds::contains))
                     .toList();
@@ -93,12 +97,62 @@ public class TeacherAssignmentServiceImpl implements TeacherAssignmentService {
                     schoolStructureMapper.toDetailResponse(year, classroomRepository.countBySchoolYearId(year.getId())),
                     yearSnapshotReader.yearAgeGroups(year.getId()),
                     toClassTeachers(classes, asOf(year)),
-                    teachers);
+                    teachers,
+                    // Người xem không phụ trách lớp nào thì không cần danh sách dạy thay
+                    classes.isEmpty() ? List.of() : everyTeacher);
             log.info("{}|END", logPrefix);
             return response;
         } catch (RuntimeException ex) {
             log.warn("{}|ERROR|type={}", logPrefix, ex.getClass().getSimpleName());
             throw ex;
+        }
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<UnavailableSubstituteResponse> getUnavailableSubstitutes(
+            CurrentUser currentUser, Long classId, LocalDate from, LocalDate to) {
+        String logPrefix =
+                LOG_PREFIX + "|getUnavailableSubstitutes|userId=" + currentUser.userId() + "|classId=" + classId;
+        log.info("{}|START", logPrefix);
+        try {
+            Classroom classroom = classroomRepository
+                    .findById(classId)
+                    .orElseThrow(() -> GlobalException.of(ApiCode.CLASS_NOT_FOUND));
+            if (!campusAccessPolicy.canEditCampus(
+                    currentUser, Permission.STAFF_ASSIGNMENT_MANAGE, classroom.getCampusId())) {
+                throw GlobalException.of(ApiCode.STAFF_ASSIGNMENT_MANAGE_DENIED);
+            }
+            schoolConfigAccess.checkYearVisible(currentUser, findYear(classroom.getSchoolYearId()));
+            if (to.isBefore(from) || to.isAfter(from.plusYears(1))) {
+                throw GlobalException.of(ApiCode.ASSIGNMENT_END_BEFORE_START);
+            }
+            List<UnavailableSubstituteResponse> result =
+                    teacherDirectory.findTeachers(schoolConfigAccess.today()).stream()
+                            .map(t -> unavailable(t.id(), classId, from, to))
+                            .filter(Objects::nonNull)
+                            .toList();
+            log.info("{}|count={}|END", logPrefix, result.size());
+            return result;
+        } catch (RuntimeException ex) {
+            log.warn("{}|ERROR|type={}", logPrefix, ex.getClass().getSimpleName());
+            throw ex;
+        }
+    }
+
+    // Cùng các điều kiện lúc lưu dạy thay; null = chọn được
+    private UnavailableSubstituteResponse unavailable(Long teacherId, Long classId, LocalDate from, LocalDate to) {
+        if (staffAssignmentRepository.existsTeacherInClassBetween(teacherId, classId, from, to)) {
+            return new UnavailableSubstituteResponse(teacherId, "Đang đứng lớp này");
+        }
+        if (staffAssignmentRepository.existsSubstituteInOtherClassBetween(teacherId, classId, from, to)) {
+            return new UnavailableSubstituteResponse(teacherId, "Đang dạy thay lớp khác");
+        }
+        try {
+            substituteCoverageRule.checkLeaving(teacherId, classId, from, to);
+            return null;
+        } catch (GlobalException ex) {
+            return new UnavailableSubstituteResponse(teacherId, "Lớp đang dạy sẽ thiếu giáo viên");
         }
     }
 
@@ -129,7 +183,12 @@ public class TeacherAssignmentServiceImpl implements TeacherAssignmentService {
                     staffAssignmentRepository.findCurrentTeachers(List.of(classId), schoolConfigAccess.today());
             // Danh sách rỗng: gỡ toàn bộ giáo viên (phân công đã chạy kết thúc hôm trước, lịch sử giữ lại).
             // Năm đang học thì lớp phải còn giáo viên: chỉ gỡ kèm người thay thế (Cần chốt 22/10/2026)
-            if (teacherIds.isEmpty() && year.getStatus() == SchoolYearStatus.ACTIVE) {
+            // Ngoại lệ (Cần chốt 30/11/2026): lớp không còn trẻ thì Hiệu trưởng gỡ hết để giáo viên dạy lớp khác
+            if (teacherIds.isEmpty()
+                    && year.getStatus() == SchoolYearStatus.ACTIVE
+                    && !(schoolConfigAccess.isPrincipal(currentUser)
+                            && classroomRepository.countCurrentAndArrivingChildren(classId, schoolConfigAccess.today())
+                                    == 0)) {
                 throw GlobalException.of(ApiCode.REPLACEMENT_TEACHER_REQUIRED);
             }
             if (teacherIds.isEmpty()) {
@@ -172,12 +231,19 @@ public class TeacherAssignmentServiceImpl implements TeacherAssignmentService {
             if (homeroomId != null && !teacherIds.contains(homeroomId)) {
                 throw GlobalException.of(ApiCode.HOMEROOM_NOT_IN_CLASS);
             }
-            // GV đã có phân công ở lớp này (kể cả dạy thay) giữ nguyên; chỉ người mới thêm phải chưa dạy chính lớp khác
+            // GV đang đứng lớp giữ nguyên; người mới thêm (kể cả đang dạy thay lớp này) phải chưa dạy chính lớp khác
             Set<Long> added = new HashSet<>(teacherIds);
-            current.forEach(a -> added.remove(a.getUserId()));
+            current.stream().filter(a -> !a.isSubstitute()).forEach(a -> added.remove(a.getUserId()));
             teacherClassRules.checkOneMainClass(classroom, year, added, schoolConfigAccess.today());
             Set<Long> kept = new HashSet<>();
             for (StaffAssignment assignment : current) {
+                if (assignment.isSubstitute()) {
+                    // Đợt dạy thay không thuộc danh sách này: giữ nguyên, trừ khi người đó thành giáo viên của lớp
+                    if (teacherIds.contains(assignment.getUserId())) {
+                        endOrRemove(assignment, start);
+                    }
+                    continue;
+                }
                 if (teacherIds.contains(assignment.getUserId()) && kept.add(assignment.getUserId())) {
                     assignment.markHomeroom(assignment.getUserId().equals(homeroomId));
                 } else {
@@ -540,7 +606,9 @@ public class TeacherAssignmentServiceImpl implements TeacherAssignmentService {
                 : Set.copyOf(staffAssignmentRepository.findInactiveUserIds(teacherUserIds));
         return classes.stream()
                 .map(c -> {
-                    List<StaffAssignment> rows = teachers.getOrDefault(c.getId(), List.of());
+                    List<StaffAssignment> all = teachers.getOrDefault(c.getId(), List.of());
+                    List<StaffAssignment> rows =
+                            all.stream().filter(a -> !a.isSubstitute()).toList();
                     return new ClassTeachersResponse(
                             c.getId(),
                             c.getName(),
@@ -566,6 +634,15 @@ public class TeacherAssignmentServiceImpl implements TeacherAssignmentService {
                                     .map(StaffAssignment::getUserId)
                                     .distinct()
                                     .filter(locked::contains)
+                                    .toList(),
+                            all.stream()
+                                    .filter(StaffAssignment::isSubstitute)
+                                    .map(a -> new ClassTeachersResponse.Substitute(
+                                            a.getId(),
+                                            a.getUserId(),
+                                            names.get(a.getUserId()),
+                                            a.getValidFrom(),
+                                            a.getValidTo()))
                                     .toList());
                 })
                 .toList();

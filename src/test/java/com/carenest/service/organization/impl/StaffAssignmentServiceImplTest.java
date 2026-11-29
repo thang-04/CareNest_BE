@@ -43,6 +43,7 @@ class StaffAssignmentServiceImplTest {
             mock(SchoolYearRepository.class),
             mock(TeacherClassRules.class),
             workCampuses,
+            mock(SubstituteCoverageRule.class),
             Clock.fixed(Instant.parse("2026-10-01T03:00:00Z"), ZoneOffset.UTC));
 
     @Test

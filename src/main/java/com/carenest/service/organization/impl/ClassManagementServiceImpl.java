@@ -22,12 +22,14 @@ import com.carenest.repository.organization.RoomRepository;
 import com.carenest.repository.organization.SchoolYearRepository;
 import com.carenest.repository.organization.StaffAssignmentRepository;
 import com.carenest.security.CurrentUser;
+import com.carenest.service.notification.NotificationService;
 import com.carenest.service.organization.ClassManagementService;
 import com.carenest.service.organization.TeacherDirectory;
 import com.carenest.service.organization.TeacherReadAccessService;
 import com.carenest.utils.ApiCode;
 import com.carenest.utils.DisplayNames;
 import com.carenest.utils.enums.CareNestRole;
+import com.carenest.utils.enums.NotificationType;
 import com.carenest.utils.enums.RoomStatus;
 import com.carenest.utils.enums.SchoolYearStatus;
 import java.time.LocalDate;
@@ -67,6 +69,7 @@ public class ClassManagementServiceImpl implements ClassManagementService {
     private final SchoolStructureMapper schoolStructureMapper;
     private final YearSnapshotReader yearSnapshotReader;
     private final TeacherReadAccessService teacherReadAccessService;
+    private final NotificationService notificationService;
 
     @Override
     @Transactional(readOnly = true)
@@ -234,13 +237,21 @@ public class ClassManagementServiceImpl implements ClassManagementService {
             if (plannedChildren(List.of(classId)).getOrDefault(classId, 0L) > 0) {
                 throw GlobalException.of(ApiCode.CLASS_HAS_PLACED_CHILDREN);
             }
+            // Lớp chỉ mới có phân công (tạo nhầm) thì xóa kèm phân công; còn dữ liệu khác thì cả giao dịch bị hủy
+            List<StaffAssignment> assignments = staffAssignmentRepository.findByClassroomId(classId);
             try {
+                staffAssignmentRepository.deleteAll(assignments);
+                staffAssignmentRepository.flush();
                 classroomRepository.delete(classroom);
                 classroomRepository.flush();
             } catch (DataIntegrityViolationException integrityEx) {
-                // Phân công giáo viên, điểm danh, đánh giá... còn tham chiếu lớp
-                throw GlobalException.withCause(ApiCode.CLASS_HAS_DEPENDENTS, integrityEx, "dữ liệu liên quan");
+                // Điểm danh, đánh giá, giáo án... còn tham chiếu lớp
+                throw GlobalException.withCause(
+                        ApiCode.CLASS_HAS_DEPENDENTS,
+                        integrityEx,
+                        "dữ liệu điểm danh, đánh giá hoặc kế hoạch (lớp tự đóng khi kết thúc năm học)");
             }
+            notifyRemovedTeachers(classroom, assignments);
             log.info("{}|END", logPrefix);
         } catch (RuntimeException ex) {
             log.warn("{}|ERROR|type={}", logPrefix, ex.getClass().getSimpleName());
@@ -522,7 +533,9 @@ public class ClassManagementServiceImpl implements ClassManagementService {
                             (int) Math.max(
                                     0,
                                     TEACHERS_PER_CLASS
-                                            - teacherIds(teachers, c.getId()).size()),
+                                            - (teacherIds(teachers, c.getId()).size()
+                                                    - substituteIds(teachers, c.getId())
+                                                            .size())),
                             teacherIds(teachers, c.getId()),
                             teachers.getOrDefault(c.getId(), List.of()).stream()
                                     .filter(StaffAssignment::isHomeroom)
@@ -533,7 +546,8 @@ public class ClassManagementServiceImpl implements ClassManagementService {
                             fill(childCount + (plannedCount == null ? 0 : plannedCount), capacity),
                             teacherIds(teachers, c.getId()).stream()
                                     .map(id -> new ClassTeachersResponse.Teacher(id, teacherNames.get(id)))
-                                    .toList());
+                                    .toList(),
+                            substituteIds(teachers, c.getId()));
                 })
                 .toList();
     }
@@ -543,6 +557,41 @@ public class ClassManagementServiceImpl implements ClassManagementService {
                 .map(StaffAssignment::getUserId)
                 .distinct()
                 .toList();
+    }
+
+    // Chỉ người không đồng thời đứng chính lớp đó
+    private static List<Long> substituteIds(Map<Long, List<StaffAssignment>> teachers, Long classId) {
+        List<StaffAssignment> rows = teachers.getOrDefault(classId, List.of());
+        Set<Long> main = rows.stream()
+                .filter(a -> !a.isSubstitute())
+                .map(StaffAssignment::getUserId)
+                .collect(Collectors.toSet());
+        return rows.stream()
+                .filter(StaffAssignment::isSubstitute)
+                .map(StaffAssignment::getUserId)
+                .filter(id -> !main.contains(id))
+                .distinct()
+                .toList();
+    }
+
+    // Chỉ báo người có phân công chưa kết thúc
+    private void notifyRemovedTeachers(Classroom classroom, List<StaffAssignment> assignments) {
+        LocalDate today = schoolConfigAccess.today();
+        List<Long> teachers = assignments.stream()
+                .filter(a -> a.getValidTo() == null || !a.getValidTo().isBefore(today))
+                .map(StaffAssignment::getUserId)
+                .distinct()
+                .toList();
+        if (teachers.isEmpty()) {
+            return;
+        }
+        notificationService.notifyUsers(
+                teachers,
+                NotificationType.STAFF_ASSIGNED,
+                "Hủy phân công lớp",
+                classroom.getName() + " đã được xóa, phân công của cô ở lớp này không còn.",
+                "/attendance",
+                false);
     }
 
     private static String fill(long childCount, Integer capacity) {

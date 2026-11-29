@@ -135,7 +135,8 @@ public class YearSetupServiceImpl implements YearSetupService {
                 : Set.copyOf(staffAssignmentRepository.findInactiveUserIds(
                         assigned.stream().map(StaffAssignment::getUserId).collect(Collectors.toSet())));
         Map<Long, List<StaffAssignment>> teachers = assigned.stream()
-                .filter(a -> !locked.contains(a.getUserId()))
+                // SCH-04, AUTH-24: dạy thay không tính là đủ giáo viên
+                .filter(a -> !a.isSubstitute() && !locked.contains(a.getUserId()))
                 .collect(Collectors.groupingBy(StaffAssignment::getClassroomId));
         return classes.stream()
                 .map(c -> {

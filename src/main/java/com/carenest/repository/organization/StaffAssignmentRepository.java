@@ -209,6 +209,14 @@ public interface StaffAssignmentRepository extends JpaRepository<StaffAssignment
             @Param("from") LocalDate from,
             @Param("to") LocalDate to);
 
+    // Phân công GV (dạy chính, dạy thay) của các người dùng giao với khoảng [from, to]
+    @Query("select a from StaffAssignment a where a.staffRole = com.carenest.utils.enums.StaffRole.TEACHER"
+            + " and a.userId in :userIds and a.validFrom <= :to and (a.validTo is null or a.validTo >= :from)")
+    List<StaffAssignment> findTeacherAssignmentsBetween(
+            @Param("userIds") Collection<Long> userIds, @Param("from") LocalDate from, @Param("to") LocalDate to);
+
+    List<StaffAssignment> findByClassroomId(Long classroomId);
+
     // GV hiện tại của lớp: phân công chưa kết thúc tính tới ngày :date (gồm phân công bắt đầu sau, cho năm sắp tới)
     @Query("select a from StaffAssignment a where a.staffRole = com.carenest.utils.enums.StaffRole.TEACHER"
             + " and a.classroomId in :classroomIds and (a.validTo is null or a.validTo >= :date) order by a.id")

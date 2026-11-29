@@ -98,6 +98,7 @@ public class AttendanceServiceImpl implements AttendanceService {
     private final com.carenest.repository.attendance.PickupRecordRepository pickupRecordRepository;
     private final EarlyPickupRule earlyPickupRule;
     private final com.carenest.service.attendance.MealChangeGuard mealChangeGuard;
+    private final com.carenest.service.organization.SchoolStructureService schoolStructureService;
 
     @Override
     @Transactional(readOnly = true)
@@ -108,7 +109,12 @@ public class AttendanceServiceImpl implements AttendanceService {
             // Phân công hôm nay đọc một lần cho mọi lớp; mỗi lớp chỉ xét quyền một lần
             Set<Long> active = rules.activeTeacherClassIds(currentUser);
             List<AttendanceClassResponse> classes = new ArrayList<>();
-            for (ClassroomInfoResponse c : classroomService.findYearClassrooms(schoolYearId)) {
+            List<ClassroomInfoResponse> yearClasses = classroomService.findYearClassrooms(schoolYearId);
+            Map<Long, String> campusNames = yearClasses.isEmpty()
+                    ? Map.of()
+                    : schoolStructureService.findCampusShortNames(
+                            yearClasses.getFirst().schoolYearId());
+            for (ClassroomInfoResponse c : yearClasses) {
                 LocalDate last = rules.lastReadableDay(currentUser, c);
                 // Người dạy thay đã hết đợt vẫn thấy lớp để mở ngày được mở lại trong đợt (xem / ghi xét theo ngày)
                 if (last == null && !rules.canView(currentUser, c, active)) {
@@ -126,7 +132,8 @@ public class AttendanceServiceImpl implements AttendanceService {
                         records,
                         c.yearStatus() == SchoolYearStatus.ACTIVE && rules.canUnlock(currentUser, c.campusId()),
                         !teaches && last != null,
-                        last));
+                        last,
+                        campusNames.get(c.campusId())));
             }
             log.info("{}|END", logPrefix);
             return classes;
@@ -232,6 +239,7 @@ public class AttendanceServiceImpl implements AttendanceService {
                     healthEntryRepository
                             .findByClassroomIdInAndDateOrderByRecordedAtDescIdDesc(List.of(classId), day)
                             .stream()
+                            .filter(e -> !e.isMistaken())
                             .collect(Collectors.groupingBy(DailyHealthEntry::getChildId));
             Map<Long, LeaveTag> leaves =
                     leaveTags(children.stream().map(ClassChildResponse::id).collect(Collectors.toSet()), day, cls);

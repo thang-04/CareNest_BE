@@ -14,8 +14,11 @@ import com.carenest.repository.organization.SchoolYearRepository;
 import com.carenest.security.CurrentUser;
 import com.carenest.service.organization.AgeGroupService;
 import com.carenest.utils.ApiCode;
+import com.carenest.utils.enums.MealSession;
 import com.carenest.utils.enums.SchoolYearStatus;
 import java.util.Comparator;
+import java.util.EnumSet;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -32,6 +35,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional
 public class AgeGroupServiceImpl implements AgeGroupService {
     private static final String LOG_PREFIX = "[AgeGroupServiceImpl]";
+    // Nhà trẻ là trẻ dưới 36 tháng; từ 36 tháng là mẫu giáo
+    private static final int NURSERY_BELOW_MONTHS = 36;
 
     private final AgeGroupRepository ageGroupRepository;
     private final ClassroomRepository classroomRepository;
@@ -438,6 +443,7 @@ public class AgeGroupServiceImpl implements AgeGroupService {
         if (request.maxClassSize() > legalMax) {
             throw GlobalException.of(ApiCode.AGE_GROUP_MAX_EXCEEDS_STANDARD, standard.getName(), legalMax);
         }
+        checkMealSessions(standard, request.mealSessions());
         return new AgeGroupRequest(
                 standard.getName(),
                 standard.getShortName(),
@@ -447,6 +453,20 @@ public class AgeGroupServiceImpl implements AgeGroupService {
                 request.maxClassSize(),
                 request.nutritionNote(),
                 standard.getId());
+    }
+
+    // SCH-01 (Chương trình GDMN): nhà trẻ 2 bữa chính + 1 bữa phụ, mẫu giáo 1 bữa chính + 1 bữa phụ
+    private static void checkMealSessions(AgeGroup standard, List<MealSession> sessions) {
+        boolean nursery = standard.getAgeFromMonths() < NURSERY_BELOW_MONTHS;
+        Set<MealSession> required =
+                nursery ? EnumSet.allOf(MealSession.class) : EnumSet.of(MealSession.LUNCH, MealSession.AFTERNOON);
+        if (!required.equals(new HashSet<>(sessions))) {
+            throw GlobalException.of(
+                    ApiCode.AGE_GROUP_MEAL_SESSIONS_INVALID,
+                    standard.getName(),
+                    nursery ? "nhà trẻ" : "mẫu giáo",
+                    nursery ? "bữa phụ sáng, bữa trưa, bữa chiều" : "bữa trưa, bữa chiều");
+        }
     }
 
     // SCH: chỉ thêm được nhóm trong danh mục chuẩn của Bộ (Cần chốt 27/11/2026)

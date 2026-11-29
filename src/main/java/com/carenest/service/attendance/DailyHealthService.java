@@ -16,6 +16,10 @@ import java.util.List;
  * Ban giám hiệu xem tổng hợp trong phạm vi. Giáo viên quan sát, không chẩn đoán.
  */
 public interface DailyHealthService {
+
+    /** HLT-22: cô của lớp đánh dấu một lần ghi nhận là ghi nhầm, trong ngày ghi và trước khi trả trẻ. */
+    DailyHealthEntryResponse markMistaken(CurrentUser currentUser, Long entryId, String reason);
+
     DailyHealthResponse.ChildDay getClassChildHealth(
             CurrentUser currentUser, Long classId, Long childId, LocalDate date);
 

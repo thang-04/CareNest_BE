@@ -8,6 +8,7 @@ import com.carenest.dto.organization.ClassTeachersResponse;
 import com.carenest.dto.organization.NewStaffAssignment;
 import com.carenest.dto.organization.StaffAssignmentResponse;
 import com.carenest.dto.organization.TeacherAssignmentResponse;
+import com.carenest.dto.organization.TeacherCandidateResponse;
 import com.carenest.dto.organization.TeamLeaderRequest;
 import com.carenest.dto.organization.TeamLeaderResponse;
 import com.carenest.exception.GlobalException;
@@ -67,6 +68,9 @@ class TeacherAssignmentIntegrationTest {
 
     @Autowired
     private StaffAssignmentService staffAssignmentService;
+
+    @Autowired
+    private com.carenest.service.organization.ClassManagementService classManagementService;
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -159,6 +163,56 @@ class TeacherAssignmentIntegrationTest {
     }
 
     @Test
+    @DisplayName("SCH-04: người dạy thay lấy được GV điểm trường khác, kể cả khi chỉ xem một điểm trường")
+    void substituteCandidatesCoverEveryCampus() {
+        long campusA = jdbc.queryForObject("SELECT id FROM campuses WHERE code = 'CS-A'", Long.class);
+
+        TeacherAssignmentResponse overview = service.getTeacherAssignments(principal, year, String.valueOf(campusA));
+
+        assertThat(overview.teachers()).extracting(TeacherCandidateResponse::id).doesNotContain(teacherB);
+        assertThat(overview.substituteCandidates())
+                .extracting(TeacherCandidateResponse::id)
+                .contains(teacher1, teacher2, teacher3, teacherB);
+    }
+
+    @Test
+    @DisplayName("AUTH-24: người dạy thay hiện riêng, không tính vào giáo viên của lớp và không mất khi lưu phân công")
+    void substituteIsListedApartAndSurvivesSaving() {
+        jdbc.update(
+                "INSERT INTO staff_assignments (user_id, staff_role, classroom_id, valid_from, valid_to,"
+                        + " is_substitute, replaced_user_id) VALUES (?, 'TEACHER', ?, ?, ?, TRUE, ?)",
+                teacherB,
+                classA1,
+                TODAY,
+                TODAY.plusDays(3),
+                teacher1);
+
+        ClassTeachersResponse before = classRow(classA1);
+
+        assertThat(before.teacherIds()).containsExactlyInAnyOrder(teacher1, teacher2);
+        assertThat(before.substitutes()).singleElement().satisfies(s -> {
+            assertThat(s.id()).isEqualTo(teacherB);
+            assertThat(s.fullName()).isNotBlank();
+            assertThat(s.validFrom()).isEqualTo(TODAY);
+            assertThat(s.validTo()).isEqualTo(TODAY.plusDays(3));
+        });
+
+        service.assignClassTeachers(
+                principal, classA1, new ClassTeachersRequest(List.of(teacher1, teacher2), teacher2));
+
+        assertThat(classRow(classA1).substitutes())
+                .extracting(ClassTeachersResponse.Substitute::id)
+                .containsExactly(teacherB);
+    }
+
+    private ClassTeachersResponse classRow(long classId) {
+        return service.getTeacherAssignments(principal, year, null).classes().stream()
+                .filter(c -> c.id().equals(classId))
+                .findFirst()
+                .orElseThrow();
+    }
+
+    @Test
     void closedYearShowsTeachersAsOfClosingWithNames() {
         // Năm kết thúc hôm qua; phân công của teacher2 kết thúc hôm nay (sau khi đóng năm) vẫn phải hiện
         jdbc.update(
@@ -197,6 +251,13 @@ class TeacherAssignmentIntegrationTest {
 
     @Test
     void removingAllTeachersOfActiveYearNeedsReplacement() {
+        // Lớp còn trẻ đang học (lớp trống thì Hiệu trưởng gỡ hết được, SCH-04)
+        long child = insertId(
+                "INSERT INTO children (code, full_name, date_of_birth, gender, status, enrolled_on) VALUES ('IT' || substr(md5(random()::text), 1, 12), 'Trẻ IT', '2022-01-01', 'MALE', 'ACTIVE', CURRENT_DATE) RETURNING id");
+        jdbc.update(
+                "INSERT INTO enrollments (child_id, classroom_id, valid_from) VALUES (?, ?, '2026-09-01')",
+                child,
+                classA1);
         expectError(
                 () -> service.assignClassTeachers(principal, classA1, new ClassTeachersRequest(List.of(), null)),
                 ApiCode.BAD_REQUEST);
@@ -531,6 +592,7 @@ class TeacherAssignmentIntegrationTest {
     @Test
     @DisplayName("AUTH-24: phân công đánh dấu dạy thay được miễn, ghi người phân công")
     void substituteWithEndDateIsExemptAndRecordsAssigner() {
+        teacherOf(freeTeacher("teacherSpare"), classA1);
         StaffAssignmentResponse created =
                 staffAssignmentService.createAssignment(substituteAssignment(teacher1, classA2, TODAY.plusDays(14)));
 
@@ -543,9 +605,13 @@ class TeacherAssignmentIntegrationTest {
         // GV dạy thay ở A2 vẫn được giữ khi HT sửa GV lớp chính A1 và khi sửa GV lớp A2
         service.assignClassTeachers(
                 principal, classA1, new ClassTeachersRequest(List.of(teacher1, teacher2), teacher2));
+        long added = freeTeacher("teacherAdded");
         ClassTeachersResponse a2 = service.assignClassTeachers(
-                principal, classA2, new ClassTeachersRequest(List.of(teacher3, teacher1), teacher3));
-        assertThat(a2.teacherIds()).containsExactlyInAnyOrder(teacher3, teacher1);
+                principal, classA2, new ClassTeachersRequest(List.of(teacher3, added), teacher3));
+        assertThat(a2.teacherIds()).containsExactlyInAnyOrder(teacher3, added);
+        assertThat(a2.substitutes())
+                .extracting(ClassTeachersResponse.Substitute::id)
+                .containsExactly(teacher1);
     }
 
     @Test
@@ -562,6 +628,7 @@ class TeacherAssignmentIntegrationTest {
     @Test
     @DisplayName("Cần chốt 14/11/2026: không dạy thay 2 lớp trùng ngày; GV dạy chính lớp khác vẫn được dạy thay")
     void busyTeacherCannotSubstitute() {
+        teacherOf(freeTeacher("teacherSpare"), classA1);
         // teacher1 dạy chính lớp A1 suốt năm vẫn được dạy thay A2 (nới luật)
         StaffAssignmentResponse main = staffAssignmentService.createAssignment(new NewStaffAssignment(
                 teacher1,
@@ -639,6 +706,7 @@ class TeacherAssignmentIntegrationTest {
     @Test
     @DisplayName("Dạy thay cùng lớp: đợt trước tạo sau đợt muộn hơn, không giao nhau thì không bị báo trùng")
     void earlierSubstitutePeriodIsNotBlockedByLaterOne() {
+        teacherOf(freeTeacher("teacherSpare"), classA1);
         staffAssignmentService.createAssignment(new NewStaffAssignment(
                 teacher1,
                 StaffRole.TEACHER,
@@ -737,8 +805,118 @@ class TeacherAssignmentIntegrationTest {
     }
 
     @Test
+    @DisplayName("SCH-04: chỉ cử đi dạy thay khi lớp của cô đó vẫn đủ 2 cô; đã có người thay thì được")
+    void substituteMustLeaveHomeClassWithTwoTeachers() {
+        LocalDate end = TODAY.plusDays(7);
+        // A1 chỉ có teacher1 và teacher2
+        expectCode(
+                () -> staffAssignmentService.createAssignment(substituteAssignment(teacher1, classA2, end)),
+                ApiCode.SUBSTITUTE_HOME_CLASS_SHORT);
+
+        long cover = freeTeacher("teacherCover");
+        StaffAssignmentResponse covering =
+                staffAssignmentService.createAssignment(substituteFor(cover, classA1, end, teacher1));
+        assertThat(staffAssignmentService
+                        .createAssignment(substituteAssignment(teacher1, classA2, end))
+                        .substitute())
+                .isTrue();
+
+        // Đang có cô đi dạy thay thì không kết thúc sớm đợt của người thay ở lớp gốc
+        expectCode(
+                () -> staffAssignmentService.endAssignment(covering.id(), TODAY),
+                ApiCode.SUBSTITUTE_COVER_STILL_NEEDED);
+    }
+
+    @Test
+    @DisplayName("SCH-04: người thay chỉ phủ một phần đợt đi thì vẫn chặn; lớp 3 cô cử được 1 người")
+    void coverMustSpanWholeAbsence() {
+        long cover = freeTeacher("teacherShortCover");
+        staffAssignmentService.createAssignment(substituteFor(cover, classA1, TODAY.plusDays(1), teacher1));
+        expectCode(
+                () -> staffAssignmentService.createAssignment(
+                        substituteAssignment(teacher1, classA2, TODAY.plusDays(7))),
+                ApiCode.SUBSTITUTE_HOME_CLASS_SHORT);
+
+        teacherOf(freeTeacher("teacherThirdA1"), classA1);
+        assertThat(staffAssignmentService
+                        .createAssignment(substituteAssignment(teacher2, classA2, TODAY.plusDays(7)))
+                        .substitute())
+                .isTrue();
+    }
+
+    @Test
+    @DisplayName(
+            "AUTH-24: danh sách lớp đánh dấu người dạy thay và vẫn báo thiếu giáo viên; sao chép năm không chép họ")
+    void classListMarksSubstitutes() {
+        long cover = freeTeacher("teacherList");
+        staffAssignmentService.createAssignment(substituteFor(cover, classA2, TODAY.plusDays(7), teacher3));
+
+        var a2 = classManagementService.getSchoolStructure(principal, year, null).classes().stream()
+                .filter(c -> c.id().equals(classA2))
+                .findFirst()
+                .orElseThrow();
+
+        assertThat(a2.teacherIds()).containsExactlyInAnyOrder(teacher3, cover);
+        assertThat(a2.substituteTeacherIds()).containsExactly(cover);
+        assertThat(a2.missingTeachers()).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("SCH-04: danh sách dạy thay nêu giáo viên không chọn được trong khoảng ngày")
+    void substituteAvailabilityExplainsWhoCannotGo() {
+        long busy = freeTeacher("teacherBusy");
+        long free = freeTeacher("teacherIdle");
+        staffAssignmentService.createAssignment(substituteFor(busy, classA2, TODAY.plusDays(7), teacher3));
+
+        var unavailable = service.getUnavailableSubstitutes(principal, classA1, TODAY, TODAY.plusDays(3));
+
+        assertThat(unavailable)
+                .extracting(u -> u.teacherId(), u -> u.reason())
+                .contains(
+                        org.assertj.core.api.Assertions.tuple(busy, "Đang dạy thay lớp khác"),
+                        org.assertj.core.api.Assertions.tuple(teacher1, "Đang đứng lớp này"),
+                        org.assertj.core.api.Assertions.tuple(teacher3, "Lớp đang dạy sẽ thiếu giáo viên"));
+        assertThat(unavailable).extracting(u -> u.teacherId()).doesNotContain(free);
+    }
+
+    @Test
+    @DisplayName("AUTH-16: kết thúc sớm đợt dạy thay, đợt chưa bắt đầu thì hủy; phân công chính giữ nguyên")
+    void substituteEndsEarlyOrIsCancelledBeforeStarting() {
+        long cover = freeTeacher("teacherEnd");
+        StaffAssignmentResponse running =
+                staffAssignmentService.createAssignment(substituteFor(cover, classA2, TODAY.plusDays(7), teacher3));
+
+        staffAssignmentService.endAssignment(running.id(), TODAY);
+        assertThat(classRow(classA2).substitutes())
+                .extracting(ClassTeachersResponse.Substitute::validTo)
+                .containsExactly(TODAY);
+
+        StaffAssignmentResponse upcoming = staffAssignmentService.createAssignment(new NewStaffAssignment(
+                cover,
+                StaffRole.TEACHER,
+                null,
+                classA2,
+                TODAY.plusDays(14),
+                TODAY.plusDays(16),
+                principal.userId(),
+                true,
+                teacher3));
+        assertThat(classRow(classA2).substitutes())
+                .extracting(ClassTeachersResponse.Substitute::assignmentId)
+                .contains(upcoming.id());
+
+        staffAssignmentService.endAssignment(upcoming.id(), TODAY);
+
+        assertThat(classRow(classA2).substitutes())
+                .extracting(ClassTeachersResponse.Substitute::assignmentId)
+                .containsExactly(running.id());
+        assertThat(classRow(classA2).teacherIds()).containsExactly(teacher3);
+    }
+
+    @Test
     @DisplayName("AUTH-16, SCH-04: dạy thay phải chọn dạy thay cho GV đứng lớp; mỗi GV một người dạy thay cùng lúc")
     void substituteMustNameReplacedClassTeacher() {
+        teacherOf(freeTeacher("teacherSpare"), classA1);
         LocalDate end = TODAY.plusDays(7);
         expectError(
                 () -> staffAssignmentService.createAssignment(substituteFor(teacher1, classA2, end, null)),

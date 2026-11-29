@@ -5,6 +5,7 @@ import com.carenest.dto.child.GuardianLinkResponse;
 import com.carenest.dto.eduplan.ApprovedDayLessonResponse;
 import com.carenest.dto.observation.EvaluationDtos.GoalCount;
 import com.carenest.dto.observation.EvaluationDtos.StructuredSummary;
+import com.carenest.dto.observation.WeeklyCommentDtos.MealWeek;
 import com.carenest.dto.observation.WeeklyCommentDtos.ParentWeeklyCommentResponse;
 import com.carenest.dto.observation.WeeklyCommentDtos.WeekData;
 import com.carenest.dto.observation.WeeklyCommentDtos.WeekOption;
@@ -911,6 +912,19 @@ public class WeeklyCommentServiceImpl implements WeeklyCommentService {
                     s == null ? Map.of() : s.meals().getOrDefault(MealSession.LUNCH, Map.of());
             int lunchDays = lunch.values().stream().mapToInt(Integer::intValue).sum();
             int lunchFinished = lunch.getOrDefault(EatingLevel.AN_HET, 0);
+            // Mọi bữa nhóm tuổi của lớp có ăn, theo thứ tự trong ngày
+            List<MealWeek> meals = cls.mealSessions().stream()
+                    .sorted()
+                    .map(session -> {
+                        Map<EatingLevel, Integer> levels =
+                                s == null ? Map.of() : s.meals().getOrDefault(session, Map.of());
+                        return new MealWeek(
+                                session,
+                                levels.getOrDefault(EatingLevel.AN_HET, 0),
+                                levels.getOrDefault(EatingLevel.AN_IT, 0),
+                                levels.getOrDefault(EatingLevel.KHONG_AN, 0));
+                    })
+                    .toList();
             Map<String, GoalCount> goals =
                     s == null || s.goals() == null ? Map.of() : s.goals().byGoal();
             List<String> met = new ArrayList<>();
@@ -936,8 +950,7 @@ public class WeeklyCommentServiceImpl implements WeeklyCommentService {
                     s == null ? Map.of() : s.emotion(),
                     s == null ? Map.of() : s.participation(),
                     s == null ? Map.of() : s.nap(),
-                    lunchFinished,
-                    lunchDays,
+                    meals,
                     met,
                     unmet,
                     flags,
@@ -956,7 +969,8 @@ public class WeeklyCommentServiceImpl implements WeeklyCommentService {
                                     flags,
                                     ticket,
                                     lunchFinished,
-                                    lunchDays)));
+                                    lunchDays,
+                                    meals)));
         }
         return out;
     }
@@ -1079,7 +1093,7 @@ public class WeeklyCommentServiceImpl implements WeeklyCommentService {
             source = "LESSON_PLAN";
         } else {
             from = max(monday, cls.yearStart());
-            to = min(monday.plusDays(SCHOOL_WEEK_DAYS), cls.yearEnd());
+            to = lastSchoolDay(from, min(monday.plusDays(SCHOOL_WEEK_DAYS), cls.yearEnd()));
             source = "CALENDAR";
         }
         LocalDate today = rules.today();
@@ -1095,6 +1109,16 @@ public class WeeklyCommentServiceImpl implements WeeklyCommentService {
                 deadline,
                 today.isAfter(deadline),
                 unlockedUntil);
+    }
+
+    // Ngày học cuối trong khoảng theo lịch trường; cả khoảng không có ngày học thì giữ ngày cuối khoảng
+    private LocalDate lastSchoolDay(LocalDate from, LocalDate to) {
+        for (LocalDate d = to; !d.isBefore(from); d = d.minusDays(1)) {
+            if (rules.isSchoolDay(d)) {
+                return d;
+            }
+        }
+        return to;
     }
 
     // Ngày học thứ n sau ngày đã cho (bỏ thứ 7, CN, ngày nghỉ); không tìm thấy trong khoảng quét ⇒ ngày cuối đã xét

@@ -225,6 +225,11 @@ public enum ApiCode {
     SCHOOL_YEAR_PREP_BEFORE_PREVIOUS_END(
             2036, HttpStatus.BAD_REQUEST, "Ngày mở chuẩn bị phải sau ngày kết thúc năm học {0} ({1})"),
     SCHOOL_YEAR_PREP_IN_PAST(2037, HttpStatus.BAD_REQUEST, "Ngày mở chuẩn bị không được trước hôm nay"),
+    // {0}: học kỳ, {1}: phần bị khóa
+    SEMESTER_STARTED(2042, HttpStatus.CONFLICT, "{0} {1}"),
+    SEMESTER_DATE_IN_PAST(2043, HttpStatus.BAD_REQUEST, "{0}: ngày mới không được trước hôm nay"),
+    // {0}: lý do do module đang dùng học kỳ nêu
+    SEMESTER_PLAN_CONFLICT(2044, HttpStatus.CONFLICT, "{0}"),
     SCHOOL_YEAR_PREP_LOCKED(
             2038, HttpStatus.CONFLICT, "Năm học đã bắt đầu hoặc đã kết thúc, không đổi được ngày mở chuẩn bị"),
     ACTIVATION_BEFORE_PREP(
@@ -305,6 +310,7 @@ public enum ApiCode {
             2223,
             HttpStatus.CONFLICT,
             "Chỉ thêm hoặc bỏ nhóm tuổi khi năm học ở trạng thái Sắp diễn ra ({0} đang {1})"),
+    AGE_GROUP_MEAL_SESSIONS_INVALID(2226, HttpStatus.BAD_REQUEST, "{0} thuộc khối {1}, bữa tại trường gồm: {2}"),
     ASSIGNMENT_YEAR_ENDED(
             2224,
             HttpStatus.CONFLICT,
@@ -352,6 +358,11 @@ public enum ApiCode {
     SUBSTITUTE_ALREADY_COVERED(
             2333, HttpStatus.CONFLICT, "Giáo viên này đã có người dạy thay trong khoảng ngày đã chọn"),
     SUBSTITUTE_TEACHER_BUSY(2334, HttpStatus.CONFLICT, "GV đang dạy thay lớp khác trong khoảng ngày này"),
+    // {0}: tên lớp gốc, {1}: số GV còn lại, {2}: ngày
+    SUBSTITUTE_HOME_CLASS_SHORT(
+            2336, HttpStatus.CONFLICT, "{0} sẽ chỉ còn {1} giáo viên ngày {2}. Cử người dạy thay cho lớp đó trước"),
+    SUBSTITUTE_COVER_STILL_NEEDED(
+            2337, HttpStatus.CONFLICT, "{0} còn giáo viên đang đi dạy thay ngày {1}, chưa kết thúc được đợt này"),
     VICE_PRINCIPAL_CAMPUS_TAKEN(
             2327,
             HttpStatus.CONFLICT,
@@ -570,6 +581,9 @@ public enum ApiCode {
             5041, HttpStatus.FORBIDDEN, "Chỉ giáo viên phụ trách lớp của trẻ được sửa và duyệt giải thích xu hướng"),
     // Ngày đo, ngày khám thứ 2–6 trẻ có điểm danh vắng (HLT-01, user chốt 2026-11-24)
     HEALTH_CHILD_ABSENT(5042, HttpStatus.CONFLICT, "Trẻ vắng ngày {0} (điểm danh). Nhập khi trẻ có mặt."),
+    HEALTH_ENTRY_NOT_FOUND(5043, HttpStatus.NOT_FOUND, "Không tìm thấy lần ghi nhận sức khỏe"),
+    HEALTH_ENTRY_ALREADY_MISTAKEN(5044, HttpStatus.CONFLICT, "Lần ghi nhận này đã được đánh dấu ghi nhầm"),
+    HEALTH_MISTAKE_CLOSED(5045, HttpStatus.CONFLICT, "Chỉ đánh dấu ghi nhầm trong ngày ghi và trước khi trả trẻ"),
 
     // ========== 60xx DINH DƯỠNG (BÁO ĂN & SỔ BÁO ĂN) ==========
     MEAL_SESSION_NOT_SERVED(6001, HttpStatus.BAD_REQUEST, "Bữa ăn không thuộc nhóm tuổi của lớp, chọn lại bữa ăn"),
@@ -1058,6 +1072,7 @@ public enum ApiCode {
     AI_DRAFT_PENDING(7411, HttpStatus.CONFLICT, "Còn {0} ngày có phần AI gợi ý chưa Giữ / Bỏ"),
     // EDU-97: REVIEW quá hạn phải được Hiệu trưởng mở lại trước khi xử lý tiếp.
     EDU_REVIEW_DEADLINE_PASSED(7412, HttpStatus.CONFLICT, "Đã quá hạn duyệt, cần Hiệu trưởng mở lại hạn"),
+    THEME_EVALUATION_NO_GOALS(7414, HttpStatus.CONFLICT, "Chủ đề chưa có mục tiêu, chưa xác nhận được"),
     // EDU-118: giáo án ngày mới cần kế hoạch giáo dục chủ đề của học kỳ đã ban hành
     DAY_PLAN_SEMESTER_NOT_RELEASED(
             7415, HttpStatus.CONFLICT, "Kế hoạch giáo dục chủ đề của học kỳ {0} chưa được duyệt"),

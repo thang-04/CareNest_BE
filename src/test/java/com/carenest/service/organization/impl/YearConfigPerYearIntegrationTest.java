@@ -151,7 +151,7 @@ class YearConfigPerYearIntegrationTest {
                         "Tên tắt gửi từ client bị bỏ qua",
                         0,
                         1,
-                        List.of(MealSession.LUNCH),
+                        List.of(MealSession.LUNCH, MealSession.AFTERNOON),
                         24,
                         "Ghi chú năm sau"),
                 planned);
@@ -186,7 +186,8 @@ class YearConfigPerYearIntegrationTest {
         ageGroupService.updateAgeGroup(
                 principal,
                 group,
-                new AgeGroupRequest("Mẫu giáo bé", "MG bé", 36, 48, List.of(MealSession.LUNCH), 24, ""),
+                new AgeGroupRequest(
+                        "Mẫu giáo bé", "MG bé", 36, 48, List.of(MealSession.LUNCH, MealSession.AFTERNOON), 24, ""),
                 active);
 
         assertThat(jdbc.queryForObject("SELECT max_class_size FROM age_groups WHERE id = ?", Integer.class, group))

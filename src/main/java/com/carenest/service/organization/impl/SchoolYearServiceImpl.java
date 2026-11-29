@@ -273,6 +273,19 @@ public class SchoolYearServiceImpl implements SchoolYearService {
                     request.semester2Start(),
                     request.semester2End(),
                     yearEndUsed(schoolYear));
+            checkSemesterNotPast(
+                    "Học kỳ I",
+                    schoolYear.getSemester1Start(),
+                    schoolYear.getSemester1End(),
+                    request.semester1Start(),
+                    request.semester1End());
+            checkSemesterNotPast(
+                    "Học kỳ II",
+                    schoolYear.getSemester2Start(),
+                    schoolYear.getSemester2End(),
+                    request.semester2Start(),
+                    request.semester2End());
+            checkSemesterUsers(schoolYear, request);
             schoolYear.changeSemesters(
                     request.semester1Start(), request.semester1End(), request.semester2Start(), request.semester2End());
             schoolYearRepository.flush();
@@ -778,6 +791,52 @@ public class SchoolYearServiceImpl implements SchoolYearService {
         if (lockedByYearEnd || semesterUsed(year, oldStart, oldEnd)) {
             throw GlobalException.of(ApiCode.SEMESTER_DATES_LOCKED, label);
         }
+    }
+
+    // Học kỳ đã bắt đầu: khóa ngày bắt đầu, ngày kết thúc chỉ dời tới hôm nay trở đi; đã kết thúc thì khóa cả hai.
+    // Đặt lần đầu không bị chặn (trường cấu hình giữa năm)
+    private void checkSemesterNotPast(
+            String label, LocalDate oldStart, LocalDate oldEnd, LocalDate newStart, LocalDate newEnd) {
+        if (oldStart == null || oldEnd == null) {
+            return;
+        }
+        boolean startChanged = !oldStart.equals(newStart);
+        boolean endChanged = !oldEnd.equals(newEnd);
+        if (!startChanged && !endChanged) {
+            return;
+        }
+        LocalDate today = LocalDate.now(clock);
+        if (oldEnd.isBefore(today)) {
+            throw GlobalException.of(ApiCode.SEMESTER_STARTED, label, "đã kết thúc, không đổi được ngày");
+        }
+        boolean started = !today.isBefore(oldStart);
+        if (started && startChanged) {
+            throw GlobalException.of(ApiCode.SEMESTER_STARTED, label, "đã bắt đầu, không đổi được ngày bắt đầu");
+        }
+        if ((startChanged && newStart.isBefore(today)) || (endChanged && newEnd.isBefore(today))) {
+            throw GlobalException.of(ApiCode.SEMESTER_DATE_IN_PAST, label);
+        }
+    }
+
+    // Module đang dùng học kỳ (kế hoạch giáo dục) từ chối thay đổi làm lệch dữ liệu đã gửi duyệt
+    private void checkSemesterUsers(SchoolYear year, SchoolYearSemesterRequest request) {
+        if (year.getSemester1Start() == null || year.getSemester2Start() == null) {
+            return;
+        }
+        var before = new SemesterUsageCheck.SemesterDates(
+                year.getSemester1Start(), year.getSemester1End(), year.getSemester2Start(), year.getSemester2End());
+        var after = new SemesterUsageCheck.SemesterDates(
+                request.semester1Start(), request.semester1End(), request.semester2Start(), request.semester2End());
+        if (before.equals(after)) {
+            return;
+        }
+        semesterUsageChecks.stream()
+                .map(c -> c.semesterChangeConflict(year.getId(), before, after))
+                .flatMap(Optional::stream)
+                .findFirst()
+                .ifPresent(reason -> {
+                    throw GlobalException.of(ApiCode.SEMESTER_PLAN_CONFLICT, reason);
+                });
     }
 
     private static void checkSemesters(SchoolYearSemesterRequest r, LocalDate startDate, LocalDate endDate) {
