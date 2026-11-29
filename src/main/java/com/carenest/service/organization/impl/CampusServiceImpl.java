@@ -481,6 +481,21 @@ public class CampusServiceImpl implements CampusService {
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public long countActiveCampuses() {
+        String logPrefix = LOG_PREFIX + "|countActiveCampuses";
+        log.info("{}|START", logPrefix);
+        try {
+            long count = campusRepository.countByStatus(CampusStatus.ACTIVE);
+            log.info("{}|count={}|END", logPrefix, count);
+            return count;
+        } catch (RuntimeException ex) {
+            log.warn("{}|ERROR|type={}", logPrefix, ex.getClass().getSimpleName());
+            throw ex;
+        }
+    }
+
+    @Override
     public Optional<CampusStatus> findCampusStatus(Long campusId) {
         String logPrefix = LOG_PREFIX + "|findCampusStatus|campusId=" + campusId;
         log.info("{}|START", logPrefix);
