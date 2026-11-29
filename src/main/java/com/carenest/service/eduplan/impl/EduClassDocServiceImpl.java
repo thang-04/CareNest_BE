@@ -667,6 +667,20 @@ public class EduClassDocServiceImpl implements EduClassDocService {
 
     @Override
     @Transactional(readOnly = true, isolation = org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
+    public ClassDocsResponse getBranchView(CurrentUser user, Long schoolYearId, Long classId) {
+        ClassDocsResponse choices = getClassDocs(user, schoolYearId, false, false, null,
+                ids -> List.of(), Set.of(), false, true);
+        if (classId == null || choices.classes().stream().noneMatch(cls -> cls.id().equals(classId.toString()))) {
+            return choices;
+        }
+        ClassDocsResponse docs = getClassDocs(user, schoolYearId, false, false, classId, null, null, false, true);
+        return new ClassDocsResponse(docs.branchPlans(), List.of(), List.of(), choices.classes(), choices.staff(),
+                docs.creationCapabilities(), docs.semesterPackages(), docs.themeDossiers(), List.of(),
+                docs.semesterConfigMissing(), choices.fixedBranchAgeGroups());
+    }
+
+    @Override
+    @Transactional(readOnly = true, isolation = org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
     public ClassDocsResponse getOverdueClassDocs(CurrentUser currentUser, Long schoolYearId) {
         requireOverdueRead(currentUser, schoolYearId);
         // edu-list-paging: bảng quá hạn chỉ cần gói/hồ sơ chưa ban hành ⇒ nạp chúng + thành phần, không nạp cả trường
@@ -1036,19 +1050,46 @@ public class EduClassDocServiceImpl implements EduClassDocService {
             java.util.function.Function<List<Long>, List<EduClassDoc>> loadDocs,
             Set<Long> outputIds,
             boolean viewOnly) {
+        return getClassDocs(currentUser, schoolYearId, deadlineBoard, reviewView, onlyClassId, loadDocs, outputIds, viewOnly, false);
+    }
+
+    private ClassDocsResponse getClassDocs(
+            CurrentUser currentUser,
+            Long schoolYearId,
+            boolean deadlineBoard,
+            boolean reviewView,
+            Long onlyClassId,
+            Function<List<Long>, List<EduClassDoc>> loadDocs,
+            Set<Long> outputIds,
+            boolean viewOnly,
+            boolean branchView) {
         String logPrefix =
                 LOG_PREFIX + "|getClassDocs|userId=" + currentUser.userId() + "|schoolYearId=" + schoolYearId;
         log.info("{}|START", logPrefix);
         try {
             requireView(currentUser);
             LocalDate today = LocalDate.now(clock);
-            List<ClassroomInfoResponse> classes = visibleClasses(currentUser, schoolYearId, today).stream()
+            boolean schoolwideBranch = branchView && (accessPolicy.isPrincipal(currentUser)
+                    || (accessPolicy.isVicePrincipal(currentUser)
+                            && accessPolicy.hasPermission(currentUser, com.carenest.utils.enums.Permission.EDU_ACADEMIC_DUTY)));
+            Set<Long> branchGroups = branchView && !schoolwideBranch
+                    ? staffAssignmentService.findScopedTeamLeaderAgeGroupIds(currentUser.userId(), schoolYearId, today)
+                    : Set.of();
+            List<ClassroomInfoResponse> visible = schoolwideBranch || !branchGroups.isEmpty()
+                    ? classroomService.findYearClassrooms(schoolYearId).stream()
+                            .filter(cls -> schoolwideBranch || (cls.ageGroupId() != null && branchGroups.contains(cls.ageGroupId())))
+                            .toList()
+                    : visibleClasses(currentUser, schoolYearId, today);
+            List<ClassroomInfoResponse> classes = visible.stream()
                     .filter(c -> onlyClassId == null || onlyClassId.equals(c.id()))
                     .toList();
             List<Long> classIds =
                     classes.stream().map(ClassroomInfoResponse::id).toList();
             Map<Long, List<Long>> teachers = staffAssignmentService.findCurrentTeacherIds(classIds, today);
             Map<Long, Long> homerooms = staffAssignmentService.findHomeroomTeacherIds(classIds, today);
+            boolean branchReadOnly = branchView && onlyClassId != null
+                    && (schoolwideBranch || !branchGroups.isEmpty())
+                    && visibleClasses(currentUser, schoolYearId, today).stream().noneMatch(c -> onlyClassId.equals(c.id()));
             Map<Long, String> codes = ageGroupCodes();
 
             // Tổ trưởng của các nhóm tuổi có lớp đang xem (để hiện chuỗi duyệt, tên người duyệt)
@@ -1156,30 +1197,39 @@ public class EduClassDocServiceImpl implements EduClassDocService {
             ClassDocsResponse response = new ClassDocsResponse(
                     deadlineBoard
                             ? List.of()
-                            : toNodes(currentUser, shownDocs, EduClassDoc.BRANCH, evaluations, context, reviewView),
-                    deadlineBoard
+                            : branchReadOnly
+                                    ? shownDocs.stream().filter(d -> EduClassDoc.BRANCH.equals(d.getKind()))
+                                            .map(d -> publishedOrFrame(currentUser, d, context)).toList()
+                                    : toNodes(currentUser, shownDocs, EduClassDoc.BRANCH, evaluations, context, reviewView),
+                    deadlineBoard || branchView
                             ? List.of()
                             : toNodes(currentUser, shownDocs, EduClassDoc.THEME, evaluations, context, reviewView),
-                    deadlineBoard
+                    deadlineBoard || branchView
                             ? List.of()
                             : toNodes(currentUser, shownDocs, EduClassDoc.WEEK, evaluations, context, reviewView),
                     classItems,
                     List.copyOf(staff.values()),
-                    deadlineBoard
+                    deadlineBoard || (branchView && onlyClassId == null)
                             ? List.of()
+                            : branchReadOnly
+                                    ? List.of()
                             : viewOnly
                                     ? viewOnlyCapabilities(classItems)
                                     : buildCreationCapabilities(currentUser, classItems, context),
                     deadlineBoard
                             ? overdueNodes(currentUser, shownDocs, EduClassDoc.SEMESTER, context)
-                            : toNodes(currentUser, shownDocs, EduClassDoc.SEMESTER, evaluations, context, reviewView),
+                            : branchReadOnly
+                                    ? shownDocs.stream().filter(d -> EduClassDoc.SEMESTER.equals(d.getKind()))
+                                            .map(d -> semesterFrameNode(currentUser, d, context)).toList()
+                                    : toNodes(currentUser, shownDocs, EduClassDoc.SEMESTER, evaluations, context, reviewView),
                     deadlineBoard
                             ? overdueNodes(currentUser, shownDocs, EduClassDoc.DOSSIER, context)
-                            : toNodes(currentUser, shownDocs, EduClassDoc.DOSSIER, evaluations, context, reviewView),
-                    deadlineBoard
+                            : branchReadOnly ? List.of() : toNodes(currentUser, shownDocs, EduClassDoc.DOSSIER, evaluations, context, reviewView),
+                    deadlineBoard || branchView
                             ? List.of()
                             : toNodes(currentUser, shownDocs, EduClassDoc.DAY, evaluations, context, reviewView),
-                    !classes.isEmpty() && yearsById.values().stream().anyMatch(y -> !EduSemesters.configured(y)));
+                    !classes.isEmpty() && yearsById.values().stream().anyMatch(y -> !EduSemesters.configured(y)),
+                    branchGroups.isEmpty() ? null : branchGroups.stream().map(codes::get).filter(Objects::nonNull).sorted().toList());
             log.info("{}|END", logPrefix);
             return response;
         } catch (RuntimeException ex) {
@@ -3030,6 +3080,9 @@ public class EduClassDocServiceImpl implements EduClassDocService {
                     "canReopen", yearOpen && accessPolicy.isPrincipal(currentUser) && reopenable(doc, info));
             reviewDeadlineNode.put("reason", reviewDeadlineReasonOf(doc));
             node.put("canExtend", yearOpen && accessPolicy.isPrincipal(currentUser) && reopenable(doc, info));
+            if (accessPolicy.isPrincipal(currentUser) && info.extensionBefore() != null) {
+                node.put("extensionBefore", info.extensionBefore().toString());
+            }
             node.put(
                     "canRevise",
                     yearOpen && author && activeVersion && doc.getStatus() == EduClassDocStatus.APPROVED && !locked);
@@ -3175,7 +3228,8 @@ public class EduClassDocServiceImpl implements EduClassDocService {
 
     // ===== Spec 003: kế hoạch giáo dục chủ đề / kế hoạch giáo dục ngày =====
 
-    private record RootInfo(EduDeadline.Info deadline, List<Long> themeIds, boolean everReleased, LocalDate opened) {}
+    private record RootInfo(EduDeadline.Info deadline, List<Long> themeIds, boolean everReleased, LocalDate opened,
+                            LocalDate extensionBefore) {}
 
     private static String dossierKey(Long classId, Long themeId) {
         return "ds_" + classId + "_" + themeId;
@@ -3204,13 +3258,17 @@ public class EduClassDocServiceImpl implements EduClassDocService {
 
     /** Ngày bắt đầu chủ đề của lớp: lịch lớp (bản soạn) nếu có, không thì ngày của kế hoạch tổ. */
     private LocalDate themeStart(Long themeId, List<EduClassDoc> docs) {
+        return themeDate(themeId, docs, "startDate", EduTheme::getStartDate);
+    }
+
+    private LocalDate themeDate(Long themeId, List<EduClassDoc> docs, String field, Function<EduTheme, LocalDate> sourceDate) {
         for (EduClassDoc d : docs) {
             if (!EduClassDoc.BRANCH.equals(d.getKind())) continue;
             for (JsonNode ts : readObject(d.getContent()).path("themeSchedules"))
-                if (ts.path("themeId").asLong() == themeId && ts.hasNonNull("startDate"))
-                    return LocalDate.parse(ts.path("startDate").asString(""));
+                if (ts.path("themeId").asLong() == themeId && ts.hasNonNull(field))
+                    return LocalDate.parse(ts.path(field).asString(""));
         }
-        return themeRepository.findById(themeId).map(EduTheme::getStartDate).orElse(null);
+        return themeRepository.findById(themeId).map(sourceDate).orElse(null);
     }
 
     private List<Long> semesterThemes(Long planId, int no, List<EduClassDoc> docs, SchoolYearDetailResponse year) {
@@ -3330,8 +3388,9 @@ public class EduClassDocServiceImpl implements EduClassDocService {
             LocalDate today,
             Instant at) {
         if (!accessPolicy.isPrincipal(user)) throw GlobalException.of(ApiCode.EDU_CONFIG_FORBIDDEN);
-        if (note.isBlank() || deadline == null || !deadline.isAfter(today))
+        if (note.isBlank())
             throw GlobalException.of(ApiCode.INVALID_VALUE, "lý do hoặc hạn mở lại");
+        EduDeadline.requireExtensionDate(deadline, today, info.extensionBefore());
         // EDU-109 (9): giữ action cũ cho tương thích; cùng điều kiện và cùng tác dụng (lùi hạn chung) với extend
         if (!reopenable(root, info)) throw GlobalException.of(ApiCode.INVALID_VALUE, "chỉ mở hạn khi đã quá hạn");
         for (EduClassDoc member : members) {
@@ -3370,6 +3429,8 @@ public class EduClassDocServiceImpl implements EduClassDocService {
         boolean semester = EduClassDoc.SEMESTER.equals(root.getKind());
         LocalDate deadline =
                 semester ? EduSemesters.start(year, root.getSemesterNo()) : themeStart(root.getThemeId(), docs);
+        LocalDate extensionBefore = semester ? EduSemesters.end(year, root.getSemesterNo())
+                : themeDate(root.getThemeId(), docs, "endDate", EduTheme::getEndDate);
         if (!deadlineEnabled) deadline = null;
         List<Long> themeIds = semester
                 ? semesterThemes(root.getYearPlanId(), root.getSemesterNo(), docs, year)
@@ -3389,7 +3450,8 @@ public class EduClassDocServiceImpl implements EduClassDocService {
                 EduDeadline.of(deadline, extended, today, root.getStatus() == EduClassDocStatus.APPROVED, firstRelease),
                 themeIds,
                 !releases.isEmpty(),
-                opened);
+                opened,
+                extensionBefore);
     }
 
     /** Tên nhánh các tuần thuộc học kỳ của gói (chụp vào bản ban hành, FR-015). */
@@ -3828,7 +3890,7 @@ public class EduClassDocServiceImpl implements EduClassDocService {
             Instant at) {
         if (!accessPolicy.isPrincipal(user)) throw GlobalException.of(ApiCode.NOT_YOUR_REVIEW_STEP, ACTION_EXTEND);
         if (note.isBlank()) throw GlobalException.of(ApiCode.REQUIRED_FIELD_MISSING, "lý do mở hạn");
-        if (deadline == null || !deadline.isAfter(today)) throw GlobalException.of(ApiCode.INVALID_VALUE, "hạn mới");
+        EduDeadline.requireExtensionDate(deadline, today, info.extensionBefore());
         // Spec 005 khóa cứng: đã từng ban hành (kể cả đang Nháp điều chỉnh) thì không mở hạn
         if (root.getStatus() == EduClassDocStatus.APPROVED
                 || (info.everReleased() && root.getStatus() != EduClassDocStatus.REVIEW))

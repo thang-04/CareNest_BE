@@ -20,7 +20,17 @@ public record ClassDocsResponse(
         List<ObjectNode> semesterPackages,
         List<ObjectNode> themeDossiers,
         List<ObjectNode> dayPlans,
-        boolean semesterConfigMissing) {
+        boolean semesterConfigMissing,
+        List<String> fixedBranchAgeGroups) {
+
+    public ClassDocsResponse(
+            List<ObjectNode> branchPlans, List<ObjectNode> classThemePlans, List<ObjectNode> weekPlans,
+            List<ClassItem> classes, List<StaffItem> staff, List<CreationCapability> creationCapabilities,
+            List<ObjectNode> semesterPackages, List<ObjectNode> themeDossiers, List<ObjectNode> dayPlans,
+            boolean semesterConfigMissing) {
+        this(branchPlans, classThemePlans, weekPlans, classes, staff, creationCapabilities,
+                semesterPackages, themeDossiers, dayPlans, semesterConfigMissing, null);
+    }
 
     public record CreationCapability(
             Long classId, String kind, boolean canCreate, String requires, String reasonCode) {}

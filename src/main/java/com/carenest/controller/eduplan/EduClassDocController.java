@@ -79,6 +79,11 @@ public class EduClassDocController {
         log.info("{}|START", logPrefix);
         if (view == ClassDocView.OVERDUE && classId == null)
             throw GlobalException.of(ApiCode.REQUIRED_FIELD_MISSING, "classId");
+        if (view == ClassDocView.BRANCH) {
+            var result = classDocService.getBranchView(currentUser, schoolYearId, classId);
+            log.info("{}|END", logPrefix);
+            return ResponseJson.toJsonWithData(ApiCode.SUCCESSFUL, "Get class documents success", result);
+        }
         ClassDocsResponse docs = view == ClassDocView.OVERDUE
                 ? classDocService.getClassDocsOverdueView(currentUser, schoolYearId, classId)
                 : classId != null
@@ -94,6 +99,7 @@ public class EduClassDocController {
     public enum ClassDocView {
         MAIN,
         REVIEW,
+        BRANCH,
         OVERDUE
     }
 

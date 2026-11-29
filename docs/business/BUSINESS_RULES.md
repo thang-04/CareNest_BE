@@ -224,6 +224,12 @@ Khi thêm rule mới: thêm ID kế tiếp trong nhóm, ghi nguồn, cập nhậ
 
 ## EDU — Kế hoạch giáo dục (module: education-plan)
 
+**EDU-111 (5), ngoại lệ EDU-98 — CONFIRMED, Tiền 29/11/2026.** Riêng Dự kiến chủ đề – chủ đề nhánh, PHT chuyên môn xem lớp toàn trường theo năm học. Học kỳ chỉ lọc lịch. Tổ trưởng xem tất cả lớp của nhóm tuổi được giao theo năm đang chọn và thấy nhóm tuổi ở dạng chỉ đọc. Quyền sửa lịch tiếp tục theo EDU-111.
+
+**EDU-109 — CONFIRMED, Tiền 29/11/2026.** Hạn mới hiển thị và nhập theo dd/mm/yyyy, phải sau hôm nay và trước ngày kết thúc năm học đối với kế hoạch năm/tổ, trước ngày kết thúc học kỳ đối với gói học kỳ và trước ngày kết thúc chủ đề đối với hồ sơ chủ đề. Mở hàng loạt lấy mốc sớm nhất. Hạn gốc giữ nguyên.
+
+**EDU-55, EDU-23, EDU-39–41, EDU-56 (Tiền 29/11/2026):** Tạo kế hoạch năm học theo nhóm tuổi đã được Hiệu trưởng cấu hình cho năm được chọn, có kiểm tra ở API. Tự gợi ý chủ đề lớn 4 tuần học trong giới hạn cấu hình, bỏ tuần nghỉ trọn. Báo lỗi trực tiếp tại ô ngày. Ngày bắt đầu chủ đề được thêm hoặc đổi phải từ hôm nay trở đi, đợt nghỉ không được có chung ngày (tính cả hai đầu mút và đợt nghỉ một ngày). Chặn lưu hai trường hợp này, giữ ngày bắt đầu quá khứ đã lưu nếu không đổi và vẫn cho lưu dòng nháp thiếu ngày. Tạm hoãn yêu cầu chặn tạo hồ sơ quá hạn.
+
 CareNest soạn và duyệt kế hoạch giáo dục theo mẫu MN Thái Dương. Chuỗi nghiệp vụ đích đã xác nhận: **kế hoạch năm học → kế hoạch giáo dục tổ → chủ đề nhánh của lớp → kế hoạch chủ đề → giáo án tuần/ngày → đánh giá trẻ**. Năm/tổ theo nhóm tuổi toàn trường, tổ dùng chung cả hai điểm trường; hồ sơ triển khai theo từng lớp. Tham chiếu MT bằng ID/lineage, không dùng số/nhãn hiển thị làm khóa. Luồng: `docs/business/flows/education-plan.md`.
 
 **Mốc xác nhận 09/11/2026:** [12 câu trả lời và nguồn giáo viên phía trường](education-plan-confirmation-2026-11-09.md). Tài liệu ghi nghiệp vụ đích; trạng thái triển khai ghi riêng trong module card. Quyết định mới nhất thay phần mô tả cũ cùng phạm vi. CONFIRMED không có nghĩa code đã hoàn tất. Các ghi nhận trao đổi có ngày dưới đây giữ làm lịch sử; không dùng phần đã bị thay thế làm quyền/luồng hiện hành.

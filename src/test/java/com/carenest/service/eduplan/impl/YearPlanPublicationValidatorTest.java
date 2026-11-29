@@ -26,6 +26,19 @@ import org.junit.jupiter.api.Test;
 
 class YearPlanPublicationValidatorTest {
     @Test
+    void oneDayBreakCannotShareAnEndpointWithAnotherBreak() {
+        var start = LocalDate.of(2026, 12, 7);
+        var end = start.plusDays(2);
+        var breakRange = new EduTeachingCalendar.BreakRange(start, end);
+        var overlappingDay = new EduTeachingCalendar.BreakRange(end, null);
+        var nextDay = new EduTeachingCalendar.BreakRange(end.plusDays(1), null);
+
+        YearPlanPublicationValidator.requireNonOverlappingBreaks(List.of(nextDay, breakRange));
+        assertThatThrownBy(() -> YearPlanPublicationValidator.requireNonOverlappingBreaks(List.of(overlappingDay, breakRange)))
+                .isInstanceOf(GlobalException.class);
+    }
+
+    @Test
     void annualGoalsNeedContentAndAtLeastOneExpectedResultChain() {
         var group = mock(EduGoalRow.class);
         var first = mock(EduGoalRow.class);

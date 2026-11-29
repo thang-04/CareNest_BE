@@ -5090,6 +5090,7 @@ paths:
           enum:
           - MAIN
           - REVIEW
+          - BRANCH
           - OVERDUE
       - in: query
         name: classId
@@ -30016,6 +30017,10 @@ components:
         extendedTo:
           type: string
           format: date
+        extensionBefore:
+          type: string
+          format: date
+          description: Hạn gia hạn phải trước mốc này.
         reviewDeadline:
           $ref: "#/components/schemas/ReviewDeadline"
         timeLocked:

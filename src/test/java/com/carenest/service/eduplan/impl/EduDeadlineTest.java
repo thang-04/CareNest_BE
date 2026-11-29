@@ -1,14 +1,26 @@
 package com.carenest.service.eduplan.impl;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.carenest.dto.organization.SchoolYearDetailResponse;
+import com.carenest.exception.GlobalException;
 import java.time.LocalDate;
 import org.junit.jupiter.api.Test;
 
 /** Spec 003 — hạn kế hoạch giáo dục chủ đề / kế hoạch giáo dục ngày (data-model "Hạn", quickstart Q1, Q2b; SC-001/002). */
 class EduDeadlineTest {
     private static final LocalDate HAN = LocalDate.of(2026, 11, 16);
+
+    @Test
+    void extensionMustBeInsideTheOpenDateInterval() {
+        LocalDate end = HAN.plusDays(3);
+        EduDeadline.requireExtensionDate(end.minusDays(1), HAN, end);
+        assertThatThrownBy(() -> EduDeadline.requireExtensionDate(HAN, HAN, end)).isInstanceOf(GlobalException.class);
+        assertThatThrownBy(() -> EduDeadline.requireExtensionDate(end, HAN, end)).isInstanceOf(GlobalException.class);
+        assertThatThrownBy(() -> EduDeadline.requireExtensionDate(end.plusDays(1), HAN, end)).isInstanceOf(GlobalException.class);
+        assertThatThrownBy(() -> EduDeadline.requireExtensionDate(end, HAN, null)).isInstanceOf(GlobalException.class);
+    }
 
     private static String state(LocalDate today, boolean approved, LocalDate firstRelease, LocalDate extended) {
         return EduDeadline.of(HAN, extended, today, approved, firstRelease).state();
