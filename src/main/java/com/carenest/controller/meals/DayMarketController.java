@@ -16,7 +16,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-/** Bảng đi chợ theo ngày: thực phẩm, tiền và thu–chi của một điểm trường (chỉ đọc). */
+/** Bảng đi chợ theo ngày: thực phẩm, tiền và thu–chi của một điểm trường, bỏ campusId ⇒ cả trường (chỉ đọc). */
 @RestController
 @RequestMapping("/nutrition")
 @RequiredArgsConstructor
@@ -29,7 +29,7 @@ public class DayMarketController {
     @GetMapping("/day-market")
     @PreAuthorize("hasAnyRole('PRINCIPAL', 'VICE_PRINCIPAL')")
     public ResponseEntity<ResponseJson<DayMarketResponse>> getDayMarket(
-            @RequestParam Long campusId,
+            @RequestParam(required = false) Long campusId,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
             CurrentUser currentUser) {
         String logPrefix = LOG_PREFIX + "|getDayMarket|userId=" + currentUser.userId() + "|campusId=" + campusId;

@@ -19,6 +19,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.authorization.AuthenticatedAuthorizationManager;
 import org.springframework.security.authorization.AuthorityAuthorizationManager;
+import org.springframework.security.authorization.AuthorizationDecision;
 import org.springframework.security.authorization.AuthorizationManagers;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.ObjectPostProcessor;
@@ -50,7 +51,12 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 // Resource Server giữ Bearer API; Web gateway opt-in dùng cookie và CSRF theo ADR-0013.
 @Configuration
 @EnableMethodSecurity
-@EnableConfigurationProperties({AuthProperties.class, ClientPlatformProperties.class})
+@EnableConfigurationProperties({
+    AuthProperties.class,
+    MobileAuthProperties.class,
+    ClientPlatformProperties.class,
+    ParentRecoveryProperties.class
+})
 @RequiredArgsConstructor
 public class SecurityConfig {
 
@@ -66,6 +72,7 @@ public class SecurityConfig {
             HttpSecurity http,
             AuthProperties authProperties,
             KeycloakRealmRoleConverter realmRoleConverter,
+            ParentRecoveryProperties parentRecovery,
             @Value("${carenest.api.prefix}") String apiPrefix)
             throws Exception {
         RequestMatcher authGet = authGetMatcher(apiPrefix);
@@ -97,6 +104,10 @@ public class SecurityConfig {
                 .logout(AbstractHttpConfigurer::disable)
                 .authorizeHttpRequests(auth -> {
                     auth.requestMatchers(PUBLIC_PATHS).permitAll();
+                    auth.requestMatchers(PathPatternRequestMatcher.withDefaults()
+                                    .matcher(HttpMethod.POST, apiPrefix + "/internal/auth/parent-password-recovery"))
+                            .access((authentication, context) -> new AuthorizationDecision(
+                                    parentRecovery.accepts(context.getRequest().getHeader("X-CareNest-Recovery-Key"))));
                     // ADR-0026: phụ huynh kích hoạt bằng mã SMS khi chưa có mật khẩu (chưa có token)
                     auth.requestMatchers(PathPatternRequestMatcher.withDefaults()
                                     .matcher(HttpMethod.POST, apiPrefix + "/parent-activation"))
@@ -108,6 +119,16 @@ public class SecurityConfig {
                             .permitAll();
                     if (authProperties.enabled())
                         auth.requestMatchers(authGet, authPost).permitAll();
+                    auth.requestMatchers(
+                                    PathPatternRequestMatcher.withDefaults()
+                                            .matcher(HttpMethod.POST, apiPrefix + "/mobile/auth/login"),
+                                    PathPatternRequestMatcher.withDefaults()
+                                            .matcher(HttpMethod.POST, apiPrefix + "/mobile/auth/refresh"),
+                                    PathPatternRequestMatcher.withDefaults()
+                                            .matcher(HttpMethod.POST, apiPrefix + "/mobile/auth/logout"),
+                                    PathPatternRequestMatcher.withDefaults()
+                                            .matcher(HttpMethod.POST, apiPrefix + "/mobile/auth/password/setup"))
+                            .permitAll();
                     // AUTH-21: token không còn role nào dùng được trên nền tảng của client ⇒ 403 mọi API
                     auth.anyRequest()
                             .access(AuthorizationManagers.allOf(

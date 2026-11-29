@@ -109,6 +109,16 @@ class SetupRequiredAuthenticatorTest {
     }
 
     @Test
+    void mobileGatewayTemporaryPasswordGetsSetupCapability() {
+        when(client.getClientId()).thenReturn("carenest-mobile-gateway");
+        when(user.getRequiredActionsStream()).thenReturn(Stream.of("UPDATE_PASSWORD"));
+        checkpoint().authenticate(context);
+        var response = ArgumentCaptor.forClass(Response.class);
+        verify(context).challenge(response.capture());
+        assertEquals(400, response.getValue().getStatus());
+    }
+
+    @Test
     void disabledUserCannotObtainASetupCapability() {
         when(user.isEnabled()).thenReturn(false);
         checkpoint().authenticate(context);

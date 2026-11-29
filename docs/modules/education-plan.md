@@ -57,6 +57,8 @@ Feature: `eduplan` (`docs/architecture/PACKAGE_STRUCTURE.md`) · Status: đang c
 ## Mục đích
 Soạn/duyệt kế hoạch giáo dục theo chuỗi năm→tổ→lớp và nối nguồn giáo án đã duyệt với đánh giá trẻ. Năm biên soạn mục tiêu/nội dung và dự kiến chủ đề; tổ phân bổ từng nội dung bằng tick trên cây kế thừa; lớp triển khai lịch, hoạt động, tuần/ngày. Policy và trạng thái theo mốc hiện hành ở đầu card, không dùng luồng TT/PHT đồng soạn cũ.
 
+Lập kế hoạch năm học lấy nhóm tuổi qua `GET /age-groups?schoolYearId=…`. API tạo kiểm tra nhóm tuổi theo cùng cấu hình. Kiểm tra lịch chủ đề lớn và đợt nghỉ theo EDU-23, EDU-39–41 và EDU-56 trong [BUSINESS_RULES](../business/BUSINESS_RULES.md#edu--kế-hoạch-giáo-dục-module-education-plan).
+
 ## Owns
 - Kế hoạch năm: `EduYearPlan` (kèm khóa Đang sửa), `EduPlanSubDomain`, `EduPlanExpectedResult`, `EduPlanGoal`, `EduGoalContent`, `EduTheme`, `EduBreak`, `EduContentThemeTick`, lịch sử `EduPlanEvent`.
 - Danh mục và cấu hình: `EduDomain`, `EduSettings` (chuỗi người ký, dòng hoạt động tuần).
@@ -212,6 +214,8 @@ Feature013 delivery08/11/2026 (EDU-60): đã có scope annual theo policy/status
 - Xóa nhánh (EDU-111 (3)) ⇒ `deleteDraftWeekDocs` xóa tài liệu `week` (`wp_`) và `day` (`dd_`) **ở Nháp** của các tuần thuộc nhánh đó (kể cả khi nhánh khác kéo dài phủ lại tuần); bản REVIEW/APPROVED giữ nguyên trong DB (tuần không còn nhánh nên FE không hiện; thêm lại nhánh thì hiện lại, EDU-111 (7)); tài liệu Nháp đã có `daily_activity_results` ⇒ 7214, không xóa (`EduClassDocRepository.hasActivityResults`).
 - Bản đã ban hành bất biến (EDU-102, EDU-111 (8)): người xem đọc bản chụp `edu_class_doc_releases` (`releasedNode`); GVCN xem gói `sp_` APPROVED cũng lấy `branchNames`/`effectiveCalendar` từ bản chụp (`applyReleasedBranches`). Bản chụp cũ không có lịch nhánh (`members[kind=branch].content`) ⇒ chỉ có tên nhánh, không dùng lịch hiện hành.
 - Xem lịch nhánh (EDU-111 (5)): `publishedOrFrame` trả tài liệu `branch` hiện tại (chỉ xem, `publishedMetadata`) cho mọi người xem được lớp; FE `PublishedBranches` đọc `branchPlans` thay vì ghép từ gói đã ban hành.
+- Trang Dự kiến lấy `GET /education-plans/class-docs?view=BRANCH` theo năm, kèm `classId` nếu đang mở lớp. API trả danh sách lớp theo EDU-111 (5), mã nhóm tuổi cố định của Tổ trưởng trong `fixedBranchAgeGroups` và lịch của lớp đang mở.
+- EDU-109: khi mở hạn, BE trả mốc kết thúc độc quyền qua `timeLock.extensionBefore` (năm/tổ) hoặc `extensionBefore` (gói học kỳ/hồ sơ chủ đề). Các đường mở hạn cũ và mới đều kiểm tra mốc này.
 - Ghi chú tuần (EDU-111 (9)): `branches[].weekNotes` của lịch nhánh, FE hiện chỉ đọc ở `WeekPlanPage` (không vào bản in).
 - Kế hoạch tổ: bỏ chặn 7213 khi Tổ trưởng xóa nhánh kế thừa (`EduYearPlanServiceImpl` lưu `branchTemplates`); mẫu nhánh của kế hoạch năm học không đổi.
 - Kiểm chứng: JUnit `EduBranchRangeIntegrationTest.classBranchEditFollowsSemesterAndDossierStatus`; FE `school-year-team.test.mjs` (removeBranch); e2e `system/edu-approval-visibility-ui.spec.mjs` ST-002-06.
@@ -341,6 +345,8 @@ Tiền 26/11/2026 — Trang chi tiết kế hoạch giáo dục chủ đề và 
 Tiền 26/11/2026 — Kế hoạch quá hạn: bỏ bộ lọc và cột "Loại quá hạn", bỏ cột "Số ngày quá hạn"; Mở hạn vẫn một thao tác cho cả quá hạn gửi lẫn duyệt (EDU-109 (9)). Thêm nút Xem ở mọi dòng, mở trang chi tiết có sẵn ở chế độ chỉ đọc (`?overdue=1`): kế hoạch năm/tổ đọc qua `GET /education-plans/goals/{id}?view=OVERDUE`, hồ sơ lớp qua `GET /education-plans/class-docs?view=OVERDUE&classId=` (chỉ Hiệu trưởng có phân công hiệu lực).
 
 Tiền 28/11/2026 — EDU-109: chi tiết mở từ Kế hoạch quá hạn có nút **Mở hạn** cho cả kế hoạch năm học, kế hoạch giáo dục tổ, gói học kỳ và hồ sơ chủ đề khi BE trả quyền mở hạn. Dùng cùng hộp thoại lý do và hạn mới như ở danh sách. Các thao tác soạn và duyệt vẫn bị khóa trong chế độ này.
+
+Tiền 30/11/2026 — EDU-76/98/109/112: kiểm hạn gửi/duyệt độc lập với quyền lưu nháp của kế hoạch năm, tổ, gói học kỳ và hồ sơ chủ đề. `permissions.canEdit` của tài liệu lớp dựa trên quyền soạn, năm học, phiên bản và trạng thái hồ sơ chứa. Hạn gửi không chặn `saveClassDoc` đối với hồ sơ Nháp/Trả lại, kể cả hồ sơ tạo sẵn. `canSubmit` vẫn tắt khi quá hạn, API gửi hoặc ban hành trực tiếp vẫn trả 7389 cho năm/tổ, 7385 cho hồ sơ lớp.
 
 EDU-99 (Tiền, 20/11/2026): thông báo lỗi và kiểm tra dữ liệu dùng đỏ. Hướng dẫn, mục mới và kết quả đã xử lý dùng xanh lá. Lý do trả lại hiện chữ đỏ, không có nền hoặc khung đỏ.
 

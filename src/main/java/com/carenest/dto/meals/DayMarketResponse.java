@@ -17,6 +17,8 @@ import java.util.List;
  * @param groups nhóm tuổi có suất trong ngày, theo thứ tự hiển thị; {@code lines[].groups} và {@code totals.groups}
  *     cùng thứ tự này
  * @param balanceRound lần cân đối đang dùng để tính (1 hoặc 2); null = tính theo công thức món
+ * @param campusId null khi xem cả trường
+ * @param campuses phần của từng điểm trường khi xem cả trường; rỗng khi xem một điểm trường
  */
 public record DayMarketResponse(
         Long campusId,
@@ -28,7 +30,24 @@ public record DayMarketResponse(
         List<DayMarketLine> lines,
         DayMarketTotals totals,
         List<DayMarketSessionMenu> menu,
-        Integer balanceRound) {
+        Integer balanceRound,
+        List<DayMarketCampus> campuses) {
+
+    /**
+     * Phần của một điểm trường trong bảng cả trường; số tiền cùng nghĩa với {@link DayMarketTotals}.
+     *
+     * @param basis CONFIRMED | FORECAST của riêng điểm trường
+     */
+    public record DayMarketCampus(
+            Long campusId,
+            String name,
+            String basis,
+            int servings,
+            BigDecimal foodBudget,
+            BigDecimal cost,
+            BigDecimal freshCost,
+            BigDecimal dryCost,
+            BigDecimal balance) {}
 
     /**
      * @param servings số suất tính tiền ăn của nhóm trong ngày

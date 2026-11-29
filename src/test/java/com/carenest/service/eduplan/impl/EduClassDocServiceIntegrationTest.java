@@ -54,7 +54,7 @@ class EduClassDocServiceIntegrationTest {
         @Bean
         @Primary
         Clock fixedClock() {
-            return Clock.fixed(Instant.parse("2026-10-22T03:00:00Z"), ZoneId.of("Asia/Ho_Chi_Minh"));
+            return new EduTestClock(Instant.parse("2026-10-22T03:00:00Z"), ZoneId.of("Asia/Ho_Chi_Minh"));
         }
     }
 
@@ -212,7 +212,7 @@ class EduClassDocServiceIntegrationTest {
                         "tmpl-1", null, "t-1", "Dự án mẫu", LocalDate.of(2026, 9, 7), LocalDate.of(2026, 9, 11))));
 
         java.util.UUID vpSession = java.util.UUID.randomUUID();
-        YearPlanDetailResponse annualDraft = yearPlanService.createYearPlan(
+        YearPlanDetailResponse annualDraft = createYearPlanInConfiguredYear(
                 vicePrincipal,
                 annualReq,
                 new com.carenest.dto.eduplan.YearPlanEditRequest(vpSession, 0L, java.util.UUID.randomUUID()));
@@ -710,7 +710,8 @@ class EduClassDocServiceIntegrationTest {
     }
 
     @Test
-    @DisplayName("EDU-73 (Tiền 24/11/2026): GV không chủ nhiệm không nhận lịch nhánh đang soạn; GVCN nhận, sửa được")
+    @DisplayName(
+            "EDU-73 (Tiền 24/11/2026): GV không phụ trách chính không nhận lịch nhánh đang soạn; GV phụ trách chính nhận, sửa được")
     void secondTeacherDoesNotSeeDraftBranchSchedule() {
         String key = "bp_" + classId + "_" + plan.id();
         ObjectNode content = branch(names("2026-09-07", "2026-09-21", "2026-09-28"));
@@ -723,7 +724,7 @@ class EduClassDocServiceIntegrationTest {
                 classId);
         entityManager.clear();
 
-        // EDU-111 (5): GV không chủ nhiệm xem lịch nhánh hiện tại, chỉ xem
+        // EDU-111 (5): GV không phụ trách chính xem lịch nhánh hiện tại, chỉ xem
         assertThat(service.getClassDocs(second, schoolYear).branchPlans())
                 .filteredOn(d -> d.path("id").asString().equals(key))
                 .singleElement()
@@ -766,11 +767,13 @@ class EduClassDocServiceIntegrationTest {
         jdbc.update("DELETE FROM staff_assignments WHERE staff_role = 'AGE_GROUP_TEAM_LEADER'");
 
         assertThat(service.getClassDocs(vicePrincipal, schoolYear).semesterPackages())
-                .filteredOn(d -> d.path("semesterNo").asInt() == 1)
+                .filteredOn(d -> d.path("semesterNo").asInt() == 1
+                        && d.path("classId").asString().equals(String.valueOf(classId)))
                 .singleElement()
                 .satisfies(d -> assertThat(d.has("status")).isFalse());
         assertThat(service.getClassDocsForReview(vicePrincipal, schoolYear).semesterPackages())
-                .filteredOn(d -> d.path("semesterNo").asInt() == 1)
+                .filteredOn(d -> d.path("semesterNo").asInt() == 1
+                        && d.path("classId").asString().equals(String.valueOf(classId)))
                 .singleElement()
                 .extracting(d -> d.path("status").asString())
                 .isEqualTo("REVIEW");
@@ -1586,7 +1589,7 @@ class EduClassDocServiceIntegrationTest {
                 try {
                     service.saveClassDoc(user, "day", "dd_" + weekKey.substring(3), day, -1L, versionOf(rootKey));
                 } catch (GlobalException ignored) {
-                    // người gửi không phải GVCN: để lỗi của bước gửi tự báo
+                    // người gửi không phải GV phụ trách chính: để lỗi của bước gửi tự báo
                 }
             }
         }
@@ -1612,10 +1615,12 @@ class EduClassDocServiceIntegrationTest {
     @DisplayName(
             "Spec 005 FR-021: quá hạn khóa gửi kế hoạch giáo dục chủ đề; chỉ HT mở hạn (lý do + hạn mới) rồi gửi được, có thông báo")
     void overdueSemesterPackageNeedsExtension() {
+        semesterOneEndsAfterToday();
         enableDeadlines();
         String key = "bp_" + classId + "_" + plan.id();
-        service.saveClassDoc(
+        ObjectNode savedBranch = service.saveClassDoc(
                 teacher, "branch", key, branch(names("2026-09-07", "2026-09-21", "2026-09-28")), versionOf(key), null);
+        assertThat(savedBranch.path("permissions").path("canEdit").asBoolean()).isTrue();
         String sp = "sp_" + classId + "_" + plan.id() + "_1";
         String link = "/education/class/" + classId + "/semesters/1";
         assertErrorCode(
@@ -1688,7 +1693,6 @@ class EduClassDocServiceIntegrationTest {
     @Test
     @DisplayName("EDU-109 (9): gửi cũ thiếu submissionCutoff, lớp mở sau hạn vẫn quá hạn và khóa duyệt")
     void legacySubmitWithoutCutoffStillLocksReviewAfterDeadline() {
-        enableDeadlines();
         String branchKey = "bp_" + classId + "_" + plan.id();
         service.saveClassDoc(
                 teacher,
@@ -1697,6 +1701,8 @@ class EduClassDocServiceIntegrationTest {
                 branch(names("2026-09-07", "2026-09-21", "2026-09-28")),
                 versionOf(branchKey),
                 null);
+        // EDU-98 (Tiền 29/11/2026): hồ sơ tạo sẵn quá hạn khóa ngay ⇒ dựng dữ liệu trước rồi mới bật hạn chót
+        enableDeadlines();
         String semester = "sp_" + classId + "_" + plan.id() + "_1";
         entityManager.flush();
         jdbc.update(
@@ -1718,7 +1724,7 @@ class EduClassDocServiceIntegrationTest {
 
     @Test
     void principalCanListAndReopenExpiredSemesterReviewOutsideApprovalChain() {
-        enableDeadlines();
+        semesterOneEndsAfterToday();
         String branchKey = "bp_" + classId + "_" + plan.id();
         service.saveClassDoc(
                 teacher,
@@ -1727,6 +1733,8 @@ class EduClassDocServiceIntegrationTest {
                 branch(names("2026-09-07", "2026-09-21", "2026-09-28")),
                 versionOf(branchKey),
                 null);
+        // EDU-98 (Tiền 29/11/2026): hồ sơ tạo sẵn quá hạn khóa ngay ⇒ dựng dữ liệu trước rồi mới bật hạn chót
+        enableDeadlines();
         String semester = "sp_" + classId + "_" + plan.id() + "_1";
         entityManager.flush();
         int changed = jdbc.update(
@@ -1869,10 +1877,12 @@ class EduClassDocServiceIntegrationTest {
     @DisplayName(
             "Spec 004 Q2, Q5 + spec 005 FR-021: gói đã ban hành qua hạn thì khóa tạo phiên bản/sửa, không mở khóa nữa")
     void releasedPackageLocksAfterSemesterStartUntilUnlocked() {
-        enableDeadlines();
+        semesterOneEndsAfterToday();
         String key = "bp_" + classId + "_" + plan.id();
         service.saveClassDoc(
                 teacher, "branch", key, branch(names("2026-09-07", "2026-09-21", "2026-09-28")), versionOf(key), null);
+        // EDU-98 (Tiền 29/11/2026): hồ sơ tạo sẵn quá hạn khóa ngay ⇒ dựng dữ liệu trước rồi mới bật hạn chót
+        enableDeadlines();
         String sp = "sp_" + classId + "_" + plan.id() + "_1";
         service.actOnClassDoc(principal, "semester", sp, extend("Lớp mới nhận", "2026-10-28"), versionOf(sp));
         fillSemesterPackage(teacher, String.valueOf(classId), 1);
@@ -1910,10 +1920,12 @@ class EduClassDocServiceIntegrationTest {
     @Test
     @DisplayName("Spec 005 khóa cứng: bản đã từng ban hành đang điều chỉnh qua hạn thì Hiệu trưởng không mở hạn")
     void revisedReleasedPackageCannotBeExtendedAfterStart() {
-        enableDeadlines();
+        semesterOneEndsAfterToday();
         String key = "bp_" + classId + "_" + plan.id();
         service.saveClassDoc(
                 teacher, "branch", key, branch(names("2026-09-07", "2026-09-21", "2026-09-28")), versionOf(key), null);
+        // EDU-98 (Tiền 29/11/2026): hồ sơ tạo sẵn quá hạn khóa ngay ⇒ dựng dữ liệu trước rồi mới bật hạn chót
+        enableDeadlines();
         String sp = "sp_" + classId + "_" + plan.id() + "_1";
         service.actOnClassDoc(principal, "semester", sp, extend("Lớp mới nhận", "2026-10-28"), versionOf(sp));
         fillSemesterPackage(teacher, String.valueOf(classId), 1);
@@ -2023,7 +2035,8 @@ class EduClassDocServiceIntegrationTest {
                         .collect(java.util.stream.Collectors.toSet()));
         for (CurrentUser viewer : List.of(second, principal, vicePrincipal, nutritionVp, leader)) {
             ClassDocsResponse docs = service.getClassDocs(viewer, schoolYear);
-            // EDU-111 (5): GV không chủ nhiệm, HT/PHT/Tổ trưởng xem lịch nhánh hiện tại (kể cả nhánh chưa ban hành),
+            // EDU-111 (5): GV không phụ trách chính, HT/PHT/Tổ trưởng xem lịch nhánh hiện tại (kể cả nhánh chưa ban
+            // hành),
             // chỉ xem
             assertThat(docs.branchPlans()).singleElement().satisfies(current -> {
                 assertThat(current.path("names").has("2026-10-05")).isTrue();
@@ -2074,11 +2087,12 @@ class EduClassDocServiceIntegrationTest {
     @Test
     @DisplayName("EDU-109 FR6: có hồ sơ quá hạn ⇒ Hiệu trưởng nhận đúng một báo tổng hợp trong ngày")
     void overdueDigestIsSentOnceToActivePrincipal() {
-        enableDeadlines();
         String theme = String.valueOf(jdbc.queryForObject(
                 "SELECT id FROM edu_themes WHERE team_plan_id=? AND start_date='2026-10-26'", Long.class, plan.id()));
         String themeKey = "tp_" + classId + "_" + theme;
         service.saveClassDoc(teacher, "theme", themeKey, theme(theme), versionOf(themeKey), null);
+        // EDU-98 (Tiền 29/11/2026): hồ sơ tạo sẵn quá hạn khóa ngay ⇒ dựng dữ liệu trước rồi mới bật hạn chót
+        enableDeadlines();
         // Dời ngày bắt đầu chủ đề về trước hôm nay (22/10) ⇒ kế hoạch giáo dục ngày quá hạn
         jdbc.update("UPDATE edu_themes SET start_date='2026-10-20' WHERE id=?", Long.valueOf(theme));
         entityManager.clear();
@@ -2101,13 +2115,14 @@ class EduClassDocServiceIntegrationTest {
     }
 
     @Test
-    @DisplayName("Spec 003 FR-013: kế hoạch giáo dục ngày vào 'Gần đến hạn' thì nhắc GVCN đúng một lần")
+    @DisplayName("Spec 003 FR-013: kế hoạch giáo dục ngày vào 'Gần đến hạn' thì nhắc GV phụ trách chính đúng một lần")
     void nearDeadlineReminderIsSentOnce() {
-        enableDeadlines();
         String near = String.valueOf(jdbc.queryForObject(
                 "SELECT id FROM edu_themes WHERE team_plan_id=? AND start_date='2026-10-26'", Long.class, plan.id()));
         String themeKey = "tp_" + classId + "_" + near;
         service.saveClassDoc(teacher, "theme", themeKey, theme(near), versionOf(themeKey), null);
+        // EDU-98 (Tiền 29/11/2026): hồ sơ tạo sẵn quá hạn khóa ngay ⇒ dựng dữ liệu trước rồi mới bật hạn chót
+        enableDeadlines();
         String dossierKey = "ds_" + classId + "_" + near;
         ObjectNode dossier = service.getClassDocs(teacher, schoolYear).themeDossiers().stream()
                 .filter(d -> d.path("id").asString().equals(dossierKey))
@@ -2122,7 +2137,8 @@ class EduClassDocServiceIntegrationTest {
         assertThat(service.remindNearDeadlines()).isPositive();
         service.remindNearDeadlines();
         assertThat(notificationsOf(teacher, "EDU_DEADLINE_NEAR", link)).isEqualTo(1);
-        // Đổi GVCN giữa năm: lần nhắc sau tới GVCN mới (một lần), GVCN cũ không nhận thêm
+        // Đổi GV phụ trách chính giữa năm: lần nhắc sau tới GV phụ trách chính mới (một lần), GV phụ trách chính cũ
+        // không nhận thêm
         jdbc.update(
                 "UPDATE staff_assignments SET is_homeroom=false WHERE user_id=? AND classroom_id=?",
                 teacher.userId(),
@@ -2202,7 +2218,7 @@ class EduClassDocServiceIntegrationTest {
         assertErrorCode(
                 () -> service.saveClassDoc(teacher, "theme", themeKey, newBlankSlot, versionOf(themeKey), null),
                 ApiCode.INVALID_VALUE);
-        // FR-007: giáo viên không chủ nhiệm lớp không lưu được thẻ
+        // FR-007: giáo viên không phụ trách chính lớp không lưu được thẻ
         assertApiError(
                 () -> service.saveClassDoc(otherTeacher, "theme", themeKey, doc, versionOf(themeKey), null),
                 ApiCode.FORBIDDEN);
@@ -2408,12 +2424,14 @@ class EduClassDocServiceIntegrationTest {
     private Long rootVersionOf(String kind, ObjectNode content) {
         if (!"week".equals(kind) && !"day".equals(kind)) return null;
         if ("week".equals(kind)) {
-            // Spec 004: kế hoạch tuần thuộc kế hoạch giáo dục chủ đề của chủ đề (HK1 tới 04/10/2026)
+            // Spec 004: kế hoạch tuần thuộc kế hoạch giáo dục chủ đề của chủ đề (HK1 theo ngày kết thúc HK1 của năm)
             LocalDate start = jdbc.queryForObject(
                     "SELECT start_date FROM edu_themes WHERE id=?",
                     LocalDate.class,
                     Long.valueOf(content.path("themeId").asText()));
-            int no = start.isAfter(LocalDate.of(2026, 10, 4)) ? 2 : 1;
+            LocalDate semesterOneEnd = jdbc.queryForObject(
+                    "SELECT semester1_end FROM school_years WHERE id=?", LocalDate.class, schoolYear);
+            int no = start.isAfter(semesterOneEnd) ? 2 : 1;
             return versionOf("sp_" + content.path("classId").asText() + "_" + plan.id() + "_" + no);
         }
         return versionOf("ds_" + content.path("classId").asText() + "_"
@@ -2432,5 +2450,28 @@ class EduClassDocServiceIntegrationTest {
         LocalDate monday = LocalDate.of(2026, 10, 5).plusWeeks(no - 3);
         return new YearPlanRequest.Theme(
                 "t-" + no, null, "Chủ đề " + no, "CĐ" + no, monday, monday.plusDays(4), "", "");
+    }
+
+    /** EDU-55: kế hoạch năm chỉ nhận nhóm tuổi đã cấu hình cho năm học; dữ liệu test chèn thẳng nên gắn mọi nhóm tuổi vào năm. */
+    private com.carenest.dto.eduplan.YearPlanDetailResponse createYearPlanInConfiguredYear(
+            com.carenest.security.CurrentUser user,
+            com.carenest.dto.eduplan.YearPlanRequest request,
+            com.carenest.dto.eduplan.YearPlanEditRequest edit) {
+        jdbc.update(
+                "INSERT INTO school_year_age_group_members (school_year_id, age_group_id, name, short_name,"
+                        + " age_from_months, age_to_months, meal_sessions, max_class_size, nutrition_note)"
+                        + " SELECT y.id, g.id, g.name, g.short_name, g.age_from_months, g.age_to_months, g.meal_sessions,"
+                        + " g.max_class_size, g.nutrition_note FROM school_years y CROSS JOIN age_groups g ON CONFLICT DO NOTHING");
+        return EduTestClock.beforeThemes(testClock, request, () -> yearPlanService.createYearPlan(user, request, edit));
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    private java.time.Clock testClock;
+
+    /** EDU-109: hạn mới của gói học kỳ phải trước ngày kết thúc học kỳ; HK1 kéo tới 30/11, vẫn gồm đúng hai chủ đề. */
+    private void semesterOneEndsAfterToday() {
+        jdbc.update(
+                "UPDATE school_years SET semester1_end='2026-11-30', semester2_start='2026-12-01' WHERE id=?",
+                schoolYear);
     }
 }

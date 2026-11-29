@@ -86,6 +86,8 @@ Hạn − 7 ngày: "Gần đến hạn" + nhắc một lần │ Từ hạn chư
 
 - Nghiệp vụ đích (EDU-97, Tiền 19/11/2026): bản Chờ duyệt được xử lý thêm số ngày do Hiệu trưởng cấu hình. Hết hạn, chặn duyệt, ban hành và trả lại kể cả với Hiệu trưởng. Hiệu trưởng mở lại hạn duyệt tại Kế hoạch quá hạn, ghi lý do, hạn mới và lịch sử. Ban hành sau hạn vẫn hiện "Ban hành trễ". Số ngày để người soạn gửi lại sau khi bị trả lại trễ được cấu hình riêng theo EDU-94. Chỉ Hiệu trưởng được thay đổi cả hai giá trị. Hiệu trưởng thấy và mở hạn cho mọi hồ sơ đủ điều kiện dù không thuộc chuỗi duyệt. Màn Kế hoạch quá hạn mặc định hiện Tất cả và lọc được theo Quá hạn gửi (EDU-76) hoặc Quá hạn duyệt (EDU-97).
 - **EDU-109 (Tiền 23/11/2026) thay phần trên:** bỏ ngày duyệt thêm và N ngày gửi lại; tới hạn khóa ngay (gửi và duyệt); nhãn chung **Quá hạn** thay nhãn trạng thái; Hiệu trưởng mở hạn nhiều lần; nhắc 7 ngày + hằng ngày (web + email) cho người soạn hoặc người duyệt đúng lượt; quá hạn báo Hiệu trưởng hằng ngày; bỏ nhãn Ban hành trễ (chỉ Đã ban hành). (9) 24/11: một hạn hiệu lực chung cho gửi và duyệt (gia hạn gần nhất ?? hạn gốc), quá hạn = hôm nay ≥ hạn đó; bỏ submissionCutoff; gộp mở hạn; bỏ ngoại lệ lớp mở giữa năm.
+
+- Khi lập kế hoạch năm học, chọn nhóm tuổi từ cấu hình của chính năm học đang mở. Khi thêm chủ đề lớn, lịch gợi ý 4 tuần học trong giới hạn cấu hình. Xem quy tắc kiểm tra tại ô và khi lưu ở [EDU-23, EDU-39–41, EDU-55, EDU-56](../BUSINESS_RULES.md#edu--kế-hoạch-giáo-dục-module-education-plan).
 - Trạng thái duyệt (Nháp/Chờ duyệt/Bị trả lại/Đã ban hành) và trạng thái hạn (Gần đến hạn/Quá hạn/Đúng hạn/Ban hành trễ)
   hiện tách rõ; mở hạn/mở khóa chỉ Hiệu trưởng (Tiền 11/11/2026, spec 005).
 - **EDU-73 (Tiền 23/11/2026):** ở các trang chính, mọi vai trò khi chỉ có quyền xem chỉ thấy bản đã ban hành trong phạm vi mình được xem. Trang Dự kiến chủ đề - chủ đề nhánh: thay bởi EDU-111 (5) (Tiền 25/11/2026) — mọi người xem được lớp đọc lịch nhánh hiện tại ở mọi trạng thái (GV lưu là người xem thấy), chỉ GVCN sửa; gói học kỳ đã duyệt vẫn bất biến (EDU-111 (8)). Người được phân công soạn xem được lịch dự kiến và các trạng thái khác trong phạm vi soạn.
@@ -162,6 +164,10 @@ Tiền 26/11/2026 — Kế hoạch quá hạn: bỏ bộ lọc và cột "Loại
 
 Tiền 28/11/2026 — EDU-109: chi tiết mở từ Kế hoạch quá hạn có nút **Mở hạn** cho cả kế hoạch năm học, kế hoạch giáo dục tổ, gói học kỳ và hồ sơ chủ đề khi BE trả quyền mở hạn. Dùng cùng hộp thoại lý do và hạn mới như ở danh sách. Các thao tác soạn và duyệt vẫn bị khóa trong chế độ này.
 
+Tiền 30/11/2026 — EDU-76/98/109/112: ở luồng soạn, người có quyền được tạo, soạn và lưu nháp khi quá hạn cho cả bốn loại kế hoạch, kể cả hồ sơ lớp tạo sẵn. Bản Nháp/Trả lại giữ nút **Gửi duyệt**. Bấm nút hiện “Kế hoạch đã quá hạn” và giữ nội dung đang soạn. Gửi duyệt và ban hành trực tiếp cần Hiệu trưởng mở hạn. Bản Chờ duyệt và bản đã ban hành theo khóa của EDU-109 và EDU-76.
+
+Tiền 29/11/2026 — EDU-109: ô **Hạn mới** dùng dd/mm/yyyy và chặn theo ngày kết thúc của năm học, học kỳ hoặc chủ đề tùy loại hồ sơ. Mở hàng loạt dùng mốc sớm nhất trong các dòng đã chọn.
+
 EDU-99 (Tiền, 20/11/2026): thông báo lỗi và kiểm tra dữ liệu dùng đỏ. Hướng dẫn, mục mới và kết quả đã xử lý dùng xanh lá. Lý do trả lại hiện chữ đỏ, không có nền hoặc khung đỏ.
 
 ## AI ghép nội dung — EDU-103/104/105/106 (Tiền 22/11/2026)
@@ -176,6 +182,8 @@ Thiết kế: `UI-giaoan/docs/superpowers/specs/2026-11-22-edu-ai-content-matchi
 Đo chất lượng: mỗi lần Áp dụng ghi log số dòng gợi ý/giữ (không lưu DB); tỉ lệ giữ < ~80% ⇒ sửa prompt/ví dụ. AI tắt/lỗi ⇒ báo, soạn tay bình thường (EDU-95).
 
 ## Chủ đề nhánh sau ban hành (EDU-111 — Tiền 25/11/2026)
+
+Tiền 29/11/2026 — Trang Dự kiến chủ đề – chủ đề nhánh cho PHT chuyên môn chọn lớp toàn trường theo năm học. Tổ trưởng xem mọi lớp trong nhóm tuổi được phân công theo năm học, với nhóm tuổi hiển thị chỉ đọc. Học kỳ lọc lịch của lớp đang xem.
 
 1. GVCN sửa lịch nhánh ở trang Dự kiến chủ đề - chủ đề nhánh.
 2. Gói học kỳ đang Chờ duyệt ⇒ khóa mọi nhánh của học kỳ.

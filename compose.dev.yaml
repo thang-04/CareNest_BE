@@ -22,6 +22,8 @@ services:
       KC_HTTP_ENABLED: "true"
       KC_HTTP_HOST: 127.0.0.1
       KC_HTTP_PORT: "18322"
+      CARENEST_RECOVERY_URL: ${CARENEST_RECOVERY_URL:-http://127.0.0.1:18311/api/internal/auth/parent-password-recovery}
+      CARENEST_RECOVERY_SECRET: ${CARENEST_RECOVERY_SECRET:-}
       KC_HTTP_MANAGEMENT_PORT: "18323"
       KC_PROXY_HEADERS: xforwarded
       KC_HOSTNAME: https://auth-dev.carenest.edu.vn
@@ -34,6 +36,7 @@ services:
       # Placeholder trong realm import (docker/keycloak/auth/generated/carenest-realm.json)
       KEYCLOAK_ADMIN_CLIENT_SECRET: ${KEYCLOAK_ADMIN_CLIENT_SECRET:?KEYCLOAK_ADMIN_CLIENT_SECRET is required, see deploy/dev.env.example}
       KEYCLOAK_AUTH_GATEWAY_CLIENT_SECRET: ${KEYCLOAK_AUTH_GATEWAY_CLIENT_SECRET:?KEYCLOAK_AUTH_GATEWAY_CLIENT_SECRET is required, see deploy/dev.env.example}
+      KEYCLOAK_MOBILE_AUTH_GATEWAY_CLIENT_SECRET: ${KEYCLOAK_MOBILE_AUTH_GATEWAY_CLIENT_SECRET:-}
       KEYCLOAK_AUTH_RECOVERY_ASSERTION_SECRET: ${KEYCLOAK_AUTH_RECOVERY_ASSERTION_SECRET:?KEYCLOAK_AUTH_RECOVERY_ASSERTION_SECRET is required, see deploy/dev.env.example}
       CARENEST_WEB_ORIGIN: https://dev.carenest.edu.vn
       CARENEST_AUTH_WEB_ORIGIN: https://dev.carenest.edu.vn
@@ -64,6 +67,7 @@ services:
       CARENEST_PUSH_WORKER_ENABLED: ${CARENEST_PUSH_WORKER_ENABLED:-true}
       SERVER_ADDRESS: 127.0.0.1
       SERVER_PORT: "18311"
+      CARENEST_RECOVERY_SECRET: ${CARENEST_RECOVERY_SECRET:-}
       DB_URL: jdbc:postgresql://127.0.0.1:18330/carenest_dev
       DB_USERNAME: carenest_dev
       DB_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required, see deploy/dev.env.example}
@@ -72,16 +76,19 @@ services:
       KEYCLOAK_ISSUER_URI: https://auth-dev.carenest.edu.vn/realms/carenest
       KEYCLOAK_JWK_SET_URI: http://127.0.0.1:18322/realms/carenest/protocol/openid-connect/certs
       KEYCLOAK_AUDIENCE: carenest-api
+      CARENEST_MOBILE_CLIENT_IDS: carenest-mobile,carenest-pwa
       KEYCLOAK_BASE_URL: http://127.0.0.1:18322
       KEYCLOAK_ADMIN_CLIENT_SECRET: ${KEYCLOAK_ADMIN_CLIENT_SECRET}
       KEYCLOAK_ACTIONS_EMAIL_ENABLED: "true"
-      CARENEST_CORS_ALLOWED_ORIGINS: https://dev.carenest.edu.vn
+      CARENEST_CORS_ALLOWED_ORIGINS: https://dev.carenest.edu.vn,https://app-dev.carenest.edu.vn
       # Dev Mode giả lập ngày giờ cho tester (header X-Dev-Now); production không bật
       CARENEST_DEV_CLOCK_ENABLED: "true"
       # Gateway chỉ bật sau khi bootstrap.mjs --apply --enable trên Keycloak dev (docs/system/DEPLOYMENT.md)
       CARENEST_AUTH_ENABLED: ${CARENEST_AUTH_ENABLED:-false}
       CARENEST_AUTH_ENCRYPTION_KEY: ${CARENEST_AUTH_ENCRYPTION_KEY:?CARENEST_AUTH_ENCRYPTION_KEY is required, see deploy/dev.env.example}
       KEYCLOAK_AUTH_GATEWAY_CLIENT_SECRET: ${KEYCLOAK_AUTH_GATEWAY_CLIENT_SECRET}
+      CARENEST_MOBILE_AUTH_ENABLED: ${CARENEST_MOBILE_AUTH_ENABLED:-false}
+      KEYCLOAK_MOBILE_AUTH_GATEWAY_CLIENT_SECRET: ${KEYCLOAK_MOBILE_AUTH_GATEWAY_CLIENT_SECRET:-}
       KEYCLOAK_AUTH_RECOVERY_ASSERTION_SECRET: ${KEYCLOAK_AUTH_RECOVERY_ASSERTION_SECRET}
       CARENEST_AUTH_SECURE_COOKIES: "true"
       CARENEST_AUTH_SINGLE_WEB_SESSION: ${CARENEST_AUTH_SINGLE_WEB_SESSION:-true}
