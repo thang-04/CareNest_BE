@@ -12,12 +12,14 @@ import com.carenest.entity.attendance.AttendanceDayUnlock;
 import com.carenest.entity.attendance.AttendanceRecord;
 import com.carenest.entity.attendance.AttendanceRecordHistory;
 import com.carenest.entity.attendance.DailyHealthEntry;
+import com.carenest.entity.attendance.PickupRecord;
 import com.carenest.entity.organization.AttendanceCutoff;
 import com.carenest.exception.GlobalException;
 import com.carenest.repository.attendance.AttendanceDayUnlockRepository;
 import com.carenest.repository.attendance.AttendanceRecordHistoryRepository;
 import com.carenest.repository.attendance.AttendanceRecordRepository;
 import com.carenest.repository.attendance.DailyHealthEntryRepository;
+import com.carenest.repository.attendance.PickupRecordRepository;
 import com.carenest.security.CurrentUser;
 import com.carenest.service.account.AccountService;
 import com.carenest.service.attendance.ParentAttendanceService;
@@ -65,6 +67,7 @@ public class ParentAttendanceServiceImpl implements ParentAttendanceService {
     private final AttendanceRecordHistoryRepository historyRepository;
     private final AttendanceDayUnlockRepository unlockRepository;
     private final DailyHealthEntryRepository healthEntryRepository;
+    private final PickupRecordRepository pickupRecordRepository;
     private final AttendanceDayRules rules;
     private final GuardianChildLinkService guardianChildLinkService;
     private final EnrollmentService enrollmentService;
@@ -207,6 +210,7 @@ public class ParentAttendanceServiceImpl implements ParentAttendanceService {
                                 names.get(e.getRecordedBy()),
                                 e.getClassroomId(),
                                 cls == null ? null : cls.name(),
+                                e.getRecordedAt(),
                                 e.getObservation() == HealthObservation.NOTED ? e.getActions() : List.of(),
                                 referralOf(e));
                     })
@@ -270,20 +274,29 @@ public class ParentAttendanceServiceImpl implements ParentAttendanceService {
         private final Map<Long, ClassroomInfoResponse> classes = new HashMap<>();
         private final Map<LocalDate, AttendanceRecord> records;
         private final Map<String, AttendanceDayUnlock> unlocks;
+        private final Map<LocalDate, PickupRecord> pickups;
 
         ChildDays(Long childId, LocalDate from, LocalDate to) {
             stays = enrollmentService.findChildStays(childId, from, to);
+            pickups =
+                    pickupRecordRepository
+                            .findByChildIdInAndDateBetweenOrderByRecordedAtAscIdAsc(List.of(childId), from, to)
+                            .stream()
+                            .filter(PickupRecord::isHandedOver)
+                            .collect(Collectors.toMap(PickupRecord::getDate, Function.identity(), (a, b) -> b));
             records = recordRepository.findByChildIdInAndDateBetween(List.of(childId), from, to).stream()
                     .collect(Collectors.toMap(AttendanceRecord::getDate, Function.identity(), (a, b) -> a));
             List<Long> classIds = stays.stream()
                     .map(EnrollmentService.ChildClassStay::classroomId)
                     .distinct()
                     .toList();
+            Instant now = rules.now();
             unlocks = classIds.isEmpty()
                     ? Map.of()
                     : unlockRepository
-                            .findByClassroomIdInAndDateBetweenAndValidUntilAfter(classIds, from, to, rules.now())
+                            .findByClassroomIdInAndDateBetweenAndValidUntilAfter(classIds, from, to, now)
                             .stream()
+                            .filter(unlock -> !unlock.getUnlockedAt().isAfter(now))
                             .collect(Collectors.toMap(
                                     u -> u.getClassroomId() + ":" + u.getDate(),
                                     Function.identity(),
@@ -341,6 +354,7 @@ public class ParentAttendanceServiceImpl implements ParentAttendanceService {
                         List.of(),
                         null,
                         null,
+                        null,
                         null);
             }
             if (!rules.isSchoolDay(date)) {
@@ -354,7 +368,8 @@ public class ParentAttendanceServiceImpl implements ParentAttendanceService {
                         List.of(),
                         null,
                         cls.id(),
-                        cls.name());
+                        cls.name(),
+                        null);
             }
             Snapshot s = snapshot(date);
             if (s == null) {
@@ -366,9 +381,10 @@ public class ParentAttendanceServiceImpl implements ParentAttendanceService {
                         null,
                         List.of(),
                         List.of(),
-                        null,
+                        pickupName(pickups.get(date)),
                         cls.id(),
-                        cls.name());
+                        cls.name(),
+                        pickups.containsKey(date) ? pickups.get(date).getHandedOverAt() : null);
             }
             List<MealSession> eaten = s.meals().stream().sorted().toList();
             boolean missedPart = s.status() != AttendanceStatus.PRESENT || s.absentPart() != null;
@@ -390,10 +406,33 @@ public class ParentAttendanceServiceImpl implements ParentAttendanceService {
                     s.status() == AttendanceStatus.PRESENT ? s.at() : null,
                     eaten,
                     cancelled,
-                    null,
+                    pickupName(pickups.get(date)),
                     cls.id(),
-                    cls.name());
+                    cls.name(),
+                    pickups.containsKey(date) ? pickups.get(date).getHandedOverAt() : null);
         }
+    }
+
+    private static String pickupName(PickupRecord pickup) {
+        if (pickup == null) return null;
+        String name = pickup.getPickupPersonName();
+        if (name == null || name.isBlank()) {
+            return pickup.getVerification() == com.carenest.utils.enums.PickupVerification.PHONE_CONFIRMED
+                    ? "Người đón đã được phụ huynh xác nhận qua điện thoại"
+                    : null;
+        }
+        if (pickup.getPickupPersonRelationship() == null) return name;
+        String label =
+                switch (pickup.getPickupPersonRelationship()) {
+                    case FATHER -> "Bố";
+                    case MOTHER -> "Mẹ";
+                    case GRANDFATHER -> "Ông";
+                    case GRANDMOTHER -> "Bà";
+                    case SIBLING -> "Anh/chị";
+                    case GUARDIAN -> "Người giám hộ";
+                    case OTHER -> "Khác";
+                };
+        return name + " (" + label + ")";
     }
 
     // Chỉ trả thông tin chuyển y tế của lần ghi "cần lưu ý" có nơi chuyển

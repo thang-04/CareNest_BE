@@ -43,7 +43,7 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
-/** Xuất kho khô (NUT-29 trả NCC lô còn hạn, NUT-30 xuất hủy lô hết hạn): quy tắc lô, tồn, bút toán, quyền. */
+/** Xuất kho khô (NUT-29 trả NCC lô còn hạn, NUT-30 xuất hủy lô hết hạn hoặc hư hỏng): quy tắc lô, tồn, bút toán, quyền. */
 @SpringBootTest
 @Transactional
 @Testcontainers(disabledWithoutDocker = true)
@@ -197,16 +197,8 @@ class StockDisposalIntegrationTest {
 
     @Test
     @DisplayName(
-            "NUT-30: xuất hủy chỉ lô đã hết hạn (hạn < ngày lập), không cần NCC; lô hết tồn không còn trong danh sách")
-    void writeOffOnlyExpiredLots() {
-        expectCode(
-                () -> disposalService.createWriteOff(principal, writeOffRequest("Hết hạn", line(validLot, "1"))),
-                ApiCode.STOCK_DISPOSAL_LOT_NOT_EXPIRED);
-        // Hạn đúng hôm nay vẫn còn hạn
-        expectCode(
-                () -> disposalService.createWriteOff(principal, writeOffRequest("Hết hạn", line(todayLot, "1"))),
-                ApiCode.STOCK_DISPOSAL_LOT_NOT_EXPIRED);
-
+            "NUT-30: xuất hủy cả lô hết hạn lẫn lô còn hạn bị hư hỏng, không cần NCC; lô hết tồn không còn trong danh sách")
+    void writeOffExpiredAndDamagedLots() {
         StockDisposalResponse written =
                 disposalService.createWriteOff(principal, writeOffRequest("Hết hạn sử dụng", line(expiredLot, "400")));
 
@@ -217,9 +209,16 @@ class StockDisposalIntegrationTest {
         assertThat(ledgerService.getLots(principal, campus, rice, false))
                 .extracting(StockLotResponse::lotNo)
                 .doesNotContain("L-OLD");
+
+        // Lô còn hạn (kể cả hạn đúng hôm nay) hư hỏng do bảo quản: xuất hủy được, trừ đúng số lượng
+        StockDisposalResponse damaged = disposalService.createWriteOff(
+                principal, writeOffRequest("Ẩm mốc, bao bì rách", line(validLot, "250"), line(todayLot, "200")));
+        assertThat(damaged.code()).isEqualTo("XH-20261110-" + campus + "-02");
+        assertThat(remaining(validLot)).isEqualByComparingTo("750");
+        assertThat(remaining(todayLot)).isEqualByComparingTo("0");
         assertThat(movements(StockMovementType.WRITE_OFF))
-                .singleElement()
-                .satisfies(m -> assertThat(m.quantity()).isEqualByComparingTo("-400"));
+                .extracting(m -> m.quantity().stripTrailingZeros().toPlainString())
+                .containsExactlyInAnyOrder("-400", "-250", "-200");
         expectCode(
                 () -> disposalService.createWriteOff(principal, writeOffRequest("Hết hạn", line(expiredLot, "1"))),
                 ApiCode.STOCK_DISPOSAL_QUANTITY_EXCEEDED);

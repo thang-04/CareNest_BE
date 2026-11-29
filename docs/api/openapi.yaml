@@ -3351,6 +3351,31 @@ paths:
           description: OK
       tags:
       - selected-parent-account-controller
+  /api/children/{childId}/activities:
+    get:
+      operationId: getDayActivities
+      parameters:
+      - in: path
+        name: childId
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - in: query
+        name: date
+        required: false
+        schema:
+          type: string
+          format: date
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ResponseJsonParentDayActivitiesResponse"
+          description: OK
+      tags:
+      - parent-activity-controller
   /api/children/{childId}/attendance:
     get:
       operationId: getAttendance
@@ -3515,7 +3540,7 @@ paths:
       - parent-assessment-controller
   /api/children/{childId}/guardian-photos/{guardianId}:
     get:
-      operationId: getGuardianPhoto_1
+      operationId: getGuardianPhoto
       parameters:
       - in: path
         name: childId
@@ -3536,6 +3561,46 @@ paths:
               schema:
                 type: string
                 format: byte
+          description: OK
+      tags:
+      - child-photo-controller
+    put:
+      operationId: replaceGuardianPhoto
+      parameters:
+      - in: path
+        name: childId
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - in: path
+        name: guardianId
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - in: query
+        name: reason
+        required: false
+        schema:
+          type: string
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                photo:
+                  type: string
+                  format: binary
+              required:
+              - photo
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ResponseJsonChildViewResponse"
           description: OK
       tags:
       - child-photo-controller
@@ -3734,7 +3799,7 @@ paths:
       - guardian-controller
   /api/children/{childId}/guardians/{userId}/photo:
     get:
-      operationId: getGuardianPhoto
+      operationId: getGuardianPhoto_1
       parameters:
       - in: path
         name: childId
@@ -3893,12 +3958,43 @@ paths:
         schema:
           type: integer
           format: int64
+      - in: query
+        name: schoolYearId
+        required: false
+        schema:
+          type: integer
+          format: int64
       responses:
         "200":
           content:
             '*/*':
               schema:
                 $ref: "#/components/schemas/ResponseJsonPublishedHealthResponse"
+          description: OK
+      tags:
+      - health-measurement-controller
+  /api/children/{childId}/health/published/exams/{resultId}:
+    get:
+      operationId: getPublishedExam
+      parameters:
+      - in: path
+        name: childId
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - in: path
+        name: resultId
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ResponseJsonParentHealthExamResponse"
           description: OK
       tags:
       - health-measurement-controller
@@ -4091,6 +4187,40 @@ paths:
               schema:
                 type: string
                 format: byte
+          description: OK
+      tags:
+      - child-photo-controller
+    put:
+      operationId: replaceChildPhoto
+      parameters:
+      - in: path
+        name: childId
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - in: query
+        name: reason
+        required: false
+        schema:
+          type: string
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                photo:
+                  type: string
+                  format: binary
+              required:
+              - photo
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ResponseJsonChildViewResponse"
           description: OK
       tags:
       - child-photo-controller
@@ -4295,6 +4425,44 @@ paths:
           description: OK
       tags:
       - child-enrollment-controller
+  /api/children/{childId}/school-years:
+    get:
+      operationId: getChildSchoolYears
+      parameters:
+      - in: path
+        name: childId
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ResponseJsonListChildSchoolYearResponse"
+          description: OK
+      tags:
+      - child-school-year-controller
+  /api/children/{childId}/teachers:
+    get:
+      operationId: getTeachers
+      parameters:
+      - in: path
+        name: childId
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ResponseJsonListChildTeacherResponse"
+          description: OK
+      tags:
+      - child-teacher-controller
   /api/children/{childId}/weekly-comments:
     get:
       operationId: listForParent
@@ -4302,6 +4470,12 @@ paths:
       - in: path
         name: childId
         required: true
+        schema:
+          type: integer
+          format: int64
+      - in: query
+        name: schoolYearId
+        required: false
         schema:
           type: integer
           format: int64
@@ -11370,8 +11544,6 @@ components:
     ActivationCodeResponse:
       type: object
       properties:
-        activationCode:
-          type: string
         expiresAt:
           type: string
           format: date-time
@@ -11388,6 +11560,8 @@ components:
     ActivationResult:
       type: object
       properties:
+        credential:
+          type: string
         fullName:
           type: string
         newAccount:
@@ -13402,6 +13576,8 @@ components:
           type: boolean
         nextClass:
           $ref: "#/components/schemas/ChildNextClassResponse"
+        photoMissing:
+          type: boolean
         photoUrl:
           type: string
         plannedAdmission:
@@ -13676,6 +13852,37 @@ components:
         rate:
           type: integer
           format: int32
+    ChildSchoolYearResponse:
+      type: object
+      properties:
+        className:
+          type: string
+        endDate:
+          type: string
+          format: date
+        name:
+          type: string
+        schoolYearId:
+          type: integer
+          format: int64
+        startDate:
+          type: string
+          format: date
+        status:
+          type: string
+          enum:
+          - PLANNED
+          - ACTIVE
+          - CLOSED
+    ChildTeacherResponse:
+      type: object
+      properties:
+        fullName:
+          type: string
+        homeroom:
+          type: boolean
+        phone:
+          type: string
     ChildTotal:
       type: object
       properties:
@@ -15214,6 +15421,15 @@ components:
           type: string
         "off":
           type: boolean
+    DayActivity:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            type: string
+        label:
+          type: string
     DayBalanceAgeGroup:
       type: object
       properties:
@@ -18245,6 +18461,8 @@ components:
     GuardianAccountResultResponse:
       type: object
       properties:
+        credential:
+          type: string
         fullName:
           type: string
         phone:
@@ -22196,6 +22414,8 @@ components:
         campusId:
           type: integer
           format: int64
+        canManage:
+          type: boolean
         childCode:
           type: string
         childId:
@@ -22303,6 +22523,9 @@ components:
             - MORNING
             - LUNCH
             - AFTERNOON
+        pickedUpAt:
+          type: string
+          format: date-time
         pickedUpByName:
           type: string
         status:
@@ -22491,6 +22714,9 @@ components:
           format: date
         note:
           type: string
+        recordedAt:
+          type: string
+          format: date-time
         recordedByName:
           type: string
         referral:
@@ -22508,6 +22734,16 @@ components:
             - OTHER
         temperature:
           type: number
+    ParentDayActivitiesResponse:
+      type: object
+      properties:
+        activities:
+          type: array
+          items:
+            $ref: "#/components/schemas/DayActivity"
+        date:
+          type: string
+          format: date
     ParentDomain:
       type: object
       properties:
@@ -22561,6 +22797,67 @@ components:
           type: boolean
         text:
           type: string
+    ParentHealthExamResponse:
+      type: object
+      properties:
+        ageMonths:
+          type: integer
+          format: int32
+        campaignName:
+          type: string
+        childId:
+          type: integer
+          format: int64
+        clinical:
+          type: object
+          additionalProperties:
+            type: string
+        conclusion:
+          $ref: "#/components/schemas/HealthExamConclusion"
+        conclusionCategory:
+          type: string
+          enum:
+          - NORMAL
+          - ISSUE
+          - REFERRAL
+          - TB_RISK
+          - FOLLOWING_NO_NEW
+          - FOLLOWING_NEW
+        date:
+          type: string
+          format: date
+        development:
+          $ref: "#/components/schemas/HealthExamDevelopment"
+        examiner:
+          type: string
+        followUpLevel:
+          type: string
+          enum:
+          - UNAVAILABLE
+          - NONE
+          - WATCH
+          - CLOSE_WATCH
+          - KNOWN_STABLE
+        headCircumferenceCm:
+          type: number
+        heightCm:
+          type: number
+        history:
+          $ref: "#/components/schemas/HealthExamHistory"
+        immunization:
+          $ref: "#/components/schemas/HealthExamImmunization"
+        nutrition:
+          $ref: "#/components/schemas/HealthExamNutrition"
+        publishedAt:
+          type: string
+          format: date-time
+        resultId:
+          type: integer
+          format: int64
+        vitals:
+          $ref: "#/components/schemas/HealthExamVitals"
+        weightKg:
+          type: number
     ParentMenuDay:
       type: object
       properties:
@@ -22636,8 +22933,11 @@ components:
     ParentPasswordResponse:
       type: object
       properties:
-        temporaryPassword:
+        smsStatus:
           type: string
+          enum:
+          - SENT
+          - FAILED
         userId:
           type: integer
           format: int64
@@ -25805,6 +26105,36 @@ components:
         errorCode:
           type: integer
           format: int32
+    ResponseJsonListChildSchoolYearResponse:
+      type: object
+      properties:
+        code:
+          type: integer
+          format: int32
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/ChildSchoolYearResponse"
+        desc:
+          type: string
+        errorCode:
+          type: integer
+          format: int32
+    ResponseJsonListChildTeacherResponse:
+      type: object
+      properties:
+        code:
+          type: integer
+          format: int32
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/ChildTeacherResponse"
+        desc:
+          type: string
+        errorCode:
+          type: integer
+          format: int32
     ResponseJsonListClassItem:
       type: object
       properties:
@@ -27042,6 +27372,19 @@ components:
         errorCode:
           type: integer
           format: int32
+    ResponseJsonParentDayActivitiesResponse:
+      type: object
+      properties:
+        code:
+          type: integer
+          format: int32
+        data:
+          $ref: "#/components/schemas/ParentDayActivitiesResponse"
+        desc:
+          type: string
+        errorCode:
+          type: integer
+          format: int32
     ResponseJsonParentEvaluationsResponse:
       type: object
       properties:
@@ -27050,6 +27393,19 @@ components:
           format: int32
         data:
           $ref: "#/components/schemas/ParentEvaluationsResponse"
+        desc:
+          type: string
+        errorCode:
+          type: integer
+          format: int32
+    ResponseJsonParentHealthExamResponse:
+      type: object
+      properties:
+        code:
+          type: integer
+          format: int32
+        data:
+          $ref: "#/components/schemas/ParentHealthExamResponse"
         desc:
           type: string
         errorCode:
