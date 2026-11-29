@@ -8285,7 +8285,7 @@ paths:
       parameters:
       - in: query
         name: campusId
-        required: true
+        required: false
         schema:
           type: integer
           format: int64
@@ -15630,6 +15630,29 @@ components:
       required:
       - date
       - items
+    DayMarketCampus:
+      type: object
+      properties:
+        balance:
+          type: number
+        basis:
+          type: string
+        campusId:
+          type: integer
+          format: int64
+        cost:
+          type: number
+        dryCost:
+          type: number
+        foodBudget:
+          type: number
+        freshCost:
+          type: number
+        name:
+          type: string
+        servings:
+          type: integer
+          format: int32
     DayMarketGroup:
       type: object
       properties:
@@ -15720,6 +15743,10 @@ components:
         campusId:
           type: integer
           format: int64
+        campuses:
+          type: array
+          items:
+            $ref: "#/components/schemas/DayMarketCampus"
         confirmedAt:
           type: string
           format: date-time
