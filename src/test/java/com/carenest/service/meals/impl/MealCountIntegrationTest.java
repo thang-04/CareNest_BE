@@ -613,6 +613,24 @@ class MealCountIntegrationTest {
     }
 
     @Test
+    @DisplayName("ATT-07: sổ chưa xác nhận thiếu dòng của lớp thì thêm theo điểm danh, không để suất bằng 0")
+    void unconfirmedLedgerAddsMissingClassLine() {
+        attendanceService.saveClassAttendance(teacherA, classA, request(present(child1), present(child2)));
+        clock.now = AFTER_CUTOFF;
+        service.getMealCounts(vpA, TODAY, null);
+        entityManager.flush();
+        jdbc.update("DELETE FROM meal_count_lines WHERE classroom_id = ?", classA);
+        entityManager.clear();
+        assertThat(lunch(service.getMealCounts(vpA, TODAY, null)).totals().normal())
+                .isZero();
+
+        service.markAttendanceChanged(TODAY, campusA, classA);
+
+        assertThat(lunch(service.getMealCounts(vpA, TODAY, null)).totals().normal())
+                .isEqualTo(2);
+    }
+
+    @Test
     void endOfDayJobRecordsLedgerNobodyOpened() {
         attendanceService.saveClassAttendance(teacherA, classA, request(present(child1), present(child2)));
         clock.now = AFTER_CUTOFF;
