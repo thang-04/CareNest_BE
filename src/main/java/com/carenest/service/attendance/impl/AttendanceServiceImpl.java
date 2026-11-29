@@ -110,8 +110,10 @@ public class AttendanceServiceImpl implements AttendanceService {
             Set<Long> active = rules.activeTeacherClassIds(currentUser);
             List<AttendanceClassResponse> classes = new ArrayList<>();
             List<ClassroomInfoResponse> yearClasses = classroomService.findYearClassrooms(schoolYearId);
-            Map<Long, String> campusNames = schoolStructureService.findCampusShortNames(
-                    yearClasses.stream().map(ClassroomInfoResponse::campusId).collect(Collectors.toSet()));
+            Map<Long, String> campusNames = yearClasses.isEmpty()
+                    ? Map.of()
+                    : schoolStructureService.findCampusShortNames(
+                            yearClasses.getFirst().schoolYearId());
             for (ClassroomInfoResponse c : yearClasses) {
                 LocalDate last = rules.lastReadableDay(currentUser, c);
                 // Người dạy thay đã hết đợt vẫn thấy lớp để mở ngày được mở lại trong đợt (xem / ghi xét theo ngày)

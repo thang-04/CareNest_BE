@@ -39,11 +39,11 @@ class SubstituteCoverageRule {
         for (StaffAssignment home : homes) {
             Presence presence = presenceOf(home.getClassroomId(), from, to);
             for (LocalDate day = from; !day.isAfter(to); day = day.plusDays(1)) {
-                if (!covers(home, day) || !isSchoolDay(day)) {
+                if (!covers(home, day)) {
                     continue;
                 }
                 int present = presence.on(day, userId, null);
-                if (present < TEACHERS_PRESENT) {
+                if (present < TEACHERS_PRESENT && isSchoolDay(day)) {
                     throw GlobalException.of(
                             ApiCode.SUBSTITUTE_HOME_CLASS_SHORT,
                             className(home.getClassroomId()),

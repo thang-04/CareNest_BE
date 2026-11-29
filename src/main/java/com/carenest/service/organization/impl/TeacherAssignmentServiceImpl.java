@@ -8,6 +8,7 @@ import com.carenest.dto.organization.TeacherAssignmentResponse;
 import com.carenest.dto.organization.TeacherCandidateResponse;
 import com.carenest.dto.organization.TeamLeaderRequest;
 import com.carenest.dto.organization.TeamLeaderResponse;
+import com.carenest.dto.organization.UnavailableSubstituteResponse;
 import com.carenest.entity.organization.Classroom;
 import com.carenest.entity.organization.SchoolYear;
 import com.carenest.entity.organization.StaffAssignment;
@@ -35,6 +36,7 @@ import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -63,6 +65,7 @@ public class TeacherAssignmentServiceImpl implements TeacherAssignmentService {
     private final CampusAccessPolicy campusAccessPolicy;
     private final SchoolStructureMapper schoolStructureMapper;
     private final TeacherClassRules teacherClassRules;
+    private final SubstituteCoverageRule substituteCoverageRule;
     private final NotificationService notificationService;
 
     @Override
@@ -106,6 +109,54 @@ public class TeacherAssignmentServiceImpl implements TeacherAssignmentService {
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public List<UnavailableSubstituteResponse> getUnavailableSubstitutes(
+            CurrentUser currentUser, Long classId, LocalDate from, LocalDate to) {
+        String logPrefix =
+                LOG_PREFIX + "|getUnavailableSubstitutes|userId=" + currentUser.userId() + "|classId=" + classId;
+        log.info("{}|START", logPrefix);
+        try {
+            Classroom classroom = classroomRepository
+                    .findById(classId)
+                    .orElseThrow(() -> GlobalException.of(ApiCode.CLASS_NOT_FOUND));
+            if (!campusAccessPolicy.canEditCampus(
+                    currentUser, Permission.STAFF_ASSIGNMENT_MANAGE, classroom.getCampusId())) {
+                throw GlobalException.of(ApiCode.STAFF_ASSIGNMENT_MANAGE_DENIED);
+            }
+            schoolConfigAccess.checkYearVisible(currentUser, findYear(classroom.getSchoolYearId()));
+            if (to.isBefore(from) || to.isAfter(from.plusYears(1))) {
+                throw GlobalException.of(ApiCode.ASSIGNMENT_END_BEFORE_START);
+            }
+            List<UnavailableSubstituteResponse> result =
+                    teacherDirectory.findTeachers(schoolConfigAccess.today()).stream()
+                            .map(t -> unavailable(t.id(), classId, from, to))
+                            .filter(Objects::nonNull)
+                            .toList();
+            log.info("{}|count={}|END", logPrefix, result.size());
+            return result;
+        } catch (RuntimeException ex) {
+            log.warn("{}|ERROR|type={}", logPrefix, ex.getClass().getSimpleName());
+            throw ex;
+        }
+    }
+
+    // Cùng các điều kiện lúc lưu dạy thay; null = chọn được
+    private UnavailableSubstituteResponse unavailable(Long teacherId, Long classId, LocalDate from, LocalDate to) {
+        if (staffAssignmentRepository.existsTeacherInClassBetween(teacherId, classId, from, to)) {
+            return new UnavailableSubstituteResponse(teacherId, "Đang đứng lớp này");
+        }
+        if (staffAssignmentRepository.existsSubstituteInOtherClassBetween(teacherId, classId, from, to)) {
+            return new UnavailableSubstituteResponse(teacherId, "Đang dạy thay lớp khác");
+        }
+        try {
+            substituteCoverageRule.checkLeaving(teacherId, classId, from, to);
+            return null;
+        } catch (GlobalException ex) {
+            return new UnavailableSubstituteResponse(teacherId, "Lớp đang dạy sẽ thiếu giáo viên");
+        }
+    }
+
+    @Override
     public ClassTeachersResponse assignClassTeachers(
             CurrentUser currentUser, Long classId, ClassTeachersRequest request) {
         String logPrefix = LOG_PREFIX + "|assignClassTeachers|userId=" + currentUser.userId() + "|classId=" + classId;
@@ -132,7 +183,12 @@ public class TeacherAssignmentServiceImpl implements TeacherAssignmentService {
                     staffAssignmentRepository.findCurrentTeachers(List.of(classId), schoolConfigAccess.today());
             // Danh sách rỗng: gỡ toàn bộ giáo viên (phân công đã chạy kết thúc hôm trước, lịch sử giữ lại).
             // Năm đang học thì lớp phải còn giáo viên: chỉ gỡ kèm người thay thế (Cần chốt 22/10/2026)
-            if (teacherIds.isEmpty() && year.getStatus() == SchoolYearStatus.ACTIVE) {
+            // Ngoại lệ (Cần chốt 30/11/2026): lớp không còn trẻ thì Hiệu trưởng gỡ hết để giáo viên dạy lớp khác
+            if (teacherIds.isEmpty()
+                    && year.getStatus() == SchoolYearStatus.ACTIVE
+                    && !(schoolConfigAccess.isPrincipal(currentUser)
+                            && classroomRepository.countCurrentAndArrivingChildren(classId, schoolConfigAccess.today())
+                                    == 0)) {
                 throw GlobalException.of(ApiCode.REPLACEMENT_TEACHER_REQUIRED);
             }
             if (teacherIds.isEmpty()) {

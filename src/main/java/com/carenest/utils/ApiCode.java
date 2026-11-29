@@ -305,6 +305,7 @@ public enum ApiCode {
             2223,
             HttpStatus.CONFLICT,
             "Chỉ thêm hoặc bỏ nhóm tuổi khi năm học ở trạng thái Sắp diễn ra ({0} đang {1})"),
+    AGE_GROUP_MEAL_SESSIONS_INVALID(2226, HttpStatus.BAD_REQUEST, "{0} thuộc khối {1}, bữa tại trường gồm: {2}"),
     ASSIGNMENT_YEAR_ENDED(
             2224,
             HttpStatus.CONFLICT,

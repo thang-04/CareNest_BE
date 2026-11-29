@@ -13,6 +13,20 @@ import org.springframework.data.repository.query.Param;
 
 public interface CampusRepository extends JpaRepository<Campus, Long> {
 
+    interface YearShortName {
+        Long getCampusId();
+
+        String getName();
+    }
+
+    // Tên ngắn theo bản của năm học, năm chưa lưu riêng thì lấy danh mục
+    @Query(
+            value = "select m.campus_id as campusId, coalesce(nullif(m.short_name, ''), nullif(c.short_name, ''),"
+                    + " m.name, c.name) as name from school_year_campus_members m"
+                    + " join campuses c on c.id = m.campus_id where m.school_year_id = :yearId",
+            nativeQuery = true)
+    List<YearShortName> findYearShortNames(@Param("yearId") Long yearId);
+
     List<Campus> findAllByOrderByMainDescCodeAsc();
 
     boolean existsByIdAndStatus(Long id, CampusStatus status);

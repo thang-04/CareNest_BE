@@ -258,7 +258,15 @@ class SchoolYearScopeIntegrationTest {
     private AgeGroupRequest standardRequest() {
         long ag0 = jdbc.queryForObject("SELECT id FROM age_groups WHERE code = 'ag-0'", Long.class);
         jdbc.update("DELETE FROM school_year_age_group_members WHERE age_group_id = ?", ag0);
-        return new AgeGroupRequest("Nhóm", "N", 3, 13, List.of(MealSession.LUNCH), 15, "", ag0);
+        return new AgeGroupRequest(
+                "Nhóm",
+                "N",
+                3,
+                13,
+                List.of(MealSession.MORNING, MealSession.LUNCH, MealSession.AFTERNOON),
+                15,
+                "",
+                ag0);
     }
 
     @Test

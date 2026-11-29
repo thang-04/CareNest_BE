@@ -89,8 +89,10 @@ public class DailyAssessmentServiceImpl implements DailyAssessmentService {
         log.info("{}|START", logPrefix);
         try {
             var yearClasses = rules.yearClasses(schoolYearId);
-            Map<Long, String> campusNames = schoolStructureService.findCampusShortNames(
-                    yearClasses.stream().map(c -> c.campusId()).collect(Collectors.toSet()));
+            Map<Long, String> campusNames = yearClasses.isEmpty()
+                    ? Map.of()
+                    : schoolStructureService.findCampusShortNames(
+                            yearClasses.getFirst().schoolYearId());
             var classes = yearClasses.stream()
                     .filter(c -> rules.canView(user, c)
                             || rules.hasReadableHistory(user, c)

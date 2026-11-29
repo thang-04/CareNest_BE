@@ -4909,6 +4909,37 @@ paths:
           description: OK
       tags:
       - pickup-controller
+  /api/classes/{classId}/substitute-unavailable:
+    get:
+      operationId: getUnavailableSubstitutes
+      parameters:
+      - in: path
+        name: classId
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - in: query
+        name: from
+        required: true
+        schema:
+          type: string
+          format: date
+      - in: query
+        name: to
+        required: true
+        schema:
+          type: string
+          format: date
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ResponseJsonListUnavailableSubstituteResponse"
+          description: OK
+      tags:
+      - teacher-assignment-controller
   /api/classes/{classId}/teacher-assignments/history:
     get:
       operationId: getClassTeacherHistory
@@ -27173,6 +27204,21 @@ components:
         errorCode:
           type: integer
           format: int32
+    ResponseJsonListUnavailableSubstituteResponse:
+      type: object
+      properties:
+        code:
+          type: integer
+          format: int32
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/UnavailableSubstituteResponse"
+        desc:
+          type: string
+        errorCode:
+          type: integer
+          format: int32
     ResponseJsonListUserSignatureResponse:
       type: object
       properties:
@@ -30438,6 +30484,10 @@ components:
           $ref: "#/components/schemas/TicketClassRef"
         period:
           $ref: "#/components/schemas/TicketPeriod"
+        periodStatus:
+          type: array
+          items:
+            $ref: "#/components/schemas/TicketPeriodStatus"
         periods:
           type: array
           items:
@@ -30600,6 +30650,18 @@ components:
         weekNo:
           type: integer
           format: int32
+    TicketPeriodStatus:
+      type: object
+      properties:
+        eligible:
+          type: integer
+          format: int32
+        pending:
+          type: integer
+          format: int32
+        start:
+          type: string
+          format: date
     TicketRef:
       type: object
       properties:
@@ -30747,6 +30809,14 @@ components:
           type: string
         text:
           type: string
+    UnavailableSubstituteResponse:
+      type: object
+      properties:
+        reason:
+          type: string
+        teacherId:
+          type: integer
+          format: int64
     UnmatchedAllergy:
       type: object
       properties:

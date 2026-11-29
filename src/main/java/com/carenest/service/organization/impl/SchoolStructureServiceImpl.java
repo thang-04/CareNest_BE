@@ -110,16 +110,13 @@ public class SchoolStructureServiceImpl implements SchoolStructureService {
 
     @Override
     @Transactional(readOnly = true)
-    public Map<Long, String> findCampusShortNames(Collection<Long> campusIds) {
-        String logPrefix = LOG_PREFIX + "|findCampusShortNames|count=" + campusIds.size();
+    public Map<Long, String> findCampusShortNames(Long schoolYearId) {
+        String logPrefix = LOG_PREFIX + "|findCampusShortNames|schoolYearId=" + schoolYearId;
         log.info("{}|START", logPrefix);
         try {
-            Map<Long, String> names = campusRepository.findAllById(campusIds).stream()
+            Map<Long, String> names = campusRepository.findYearShortNames(schoolYearId).stream()
                     .collect(Collectors.toMap(
-                            Campus::getId,
-                            c -> c.getShortName() == null || c.getShortName().isBlank()
-                                    ? c.getName()
-                                    : c.getShortName()));
+                            CampusRepository.YearShortName::getCampusId, CampusRepository.YearShortName::getName));
             log.info("{}|END", logPrefix);
             return names;
         } catch (RuntimeException ex) {

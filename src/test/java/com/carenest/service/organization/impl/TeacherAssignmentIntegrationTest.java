@@ -251,6 +251,13 @@ class TeacherAssignmentIntegrationTest {
 
     @Test
     void removingAllTeachersOfActiveYearNeedsReplacement() {
+        // Lớp còn trẻ đang học (lớp trống thì Hiệu trưởng gỡ hết được, SCH-04)
+        long child = insertId(
+                "INSERT INTO children (code, full_name, date_of_birth, gender, status, enrolled_on) VALUES ('IT' || substr(md5(random()::text), 1, 12), 'Trẻ IT', '2022-01-01', 'MALE', 'ACTIVE', CURRENT_DATE) RETURNING id");
+        jdbc.update(
+                "INSERT INTO enrollments (child_id, classroom_id, valid_from) VALUES (?, ?, '2026-09-01')",
+                child,
+                classA1);
         expectError(
                 () -> service.assignClassTeachers(principal, classA1, new ClassTeachersRequest(List.of(), null)),
                 ApiCode.BAD_REQUEST);
@@ -852,6 +859,24 @@ class TeacherAssignmentIntegrationTest {
         assertThat(a2.teacherIds()).containsExactlyInAnyOrder(teacher3, cover);
         assertThat(a2.substituteTeacherIds()).containsExactly(cover);
         assertThat(a2.missingTeachers()).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("SCH-04: danh sách dạy thay nêu giáo viên không chọn được trong khoảng ngày")
+    void substituteAvailabilityExplainsWhoCannotGo() {
+        long busy = freeTeacher("teacherBusy");
+        long free = freeTeacher("teacherIdle");
+        staffAssignmentService.createAssignment(substituteFor(busy, classA2, TODAY.plusDays(7), teacher3));
+
+        var unavailable = service.getUnavailableSubstitutes(principal, classA1, TODAY, TODAY.plusDays(3));
+
+        assertThat(unavailable)
+                .extracting(u -> u.teacherId(), u -> u.reason())
+                .contains(
+                        org.assertj.core.api.Assertions.tuple(busy, "Đang dạy thay lớp khác"),
+                        org.assertj.core.api.Assertions.tuple(teacher1, "Đang đứng lớp này"),
+                        org.assertj.core.api.Assertions.tuple(teacher3, "Lớp đang dạy sẽ thiếu giáo viên"));
+        assertThat(unavailable).extracting(u -> u.teacherId()).doesNotContain(free);
     }
 
     @Test
