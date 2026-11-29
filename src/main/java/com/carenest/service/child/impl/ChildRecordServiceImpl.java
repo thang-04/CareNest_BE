@@ -64,6 +64,7 @@ import com.carenest.utils.enums.Gender;
 import com.carenest.utils.enums.GuardianRelationship;
 import com.carenest.utils.enums.HealthDeclarationAction;
 import com.carenest.utils.enums.NotificationType;
+import com.carenest.utils.enums.Permission;
 import com.carenest.utils.enums.PlacementAction;
 import com.carenest.utils.enums.SchoolYearStatus;
 import java.time.Clock;
@@ -1151,7 +1152,8 @@ public class ChildRecordServiceImpl implements ChildRecordService {
             // Health dựa vào điều này: ngày đo/khám không kiểm ngày sinh (module card child, Known pitfalls)
             LocalDate firstDay = firstStudyDay(child);
             if (draft != null && draft.dateOfBirth().isAfter(firstDay)) {
-                errors.put("dateOfBirth", "Ngày sinh không được sau ngày tiếp nhận (" + DAY.format(firstDay) + ")");
+                errors.put(
+                        "dateOfBirth", "Ngày sinh không được sau ngày đầu tiên đi học (" + DAY.format(firstDay) + ")");
             }
 
             List<ChildGuardian> existing = childGuardianRepository.findAllByChildIdOrderByPositionAsc(childId);
@@ -1620,20 +1622,48 @@ public class ChildRecordServiceImpl implements ChildRecordService {
             }
             return childRepository.findById(childId).orElseThrow(() -> GlobalException.of(ApiCode.CHILD_ACCESS_DENIED));
         }
-        return loadInScope(actor, childId, today);
+        return loadInScope(actor, childId, today, Permission.CHILD_PROFILE_EDIT);
     }
 
     /** Như mở lại hồ sơ: với PHT, trẻ không tồn tại và trẻ ngoài điểm trường cùng 403 (không dò được id). */
     private Child loadInScope(CurrentUser actor, Long childId, LocalDate today) {
+        return loadInScope(actor, childId, today, Permission.CHILD_PLACEMENT);
+    }
+
+    private Child loadInScope(CurrentUser actor, Long childId, LocalDate today, Permission permission) {
         boolean wholeSchool = staffAccessPolicy.managesWholeSchool(actor);
         Child child = childRepository
                 .findById(childId)
                 .orElseThrow(
                         () -> GlobalException.of(wholeSchool ? ApiCode.CHILD_NOT_FOUND : ApiCode.CHILD_ACCESS_DENIED));
+        return requireCampusScope(actor, child, today, permission);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Child lockForPhotoEdit(CurrentUser actor, Long childId) {
+        String logPrefix = LOG_PREFIX + "|lockForPhotoEdit|childId=" + childId + "|userId=" + actor.userId();
+        log.info("{}|START", logPrefix);
+        try {
+            if (ChildEditRoles.teacherOnly(actor)) throw GlobalException.of(ApiCode.FORBIDDEN);
+            boolean wholeSchool = staffAccessPolicy.managesWholeSchool(actor);
+            Child child = childRepository
+                    .findLockedById(childId)
+                    .orElseThrow(() ->
+                            GlobalException.of(wholeSchool ? ApiCode.CHILD_NOT_FOUND : ApiCode.CHILD_ACCESS_DENIED));
+            requireCampusScope(actor, child, LocalDate.now(clock), Permission.CHILD_PROFILE_EDIT);
+            if (child.getStatus() == ChildStatus.LEFT) throw GlobalException.of(ApiCode.CHILD_ALREADY_LEFT);
+            log.info("{}|END", logPrefix);
+            return child;
+        } catch (RuntimeException ex) {
+            log.warn("{}|ERROR|type={}", logPrefix, ex.getClass().getSimpleName());
+            throw ex;
+        }
+    }
+
+    private Child requireCampusScope(CurrentUser actor, Child child, LocalDate today, Permission permission) {
         Long campusId = campusOf(child, today);
-        boolean inScope = wholeSchool
-                || (campusId != null
-                        && staffAccessPolicy.managedCampusIds(actor).contains(campusId));
+        boolean inScope = staffAccessPolicy.canEditCampus(actor, permission, campusId);
         if (!inScope) {
             throw GlobalException.of(ApiCode.CHILD_ACCESS_DENIED);
         }

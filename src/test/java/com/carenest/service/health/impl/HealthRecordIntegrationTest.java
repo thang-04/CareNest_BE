@@ -16,6 +16,7 @@ import com.carenest.dto.child.TbContactInput;
 import com.carenest.dto.health.HealthCheckRequest;
 import com.carenest.dto.health.HealthMeasurementRequest;
 import com.carenest.dto.health.HealthTrendAnalysisResponse;
+import com.carenest.dto.health.ParentHealthExamResponse;
 import com.carenest.dto.health.PublishedHealthResponse;
 import com.carenest.entity.health.HealthCheckCampaign;
 import com.carenest.exception.GlobalException;
@@ -123,6 +124,7 @@ class HealthRecordIntegrationTest {
     private long campus;
     private long classA;
     private long child;
+    private long activeYear;
 
     @BeforeEach
     void setUp() {
@@ -134,7 +136,7 @@ class HealthRecordIntegrationTest {
         campus = insertId("INSERT INTO campuses (code, name, is_main) VALUES ('HR-" + SEQ.incrementAndGet()
                 + "', 'Cơ sở HR', TRUE) RETURNING id");
         long ag3 = jdbc.queryForObject("SELECT id FROM age_groups WHERE code = 'ag-3'", Long.class);
-        long year = insertId("INSERT INTO school_years (name, start_date, end_date, status) "
+        long year = activeYear = insertId("INSERT INTO school_years (name, start_date, end_date, status) "
                 + "VALUES ('2026-2027', '2026-09-01', '2027-05-31', 'ACTIVE') RETURNING id");
         long room = insertId("INSERT INTO rooms (campus_id, code, name, room_type, capacity) VALUES (" + campus
                 + ", 'HR" + SEQ.incrementAndGet() + "', 'Phòng HR', 'CLASS', 30) RETURNING id");
@@ -227,6 +229,55 @@ class HealthRecordIntegrationTest {
     }
 
     @Test
+    @DisplayName("HLT-11, PAR-03: phụ huynh xem đủ phiếu khám đã kết luận, không có phần hành chính; nháp, kỳ cân đo"
+            + " ⇒ 404; phụ huynh khác 403")
+    void parentSeesConcludedExamForm() {
+        long examCampaign = campaign(HealthCheckKind.EXAM, "Khám đầu năm (giả)", "2026-09-10", "2026-09-30");
+        long concluded = examResult(examCampaign, "2026-09-15", "98.0", "15.0");
+        jdbc.update("UPDATE health_measurements SET exam = ?::jsonb WHERE id = ?", """
+                {"admin": {"childIdNumber": "000000000001"},
+                 "vitals": {"temperatureC": 37.2, "temperatureStatus": "NORMAL"},
+                 "development": {"mental": "YES", "motor": "YES", "autismRisk": ""},
+                 "clinical": {"skinColor": "NORMAL"},
+                 "conclusion": {"normal": true, "tbRisk": false, "healthIssue": false, "doctorName": "BS. Giả", "parentOpinion": "Gia đình đồng ý (giả)"}}
+                """, concluded);
+        long draft = jdbc.queryForObject(
+                "INSERT INTO health_measurements (child_id, campaign_id, classroom_id, date, note, measured_by, exam,"
+                        + " exam_status, created_at, updated_at) VALUES (?, ?, ?, ?, '', ?, '{}'::jsonb, 'DRAFT',"
+                        + " now(), now()) RETURNING id",
+                Long.class,
+                child,
+                campaign(HealthCheckKind.EXAM, "Khám giữa năm (giả)", "2026-10-10", "2026-10-30"),
+                classA,
+                LocalDate.parse("2026-10-15"),
+                teacherId);
+        long roundMeasurement =
+                measure(round("Cân đo (giả)", "2026-09-10", "2026-09-20"), "2026-09-16", "98.1", "15.0");
+
+        ParentHealthExamResponse exam = measurementService.getPublishedExam(parent, child, concluded);
+        assertThat(exam.resultId()).isEqualTo(concluded);
+        assertThat(exam.campaignName()).isEqualTo("Khám đầu năm (giả)");
+        assertThat(exam.examiner()).isEqualTo("Trường (giả)");
+        assertThat(exam.heightCm()).isEqualByComparingTo("98.0");
+        assertThat(exam.vitals().temperatureC()).isEqualByComparingTo("37.2");
+        assertThat(exam.development().mental()).isEqualTo("YES");
+        assertThat(exam.clinical()).containsEntry("skinColor", "NORMAL");
+        assertThat(exam.conclusion().doctorName()).isEqualTo("BS. Giả");
+        assertThat(exam.conclusion().parentOpinion()).isEqualTo("Gia đình đồng ý (giả)");
+
+        for (long notExam : List.of(draft, roundMeasurement)) {
+            assertThatThrownBy(() -> measurementService.getPublishedExam(parent, child, notExam))
+                    .isInstanceOfSatisfying(
+                            GlobalException.class,
+                            ex -> assertThat(ex.getApiCode()).isEqualTo(ApiCode.HEALTH_EXAM_NOT_FOUND));
+        }
+        assertThatThrownBy(() -> measurementService.getPublishedExam(otherParent, child, concluded))
+                .isInstanceOfSatisfying(
+                        GlobalException.class,
+                        ex -> assertThat(ex.getApiCode()).isEqualTo(ApiCode.CHILD_ACCESS_DENIED));
+    }
+
+    @Test
     @DisplayName(
             "HLT-11, HLT-13, PAR-03: GV lưu, sửa số đo ⇒ phụ huynh nhận thông báo, xem kết quả + biểu đồ; phụ huynh khác 403")
     void parentSeesPublishedResults() {
@@ -252,16 +303,59 @@ class HealthRecordIntegrationTest {
                             child, type))
                     .isEqualTo(1);
         }
-        PublishedHealthResponse view = measurementService.getPublishedHealth(parent, child);
+        PublishedHealthResponse view = measurementService.getPublishedHealth(parent, child, null);
         assertThat(view.results()).hasSize(2);
         assertThat(view.growth())
                 .hasSize(2)
                 .allSatisfy(p -> assertThat(p.weightForAgeZ()).isNotNull());
         assertThat(view.interpretation()).isNull();
-        assertThatThrownBy(() -> measurementService.getPublishedHealth(otherParent, child))
+        assertThatThrownBy(() -> measurementService.getPublishedHealth(otherParent, child, null))
                 .isInstanceOfSatisfying(
                         GlobalException.class,
                         ex -> assertThat(ex.getApiCode()).isEqualTo(ApiCode.CHILD_ACCESS_DENIED));
+    }
+
+    @Test
+    @DisplayName(
+            "PAR-03, AUTH-03: lọc theo năm học ⇒ chỉ kết quả trong năm, mục mới nhất của năm; năm trẻ không học 2001")
+    void parentSeesPublishedOfOneYear() {
+        long oldYear = insertId("INSERT INTO school_years (name, start_date, end_date, status) "
+                + "VALUES ('2025-2026', '2025-09-01', '2026-05-31', 'CLOSED') RETURNING id");
+        long otherYear = insertId("INSERT INTO school_years (name, start_date, end_date, status) "
+                + "VALUES ('2024-2025', '2024-09-01', '2025-05-31', 'CLOSED') RETURNING id");
+        long ag3 = jdbc.queryForObject("SELECT id FROM age_groups WHERE code = 'ag-3'", Long.class);
+        long oldRoom = insertId("INSERT INTO rooms (campus_id, code, name, room_type, capacity) VALUES (" + campus
+                + ", 'HRO" + SEQ.incrementAndGet() + "', 'Phòng HR cũ', 'CLASS', 30) RETURNING id");
+        long oldClass = insertId("INSERT INTO classrooms (campus_id, school_year_id, name, age_group_id, room_id,"
+                + " capacity) VALUES (" + campus + ", " + oldYear + ", 'Lớp HR cũ', " + ag3 + ", " + oldRoom
+                + ", 25) RETURNING id");
+        jdbc.update(
+                "INSERT INTO enrollments (child_id, classroom_id, valid_from, valid_to) "
+                        + "VALUES (?, ?, '2025-09-01', '2026-05-31')",
+                child,
+                oldClass);
+        long oldId = measure(round("Cân đo tháng 3 (giả)", "2026-03-10", "2026-03-20"), "2026-03-15", "95.0", "14.0");
+        long newId = measure(round("Cân đo tháng 9 (giả)", "2026-09-10", "2026-09-20"), "2026-09-15", "98.0", "15.0");
+
+        PublishedHealthResponse current = measurementService.getPublishedHealth(parent, child, activeYear);
+        assertThat(current.results())
+                .extracting(PublishedHealthResponse.PublishedHealthResult::id)
+                .containsExactly(newId);
+        assertThat(current.growth()).hasSize(1);
+        assertThat(current.latestBmi().measurementId()).isEqualTo(newId);
+
+        PublishedHealthResponse old = measurementService.getPublishedHealth(parent, child, oldYear);
+        assertThat(old.results())
+                .extracting(PublishedHealthResponse.PublishedHealthResult::id)
+                .containsExactly(oldId);
+        assertThat(old.latestBmi().measurementId()).isEqualTo(oldId);
+
+        assertThat(measurementService.getPublishedHealth(parent, child, null).results())
+                .hasSize(2);
+        assertThatThrownBy(() -> measurementService.getPublishedHealth(parent, child, otherYear))
+                .isInstanceOfSatisfying(
+                        GlobalException.class,
+                        ex -> assertThat(ex.getApiCode()).isEqualTo(ApiCode.SCHOOL_YEAR_NOT_FOUND));
     }
 
     @Test
@@ -277,7 +371,7 @@ class HealthRecordIntegrationTest {
         long roundId =
                 measure(round("Cân đo tháng 11 (giả)", "2026-11-04", "2026-11-09"), "2026-11-04", "99.0", "15.1");
 
-        PublishedHealthResponse view = measurementService.getPublishedHealth(parent, child);
+        PublishedHealthResponse view = measurementService.getPublishedHealth(parent, child, null);
         // Sổ sức khỏe vẫn giữ cả hai kết quả
         assertThat(view.results())
                 .extracting(PublishedHealthResponse.PublishedHealthResult::id)
@@ -334,7 +428,7 @@ class HealthRecordIntegrationTest {
         // HLT-21 (V138): khoảng phân tích lưu kèm bản giải thích
         assertThat(count("SELECT count(*) FROM health_interpretations WHERE child_id = ? AND period = 'ALL'", child))
                 .isEqualTo(1);
-        assertThat(measurementService.getPublishedHealth(parent, child).interpretation())
+        assertThat(measurementService.getPublishedHealth(parent, child, null).interpretation())
                 .isNull();
 
         // HLT-21: chỉ GV đang phân công lớp hiện tại của trẻ được duyệt
@@ -353,7 +447,7 @@ class HealthRecordIntegrationTest {
                         child,
                         "HEALTH_TREND_APPROVED"))
                 .isEqualTo(1);
-        PublishedHealthResponse view = measurementService.getPublishedHealth(parent, child);
+        PublishedHealthResponse view = measurementService.getPublishedHealth(parent, child, null);
         assertThat(view.interpretation()).isNotNull();
         assertThat(view.interpretation().summary()).isEqualTo("Tổng quan: Chiều cao, cân nặng tăng đều.");
         assertThat(view.interpretation().content().overview()).isEqualTo("Chiều cao, cân nặng tăng đều.");
@@ -367,7 +461,7 @@ class HealthRecordIntegrationTest {
 
         // HLT-21: có số đo mới công bố ⇒ bản đã duyệt cũ đánh dấu stale, phụ huynh vẫn thấy (Q6 = A)
         measure(round("Cân đo tháng 10 (giả)", "2026-10-01", "2026-10-10"), "2026-10-05", "98.8", "15.3");
-        PublishedHealthResponse later = measurementService.getPublishedHealth(parent, child);
+        PublishedHealthResponse later = measurementService.getPublishedHealth(parent, child, null);
         assertThat(later.interpretation()).isNotNull();
         assertThat(later.interpretation().stale()).isTrue();
         assertThat(trendService.latest(teacher, child).stale()).isTrue();

@@ -1,5 +1,30 @@
 # Verification — bằng chứng trước khi báo xong
 
+## BR bổ sung 31–35 — 27/11/2026
+
+- Nguồn: người dùng yêu cầu sửa theo `../report/sua_sau/CODE-can-sua-theo-BR-2026-11-26.md`, mục 31–35. Thay đổi trên BE/FE worktree G94-180.
+- Native Maven chạy nhóm policy, list/profile/photo, tài khoản PH/SMS, health rules/controller và tích hợp PostgreSQL: `ChildAccessPolicyTest,StaffAccessPolicyTest,AccountPhotoAccessPolicyTest,ChildListServiceImplTest,ChildPhotoServiceImplTest,GuardianAccountServiceImplTest,ParentSmsSenderTest,Gen01HealthReadScopeTest,HealthCheckServiceImplTest,HealthGrowthReportControllerTest,GuardianControllerTest,HealthGrowthReportIntegrationTest,HealthCheckIntegrationTest,HealthExamIntegrationTest,ChildRecordIntegrationTest,ChildPhotoReplaceIntegrationTest,OpenApiSnapshotTest` qua `mvnw.cmd -q -Dtest=... test`.
+- Lượt đầu 206 test có 3 assertion cũ phủ nhận quyền đọc PHT ngoài điểm trường. Đổi regression theo GEN-01: GET được, ghi vẫn bị từ chối, GV ngoài phạm vi vẫn bị chặn. Chạy lại `HealthCheckIntegrationTest,HealthExamIntegrationTest,ArchitectureRulesTest`: các báo cáo hiện tại đạt. Tổng hợp 18 class: **220 test, 0 failure, 0 error, 0 skip**, bao gồm OpenAPI 4/4 và kiến trúc 14/14. Tổng hợp JSON ở `../report/br-be-test-summary.json`.
+- `spotless:apply` và `spotless:check` chỉ trên các Java file sửa/new, dùng `spotlessFiles` dạng regex: đạt. Không chạy harness wrapper theo chỉ đạo trực tiếp trong AGENTS.
+- FE: 588 test children/health + guardian API/quyền trẻ; 127 test auth; ESLint các source sửa và `npm run build`: đạt. Không cộng hai lượt thành số test duy nhất vì có test auth trùng.
+- Review độc lập đã kiểm tra tách scope đọc/ghi và đường SMS, không còn blocker. Kiểm chứng SMS dùng mock provider, không gửi tin thật, chưa deploy.
+- Kiểm cuối: `mvnw.cmd -q -Dtest=ParentSmsSenderTest,ArchitectureRulesTest test` exit 0; `mvnw.cmd -q -Dtest=HealthCheckIntegrationTest,HealthExamIntegrationTest surefire:test` exit 0, 55/55 test. Lệnh sau dùng test classes đã biên dịch bởi lượt `test` vừa trước. `git diff --check` BE/FE đạt.
+
+## N+1 tiếp nhận trẻ và danh sách đợt khám — 27/11/2026
+
+- Hoàn thành bốn hạng mục trong `../N+1-ke-hoach-sua-code-G94-180-2026-11-26.md`, đo trên PostgreSQL Testcontainers bằng Hibernate Statistics và StatementInspector.
+- Danh sách xếp lớp tăng 3 lên 13 lớp vẫn dùng 10 SQL. Nhập 5 và 10 dòng giữ số đọc năm học ở 2 cho năm hiện tại, 3 cho năm kế tiếp, đọc điểm trường ở 3, đọc phân công ở 2.
+- Tìm kỳ liên kết và tra lớp hiện tại cho 8 đợt cùng ngày giảm từ 8 xuống 1 truy vấn cho mỗi nhóm. Ba ngày tham chiếu dùng 3 truy vấn tra lớp, không có kết quả dùng 0.
+- Native Maven `verify` với tám class liên quan đạt 230/230 test, 0 fail/error/skip, gồm OpenAPI 4/4. Package và Spotless đạt. Log ở TEMP, tên `nplus1-combined-verify.log`. Review riêng spec và chất lượng mã không còn finding.
+- Chưa benchmark độ trễ DB triển khai hoặc lô đủ 500 dòng. Số đo nhập file chỉ tính nhóm tra cứu năm, điểm trường và phạm vi, các thao tác tạo hồ sơ và kiểm trùng theo dòng tiếp tục tăng theo số dòng.
+
+## BR hồ sơ trẻ, sức khỏe và đón trẻ — 27/11/2026
+
+- Đã chạy `./mvnw.cmd -q verify` với Docker. Surefire chạy 2.805 test, 0 assertion failure, 15 error, 3 skip. Toàn bộ 15 error nằm trong `EduYearPlanServiceIntegrationTest`, cùng lỗi dữ liệu thử nghiệm vượt `varchar(20)`. Đây là nhóm lỗi cũ được kế hoạch yêu cầu ghi nhận.
+- Các test tích hợp mục tiêu cho tiếp nhận, phiếu khám, điểm danh phụ huynh và controller đạt 168/168. Thay ảnh có 5 ca tích hợp PostgreSQL đạt cùng các test service/controller/danh sách. `OpenApiSnapshotTest` đạt 4/4 khi cập nhật snapshot.
+- FE đạt 2.007/2.007 test, lint và build. App đạt 11/11 test `live_my_child_source_test.dart` và `flutter analyze lib/features/parent/my_child`.
+- Log lần verify đầy đủ ở thư mục TEMP, tên `br-final-verify.log`. Plan hoàn tất ở `docs/plans/completed/2026-11-26-br-code-alignment.md`.
+
 ## Iron Law
 
 ## Bằng chứng theo làn

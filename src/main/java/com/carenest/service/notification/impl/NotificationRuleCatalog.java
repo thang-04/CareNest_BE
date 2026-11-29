@@ -42,7 +42,7 @@ final class NotificationRuleCatalog {
                 true,
                 List.of("tenTre", "ngay"),
                 "Thông tin sức khỏe trong ngày",
-                "{tenTre} có ghi nhận sức khỏe trong ngày {ngay}. Mở mục Sức khỏe để xem chi tiết.");
+                "{tenTre} có ghi nhận sức khỏe trong ngày {ngay}. Mở Sổ sức khỏe để xem chi tiết.");
         editable(
                 NotificationType.MEAL_COUNT_RECONFIRM,
                 "NUT-03",
@@ -75,7 +75,7 @@ final class NotificationRuleCatalog {
                 false,
                 List.of("tenTre"),
                 "Kết quả sức khỏe mới",
-                "Đã có kết quả cân đo, khám sức khỏe mới của {tenTre}. Mở mục Sức khỏe để xem.");
+                "Đã có kết quả cân đo, khám sức khỏe mới của {tenTre}. Mở Sổ sức khỏe để xem.");
         editable(
                 NotificationType.CHILD_EVALUATION_CONFIRMED,
                 "PAR-03",

@@ -219,7 +219,7 @@ class ChildPlacementListIntegrationTest {
 
     @Test
     @DisplayName(
-            "G94-180/CHD-02: chuyển điểm trường cần quản lý cả hai điểm trường; sau chuyển PHT cũ hết thấy, PHT mới thấy")
+            "G94-180/CHD-02: chuyển điểm trường cần quản lý cả hai điểm trường; sau chuyển cả hai PHT thấy trẻ, quyền quản lý theo điểm trường mới")
     void crossCampusTransfer() {
         assertThatThrownBy(() -> recordService.place(vicePrincipalA, an, new PlaceChildRequest(classB1, "Chuyển nhà")))
                 .isInstanceOfSatisfying(
@@ -232,14 +232,19 @@ class ChildPlacementListIntegrationTest {
         recordService.place(principal, an, new PlaceChildRequest(classB1, "Chuyển nhà"));
         entityManager.flush();
 
-        assertThat(ids(listService.searchChildren(vicePrincipalA, filter(null, null, null))))
-                .doesNotContain(an);
+        assertThat(listService
+                        .searchChildren(vicePrincipalA, filter(null, null, null))
+                        .items())
+                .filteredOn(item -> item.id().equals(an))
+                .singleElement()
+                .satisfies(item -> assertThat(item.canManage()).isFalse());
         assertThat(listService
                         .searchChildren(vicePrincipalB, filter(null, null, null))
                         .items())
+                .filteredOn(item -> item.id().equals(an))
                 .singleElement()
                 .satisfies(item -> {
-                    assertThat(item.id()).isEqualTo(an);
+                    assertThat(item.canManage()).isTrue();
                     assertThat(item.campusId()).isEqualTo(campusB);
                     assertThat(item.className()).isEqualTo("Chồi B1");
                 });
