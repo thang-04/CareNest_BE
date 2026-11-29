@@ -1468,7 +1468,7 @@ public class EduClassDocServiceImpl implements EduClassDocService {
                     throw GlobalException.of(ApiCode.CONCURRENT_UPDATE);
                 }
                 requireCanCreate(kind, cls.id(), plan.getId(), themeId, weekStart);
-                // Tiền 30/11/2026: giáo án ngày mới chỉ soạn khi kế hoạch giáo dục chủ đề của học kỳ chứa chủ đề đã ban
+                // EDU-118: giáo án ngày mới chỉ soạn khi kế hoạch giáo dục chủ đề của học kỳ chứa chủ đề đã ban
                 // hành;
                 // bản đã lưu trước vẫn sửa được
                 if (EduClassDoc.DAY.equals(kind)) {
@@ -3403,7 +3403,7 @@ public class EduClassDocServiceImpl implements EduClassDocService {
                 .orElse(false);
     }
 
-    /** Tiền 30/11/2026: lý do chưa soạn được giáo án ngày mới của chủ đề (null = soạn được). */
+    /** EDU-118: lý do chưa soạn được giáo án ngày mới của chủ đề (null = soạn được). */
     private String dayComposeBlocked(
             Long classId, Long planId, Long themeId, List<EduClassDoc> docs, SchoolYearDetailResponse year) {
         if (EduSemesters.of(year, themeStart(themeId, docs)).isEmpty()) return "SEMESTER_UNKNOWN";
