@@ -24,6 +24,7 @@ import com.carenest.utils.enums.YesNo;
 import java.text.Normalizer;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.HashSet;
@@ -44,7 +45,8 @@ import java.util.regex.Pattern;
 final class EnrollmentFormValidator {
 
     static final int MAX_GUARDIANS = 3;
-    static final LocalDate EARLIEST_BIRTH_DATE = LocalDate.of(2018, 1, 1);
+    static final int MIN_INTAKE_AGE_MONTHS = 3;
+    static final int MAX_INTAKE_AGE_MONTHS = 72;
     // Sinh trước 37 tuần là sinh non: "Sinh non" phải khớp tuần thai (G94-180/CHD-05, user chốt 2026-11-04)
     private static final int FULL_TERM_WEEKS = 37;
 
@@ -74,6 +76,15 @@ final class EnrollmentFormValidator {
         Map<String, String> errors = new LinkedHashMap<>();
         EnrollmentChildInput child = request == null ? null : request.child();
         ChildInfo info = validateChildInfo(child, today, errors, true);
+        // CP-03: chỉ kiểm độ tuổi khi tiếp nhận; tính số tháng tròn, kể cả tiếp nhận năm học sau.
+        if (info.dateOfBirth() != null
+                && !errors.containsKey("dateOfBirth")
+                && (ChronoUnit.MONTHS.between(info.dateOfBirth(), today) < MIN_INTAKE_AGE_MONTHS
+                        || ChronoUnit.MONTHS.between(info.dateOfBirth(), today) > MAX_INTAKE_AGE_MONTHS)) {
+            errors.put(
+                    "dateOfBirth",
+                    "Chỉ tiếp nhận trẻ từ đủ 3 tháng đến 6 tuổi (không quá 72 tháng tròn) tại ngày tiếp nhận");
+        }
         HealthDeclarationDraft declaration =
                 validateDeclaration(request == null ? null : request.declaration(), info.dateOfBirth(), today, errors);
 
@@ -148,8 +159,6 @@ final class EnrollmentFormValidator {
             errors.put("dateOfBirth", "Chọn ngày sinh của trẻ");
         } else if (dateOfBirth.isAfter(today)) {
             errors.put("dateOfBirth", "Ngày sinh không được ở tương lai");
-        } else if (dateOfBirth.isBefore(EARLIEST_BIRTH_DATE)) {
-            errors.put("dateOfBirth", "Nhập ngày sinh hợp lệ cho trẻ mầm non");
         }
         Gender gender = parseEnum(Gender.class, child.gender());
         if (gender == null) {
@@ -279,34 +288,45 @@ final class EnrollmentFormValidator {
     private static HealthDeclarationDraft validateDeclaration(
             HealthDeclarationInput input, LocalDate dateOfBirth, LocalDate today, Map<String, String> errors) {
         if (input == null) {
-            errors.put("declaration.allergies", "Khai báo sức khỏe còn thiếu");
+            errors.put("declaration.allergies", "Khai báo ăn và sức khỏe còn thiếu");
             return null;
         }
-        AllergiesInput allergies = input.allergies() == null ? new AllergiesInput(null, null) : input.allergies();
-        DeclarationState allergiesState = parseEnum(DeclarationState.class, allergies.state());
-        List<String> items =
-                new ArrayList<>(new LinkedHashSet<>((allergies.items() == null ? List.<String>of() : allergies.items())
-                        .stream()
-                                .map(EnrollmentFormValidator::clean)
-                                .filter(s -> s != null)
-                                .toList()));
-        if (allergiesState == null) {
-            errors.put("declaration.allergies", "Chọn tình trạng dị ứng");
-        } else if (allergiesState == DeclarationState.REPORTED && items.isEmpty()) {
-            errors.put("declaration.allergies", "Nhập ít nhất một thực phẩm/chất gây dị ứng");
-        } else if (allergiesState == DeclarationState.REPORTED && items.stream().anyMatch(s -> s.length() > 100)) {
-            errors.put("declaration.allergies", "Tên chất gây dị ứng tối đa 100 ký tự");
+        // CHD-13: thiếu cờ = có báo ăn; không báo ăn thì bỏ qua dị ứng, chế độ ăn (lưu Chưa cung cấp)
+        boolean mealRegistered = input.mealRegistered() == null || input.mealRegistered();
+        DeclarationState allergiesState;
+        List<String> items;
+        HealthDeclarationDraft.Answer diet;
+        if (mealRegistered) {
+            AllergiesInput allergies = input.allergies() == null ? new AllergiesInput(null, null) : input.allergies();
+            allergiesState = parseEnum(DeclarationState.class, allergies.state());
+            items = new ArrayList<>(
+                    new LinkedHashSet<>((allergies.items() == null ? List.<String>of() : allergies.items())
+                            .stream()
+                                    .map(EnrollmentFormValidator::clean)
+                                    .filter(s -> s != null)
+                                    .toList()));
+            if (allergiesState == null) {
+                errors.put("declaration.allergies", "Chọn tình trạng dị ứng");
+            } else if (allergiesState == DeclarationState.REPORTED && items.isEmpty()) {
+                errors.put("declaration.allergies", "Nhập ít nhất một thực phẩm/chất gây dị ứng");
+            } else if (allergiesState == DeclarationState.REPORTED
+                    && items.stream().anyMatch(s -> s.length() > 100)) {
+                errors.put("declaration.allergies", "Tên chất gây dị ứng tối đa 100 ký tự");
+            }
+            diet = answer(
+                    input.diet(),
+                    false,
+                    500,
+                    "declaration.diet",
+                    "Chọn chế độ ăn",
+                    "Mô tả chế độ ăn riêng của trẻ",
+                    "Nội dung tối đa 500 ký tự",
+                    errors);
+        } else {
+            allergiesState = DeclarationState.NOT_PROVIDED;
+            items = List.of();
+            diet = new HealthDeclarationDraft.Answer(DeclarationState.NOT_PROVIDED, null);
         }
-
-        HealthDeclarationDraft.Answer diet = answer(
-                input.diet(),
-                false,
-                500,
-                "declaration.diet",
-                "Chọn chế độ ăn",
-                "Mô tả chế độ ăn riêng của trẻ",
-                "Nội dung tối đa 500 ký tự",
-                errors);
         // Thông tin khác: BE giả không bắt chọn ⇒ để trống = Chưa cung cấp
         DeclarationAnswerInput otherNotesInput =
                 input.otherNotes() == null || isBlank(input.otherNotes().state())
@@ -362,7 +382,8 @@ final class EnrollmentFormValidator {
         if (allergiesState != DeclarationState.REPORTED) {
             items = List.of();
         }
-        return new HealthDeclarationDraft(allergiesState, items, diet, otherNotes, self, family, tbState, tbDate);
+        return new HealthDeclarationDraft(
+                allergiesState, items, diet, otherNotes, self, family, tbState, tbDate, mealRegistered);
     }
 
     private static HealthDeclarationDraft.Answer answer(

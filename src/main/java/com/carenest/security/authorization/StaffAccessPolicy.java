@@ -24,7 +24,7 @@ import org.springframework.stereotype.Component;
 /**
  * Phạm vi quản lý nhân sự (AUTH-06, AUTH-15..17). Quyền hành động (ACCOUNT_MANAGE...) đã kiểm ở controller; ở đây
  * kiểm người thao tác được đụng tới role/campus nào:
- * Admin → tài khoản PRINCIPAL (và PARENT tới khi có luồng phụ huynh); HT (có phân công PRINCIPAL) → PHT/GV/bếp toàn
+ * Admin → tạo PRINCIPAL, quản mọi tài khoản trừ PARENT; HT (có phân công PRINCIPAL) → PHT/GV/bếp toàn
  * trường; PHT → GV/bếp trong campus mình đang phụ trách.
  */
 @Slf4j
@@ -44,6 +44,21 @@ public class StaffAccessPolicy {
     private final ClassroomService classroomService;
     private final GuardianChildLinkService guardianChildLinkService;
     private final Clock clock;
+    private final CampusAccessPolicy campusAccessPolicy;
+
+    public boolean canReadAllCampuses(CurrentUser actor) {
+        return campusAccessPolicy.canReadAllCampuses(actor);
+    }
+
+    public boolean canEditCampus(CurrentUser actor, Permission permission, Long campusId) {
+        return campusAccessPolicy.canEditCampus(actor, permission, campusId);
+    }
+
+    public void checkCanReadChildGuardians(CurrentUser actor, Long childId) {
+        if (!canReadAllCampuses(actor)) {
+            checkCanManageChildGuardians(actor, childId);
+        }
+    }
 
     /** HT có phân công PRINCIPAL đang hiệu lực (AUTH-01). */
     public boolean managesWholeSchool(CurrentUser actor) {
@@ -91,8 +106,9 @@ public class StaffAccessPolicy {
     }
 
     public boolean canManageAccount(CurrentUser actor, Long targetUserId, CareNestRole targetRole) {
+        // AUTH-06/P-16: Admin quản mọi tài khoản trừ phụ huynh; primary_role null (dữ liệu cũ) vẫn chỉ Admin
         if (actor.hasRole(CareNestRole.ADMIN)) {
-            return true;
+            return targetRole != CareNestRole.PARENT;
         }
         if (targetRole == null) {
             return false;
@@ -111,10 +127,14 @@ public class StaffAccessPolicy {
         // Phân quyền động (Cần chốt 10/11/2026): HT cấp STAFF_ASSIGNMENT_MANAGE toàn trường ⇒ PHT phân công GV/bếp mọi
         // cơ sở
         boolean schoolWide = !managed.isEmpty() && actor.hasSchoolWidePermission(Permission.STAFF_ASSIGNMENT_MANAGE);
+        // HT giao việc phân công tại một điểm trường cụ thể ⇒ chỉ điểm trường đó (AUTH-20, chốt 21/11/2026)
+        Long pinnedCampusId = actor.pinnedCampusId(Permission.STAFF_ASSIGNMENT_MANAGE);
+        boolean inScope = campusId != null
+                && (pinnedCampusId != null
+                        ? !managed.isEmpty() && pinnedCampusId.equals(campusId)
+                        : managed.contains(campusId) || schoolWide);
         boolean allowed = (PRINCIPAL_MANAGED.contains(role) && managesWholeSchool(actor))
-                || (VICE_PRINCIPAL_MANAGED.contains(role)
-                        && campusId != null
-                        && (managed.contains(campusId) || schoolWide));
+                || (VICE_PRINCIPAL_MANAGED.contains(role) && inScope);
         if (!allowed) {
             deny("checkCanAssign", actor, ApiCode.STAFF_ASSIGNMENT_MANAGE_DENIED);
         }
@@ -123,7 +143,8 @@ public class StaffAccessPolicy {
     /** AUTH-18: HT mọi trẻ; PHT chỉ trẻ đang học trong campus mình (trẻ chưa có lớp chỉ HT). */
     public void checkCanManageChildGuardians(CurrentUser actor, Long childId) {
         if (!managesWholeSchool(actor)
-                && Collections.disjoint(managedCampusIds(actor), currentCampusesOfChildren(Set.of(childId)))) {
+                && currentCampusesOfChildren(Set.of(childId)).stream()
+                        .noneMatch(campusId -> canEditCampus(actor, Permission.PARENT_ACCOUNT_MANAGE, campusId))) {
             deny("checkCanManageChildGuardians", actor, ApiCode.CHILD_GUARDIAN_MANAGE_DENIED);
         }
     }
@@ -135,7 +156,8 @@ public class StaffAccessPolicy {
         }
         Set<Long> childCampuses =
                 currentCampusesOfChildren(guardianChildLinkService.findChildIdsOfGuardian(parentUserId));
-        if (Collections.disjoint(managedCampusIds(actor), childCampuses)) {
+        if (childCampuses.stream()
+                .noneMatch(campusId -> canEditCampus(actor, Permission.PARENT_ACCOUNT_MANAGE, campusId))) {
             deny("checkCanManageParent", actor, ApiCode.ACCOUNT_MANAGE_DENIED);
         }
     }
@@ -155,6 +177,10 @@ public class StaffAccessPolicy {
         if (role == CareNestRole.TEACHER || role == CareNestRole.KITCHEN_STAFF) {
             campuses.addAll(
                     staffAssignmentService.findActiveCampusIds(userId, StaffRole.valueOf(role.name()), today()));
+        }
+        // AUTH-15: GV thuộc cơ sở công tác kể cả khi chưa có lớp
+        if (role == CareNestRole.TEACHER) {
+            staffAssignmentService.findTeacherWorkCampusId(userId).ifPresent(campuses::add);
         }
         return campuses;
     }

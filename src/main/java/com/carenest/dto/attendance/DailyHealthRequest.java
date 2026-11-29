@@ -18,7 +18,7 @@ import java.util.List;
 
 /**
  * Một lần ghi nhận sức khỏe; requestId do FE sinh cho mỗi lần bấm lưu (gửi lặp trả lại bản đã lưu).
- * Thân nhiệt tùy chọn, 20,0–45,0 °C, tối đa một số thập phân.
+ * Thân nhiệt bắt buộc (Cần chốt 18/11/2026), 20,0–45,0 °C, tối đa một số thập phân.
  */
 public record DailyHealthRequest(
         @NotBlank @Size(max = 64) String requestId,
@@ -26,7 +26,8 @@ public record DailyHealthRequest(
         @NotNull Long childId,
         @NotNull LocalDate date,
 
-        // Cần chốt 11/11/2026: thân nhiệt hợp lệ 20,0–45,0 °C (chặn gõ nhầm như 83,5)
+        // Cần chốt 11/11/2026: thân nhiệt hợp lệ 20,0–45,0 °C (chặn gõ nhầm như 83,5); 18/11/2026: bắt buộc
+        @NotNull(message = "Vui lòng nhập thân nhiệt")
         @DecimalMin(value = "20.0", message = "Thân nhiệt phải từ 20,0 đến 45,0 °C")
         @DecimalMax(value = "45.0", message = "Thân nhiệt phải từ 20,0 đến 45,0 °C")
         @Digits(integer = 2, fraction = 1)
@@ -38,9 +39,10 @@ public record DailyHealthRequest(
         List<HealthAction> actions,
         @Valid Referral referral) {
 
-    /** Chuyển cơ sở y tế: nơi chuyển, giờ chuyển (HH:mm), người đi kèm. */
+    /** Chuyển cơ sở y tế: nơi chuyển, giờ chuyển (HH:mm), người đi kèm và số điện thoại của người đó. */
     public record Referral(
             @Size(max = 150) String place,
             @JsonFormat(pattern = "HH:mm") LocalTime time,
-            @Size(max = 100) String escort) {}
+            @Size(max = 100) String escort,
+            @Size(max = 20) String escortPhone) {}
 }

@@ -26,6 +26,10 @@ public class ChildEnrollmentImportServiceImpl implements ChildEnrollmentImportSe
     private final ChildIntakeService childIntakeService;
     private final Clock clock;
 
+    private static final String MEAL_INVALID = "Báo ăn ghi Có hoặc Không";
+    private static final String ZEROS_NOTE =
+            "Đã thêm số 0 đầu cho SĐT/CCCD (Excel bỏ mất). Kiểm tra lại trước khi nhập.";
+
     private record Column(String key, String label, boolean required) {}
 
     private static final List<Column> COLUMNS = List.of(
@@ -37,6 +41,7 @@ public class ChildEnrollmentImportServiceImpl implements ChildEnrollmentImportSe
             new Column("phone", "Số điện thoại", true),
             new Column("guardianIdNumber", "Số CCCD phụ huynh", true),
             new Column("email", "Email", false),
+            new Column("mealRegistered", "Báo ăn (Có/Không, để trống = Có)", false),
             new Column("allergies", "Dị ứng (để trống = chưa cung cấp, \"Không\" = không có)", false),
             new Column("diet", "Chế độ ăn (để trống = chưa cung cấp, \"Không\" = không có)", false),
             new Column("idNumber", "Số CCCD/mã định danh của trẻ", false),
@@ -87,9 +92,7 @@ public class ChildEnrollmentImportServiceImpl implements ChildEnrollmentImportSe
                     .toList();
             if (!missing.isEmpty()) throw invalid("file", "Thiếu cột: " + String.join(", ", missing));
             List<PreviewRow> result = new ArrayList<>();
-            List<EnrollmentChildInput> children = new ArrayList<>();
-            Map<String, String> ids = new HashMap<>();
-            Map<String, String> phones = new HashMap<>();
+            EnrollmentBatchValidator batch = new EnrollmentBatchValidator();
             for (int i = 1; i < table.size(); i++) {
                 Map<String, String> raw = new HashMap<>();
                 for (int c = 0; c < keys.size(); c++)
@@ -97,6 +100,7 @@ public class ChildEnrollmentImportServiceImpl implements ChildEnrollmentImportSe
                         raw.put(
                                 keys.get(c),
                                 c < table.get(i).size() ? table.get(i).get(c).trim() : "");
+                boolean zerosAdded = restoreZeros(raw);
                 EnrollChildRequest payload = payload(raw);
                 var validation = EnrollmentFormValidator.validate(payload, LocalDate.now(clock));
                 List<String> errors = new ArrayList<>();
@@ -105,7 +109,9 @@ public class ChildEnrollmentImportServiceImpl implements ChildEnrollmentImportSe
                     if ("accountRecipient".equals(error.field())) selectionError = error.message();
                     else errors.add(error.message());
                 }
-                batchCheck(payload, children, ids, phones, errors);
+                // CHD-13: ô Báo ăn chỉ nhận Có/Không (hoặc để trống)
+                if (invalidMeal(raw.get("mealRegistered"))) errors.add(MEAL_INVALID);
+                batch.collectErrors(payload, errors);
                 var duplicate = childIntakeService.checkDuplicate(
                         actor,
                         payload.child().fullName(),
@@ -114,14 +120,18 @@ public class ChildEnrollmentImportServiceImpl implements ChildEnrollmentImportSe
                                 .map(GuardianInput::idNumber)
                                 .toList(),
                         null);
-                // G94-180/CHD-04, như BE giả FE: trùng trẻ đang học/chờ xếp lớp chặn; trùng trẻ đã nghỉ chỉ gợi ý mở
-                // lại
-                // hồ sơ cũ (lúc lưu cũng chỉ chặn trẻ chưa nghỉ)
+                // CP-13: trùng hồ sơ ở mọi trạng thái đều là dòng lỗi; trẻ đã nghỉ phải mở lại hồ sơ cũ.
                 List<String> notes = new ArrayList<>();
+                if (zerosAdded) notes.add(ZEROS_NOTE);
+                // CHD-13: trẻ không báo ăn thì bỏ qua dị ứng và chế độ ăn trong file
+                if (Boolean.FALSE.equals(mealFlag(raw.get("mealRegistered")))
+                        && (!raw.getOrDefault("allergies", "").isBlank()
+                                || !raw.getOrDefault("diet", "").isBlank()))
+                    notes.add("Không báo ăn: bỏ qua cột Dị ứng, Chế độ ăn");
                 if (duplicate != null && duplicate.kind() == DuplicateChildKind.LEFT) {
-                    notes.add("Trẻ từng học ở trường ("
+                    errors.add("Trẻ từng học ở trường ("
                             + (duplicate.code() == null ? "" : "hồ sơ cũ " + duplicate.code() + ", ")
-                            + "đã nghỉ học): nên mở lại hồ sơ cũ ở Tiếp nhận trẻ thay vì nhập mới.");
+                            + "đã nghỉ học): mở lại hồ sơ cũ ở Tiếp nhận trẻ, không nhập mới.");
                 } else if (duplicate != null) {
                     errors.add("Trẻ đã có hồ sơ trong hệ thống (trùng họ tên, ngày sinh và phụ huynh)");
                 }
@@ -146,20 +156,23 @@ public class ChildEnrollmentImportServiceImpl implements ChildEnrollmentImportSe
                     || request.rows() == null
                     || request.rows().isEmpty()
                     || request.rows().size() > 500) throw invalid("file", "Mỗi lần nhập từ 1 đến 500 trẻ");
-            List<EnrollmentDraft> drafts = new ArrayList<>();
-            List<EnrollmentChildInput> children = new ArrayList<>();
-            Map<String, String> ids = new HashMap<>();
-            Map<String, String> phones = new HashMap<>();
+            List<EnrollChildRequest> scopedRows = new ArrayList<>();
             for (EnrollChildRequest row : request.rows()) {
-                if (row == null) throw invalid("file", "Dòng dữ liệu không hợp lệ");
-                EnrollChildRequest scoped =
-                        new EnrollChildRequest(row.child(), row.declaration(), null, request.campusId());
-                EnrollmentDraft draft = childIntakeService.prepareEnrollment(actor, scoped);
-                List<String> errors = new ArrayList<>();
-                batchCheck(scoped, children, ids, phones, errors);
-                if (!errors.isEmpty()) throw invalid("file", String.join("; ", errors));
-                drafts.add(draft);
+                if (row == null) {
+                    scopedRows.add(null);
+                    continue;
+                }
+                // CHD-11: chuyển năm đích + ngày vào học; năm sau chưa tới ngày chuẩn bị ⇒ 2412 cả lô
+                EnrollChildRequest scoped = new EnrollChildRequest(
+                        row.child(),
+                        row.declaration(),
+                        null,
+                        request.campusId(),
+                        request.schoolYearId(),
+                        request.startDate());
+                scopedRows.add(scoped);
             }
+            List<EnrollmentDraft> drafts = childIntakeService.prepareEnrollments(actor, scopedRows);
             List<Long> idsCreated = drafts.stream()
                     .map(draft -> childIntakeService.createEnrolledChild(actor, draft, Map.of()))
                     .toList();
@@ -168,39 +181,6 @@ public class ChildEnrollmentImportServiceImpl implements ChildEnrollmentImportSe
         } catch (RuntimeException ex) {
             log.warn("{}|ERROR|type={}", logPrefix, ex.getClass().getSimpleName());
             throw ex;
-        }
-    }
-
-    private static void batchCheck(
-            EnrollChildRequest row,
-            List<EnrollmentChildInput> children,
-            Map<String, String> ids,
-            Map<String, String> phones,
-            List<String> errors) {
-        Set<String> guardianIds = row.child().guardians().stream()
-                .map(g -> com.carenest.utils.CitizenIds.normalize(g.idNumber()).orElse(""))
-                .filter(id -> !id.isBlank())
-                .collect(java.util.stream.Collectors.toSet());
-        boolean duplicate = children.stream()
-                .anyMatch(previous -> java.util.Objects.equals(
-                                previous.dateOfBirth(), row.child().dateOfBirth())
-                        && java.util.Objects.equals(
-                                EnrollmentFormValidator.nameKey(previous.fullName()),
-                                EnrollmentFormValidator.nameKey(row.child().fullName()))
-                        && previous.guardians().stream()
-                                .anyMatch(
-                                        g -> guardianIds.contains(com.carenest.utils.CitizenIds.normalize(g.idNumber())
-                                                .orElse(""))));
-        if (duplicate) errors.add("Trùng trẻ trong file");
-        children.add(row.child());
-        for (GuardianInput g : row.child().guardians()) {
-            String id = g.idNumber() == null ? "" : g.idNumber().replaceAll("\\s", "");
-            String phone = com.carenest.utils.PhoneNumbers.normalize(g.phone()).orElse("");
-            if (id.isBlank() || phone.isBlank()) continue;
-            String oldPhone = ids.putIfAbsent(id, phone);
-            String oldId = phones.putIfAbsent(phone, id);
-            if ((oldPhone != null && !oldPhone.equals(phone)) || (oldId != null && !oldId.equals(id)))
-                errors.add("CCCD và số điện thoại của phụ huynh không nhất quán giữa các dòng");
         }
     }
 
@@ -251,6 +231,19 @@ public class ChildEnrollmentImportServiceImpl implements ChildEnrollmentImportSe
         };
     }
 
+    // CHD-13: Có ⇒ true, Không ⇒ false, trống hoặc giá trị lạ ⇒ null (coi như có báo ăn)
+    private static Boolean mealFlag(String value) {
+        return switch (yesNo(value)) {
+            case "YES" -> Boolean.TRUE;
+            case "NO" -> Boolean.FALSE;
+            default -> null;
+        };
+    }
+
+    private static boolean invalidMeal(String value) {
+        return value != null && !value.isBlank() && mealFlag(value) == null;
+    }
+
     private static DeclarationAnswerInput answer(String value) {
         String state = value == null || value.isBlank()
                 ? "NOT_PROVIDED"
@@ -268,6 +261,30 @@ public class ChildEnrollmentImportServiceImpl implements ChildEnrollmentImportSe
             case "nguoigiamho" -> "GUARDIAN";
             default -> value;
         };
+    }
+
+    // CHD-01: Excel bỏ số 0 đầu của SĐT/CCCD lưu dạng số; bù lại trên giá trị thô, trả true nếu có đổi
+    private static boolean restoreZeros(Map<String, String> raw) {
+        boolean changed = false;
+        for (String key : List.of(
+                "phone",
+                "phone2",
+                "phone3",
+                "guardianIdNumber",
+                "guardianIdNumber2",
+                "guardianIdNumber3",
+                "idNumber",
+                "accountRecipientIdNumber")) {
+            String value = raw.get(key);
+            if (value == null) continue;
+            String compact = value.replaceAll("\\s", "");
+            var fixed = key.startsWith("phone") ? ExcelZeroFix.phone(compact) : ExcelZeroFix.citizenId(compact);
+            if (fixed.isPresent()) {
+                raw.put(key, fixed.get());
+                changed = true;
+            }
+        }
+        return changed;
     }
 
     private static EnrollChildRequest payload(Map<String, String> raw) {
@@ -299,7 +316,11 @@ public class ChildEnrollmentImportServiceImpl implements ChildEnrollmentImportSe
                 raw.get("beneficiary"),
                 raw.get("bloodType"),
                 new ChildAddressInput(raw.get("province"), raw.get("ward"), raw.get("street")));
-        DeclarationAnswerInput allergy = answer(raw.get("allergies"));
+        // Trống ⇒ true; giá trị lạ ⇒ null (đã báo lỗi ở preview, các trường khác vẫn kiểm như thường)
+        String mealCell = raw.get("mealRegistered");
+        Boolean meal = mealCell == null || mealCell.isBlank() ? Boolean.TRUE : mealFlag(mealCell);
+        boolean noMeal = Boolean.FALSE.equals(meal);
+        DeclarationAnswerInput allergy = answer(noMeal ? null : raw.get("allergies"));
         DeclarationAnswerInput tb = answer(raw.get("tbContact"));
         HealthDeclarationInput declaration = new HealthDeclarationInput(
                 new AllergiesInput(
@@ -310,12 +331,13 @@ public class ChildEnrollmentImportServiceImpl implements ChildEnrollmentImportSe
                                         .filter(s -> !s.isBlank())
                                         .toList()
                                 : List.of()),
-                answer(raw.get("diet")),
+                answer(noMeal ? null : raw.get("diet")),
                 answer(null),
                 new MedicalHistoryInput(
                         answer(raw.get("selfHistory")),
                         answer(raw.get("familyHistory")),
-                        new TbContactInput(tb.state(), date(raw.get("tbContactDate")))));
+                        new TbContactInput(tb.state(), date(raw.get("tbContactDate")))),
+                meal);
         String gender =
                 switch (normalized(raw.get("gender"))) {
                     case "nam", "m", "male" -> "MALE";

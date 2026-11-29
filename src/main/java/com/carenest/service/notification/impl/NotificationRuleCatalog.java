@@ -42,7 +42,7 @@ final class NotificationRuleCatalog {
                 true,
                 List.of("tenTre", "ngay"),
                 "Thông tin sức khỏe trong ngày",
-                "{tenTre} có ghi nhận sức khỏe trong ngày {ngay}. Mở mục Sức khỏe để xem chi tiết.");
+                "{tenTre} có ghi nhận sức khỏe trong ngày {ngay}. Mở Sổ sức khỏe để xem chi tiết.");
         editable(
                 NotificationType.MEAL_COUNT_RECONFIRM,
                 "NUT-03",
@@ -61,13 +61,21 @@ final class NotificationRuleCatalog {
                 "Thực đơn tuần mới",
                 "Thực đơn tuần {tuan} đã được công bố. Mở mục Thực đơn để xem.");
         editable(
+                NotificationType.MENU_CHANGED,
+                "NUT-08",
+                "Sửa thực đơn đã công bố",
+                true,
+                List.of("ngay", "lyDo"),
+                "Thực đơn ngày {ngay} thay đổi",
+                "Thực đơn ngày {ngay} đã được điều chỉnh. Lý do: {lyDo}. Mở mục Thực đơn để xem.");
+        editable(
                 NotificationType.HEALTH_RESULT_PUBLISHED,
                 "PAR-03",
                 "Công bố kết quả cân đo, khám sức khỏe",
                 false,
                 List.of("tenTre"),
                 "Kết quả sức khỏe mới",
-                "Đã có kết quả cân đo, khám sức khỏe mới của {tenTre}. Mở mục Sức khỏe để xem.");
+                "Đã có kết quả cân đo, khám sức khỏe mới của {tenTre}. Mở Sổ sức khỏe để xem.");
         editable(
                 NotificationType.CHILD_EVALUATION_CONFIRMED,
                 "PAR-03",
@@ -158,6 +166,7 @@ final class NotificationRuleCatalog {
             case EDU_RETURNED -> "Kế hoạch giáo dục bị trả lại";
             case EDU_DEADLINE_EXTENDED -> "Gia hạn kế hoạch giáo dục";
             case EDU_DEADLINE_NEAR -> "Kế hoạch giáo dục gần đến hạn";
+            case EDU_OVERDUE_DIGEST -> "Kế hoạch giáo dục quá hạn (báo Hiệu trưởng)";
             case SCHOOL_ANNOUNCEMENT -> "Thông báo của trường";
             default -> type.name();
         };

@@ -21,3 +21,19 @@ test('opt-in realm preserves base clients, PKCE and native flow creation', async
 test('refuses to silently overwrite an existing gateway definition', () => {
   assert.throws(() => createAuthRealm({ clients: [{ clientId: 'carenest-auth-gateway' }] }), /already exists/);
 });
+
+test('PWA has a dedicated public PKCE client limited to the dev origin', async () => {
+  const realm = JSON.parse(await readFile(new URL('../import/carenest-realm.json', import.meta.url), 'utf8'));
+  assert.equal(realm.clients.some((client) => client.clientId === 'carenest-pwa'), false);
+  assert.equal(createAuthRealm(realm).clients.some((client) => client.clientId === 'carenest-pwa'), false);
+  const pwa = createAuthRealm(realm, { pwaOrigin: 'https://app-dev.carenest.edu.vn' })
+    .clients.find((client) => client.clientId === 'carenest-pwa');
+  assert.ok(pwa);
+  assert.equal(pwa.publicClient, true);
+  assert.equal(pwa.standardFlowEnabled, true);
+  assert.equal(pwa.directAccessGrantsEnabled, false);
+  assert.deepEqual(pwa.redirectUris, ['https://app-dev.carenest.edu.vn/oauth/callback']);
+  assert.deepEqual(pwa.webOrigins, ['https://app-dev.carenest.edu.vn']);
+  assert.equal(pwa.attributes['pkce.code.challenge.method'], 'S256');
+  assert.ok(pwa.protocolMappers.some((mapper) => mapper.config['included.custom.audience'] === 'carenest-api'));
+});

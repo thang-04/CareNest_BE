@@ -23,10 +23,11 @@ import com.carenest.dto.account.AccountResponse;
 import com.carenest.dto.account.ChangeStaffRoleRequest;
 import com.carenest.dto.account.CreateAccountResponse;
 import com.carenest.dto.account.MyAccountResponse;
+import com.carenest.dto.account.MyAssignmentResponse;
 import com.carenest.dto.account.StaffAssignmentScopeRequest;
 import com.carenest.dto.account.UpdateAccountProfileRequest;
+import com.carenest.dto.account.UpdateMyProfileRequest;
 import com.carenest.dto.common.PageResponse;
-import com.carenest.dto.organization.StaffAssignmentSummaryResponse;
 import com.carenest.exception.GlobalException;
 import com.carenest.security.CurrentUser;
 import com.carenest.security.CurrentUserService;
@@ -38,6 +39,7 @@ import com.carenest.service.account.AccountQueryService;
 import com.carenest.service.account.AccountService;
 import com.carenest.utils.ApiCode;
 import com.carenest.utils.enums.CareNestRole;
+import com.carenest.utils.enums.Gender;
 import com.carenest.utils.enums.Permission;
 import com.carenest.utils.enums.StaffRole;
 import com.carenest.utils.enums.UserStatus;
@@ -94,8 +96,17 @@ class AccountControllerTest {
                         List.of(CareNestRole.TEACHER, CareNestRole.PARENT),
                         List.of(Permission.CHILD_PROFILE_VIEW),
                         List.of(),
-                        List.of(new StaffAssignmentSummaryResponse(
-                                StaffRole.TEACHER, null, 11L, null, LocalDate.of(2026, 9, 1), null)),
+                        List.of(
+                                new MyAssignmentResponse(
+                                        StaffRole.TEACHER, null, null, 11L, null, LocalDate.of(2026, 9, 1), null),
+                                new MyAssignmentResponse(
+                                        StaffRole.KITCHEN_STAFF,
+                                        2L,
+                                        "Điểm trường A",
+                                        null,
+                                        null,
+                                        LocalDate.of(2026, 9, 1),
+                                        null)),
                         List.of(101L),
                         false,
                         false));
@@ -109,6 +120,7 @@ class AccountControllerTest {
                 .andExpect(jsonPath("$.data.assignments[0].staffRole").value("TEACHER"))
                 .andExpect(jsonPath("$.data.assignments[0].classroomId").value(11))
                 .andExpect(jsonPath("$.data.assignments[0].validFrom").value("2026-09-01"))
+                .andExpect(jsonPath("$.data.assignments[1].campusName").value("Điểm trường A"))
                 .andExpect(jsonPath("$.data.childIds[0]").value(101));
     }
 
@@ -331,7 +343,14 @@ class AccountControllerTest {
                 new ChangeStaffRoleRequest(CareNestRole.KITCHEN_STAFF, new StaffAssignmentScopeRequest(3L, null));
         given(accountProvisioningService.changeStaffRole(principal, 42L, request))
                 .willReturn(new AccountDetailResponse(
-                        42L, "0912345678", "GV A", null, CareNestRole.KITCHEN_STAFF, UserStatus.ACTIVE, List.of()));
+                        42L,
+                        "0912345678",
+                        "GV A",
+                        null,
+                        CareNestRole.KITCHEN_STAFF,
+                        UserStatus.ACTIVE,
+                        List.of(),
+                        null));
 
         mockMvc.perform(put("/api/accounts/42/staff-role")
                         .with(jwt().authorities(new SimpleGrantedAuthority("ROLE_PRINCIPAL")))
@@ -378,5 +397,72 @@ class AccountControllerTest {
                 .andExpect(jsonPath("$.data[?(@.field == 'email')]").exists());
         verify(accountProvisioningService, never())
                 .updateProfile(any(), any(), eq(new UpdateAccountProfileRequest(" ", "not-an-email")));
+    }
+
+    @Test
+    @DisplayName("AUTH-29: người dùng tự sửa ngày sinh, giới tính, địa chỉ của chính mình, userId lấy từ token")
+    void currentUserUpdatesOwnPersonalInfo() throws Exception {
+        CurrentUser teacher = authenticateAs(CareNestRole.TEACHER);
+        UpdateMyProfileRequest request =
+                new UpdateMyProfileRequest(LocalDate.of(1990, 5, 20), Gender.FEMALE, "Số 1 đường Demo");
+        given(accountService.updateMyProfile(eq(teacher), eq(request)))
+                .willReturn(new MyAccountResponse(
+                        1L,
+                        "demo.user",
+                        "Demo",
+                        null,
+                        List.of(CareNestRole.TEACHER),
+                        List.of(),
+                        List.of(),
+                        List.of(),
+                        List.of(),
+                        false,
+                        false,
+                        java.util.Map.of(),
+                        null,
+                        LocalDate.of(1990, 5, 20),
+                        Gender.FEMALE,
+                        "Số 1 đường Demo"));
+
+        mockMvc.perform(patch(MY_ACCOUNT + "/profile")
+                        .with(jwt().authorities(new SimpleGrantedAuthority("ROLE_TEACHER")))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"dateOfBirth":"1990-05-20","gender":"FEMALE","address":"Số 1 đường Demo",
+                                 "userId":999}"""))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.userId").value(1))
+                .andExpect(jsonPath("$.data.dateOfBirth").value("1990-05-20"))
+                .andExpect(jsonPath("$.data.gender").value("FEMALE"))
+                .andExpect(jsonPath("$.data.address").value("Số 1 đường Demo"));
+        verify(accountService).updateMyProfile(eq(teacher), eq(request));
+    }
+
+    @Test
+    @DisplayName("AUTH-29: địa chỉ quá 255 ký tự hoặc giới tính lạ bị từ chối, không gọi service")
+    void invalidPersonalInfoIsRejected() throws Exception {
+        authenticateAs(CareNestRole.TEACHER);
+
+        mockMvc.perform(patch(MY_ACCOUNT + "/profile")
+                        .with(jwt().authorities(new SimpleGrantedAuthority("ROLE_TEACHER")))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"address\":\"" + "a".repeat(256) + "\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.data[?(@.field == 'address')]").exists());
+        mockMvc.perform(patch(MY_ACCOUNT + "/profile")
+                        .with(jwt().authorities(new SimpleGrantedAuthority("ROLE_TEACHER")))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"gender\":\"OTHER\"}"))
+                .andExpect(status().isBadRequest());
+        verify(accountService, never()).updateMyProfile(any(), any());
+    }
+
+    @Test
+    void anonymousCannotUpdateProfile() throws Exception {
+        mockMvc.perform(patch(MY_ACCOUNT + "/profile")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isUnauthorized());
+        verify(accountService, never()).updateMyProfile(any(), any());
     }
 }

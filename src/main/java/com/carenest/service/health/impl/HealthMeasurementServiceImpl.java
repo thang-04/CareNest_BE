@@ -1,10 +1,14 @@
 package com.carenest.service.health.impl;
 
 import com.carenest.dto.child.ChildBriefResponse;
+import com.carenest.dto.child.ChildSchoolYearResponse;
+import com.carenest.dto.common.FieldErrorResponse;
 import com.carenest.dto.health.ChildHealthRecordResponse;
+import com.carenest.dto.health.HealthExamForm;
 import com.carenest.dto.health.HealthMeasurementRequest;
 import com.carenest.dto.health.HealthMeasurementResponse;
 import com.carenest.dto.health.HealthTrendContent;
+import com.carenest.dto.health.ParentHealthExamResponse;
 import com.carenest.dto.health.PublishedHealthResponse;
 import com.carenest.dto.organization.ClassroomInfoResponse;
 import com.carenest.entity.health.HealthCheckCampaign;
@@ -18,6 +22,7 @@ import com.carenest.repository.health.HealthMeasurementEditRepository;
 import com.carenest.repository.health.HealthMeasurementRepository;
 import com.carenest.security.CurrentUser;
 import com.carenest.security.authorization.ChildAccessPolicy;
+import com.carenest.service.child.ChildSchoolYearService;
 import com.carenest.service.child.ChildService;
 import com.carenest.service.child.EnrollmentService;
 import com.carenest.service.health.HealthMeasurementService;
@@ -25,14 +30,18 @@ import com.carenest.service.organization.ClassroomService;
 import com.carenest.utils.ApiCode;
 import com.carenest.utils.enums.HealthCheckKind;
 import com.carenest.utils.enums.HealthCheckStatus;
+import com.carenest.utils.enums.HealthExamStatus;
 import com.carenest.utils.enums.InterpretationStatus;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Predicate;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -47,6 +56,7 @@ import tools.jackson.databind.ObjectMapper;
 public class HealthMeasurementServiceImpl implements HealthMeasurementService {
     private static final String LOG_PREFIX = "[HealthMeasurementServiceImpl]";
     private static final String RECORDED = "RECORDED";
+    private static final DateTimeFormatter DMY = DateTimeFormatter.ofPattern("dd/MM/yyyy");
 
     private final HealthCheckRules rules;
     private final HealthRecords records;
@@ -55,6 +65,7 @@ public class HealthMeasurementServiceImpl implements HealthMeasurementService {
     private final HealthCheckCampaignRepository campaignRepository;
     private final ChildAccessPolicy childAccessPolicy;
     private final ChildService childService;
+    private final ChildSchoolYearService childSchoolYearService;
     private final EnrollmentService enrollmentService;
     private final ClassroomService classroomService;
     private final HealthNotifier healthNotifier;
@@ -67,7 +78,7 @@ public class HealthMeasurementServiceImpl implements HealthMeasurementService {
         String logPrefix = LOG_PREFIX + "|getHealthRecord|userId=" + currentUser.userId() + "|childId=" + childId;
         log.info("{}|START", logPrefix);
         try {
-            if (!childAccessPolicy.canViewChild(currentUser, childId)) {
+            if (!childAccessPolicy.canReadChild(currentUser, childId)) {
                 throw GlobalException.of(ApiCode.HEALTH_RECORD_ACCESS_DENIED);
             }
             ChildBriefResponse child = brief(childId);
@@ -80,9 +91,11 @@ public class HealthMeasurementServiceImpl implements HealthMeasurementService {
             HealthRecords.Snapshot s = records.load(List.of(childId));
             ChildHealthRecordResponse.HealthOpenCampaign openView = null;
             if (open != null) {
+                // G94-180/HLT-09: đã đo ở kỳ liên quan (điểm trường cũ) tính là kết quả của kỳ đang mở
                 HealthMeasurement result = s.measurements(childId).stream()
                         .filter(m -> m.getCampaignId().equals(open.getId()))
                         .findFirst()
+                        .or(() -> rules.linkedResultOf(open, rules.linkedCampaigns(open), s.measurements(childId)))
                         .orElse(null);
                 openView = new ChildHealthRecordResponse.HealthOpenCampaign(
                         open.getId(),
@@ -137,7 +150,11 @@ public class HealthMeasurementServiceImpl implements HealthMeasurementService {
             if (measurementRepository.existsByChildIdAndCampaignId(childId, round.getId())) {
                 throw GlobalException.of(ApiCode.HEALTH_MEASUREMENT_EXISTS);
             }
-            if (measurementRepository.findByChildIdAndDate(childId, date).isPresent()) {
+            checkNotMeasuredInLinkedRound(childId, round);
+            rules.checkPresent(childId, date);
+            // HLT-01 (user chốt 2026-11-24): mỗi ngày một số đo kỳ cân đo; ngày trẻ chỉ có phiếu khám vẫn nhập được
+            if (measurementRepository.findByChildIdAndDate(childId, date).stream()
+                    .anyMatch(other -> !other.isExam())) {
                 throw GlobalException.of(ApiCode.HEALTH_MEASUREMENT_DATE_TAKEN, date);
             }
             HealthMeasurement saved = measurementRepository.save(HealthMeasurement.builder()
@@ -176,15 +193,16 @@ public class HealthMeasurementServiceImpl implements HealthMeasurementService {
             if (m.isExam()) {
                 throw GlobalException.of(ApiCode.HEALTH_MEASUREMENT_IS_EXAM);
             }
-            ClassroomInfoResponse cls = classroomService
-                    .findClassroomInfo(m.getClassroomId())
-                    .orElseThrow(() -> GlobalException.of(ApiCode.CLASS_NOT_FOUND));
-            if (!rules.canRecord(currentUser, cls)) {
-                throw GlobalException.of(ApiCode.HEALTH_MEASUREMENT_ACCESS_DENIED);
-            }
             HealthCheckCampaign round = campaignRepository
                     .findById(m.getCampaignId())
                     .orElseThrow(() -> GlobalException.of(ApiCode.HEALTH_CHECK_NOT_FOUND));
+            // G94-180/HLT-09: GV lớp hiện tại của trẻ sửa, kể cả số đo đo ở lớp cũ; lớp cũ chỉ xem
+            boolean allowed = rules.editingClassOf(m, round)
+                    .filter(cls -> rules.canRecord(currentUser, cls))
+                    .isPresent();
+            if (!allowed) {
+                throw GlobalException.of(ApiCode.HEALTH_MEASUREMENT_ACCESS_DENIED);
+            }
             ChildBriefResponse child = brief(childId);
             checkOpen(round);
             // Sửa chỉ đổi chiều cao, cân nặng, ghi chú; giữ ngày đo, vòng đầu cũ (user chốt 2026-11-04)
@@ -202,6 +220,7 @@ public class HealthMeasurementServiceImpl implements HealthMeasurementService {
                 editRepository.save(HealthMeasurementEdit.of(
                         m.getId(), currentUser.userId(), reason, records.writeChanges(changes), rules.now()));
                 m.update(request.heightCm(), request.weightKg(), note, rules.now());
+                m.reassignRecorder(currentUser.userId());
                 healthNotifier.resultPublished(childId, child.fullName(), true);
             }
             HealthMeasurementResponse view = view(m, child);
@@ -235,16 +254,19 @@ public class HealthMeasurementServiceImpl implements HealthMeasurementService {
 
     @Override
     @Transactional(readOnly = true)
-    public PublishedHealthResponse getPublishedHealth(CurrentUser currentUser, Long childId) {
+    public PublishedHealthResponse getPublishedHealth(CurrentUser currentUser, Long childId, Long schoolYearId) {
         String logPrefix = LOG_PREFIX + "|getPublishedHealth|userId=" + currentUser.userId() + "|childId=" + childId;
         log.info("{}|START", logPrefix);
         try {
             // AUTH-04, CHD-04: phụ huynh chỉ trẻ có liên kết và chưa nghỉ học; nhân sự theo phạm vi lớp
             childAccessPolicy.checkCanReadChild(currentUser, childId);
+            Predicate<HealthMeasurement> inYear = inYear(childId, schoolYearId);
             ChildBriefResponse child = brief(childId);
             HealthRecords.Snapshot s = records.load(List.of(childId));
+            List<HealthMeasurement> yearResults =
+                    s.results(childId).stream().filter(inYear).toList();
             List<HealthMeasurementResponse> published =
-                    records.views(s, s.results(childId), child.dateOfBirth(), child.gender(), false);
+                    records.views(s, yearResults, child.dateOfBirth(), child.gender(), false);
             List<PublishedHealthResponse.PublishedHealthResult> results = published.stream()
                     .map(m -> new PublishedHealthResponse.PublishedHealthResult(
                             m.id(),
@@ -275,10 +297,71 @@ public class HealthMeasurementServiceImpl implements HealthMeasurementService {
                     childId,
                     results,
                     growth,
-                    s.latestExam(childId),
-                    s.latestBmi(childId, child.dateOfBirth(), child.gender()),
+                    s.latestExam(childId, inYear),
+                    s.latestBmi(childId, child.dateOfBirth(), child.gender(), inYear),
                     interpretation);
             log.info("{}|results={}|END", logPrefix, results.size());
+            return response;
+        } catch (RuntimeException ex) {
+            log.warn("{}|ERROR|type={}", logPrefix, ex.getClass().getSimpleName());
+            throw ex;
+        }
+    }
+
+    // Bộ chọn năm App phụ huynh: kết quả có ngày trong năm trẻ học; năm trẻ không học ⇒ như không có năm đó
+    private Predicate<HealthMeasurement> inYear(Long childId, Long schoolYearId) {
+        if (schoolYearId == null) {
+            return m -> true;
+        }
+        ChildSchoolYearResponse year = childSchoolYearService
+                .findChildYear(childId, schoolYearId)
+                .orElseThrow(() -> GlobalException.of(ApiCode.SCHOOL_YEAR_NOT_FOUND));
+        return m -> !m.getDate().isBefore(year.startDate()) && !m.getDate().isAfter(year.endDate());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public ParentHealthExamResponse getPublishedExam(CurrentUser currentUser, Long childId, Long resultId) {
+        String logPrefix = LOG_PREFIX + "|getPublishedExam|userId=" + currentUser.userId() + "|childId=" + childId
+                + "|resultId=" + resultId;
+        log.info("{}|START", logPrefix);
+        try {
+            // AUTH-04, CHD-04: cùng phạm vi với Sổ sức khỏe của phụ huynh
+            childAccessPolicy.checkCanReadChild(currentUser, childId);
+            ChildBriefResponse child = brief(childId);
+            HealthRecords.Snapshot s = records.load(List.of(childId));
+            // HLT-11: phiếu khám công bố khi kết luận; nháp và số đo kỳ cân đo không có phiếu
+            HealthMeasurement m = s.results(childId).stream()
+                    .filter(r ->
+                            r.getId().equals(resultId) && r.isExam() && r.getExamStatus() == HealthExamStatus.CONCLUDED)
+                    .findFirst()
+                    .orElseThrow(() -> GlobalException.of(ApiCode.HEALTH_EXAM_NOT_FOUND));
+            HealthMeasurementResponse view = records.views(s, List.of(m), child.dateOfBirth(), child.gender(), false)
+                    .getFirst();
+            HealthExamForm exam = s.exam(m);
+            HealthCheckCampaign campaign = s.campaign(m.getCampaignId());
+            // Không trả phần hành chính (số định danh, địa chỉ, người đi cùng) cho phụ huynh
+            ParentHealthExamResponse response = new ParentHealthExamResponse(
+                    m.getId(),
+                    childId,
+                    view.campaignName(),
+                    campaign == null ? null : campaign.getExaminer(),
+                    m.getDate(),
+                    view.ageMonths(),
+                    m.getHeightCm(),
+                    m.getWeightKg(),
+                    m.getHeadCircumferenceCm(),
+                    view.followUpLevel(),
+                    view.conclusionCategory(),
+                    exam == null ? null : exam.history(),
+                    exam == null ? null : exam.vitals(),
+                    exam == null ? null : exam.nutrition(),
+                    exam == null ? null : exam.development(),
+                    exam == null ? null : exam.immunization(),
+                    exam == null ? null : exam.clinical(),
+                    exam == null ? null : exam.conclusion(),
+                    m.getPublishedAt());
+            log.info("{}|END", logPrefix);
             return response;
         } catch (RuntimeException ex) {
             log.warn("{}|ERROR|type={}", logPrefix, ex.getClass().getSimpleName());
@@ -300,11 +383,15 @@ public class HealthMeasurementServiceImpl implements HealthMeasurementService {
         String logPrefix = LOG_PREFIX + "|findLatestMeasurement|childId=" + childId;
         log.info("{}|START", logPrefix);
         try {
+            // OBS-28, HLT-11: bỏ phiếu khám nháp; cùng ngày lấy phiếu khám rồi bản lưu sau (như HLT-08)
             Optional<LatestMeasurement> latest =
                     measurementRepository.findByChildIdOrderByDateDescIdDesc(childId).stream()
+                            .filter(m -> !m.isDraft())
                             .filter(m -> !m.getDate().isAfter(onOrBefore))
                             .filter(m -> m.getWeightKg() != null || m.getHeightCm() != null)
-                            .findFirst()
+                            .max(Comparator.comparing(HealthMeasurement::getDate)
+                                    .thenComparing(HealthMeasurement::isExam)
+                                    .thenComparing(HealthMeasurement::getId))
                             .map(m -> new LatestMeasurement(m.getDate(), m.getWeightKg(), m.getHeightCm()));
             log.info("{}|END", logPrefix);
             return latest;
@@ -318,6 +405,28 @@ public class HealthMeasurementServiceImpl implements HealthMeasurementService {
         return enrollmentService.findActiveClassroomIds(childId, date).stream()
                 .findFirst()
                 .flatMap(classroomService::findClassroomInfo);
+    }
+
+    // G94-180/HLT-09: đã đo ở kỳ liên quan (trẻ chuyển điểm trường) thì không đo lần hai; câu lỗi nêu kỳ, ngày đo
+    private void checkNotMeasuredInLinkedRound(Long childId, HealthCheckCampaign round) {
+        List<HealthCheckCampaign> linked = rules.linkedCampaigns(round);
+        if (linked.isEmpty()) {
+            return;
+        }
+        rules.linkedResultOf(round, linked, measurementRepository.findByChildIdOrderByDateDescIdDesc(childId))
+                .ifPresent(m -> {
+                    HealthCheckCampaign earlier = linked.stream()
+                            .filter(l -> l.getId().equals(m.getCampaignId()))
+                            .findFirst()
+                            .orElseThrow();
+                    throw GlobalException.withFieldErrors(
+                            ApiCode.HEALTH_MEASUREMENT_EXISTS,
+                            List.of(new FieldErrorResponse(
+                                    "campaignId",
+                                    "Trẻ đã có số đo trong kỳ «" + earlier.getName() + "» ("
+                                            + rules.campusName(earlier.getCampusId()) + ") ngày "
+                                            + DMY.format(m.getDate()) + ". Sửa số đo đó.")));
+                });
     }
 
     // Kỳ đã bắt đầu, chưa đóng, chưa hủy

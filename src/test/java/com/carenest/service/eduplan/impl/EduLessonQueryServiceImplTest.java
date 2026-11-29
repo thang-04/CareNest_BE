@@ -5,6 +5,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.carenest.dto.eduplan.ApprovedDayLessonResponse.Goal;
+import com.carenest.dto.eduplan.DayActivity;
 import com.carenest.dto.eduplan.EduConfigResponse;
 import com.carenest.entity.eduplan.EduClassDoc;
 import com.carenest.entity.eduplan.EduClassDocRelease;
@@ -26,7 +27,7 @@ class EduLessonQueryServiceImplTest {
     private final EduPlanGoalRepository goals = mock(EduPlanGoalRepository.class);
     private final EduConfigService config = mock(EduConfigService.class);
     private final EduLessonQueryServiceImpl service =
-            new EduLessonQueryServiceImpl(docs, releases, goals, config, new ObjectMapper());
+            new EduLessonQueryServiceImpl(docs, releases, goals, config, mock(EduThemeGoals.class), new ObjectMapper());
 
     @Test
     void observationsKeepOldApprovedLessonUntilReplacementLessonIsApproved() {
@@ -57,7 +58,8 @@ class EduLessonQueryServiceImplTest {
 
     @Test
     void lessonNeedsReleasedDayPlanOfTheWeek() {
-        // Spec 003 FR-008: kế hoạch tuần ban hành trong gói học kỳ nhưng giáo án ngày chưa duyệt ⇒ chưa chấm
+        // Spec 003 FR-008: kế hoạch tuần ban hành trong kế hoạch giáo dục chủ đề nhưng giáo án ngày chưa duyệt ⇒ chưa
+        // chấm
         LocalDate monday = LocalDate.of(2026, 11, 9);
         when(config.getEduConfig())
                 .thenReturn(new EduConfigResponse(List.of(), List.of(), List.of(), null, List.of(), null));
@@ -79,6 +81,40 @@ class EduLessonQueryServiceImplTest {
         when(doc.getHistory()).thenReturn(history);
         when(doc.getWeekStart()).thenReturn(monday);
         return doc;
+    }
+
+    @Test
+    void teachingActivitiesKeepTypedActivityWithoutGoalsAndSkipDraftDay() {
+        LocalDate monday = LocalDate.of(2026, 11, 9);
+        when(config.getEduConfig())
+                .thenReturn(new EduConfigResponse(
+                        List.of(),
+                        List.of(),
+                        List.of(),
+                        null,
+                        List.of(new EduConfigResponse.WeekRow("hoc", "Hoạt động học", false, false, null)),
+                        null));
+        when(goals.findAllById(Set.of())).thenReturn(List.of());
+        EduClassDoc week = doc(EduClassDoc.WEEK, 5L, monday, "{'grid':{'hoc':{'days':['Vẽ ngôi nhà']}}}");
+        EduClassDoc releasedDay = day(EduClassDocStatus.APPROVED, "[]", monday);
+        when(releasedDay.getYearPlanId()).thenReturn(9L);
+        when(docs.findAllByClassroomIdInOrderByIdAsc(List.of(1L))).thenReturn(List.of(week, releasedDay));
+
+        assertThat(service.findReleasedDayActivities(1L, monday, monday)
+                        .get(monday)
+                        .activities())
+                .extracting("label", "topic")
+                .containsExactly(org.assertj.core.api.Assertions.tuple("Hoạt động học", "Vẽ ngôi nhà"));
+        // Đánh giá trẻ vẫn chỉ nhận hoạt động có mục tiêu
+        assertThat(service.findApprovedDayLessons(1L, monday, monday)
+                        .get(monday)
+                        .activities())
+                .isEmpty();
+
+        EduClassDoc draftDay = day(EduClassDocStatus.DRAFT, "[]", monday);
+        when(draftDay.getYearPlanId()).thenReturn(9L);
+        when(docs.findAllByClassroomIdInOrderByIdAsc(List.of(1L))).thenReturn(List.of(week, draftDay));
+        assertThat(service.findReleasedDayActivities(1L, monday, monday)).isEmpty();
     }
 
     @Test
@@ -164,7 +200,7 @@ class EduLessonQueryServiceImplTest {
 
     @Test
     void releasedDossierWeekAndMultiGoalCardDriveAssessment() {
-        // FR-026, FR-029: thẻ gắn 2 MT; giáo án ngày đã ban hành có bản tuần theo hồ sơ chủ đề ⇒ dùng bản đó
+        // FR-026, FR-029: thẻ gắn 2 MT; giáo án ngày đã ban hành có bản tuần theo kế hoạch giáo dục ngày ⇒ dùng bản đó
         LocalDate monday = LocalDate.of(2026, 11, 9);
         when(config.getEduConfig())
                 .thenReturn(new EduConfigResponse(
@@ -230,5 +266,45 @@ class EduLessonQueryServiceImplTest {
                 .thenReturn(List.of(release));
         when(docs.findAllByClassroomIdInOrderByIdAsc(List.of(1L))).thenReturn(List.of(theme, week, draftDay, dossier));
         assertThat(goalsOn(monday)).containsExactly(7L);
+    }
+
+    @Test
+    void dayActivitiesListEveryRowWithContentIncludingRowsWithoutGoals() {
+        // EDU-37: phụ huynh thấy tên mọi hoạt động trong ngày của giáo án đã ban hành, cả dòng gõ tay không MT
+        LocalDate monday = LocalDate.of(2026, 11, 9);
+        when(config.getEduConfig())
+                .thenReturn(new EduConfigResponse(
+                        List.of(),
+                        List.of(),
+                        List.of(),
+                        null,
+                        List.of(
+                                new EduConfigResponse.WeekRow("don", "Đón trẻ", false, false, null),
+                                new EduConfigResponse.WeekRow("hoc", "Hoạt động học", false, false, null),
+                                new EduConfigResponse.WeekRow("choi", "Chơi ngoài trời", false, false, null)),
+                        null));
+        EduClassDoc theme = doc(
+                EduClassDoc.THEME,
+                5L,
+                null,
+                "{'activities':[{'id':'c-1','slot':'hoc','name':'Bật xa','goalIds':['7']}]}");
+        EduClassDoc week = doc(EduClassDoc.WEEK, 5L, monday, "{'picks':{}}");
+        EduClassDoc day = doc(
+                EduClassDoc.DAY,
+                5L,
+                monday,
+                "{'week':{'picks':{'hoc.0':[{'cardId':'c-1','text':'Bật xa'}],"
+                        + "'don.0':[{'text':'Trò chuyện buổi sáng'}]},"
+                        + "'grid':{'choi':{'days':['Quan sát cây']}}}}");
+        when(docs.findAllByClassroomIdInOrderByIdAsc(List.of(1L))).thenReturn(List.of(theme, week, day));
+
+        assertThat(service.findDayActivities(1L, monday))
+                .extracting(DayActivity::label, DayActivity::items)
+                .containsExactly(
+                        org.assertj.core.groups.Tuple.tuple("Đón trẻ", List.of("Trò chuyện buổi sáng")),
+                        org.assertj.core.groups.Tuple.tuple("Hoạt động học", List.of("Bật xa")),
+                        org.assertj.core.groups.Tuple.tuple("Chơi ngoài trời", List.of("Quan sát cây")));
+        // Ngày không có giáo án đã ban hành ⇒ rỗng
+        assertThat(service.findDayActivities(1L, monday.plusDays(7))).isEmpty();
     }
 }

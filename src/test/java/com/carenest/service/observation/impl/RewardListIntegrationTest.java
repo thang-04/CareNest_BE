@@ -51,7 +51,7 @@ class RewardListIntegrationTest {
 
     @Container
     @ServiceConnection
-    static PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:17-alpine");
+    static PostgreSQLContainer postgres = new PostgreSQLContainer("pgvector/pgvector:pg17");
 
     @TestConfiguration
     static class ClockConfig {
@@ -229,8 +229,8 @@ class RewardListIntegrationTest {
                 .allSatisfy(d -> assertThat(d.getDayOfWeek().getValue()).isLessThan(6))
                 .doesNotContain(java.time.LocalDate.of(2026, 11, 20))
                 .contains(java.time.LocalDate.of(2026, 11, 19));
-        // Hôm nay là ngày học nhưng chưa tới lúc nhắc (chỉ nhắc ngày đã qua)
-        assertThat(an.schoolDays()).isEqualTo(detail.unrecordedDays().size() + 1);
+        // Hôm nay lớp chưa điểm danh nên chưa tính là ngày phải đi, như báo cáo chất lượng tháng
+        assertThat(an.schoolDays()).isEqualTo(detail.unrecordedDays().size());
     }
 
     @Test

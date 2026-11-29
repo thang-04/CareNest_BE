@@ -47,7 +47,7 @@ class ParentAccountListIntegrationTest {
 
     @Container
     @ServiceConnection
-    static PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:17-alpine");
+    static PostgreSQLContainer postgres = new PostgreSQLContainer("pgvector/pgvector:pg17");
 
     @TestConfiguration
     static class FixedClockConfig {
@@ -159,14 +159,15 @@ class ParentAccountListIntegrationTest {
     }
 
     @Test
-    @DisplayName("PHT chỉ thấy phụ huynh của trẻ điểm trường được phân công")
-    void vicePrincipalSeesOwnCampusOnly() {
+    @DisplayName("PHT xem phụ huynh toàn trường và chỉ quản lý tại điểm trường được phân công")
+    void vicePrincipalReadsAllCampusesAndManagesAssignedCampus() {
         List<ParentAccountRowResponse> rows = childListService.listParentAccounts(vicePrincipalA, null, null);
 
         assertThat(rows)
                 .extracting(ParentAccountRowResponse::childId)
-                .containsOnly(activated, notActivated)
-                .hasSize(3);
+                .containsExactlyInAnyOrder(activated, activated, notActivated, otherCampus);
+        assertThat(row(rows, activated, 0).canManage()).isTrue();
+        assertThat(row(rows, otherCampus, 0).canManage()).isFalse();
     }
 
     @Test

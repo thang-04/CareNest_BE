@@ -3,7 +3,9 @@ package com.carenest.service.child.impl;
 import com.carenest.dto.child.ChildGuardianResponse;
 import com.carenest.dto.child.ChildListFilter;
 import com.carenest.dto.child.ChildListItemResponse;
+import com.carenest.dto.child.ChildNextClassResponse;
 import com.carenest.dto.child.ParentAccountRowResponse;
+import com.carenest.dto.child.PlannedAdmissionResponse;
 import com.carenest.dto.common.PageResponse;
 import com.carenest.dto.organization.ClassroomInfoResponse;
 import com.carenest.entity.child.Child;
@@ -13,7 +15,9 @@ import com.carenest.repository.child.ChildAllergyRepository;
 import com.carenest.repository.child.ChildHealthDeclarationRepository;
 import com.carenest.repository.child.ChildRepository;
 import com.carenest.security.CurrentUser;
+import com.carenest.security.authorization.CampusAccessPolicy;
 import com.carenest.security.authorization.StaffAccessPolicy;
+import com.carenest.service.child.ChildIntakeService;
 import com.carenest.service.child.ChildListService;
 import com.carenest.service.child.GuardianChildLinkService;
 import com.carenest.service.organization.ClassroomService;
@@ -65,30 +69,46 @@ public class ChildListServiceImpl implements ChildListService {
     private final GuardianViews guardianViews;
     private final GuardianChildLinkService guardianChildLinkService;
     private final ClassroomService classroomService;
+    private final ChildIntakeService childIntakeService;
     private final StaffAccessPolicy staffAccessPolicy;
+    private final CampusAccessPolicy campusAccessPolicy;
     private final StaffAssignmentService staffAssignmentService;
     private final Clock clock;
 
     @Override
     @Transactional(readOnly = true)
     public PageResponse<ChildListItemResponse> searchChildren(CurrentUser actor, ChildListFilter filter) {
-        String logPrefix = LOG_PREFIX + "|searchChildren|userId=" + actor.userId() + "|schoolYearId="
+        return search("searchChildren", actor, filter);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public PageResponse<ChildListItemResponse> browseChildren(CurrentUser actor, ChildListFilter filter) {
+        return search("browseChildren", actor, filter);
+    }
+
+    private PageResponse<ChildListItemResponse> search(String method, CurrentUser actor, ChildListFilter filter) {
+        String logPrefix = LOG_PREFIX + "|" + method + "|userId=" + actor.userId() + "|schoolYearId="
                 + filter.schoolYearId() + "|campusId=" + filter.campusId() + "|classId=" + filter.classId() + "|page="
                 + filter.page() + "|size=" + filter.size();
         log.info("{}|START", logPrefix);
         try {
             LocalDate today = LocalDate.now(clock);
             Scope scope = scopeOf(actor, today);
-            if (!scope.wholeSchool()) {
-                checkFilterScope(filter, scope.campusIds(), scope.classIds());
+            // GEN-01/CP-22: đọc toàn trường; cờ thao tác vẫn theo phạm vi quản lý.
+            Scope readScope = campusAccessPolicy.canReadAllCampuses(actor)
+                    ? new Scope(true, scope.campusIds(), scope.classIds())
+                    : scope;
+            if (!readScope.wholeSchool()) {
+                checkFilterScope(filter, readScope.campusIds(), readScope.classIds());
             }
-            List<ChildRepository.ChildListRow> rows = rowsOf(scope, filter, today);
+            List<ChildRepository.ChildListRow> rows = rowsOf(readScope, filter, today);
             int total = rows.size();
             int from = (int) Math.min((long) filter.page() * filter.size(), total);
             int to = Math.min(from + filter.size(), total);
             List<ChildRepository.ChildListRow> pageRows = rows.subList(from, to);
 
-            List<ChildListItemResponse> items = items(actor, pageRows, scope.wholeSchool(), scope.campusIds());
+            List<ChildListItemResponse> items = items(actor, pageRows);
             int totalPages = (total + filter.size() - 1) / filter.size();
             log.info("{}|total={}|END", logPrefix, total);
             return new PageResponse<>(items, filter.page(), filter.size(), total, totalPages);
@@ -105,20 +125,20 @@ public class ChildListServiceImpl implements ChildListService {
         String logPrefix = LOG_PREFIX + "|listParentAccounts|userId=" + actor.userId() + "|status=" + status;
         log.info("{}|START", logPrefix);
         try {
+            if (!campusAccessPolicy.canReadAllCampuses(actor)) {
+                throw GlobalException.of(ApiCode.CHILD_GUARDIAN_MANAGE_DENIED);
+            }
             LocalDate today = LocalDate.now(clock);
             Scope scope = scopeOf(actor, today);
             // Tài khoản phụ huynh không theo năm học (Y-5): trẻ Đang học, Chờ xếp lớp hiện tại trong phạm vi
-            List<ChildListItemResponse> children =
-                    items(actor, rowsOf(scope, CURRENT_CHILDREN, today), scope.wholeSchool(), scope.campusIds());
+            Scope readScope = new Scope(true, scope.campusIds(), scope.classIds());
+            List<ChildListItemResponse> children = items(actor, rowsOf(readScope, CURRENT_CHILDREN, today));
             Map<Long, String> usernames = guardianViews.usernames(
                     children.stream().map(ChildListItemResponse::id).toList());
             String needle = searchKey(keyword);
 
             List<ParentAccountRowResponse> rows = new ArrayList<>();
             for (ChildListItemResponse child : children) {
-                if (!child.canManage()) {
-                    continue;
-                }
                 List<ChildGuardianResponse> guardians = child.guardians();
                 for (int index = 0; index < guardians.size(); index++) {
                     ChildGuardianResponse guardian = guardians.get(index);
@@ -132,7 +152,8 @@ public class ChildListServiceImpl implements ChildListService {
                                 child.className(),
                                 index,
                                 guardian,
-                                usernames.get(guardian.id())));
+                                usernames.get(guardian.id()),
+                                child.canManage()));
                     }
                 }
             }
@@ -220,8 +241,7 @@ public class ChildListServiceImpl implements ChildListService {
         }
     }
 
-    private List<ChildListItemResponse> items(
-            CurrentUser actor, List<ChildRepository.ChildListRow> rows, boolean wholeSchool, Set<Long> campusIds) {
+    private List<ChildListItemResponse> items(CurrentUser actor, List<ChildRepository.ChildListRow> rows) {
         if (rows.isEmpty()) {
             return List.of();
         }
@@ -240,7 +260,13 @@ public class ChildListServiceImpl implements ChildListService {
         Set<Long> declared = new HashSet<>(declarationRepository.findDeclaredChildIds(childIds));
         Map<Long, List<ChildGuardianResponse>> guardians = guardianViews.of(childIds);
         Map<Long, Long> accountCounts = guardianChildLinkService.countGuardiansByChildIds(childIds);
+        Map<Long, Boolean> editableCampuses = new HashMap<>();
         boolean managesParents = actor.hasPermission(Permission.PARENT_ACCOUNT_MANAGE);
+        // CHD-09, CHD-11: đăng ký năm sau của cả trang, một lần truy vấn
+        Map<Long, PlannedAdmissionResponse> admissions = childIntakeService.findOpenPlannedAdmissions(childIds);
+        // G94-180/CHD-14: lớp sắp vào (lịch chuyển / lớp chưa bắt đầu), nhãn tới ngày đi học
+        Map<Long, ChildNextClassResponse> nextClasses = childIntakeService.findNextClasses(childIds);
+        LocalDate today = LocalDate.now(clock);
 
         return rows.stream()
                 .map(row -> {
@@ -249,7 +275,9 @@ public class ChildListServiceImpl implements ChildListService {
                     Long campusId = cls != null ? cls.campusId() : child.getIntakeCampusId();
                     boolean canManage = managesParents
                             && child.getStatus() != ChildStatus.LEFT
-                            && (wholeSchool || campusIds.contains(campusId));
+                            && editableCampuses.computeIfAbsent(
+                                    campusId,
+                                    id -> staffAccessPolicy.canEditCampus(actor, Permission.PARENT_ACCOUNT_MANAGE, id));
                     return new ChildListItemResponse(
                             child.getId(),
                             child.getCode(),
@@ -267,11 +295,20 @@ public class ChildListServiceImpl implements ChildListService {
                             child.getReadmittedOn(),
                             allergies.getOrDefault(child.getId(), List.of()),
                             declared.contains(child.getId()),
+                            child.isMealRegistered(),
                             minimized(guardians.getOrDefault(child.getId(), List.of())),
                             canManage,
                             child.getPhotoKey() == null ? null : "/children/" + child.getId() + "/photo",
                             cls == null ? null : cls.id(),
-                            accountCounts.getOrDefault(child.getId(), 0L));
+                            accountCounts.getOrDefault(child.getId(), 0L),
+                            admissions.get(child.getId()),
+                            child.getStartDate(),
+                            child.isStartDue(today),
+                            nextClasses.get(child.getId()),
+                            child.getScheduledLeaveOn(),
+                            child.getPhotoKey() == null
+                                    || guardians.getOrDefault(child.getId(), List.of()).stream()
+                                            .anyMatch(g -> g.photoUrl() == null));
                 })
                 .toList();
     }

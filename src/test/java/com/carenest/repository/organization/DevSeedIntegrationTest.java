@@ -47,17 +47,30 @@ class DevSeedIntegrationTest {
             // Không tạo tệp S3 hoặc lịch sử giao tới thiết bị khi chưa có token thật.
             "announcement_attachments",
             "notification_push_deliveries",
+            // Hàng chờ email: seed có dòng thì worker gửi thư tới địa chỉ giả
+            "notification_email_deliveries",
+            // EduDomainBootstrap fills this table at application startup, outside Flyway.
+            "edu_plan_defaults",
+            // EduRagSeedLoader nạp kho RAG từ classpath lúc khởi động, ngoài Flyway.
+            "edu_rag_chunks",
             "user_signatures",
             "meal_photos",
             "inspection_sheets",
             "health_follow_ups",
             "health_follow_up_events",
             "health_follow_up_images",
-            "edu_resource_attachments");
+            "edu_resource_attachments",
+            // Hiệu ứng của đơn nghỉ ghi lúc chạy khi đơn áp vào điểm danh (V201); đơn seed không có dòng nên hủy theo
+            // cách cũ (revertLegacy)
+            "leave_attendance_effects",
+            // Lịch sử sửa giờ trả trẻ chỉ ghi khi GV sửa lúc chạy (V207)
+            "pickup_time_changes",
+            // Bản đánh giá đã thay chỉ ghi khi GV xác nhận lại (V210)
+            "evaluation_revisions");
 
     @Container
     @ServiceConnection
-    static PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:17-alpine");
+    static PostgreSQLContainer postgres = new PostgreSQLContainer("pgvector/pgvector:pg17");
 
     @Autowired
     JdbcTemplate jdbc;
@@ -104,6 +117,9 @@ class DevSeedIntegrationTest {
         assertThat(empty).isEmpty();
         assertThat(count("announcement_attachments")).isZero();
         assertThat(count("notification_push_deliveries")).isZero();
+        assertThat(count("notification_email_deliveries")).isZero();
+        assertThat(jdbc.queryForList("SELECT key FROM public.edu_plan_defaults", String.class))
+                .contains("config_reset", "day_template");
         assertThat(count("user_accounts")).isGreaterThan(200);
         assertThat(count("children")).isGreaterThan(200);
     }
@@ -119,6 +135,121 @@ class DevSeedIntegrationTest {
         after.remove("flyway_schema_history");
         before.remove("flyway_schema_history");
         assertThat(after).isEqualTo(before);
+    }
+
+    @Test
+    @DisplayName("Seed chuẩn hóa các phiên bản định mức đang áp dụng trên dev")
+    void rerunBackfillsLegacyActiveNormVersions() throws IOException {
+        String sql = new ClassPathResource("db/dev/R__dev_02_catalog.sql").getContentAsString(StandardCharsets.UTF_8);
+        jdbc.execute((ConnectionCallback<Void>) connection -> {
+            boolean autoCommit = connection.getAutoCommit();
+            connection.setAutoCommit(false);
+            try (Statement st = connection.createStatement()) {
+                st.execute("set local search_path to " + SCHEMA);
+                st.execute("update age_group_meal_configs c set effective_from = date '2026-11-24', "
+                        + "daily_kcal_min = case when g.code = 'ag-2' then 980 else 1290 end, "
+                        + "daily_kcal_max = case when g.code = 'ag-2' then 980 else 1290 end, "
+                        + "kcal_min = case when g.code = 'ag-2' then 588 else 645 end, "
+                        + "kcal_max = case when g.code = 'ag-2' then 686 else 709.5 end, "
+                        + "applied_protein_pct = null, applied_lipid_pct = null, applied_glucid_pct = null, "
+                        + "service_fee = 0, budget_tolerance_pct = 5, updated_at = c.created_at "
+                        + "from age_groups g where g.id = c.age_group_id "
+                        + "and g.code in ('ag-2', 'ag-4', 'ag-5') and c.effective_from = date '2026-08-24'");
+                st.execute("update age_group_meal_configs c set effective_from = date '2026-11-24', "
+                        + "daily_kcal_min = 700, daily_kcal_max = 700, kcal_min = 350, kcal_max = 385, "
+                        + "lipid_pct_min = 30, lipid_pct_max = 40, glucid_pct_min = 47, glucid_pct_max = 50, "
+                        + "applied_protein_pct = 14, applied_lipid_pct = 36, applied_glucid_pct = 50, "
+                        + "service_fee = 0, budget_tolerance_pct = 5, updated_at = c.created_at "
+                        + "from age_groups g where g.id = c.age_group_id "
+                        + "and g.code = 'ag-3' and c.effective_from = date '2026-08-24'");
+                st.execute(sql);
+                try (ResultSet rs = st.executeQuery("select count(*) from age_group_meal_configs c "
+                        + "join age_groups g on g.id = c.age_group_id "
+                        + "where c.effective_from = date '2026-11-24' and g.code in ('ag-2', 'ag-3', 'ag-4', 'ag-5') "
+                        + "and (c.applied_protein_pct <> case when g.code = 'ag-2' then 15 else 14 end "
+                        + "or c.applied_lipid_pct <> case when g.code = 'ag-2' then 35 else 26 end "
+                        + "or c.applied_glucid_pct <> case when g.code = 'ag-2' then 50 else 60 end "
+                        + "or c.applied_protein_pct is null or c.applied_lipid_pct is null "
+                        + "or c.applied_glucid_pct is null or c.service_fee <> 5000 "
+                        + "or c.budget_tolerance_pct <> 10 "
+                        + "or c.daily_kcal_min <> case when g.code = 'ag-2' then 1000 else 1230 end "
+                        + "or c.daily_kcal_max <> case when g.code = 'ag-2' then 1100 else 1320 end)")) {
+                    assertThat(rs.next()).isTrue();
+                    assertThat(rs.getLong(1)).isZero();
+                }
+            } finally {
+                connection.rollback();
+                connection.setAutoCommit(autoCommit);
+            }
+            return null;
+        });
+    }
+
+    @Test
+    @DisplayName("Seed bỏ hai nhóm tuổi thử nghiệm OA và LN khi không còn dữ liệu nghiệp vụ liên quan")
+    void rerunRemovesUnusedLegacyAgeGroups() throws IOException {
+        String sql = new ClassPathResource("db/dev/R__dev_02_catalog.sql").getContentAsString(StandardCharsets.UTF_8);
+        jdbc.execute((ConnectionCallback<Void>) connection -> {
+            boolean autoCommit = connection.getAutoCommit();
+            connection.setAutoCommit(false);
+            try (Statement st = connection.createStatement()) {
+                st.execute("set local search_path to " + SCHEMA);
+                st.execute(
+                        "insert into age_groups (code, name, short_name, sort_order, age_from_months, age_to_months) "
+                                + "values ('legacy-oa', 'OA', 'OA', 90, 1, 3), ('legacy-ln', 'LN', 'LN', 91, 3, 24)");
+                st.execute("insert into age_group_meal_configs (age_group_id, effective_from, meal_price) "
+                        + "select id, date '2026-11-24', case when name = 'OA' then 220000 else 32000 end "
+                        + "from age_groups where code in ('legacy-oa', 'legacy-ln')");
+                long classId;
+                long originalAgeGroupId;
+                try (ResultSet rs = st.executeQuery("select id, age_group_id from classrooms "
+                        + "where age_group_id is not null order by id limit 1")) {
+                    assertThat(rs.next()).isTrue();
+                    classId = rs.getLong(1);
+                    originalAgeGroupId = rs.getLong(2);
+                }
+                st.execute("update classrooms set age_group_id = "
+                        + "(select id from age_groups where code = 'legacy-oa') where id = " + classId);
+                st.execute(sql);
+                try (ResultSet rs = st.executeQuery(
+                        "select count(*) from age_groups " + "where code in ('legacy-oa', 'legacy-ln')")) {
+                    assertThat(rs.next()).isTrue();
+                    assertThat(rs.getLong(1)).isEqualTo(2);
+                }
+                st.execute("update classrooms set age_group_id = " + originalAgeGroupId + " where id = " + classId);
+                st.execute(sql);
+                try (ResultSet rs = st.executeQuery(
+                        "select count(*) from age_groups " + "where code in ('legacy-oa', 'legacy-ln')")) {
+                    assertThat(rs.next()).isTrue();
+                    assertThat(rs.getLong(1)).isZero();
+                }
+            } finally {
+                connection.rollback();
+                connection.setAutoCommit(autoCommit);
+            }
+            return null;
+        });
+    }
+
+    @Test
+    @DisplayName("Seed yêu cầu mở ghi biên bản không nhân dòng khi có nhiều PHT/hiệu trưởng còn hiệu lực")
+    void inspectionGrantsSeedSurvivesDuplicateActiveAssignments() {
+        String assignments = SCHEMA + ".staff_assignments";
+        jdbc.update("delete from " + SCHEMA + ".inspection_day_grants");
+        jdbc.update("insert into " + assignments + " (user_id, staff_role, campus_id, valid_from) "
+                + "select user_id, staff_role, campus_id, valid_from from " + assignments
+                + " where staff_role in ('VICE_PRINCIPAL', 'PRINCIPAL') and valid_to is null");
+        try {
+            jdbc.update("update " + SCHEMA
+                    + ".flyway_schema_history set checksum = 0 where script like '%R__dev_14_supplier_contracts%'");
+            flyway().migrate();
+
+            assertThat(count("inspection_day_grants")).isPositive();
+        } finally {
+            jdbc.update("delete from " + assignments + " where id in (select id from (select id, row_number() over "
+                    + "(partition by user_id, staff_role, campus_id order by id) rn from " + assignments
+                    + " where staff_role in ('VICE_PRINCIPAL', 'PRINCIPAL')) t where rn > 1)");
+        }
     }
 
     @Test
@@ -172,6 +303,76 @@ class DevSeedIntegrationTest {
                 .isZero();
         assertThat(jdbc.queryForObject(
                         "select count(*) from " + SCHEMA + ".campuses where name ilike '%demo%'", Long.class))
+                .isZero();
+    }
+
+    @Test
+    @DisplayName("CHD-11: dữ liệu dev có đủ trường hợp tiếp nhận năm sau")
+    void datasetCoversNextYearIntakeCases() {
+        String s = SCHEMA + ".";
+        assertThat(jdbc.queryForObject(
+                        "select count(distinct a.campus_id) from " + s
+                                + "planned_admissions a where a.status = 'PLACED'",
+                        Long.class))
+                .as("đăng ký đã có lớp ở từng điểm trường")
+                .isEqualTo(jdbc.queryForObject("select count(*) from " + s + "campuses", Long.class));
+        assertThat(jdbc.queryForObject(
+                        "select count(*) from " + s + "planned_admissions a join " + s
+                                + "children ch on ch.id = a.child_id where a.status = 'PENDING' and not ch.meal_registered",
+                        Long.class))
+                .as("đăng ký chưa có lớp, trẻ không báo ăn")
+                .isPositive();
+        assertThat(jdbc.queryForObject(
+                        "select count(*) from " + s + "planned_admissions a join " + s
+                                + "children ch on ch.id = a.child_id where a.status = 'CANCELLED' and ch.status = 'LEFT'",
+                        Long.class))
+                .as("đăng ký đã hủy, trẻ thôi học")
+                .isPositive();
+        assertThat(jdbc.queryForObject(
+                        "select count(*) from " + s + "planned_admissions a join " + s
+                                + "school_years y on y.id = a.school_year_id where a.start_date > y.start_date",
+                        Long.class))
+                .as("đăng ký bắt đầu muộn hơn đầu năm")
+                .isPositive();
+        assertThat(jdbc.queryForObject(
+                        "select count(distinct a.child_id) from " + s + "planned_admissions a"
+                                + " join " + s + "child_guardians g on g.child_id = a.child_id and g.account_recipient"
+                                + " join " + s
+                                + "child_guardians o on o.user_id = g.user_id and o.account_recipient and o.child_id <> a.child_id"
+                                + " join " + s + "children oc on oc.id = o.child_id and oc.status = 'ACTIVE'"
+                                + " join " + s + "enrollments e on e.child_id = oc.id and e.valid_to is null"
+                                + " where a.status in ('PENDING', 'PLACED') and g.user_id is not null",
+                        Long.class))
+                .as("trẻ năm sau dùng chung tài khoản với trẻ đang học")
+                .isPositive();
+        assertThat(jdbc.queryForObject(
+                        "select count(*) from " + s
+                                + "planned_admissions a where a.status in ('PENDING', 'PLACED') and ("
+                                + "not exists (select 1 from " + s + "child_profiles p where p.child_id = a.child_id)"
+                                + " or not exists (select 1 from " + s
+                                + "child_health_declarations d where d.child_id = a.child_id)"
+                                + " or (select count(*) from " + s
+                                + "child_guardians g where g.child_id = a.child_id and g.account_recipient) <> 1)",
+                        Long.class))
+                .as("đăng ký đang mở thiếu hồ sơ, khai báo hoặc người nhận tài khoản")
+                .isZero();
+    }
+
+    @Test
+    @DisplayName("CHD-08: mọi hồ sơ trẻ trong dữ liệu dev đều có tuần thai khi sinh")
+    void everyProfileHasGestationWeeks() {
+        assertThat(jdbc.queryForObject(
+                        "select count(*) from " + SCHEMA + ".child_profiles where gestation_weeks is null", Long.class))
+                .isZero();
+    }
+
+    @Test
+    @DisplayName("Mục 2: mọi trẻ đã có lớp trong dữ liệu dev đều có ngày bắt đầu đi học")
+    void everyEnrolledChildHasStartDate() {
+        assertThat(jdbc.queryForObject(
+                        "select count(*) from " + SCHEMA + ".children c where c.start_date is null"
+                                + " and exists (select 1 from " + SCHEMA + ".enrollments e where e.child_id = c.id)",
+                        Long.class))
                 .isZero();
     }
 

@@ -1,6 +1,7 @@
 package com.carenest.entity.account;
 
 import com.carenest.utils.enums.CareNestRole;
+import com.carenest.utils.enums.Gender;
 import com.carenest.utils.enums.UserStatus;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -11,6 +12,7 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
+import java.time.LocalDate;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -58,6 +60,17 @@ public class UserAccount {
     private CareNestRole primaryRole;
 
     /** Ảnh chân dung (phụ huynh tải khi đăng nhập App lần đầu, GV đối chiếu khi trả trẻ — PCK-02); tệp ở S3. */
+    // Thông tin cá nhân người dùng tự cập nhật ở Hồ sơ cá nhân (AUTH-29, V213); null = chưa cập nhật
+    @Column(name = "date_of_birth")
+    private LocalDate dateOfBirth;
+
+    @Enumerated(EnumType.STRING)
+    @Column(length = 10)
+    private Gender gender;
+
+    @Column(length = 255)
+    private String address;
+
     @Column(name = "photo_key", length = 255)
     private String photoKey;
 
@@ -69,6 +82,12 @@ public class UserAccount {
 
     @Column(name = "photo_updated_at")
     private Instant photoUpdatedAt;
+
+    // Lần đổi/đặt lại mật khẩu gần nhất; token cấp trước mốc này bị từ chối (AUTH_CONTRACT). Không updatable: merge
+    // entity
+    // đọc trước đó không xóa mốc mới; ghi qua UserAccountRepository.markPasswordChanged
+    @Column(name = "password_changed_at", updatable = false)
+    private Instant passwordChangedAt;
 
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
@@ -151,6 +170,13 @@ public class UserAccount {
         if (newEmail != null) this.email = newEmail;
     }
 
+    /** Người dùng tự sửa thông tin cá nhân của mình (AUTH-29); null ⇒ xóa giá trị đã lưu. */
+    public void updatePersonalInfo(LocalDate newDateOfBirth, Gender newGender, String newAddress) {
+        this.dateOfBirth = newDateOfBirth;
+        this.gender = newGender;
+        this.address = newAddress;
+    }
+
     /** Phụ huynh được nhận làm nhân sự (chỉ bản trong bộ nhớ, DB ghi bằng updatePrimaryRole). */
     public void becomeStaff(CareNestRole staffRole) {
         this.primaryRole = staffRole;
@@ -159,6 +185,13 @@ public class UserAccount {
     /** Thu hồi vai trò nhân sự của người vẫn là phụ huynh (chỉ bản trong bộ nhớ, DB ghi bằng updatePrimaryRole). */
     public void becomeParentOnly() {
         this.primaryRole = CareNestRole.PARENT;
+    }
+
+    /** Token cấp trước giây đổi mật khẩu gần nhất không còn dùng được (iat của JWT tính theo giây). */
+    public boolean issuedBeforePasswordChange(Instant issuedAt) {
+        return passwordChangedAt != null
+                && issuedAt != null
+                && issuedAt.isBefore(passwordChangedAt.truncatedTo(java.time.temporal.ChronoUnit.SECONDS));
     }
 
     public boolean hasPhoto() {

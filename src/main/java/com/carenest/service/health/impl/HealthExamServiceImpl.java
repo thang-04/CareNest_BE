@@ -73,7 +73,8 @@ public class HealthExamServiceImpl implements HealthExamService {
     private final HealthNotifier healthNotifier;
 
     /** Đợt khám, hồ sơ trẻ, lớp trẻ đang học (cùng điểm trường với đợt). */
-    private record Target(HealthCheckCampaign campaign, ChildViewResponse child, ClassroomInfoResponse cls) {}
+    private record Target(
+            HealthCheckCampaign campaign, ChildViewResponse child, ClassroomInfoResponse cls, boolean readOnly) {}
 
     @Override
     @Transactional(readOnly = true)
@@ -103,6 +104,9 @@ public class HealthExamServiceImpl implements HealthExamService {
             Target target = target(currentUser, campaignId, childId);
             HealthCheckCampaign campaign = target.campaign();
             ChildViewResponse child = target.child();
+            if (target.readOnly()) {
+                throw GlobalException.of(ApiCode.HEALTH_MEASUREMENT_ACCESS_DENIED);
+            }
             // HLT-09: GV đang phụ trách lớp hiện tại của trẻ nhập phiếu; BGH chỉ xem
             if (!rules.canRecord(currentUser, target.cls())) {
                 throw GlobalException.of(ApiCode.HEALTH_EXAM_ACCESS_DENIED);
@@ -118,7 +122,10 @@ public class HealthExamServiceImpl implements HealthExamService {
             }
             // Ngày khám hệ thống ghi ở lần lưu đầu, nháp hay kết luận đều giữ (HLT-08, user chốt 2026-11-04)
             LocalDate date = m != null ? m.getDate() : rules.referenceDate(campaign);
-            HealthExamReference reference = HealthExamReview.reference(child.dateOfBirth(), date);
+            if (m == null) {
+                rules.checkPresent(childId, date);
+            }
+            HealthExamReference reference = HealthExamReview.reference(child.dateOfBirth(), child.gender(), date);
             HealthConclusionMode mode = conclusionMode(s, m);
             if (request.conclude() && request.conclusionMode() != null && request.conclusionMode() != mode) {
                 throw GlobalException.of(ApiCode.HEALTH_EXAM_MODE_CHANGED);
@@ -151,13 +158,21 @@ public class HealthExamServiceImpl implements HealthExamService {
                                     rules.today(),
                                     child.dateOfBirth(),
                                     child.guardians().size()))
-                            : draftErrors(height, weight, head));
-            // Mỗi trẻ một lần đo một ngày (cả nháp, ràng buộc DB); chỉ phiếu mới có thể trùng vì ngày không đổi
+                            : draftErrors(exam, height, weight, head));
+            // Kiểm định dạng nhiệt độ trên số gửi lên (chưa làm tròn), cả nháp lẫn kết luận.
+            // Lỗi định dạng thay lỗi khoảng của cùng ô.
+            FieldErrorResponse temperatureError = HealthExamValidator.temperatureFormatError(
+                    request.exam() == null || request.exam().vitals() == null
+                            ? null
+                            : request.exam().vitals().temperatureC());
+            if (temperatureError != null) {
+                errors.removeIf(e -> e.field().equals(temperatureError.field()));
+                errors.add(0, temperatureError);
+            }
+            // HLT-08: mỗi ngày một phiếu khám (cả nháp); ngày đã có số đo kỳ cân đo vẫn lưu, chỉ phiếu mới có thể trùng
             Long currentId = m == null ? null : m.getId();
-            if (measurementRepository
-                    .findByChildIdAndDate(childId, date)
-                    .filter(other -> !other.getId().equals(currentId))
-                    .isPresent()) {
+            if (measurementRepository.findByChildIdAndDate(childId, date).stream()
+                    .anyMatch(other -> other.isExam() && !other.getId().equals(currentId))) {
                 // Người nhập không chọn được ngày khác: báo HT/PHT xử lý
                 errors.add(new FieldErrorResponse(
                         "date",
@@ -197,18 +212,11 @@ public class HealthExamServiceImpl implements HealthExamService {
             boolean historyChanged = !concluded || !Objects.equals(before.history(), exam.history());
             boolean isNew = m == null;
             if (isNew) {
-                m = HealthMeasurement.newExam(childId, campaignId, currentUser.userId(), now);
+                // HLT-09: phiếu ở lại lớp lúc khám, GV lớp mới lưu tiếp không chuyển phiếu sang lớp mới
+                m = HealthMeasurement.newExam(childId, campaignId, target.cls().id(), currentUser.userId(), now);
             }
             m.saveExam(
-                    target.cls().id(),
-                    date,
-                    height,
-                    weight,
-                    head,
-                    records.writeExam(exam),
-                    request.conclude(),
-                    currentUser.userId(),
-                    now);
+                    date, height, weight, head, records.writeExam(exam), request.conclude(), currentUser.userId(), now);
             if (isNew) {
                 measurementRepository.save(m);
             }
@@ -243,8 +251,8 @@ public class HealthExamServiceImpl implements HealthExamService {
             HealthMeasurement m = examOf(s, childId, campaignId);
             // Gợi ý theo tuổi tại ngày khám đã ghi; phiếu chưa lưu theo ngày sẽ ghi khi lưu
             LocalDate date = m != null ? m.getDate() : rules.referenceDate(target.campaign());
-            HealthExamReference reference =
-                    HealthExamReview.reference(target.child().dateOfBirth(), date);
+            HealthExamReference reference = HealthExamReview.reference(
+                    target.child().dateOfBirth(), target.child().gender(), date);
             HealthExamForm exam =
                     HealthExamNormalizer.normalize(request.exam(), conclusionMode(s, m), reference, false);
             HealthExamReviewResponse response = new HealthExamReviewResponse(HealthExamReview.points(exam, reference));
@@ -257,25 +265,37 @@ public class HealthExamServiceImpl implements HealthExamService {
     }
 
     /**
-     * Ngoài phạm vi xem trẻ, trẻ không còn học ở điểm trường của đợt ⇒ 404 như không tồn tại (không lộ dữ liệu); kỳ cân
-     * đo không dùng phiếu khám.
+     * Ngoài phạm vi xem trẻ ⇒ 404; trẻ không còn học ở điểm trường của đợt chỉ được xem phiếu đã có.
      */
     private Target target(CurrentUser user, Long campaignId, Long childId) {
         HealthCheckCampaign campaign = campaignRepository
                 .findById(campaignId)
                 .orElseThrow(() -> GlobalException.of(ApiCode.HEALTH_EXAM_NOT_FOUND));
-        if (!childAccessPolicy.canViewChild(user, childId)) {
-            throw GlobalException.of(ApiCode.HEALTH_EXAM_NOT_FOUND);
-        }
+        boolean canView = childAccessPolicy.canReadChild(user, childId);
         ClassroomInfoResponse cls = enrollmentService.findActiveClassroomIds(childId, rules.today()).stream()
                 .findFirst()
                 .flatMap(classroomService::findClassroomInfo)
                 .filter(c -> c.campusId().equals(campaign.getCampusId()))
-                .orElseThrow(() -> GlobalException.of(ApiCode.HEALTH_EXAM_NOT_FOUND));
+                .orElse(null);
+        boolean readOnly = cls == null;
+        if (readOnly) {
+            HealthMeasurement existing = examOf(records.load(List.of(childId)), childId, campaignId);
+            if (existing == null) {
+                throw GlobalException.of(ApiCode.HEALTH_EXAM_NOT_FOUND);
+            }
+            cls = classroomService
+                    .findClassroomInfo(existing.getClassroomId())
+                    .orElseThrow(() -> GlobalException.of(ApiCode.HEALTH_EXAM_NOT_FOUND));
+            // HLT-06: phiếu cũ chỉ đọc theo phạm vi lớp đã ghi hoặc quản lý điểm trường của đợt.
+            canView = canView || rules.canManage(user, campaign.getCampusId()) || rules.canRecord(user, cls);
+        }
+        if (!canView) {
+            throw GlobalException.of(ApiCode.HEALTH_EXAM_NOT_FOUND);
+        }
         if (campaign.getKind() != HealthCheckKind.EXAM) {
             throw GlobalException.of(ApiCode.HEALTH_EXAM_ROUND_REQUIRED);
         }
-        return new Target(campaign, childIntakeService.getChildView(childId), cls);
+        return new Target(campaign, childIntakeService.getChildView(childId), cls, readOnly);
     }
 
     private static HealthMeasurement examOf(HealthRecords.Snapshot s, Long childId, Long campaignId) {
@@ -312,7 +332,7 @@ public class HealthExamServiceImpl implements HealthExamService {
             measurement = records.views(s, List.of(m), child.dateOfBirth(), child.gender(), true)
                     .getFirst();
         } else {
-            draft = new HealthExamResponse.HealthExamDraft(refDate, null, null, null, prefill(child, declared));
+            draft = prefill(child, declared, s, refDate);
         }
         return new HealthExamResponse(
                 conclusionMode(s, m),
@@ -332,18 +352,25 @@ public class HealthExamServiceImpl implements HealthExamService {
                                 .toList()),
                 measurement,
                 draft,
-                HealthExamReview.reference(child.dateOfBirth(), refDate),
+                HealthExamReview.reference(child.dateOfBirth(), child.gender(), refDate),
                 s.previous(childId, m == null ? null : m.getId(), refDate),
                 measurementRepository.findDoctorNames(c.getId()).stream()
                         .filter(n -> n != null && !n.isBlank())
                         .sorted(VI)
                         .toList(),
-                status == HealthCheckStatus.IN_PROGRESS && rules.canRecord(user, target.cls()),
-                status != HealthCheckStatus.IN_PROGRESS);
+                !target.readOnly() && status == HealthCheckStatus.IN_PROGRESS && rules.canRecord(user, target.cls()),
+                target.readOnly() || status != HealthCheckStatus.IN_PROGRESS);
     }
 
-    /** Phiếu mới: mẫu trống, người đi cùng mặc định là phụ huynh đầu tiên, hành chính và tiền sử điền sẵn. */
-    private static HealthExamForm prefill(ChildViewResponse child, Optional<ChildMedicalHistory> declared) {
+    /**
+     * Phiếu mới: mẫu trống, người đi cùng mặc định là phụ huynh đầu tiên, hành chính và tiền sử điền sẵn; chiều cao, cân
+     * nặng lấy từ số đo kỳ cân đo cùng ngày khám (HLT-08, user chốt 2026-11-24).
+     */
+    private static HealthExamResponse.HealthExamDraft prefill(
+            ChildViewResponse child, Optional<ChildMedicalHistory> declared, HealthRecords.Snapshot s, LocalDate date) {
+        Optional<HealthMeasurement> sameDay = s.measurements(child.id()).stream()
+                .filter(x -> !x.isExam() && x.getDate().equals(date))
+                .findFirst();
         HealthExamForm template = HealthExamCatalog.template();
         boolean hasGuardian = !child.guardians().isEmpty();
         HealthExamForm.HealthExamAdmin a = template.admin();
@@ -358,7 +385,12 @@ public class HealthExamServiceImpl implements HealthExamService {
                 a.address(),
                 hasGuardian ? YES : "",
                 new HealthExamForm.HealthExamCompanion(hasGuardian ? 0 : null, "", "", "", ""));
-        return withHistory(withProfile(withParts(template, null, admin, null), null, child), declared);
+        return new HealthExamResponse.HealthExamDraft(
+                date,
+                sameDay.map(HealthMeasurement::getHeightCm).orElse(null),
+                sameDay.map(HealthMeasurement::getWeightKg).orElse(null),
+                null,
+                withHistory(withProfile(withParts(template, null, admin, null), null, child), declared));
     }
 
     /**
@@ -498,8 +530,9 @@ public class HealthExamServiceImpl implements HealthExamService {
     }
 
     /** Nháp không kiểm đủ phiếu, chỉ kiểm khoảng số đo (ràng buộc DB). */
-    private static List<FieldErrorResponse> draftErrors(BigDecimal height, BigDecimal weight, BigDecimal head) {
-        List<FieldErrorResponse> errors = new ArrayList<>();
+    private static List<FieldErrorResponse> draftErrors(
+            HealthExamForm exam, BigDecimal height, BigDecimal weight, BigDecimal head) {
+        List<FieldErrorResponse> errors = new ArrayList<>(HealthExamValidator.draftRanges(exam));
         if (outside(height, 40, 150)) {
             errors.add(new FieldErrorResponse("heightCm", "Nhập chiều cao/chiều dài từ 40 đến 150 cm"));
         }

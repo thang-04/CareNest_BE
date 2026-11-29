@@ -65,7 +65,7 @@ class AttendanceIntegrationTest {
 
     @Container
     @ServiceConnection
-    static PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:17-alpine");
+    static PostgreSQLContainer postgres = new PostgreSQLContainer("pgvector/pgvector:pg17");
 
     /** Đồng hồ đổi được giữa các bước test (trước/sau giờ chốt). */
     static final class MovableClock extends Clock {
@@ -135,6 +135,7 @@ class AttendanceIntegrationTest {
                 + "VALUES ('2025-2026', '2025-09-01', '2026-05-31', 'CLOSED') RETURNING id");
         long year = insertId("INSERT INTO school_years (name, start_date, end_date, status) "
                 + "VALUES ('2026-2027', '2026-09-01', '2027-05-31', 'ACTIVE') RETURNING id");
+        com.carenest.support.YearAgeGroupFixture.apply(jdbc, year);
         jdbc.update(
                 "INSERT INTO attendance_cutoffs (school_year_id, cutoff_time, effective_from) VALUES (?, '08:30', '2026-09-01')",
                 year);
@@ -163,7 +164,21 @@ class AttendanceIntegrationTest {
         teacherB = user("teacherb", CareNestRole.TEACHER);
         teach(teacherA, classA);
         teach(teacherA, oldClass);
+        jdbc.update(
+                "UPDATE staff_assignments SET valid_from='2025-09-01',valid_to='2026-05-31' WHERE user_id=? AND classroom_id=?",
+                teacherA.userId(),
+                oldClass);
         teach(teacherB, classB);
+    }
+
+    @Test
+    @DisplayName("Ghi điểm danh ngày ngoài năm học báo đúng lý do, không báo \"chỉ hôm nay\"")
+    void dateOutsideSchoolYearHasOwnError() {
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.saveClassAttendance(
+                        teacherA, classA, request(LocalDate.of(2027, 7, 1), present(child1))))
+                .isInstanceOf(com.carenest.exception.GlobalException.class)
+                .extracting(ex -> ((com.carenest.exception.GlobalException) ex).getApiCode())
+                .isEqualTo(ApiCode.ATTENDANCE_DATE_OUT_OF_YEAR);
     }
 
     @Test
@@ -178,6 +193,31 @@ class AttendanceIntegrationTest {
                 jdbc.queryForObject("SELECT campus_id FROM classrooms WHERE id = ?", Long.class, oldClass));
         LocalDate oldDay = LocalDate.of(2026, 3, 4);
         assertThat(service.getClassAttendance(oldVp, oldClass, oldDay)).isNotNull();
+        Long historicCampus =
+                jdbc.queryForObject("SELECT campus_id FROM classrooms WHERE id = ?", Long.class, oldClass);
+        Long otherCampus = jdbc.queryForObject("SELECT campus_id FROM classrooms WHERE id = ?", Long.class, classB);
+        CurrentUser pinnedHistoric = new CurrentUser(
+                oldVp.userId(),
+                oldVp.keycloakUserId(),
+                oldVp.username(),
+                oldVp.fullName(),
+                oldVp.email(),
+                oldVp.roles(),
+                oldVp.permissions(),
+                oldVp.schoolWidePermissions(),
+                Map.of(Permission.ATTENDANCE_VIEW, historicCampus));
+        CurrentUser pinnedOther = new CurrentUser(
+                oldVp.userId(),
+                oldVp.keycloakUserId(),
+                oldVp.username(),
+                oldVp.fullName(),
+                oldVp.email(),
+                oldVp.roles(),
+                oldVp.permissions(),
+                oldVp.schoolWidePermissions(),
+                Map.of(Permission.ATTENDANCE_VIEW, otherCampus));
+        assertThat(service.getClassAttendance(pinnedHistoric, oldClass, oldDay)).isNotNull();
+        expectCode(() -> service.getClassAttendance(pinnedOther, oldClass, oldDay), ApiCode.CLASS_ACCESS_DENIED);
         expectCode(() -> service.getClassAttendance(oldVp, classA, TODAY), ApiCode.CLASS_ACCESS_DENIED);
         // PHT điểm trường B năm nay không có phân công năm 2025-2026 ⇒ không xem lớp năm đó
         expectCode(() -> service.getClassAttendance(vpB, oldClass, oldDay), ApiCode.CLASS_ACCESS_DENIED);
@@ -241,7 +281,7 @@ class AttendanceIntegrationTest {
                         AttendanceClassResponse::id,
                         AttendanceClassResponse::teaches,
                         AttendanceClassResponse::canRecord)
-                .containsExactly(tuple(oldClass, true, false));
+                .containsExactly(tuple(oldClass, false, false));
 
         ClassAttendanceResponse empty = service.getClassAttendance(teacherA, classA, TODAY);
         assertThat(empty.canRecord()).isTrue();
@@ -285,18 +325,28 @@ class AttendanceIntegrationTest {
                         AttendanceClassResponse::id,
                         AttendanceClassResponse::teaches,
                         AttendanceClassResponse::canRecord)
-                .containsExactly(tuple(oldClass, true, false));
+                .containsExactly(tuple(oldClass, false, false));
         assertThat(service.getClassAttendance(teacherB, oldClass, LocalDate.of(2026, 5, 29))
                         .canRecord())
                 .isFalse();
         expectError(
                 () -> service.saveClassAttendance(teacherB, oldClass, request(TODAY, present(child1))),
                 ApiCode.FORBIDDEN);
-        // Năm đang hoạt động: chỉ lớp đang được phân công
+        // Lớp hết phân công vẫn hiện để đọc đúng đợt cũ; hôm nay không được mở rộng.
         expectError(() -> service.getClassAttendance(teacherB, classA, TODAY), ApiCode.FORBIDDEN);
+        // User chốt 26/11/2026: ngày nằm trong đợt được phân công thì ghi được
+        assertThat(service.getClassAttendance(teacherB, classA, LocalDate.of(2026, 9, 15))
+                        .canRecord())
+                .isTrue();
         assertThat(service.getClasses(teacherB, null))
                 .extracting(AttendanceClassResponse::id)
-                .containsExactly(classB);
+                .containsExactlyInAnyOrder(classA, classB);
+        assertThat(service.getClasses(teacherB, null).stream()
+                        .filter(c -> c.id().equals(classA))
+                        .findFirst()
+                        .orElseThrow()
+                        .historicalReadOnly())
+                .isTrue();
     }
 
     @Test
@@ -336,7 +386,7 @@ class AttendanceIntegrationTest {
                 ApiCode.BAD_REQUEST);
         expectError(
                 () -> service.saveClassAttendance(teacherA, oldClass, request(TODAY, present(child1))),
-                ApiCode.CONFLICT);
+                ApiCode.FORBIDDEN);
     }
 
     @Test
@@ -389,6 +439,76 @@ class AttendanceIntegrationTest {
                         classA,
                         request(TODAY, new Entry(child1, AttendanceStatus.PRESENT, Map.of(MealSession.MORNING, true)))),
                 ApiCode.MEAL_SESSION_NOT_SERVED);
+    }
+
+    @Test
+    @DisplayName("ATT-02a/CHD-13: trẻ không báo ăn không có suất")
+    void childWithoutMealsNeverGetsMeals() {
+        service.saveClassAttendance(teacherA, classA, request(TODAY, present(child1), present(child2)));
+        entityManager.flush();
+        entityManager.clear();
+        AttendanceService.ClassMealTally before = tallyOf(classA);
+
+        long noMeal = insertId(
+                "INSERT INTO children (code, full_name, date_of_birth, gender, status, enrolled_on, meal_registered) VALUES ('IT' || substr(md5(random()::text), 1, 12), 'Dũng', '2023-04-01', 'MALE', 'ACTIVE', CURRENT_DATE, FALSE) RETURNING id");
+        enroll(noMeal, classA);
+        // Trẻ không báo ăn nhưng còn dị ứng đã lưu (CHD-13): không được tính suất thay thế
+        jdbc.update(
+                "INSERT INTO child_health_declarations (child_id, allergies_state, diet_state, other_notes_state,"
+                        + " self_history_state, family_history_state, tb_contact_state, declared_by)"
+                        + " VALUES (?, 'REPORTED', 'NONE_REPORTED', 'NONE_REPORTED', 'NONE_REPORTED', 'NONE_REPORTED',"
+                        + " 'NONE_REPORTED', ?)",
+                noMeal,
+                principal.userId());
+        jdbc.update("INSERT INTO child_allergies (child_id, name) VALUES (?, 'Tôm')", noMeal);
+
+        // meals null: mặc định ăn đủ bữa nhưng trẻ không báo ăn thì không có bữa nào
+        service.saveClassAttendance(teacherA, classA, request(TODAY, present(noMeal)));
+        assertThat(mealsOfChild(noMeal)).doesNotContainValue(true);
+
+        // Gửi mọi bữa true: bị bỏ qua, không lỗi
+        service.saveClassAttendance(
+                teacherA,
+                classA,
+                request(
+                        TODAY,
+                        new Entry(
+                                noMeal,
+                                AttendanceStatus.PRESENT,
+                                Map.of(MealSession.LUNCH, true, MealSession.AFTERNOON, true))));
+        assertThat(mealsOfChild(noMeal)).doesNotContainValue(true);
+
+        AttendanceService.ClassMealTally after = tallyOf(classA);
+        assertThat(after.present()).isEqualTo(before.present() + 1);
+        assertThat(after.meals()).isEqualTo(before.meals());
+
+        var sheet = service.getClassAttendance(teacherA, classA, TODAY).children();
+        assertThat(sheet)
+                .filteredOn(r -> r.child().id() == noMeal)
+                .singleElement()
+                .satisfies(r -> assertThat(r.child().mealRegistered()).isFalse());
+        assertThat(sheet)
+                .filteredOn(r -> r.child().id() == child1)
+                .singleElement()
+                .satisfies(r -> assertThat(r.child().mealRegistered()).isTrue());
+    }
+
+    private AttendanceService.ClassMealTally tallyOf(long classId) {
+        return service.tallyMeals(TODAY, classCampus(classId), classYear(classId)).stream()
+                .filter(t -> t.classroomId() == classId)
+                .findFirst()
+                .orElseThrow();
+    }
+
+    private Map<MealSession, Boolean> mealsOfChild(long childId) {
+        entityManager.flush();
+        entityManager.clear();
+        return service.getClassAttendance(teacherA, classA, TODAY).children().stream()
+                .filter(r -> r.child().id() == childId)
+                .findFirst()
+                .orElseThrow()
+                .record()
+                .meals();
     }
 
     @Test
@@ -522,7 +642,7 @@ class AttendanceIntegrationTest {
 
     @Test
     void summaryCountsDaysChildrenAndMeals() {
-        // Trẻ có khai dị ứng: lượt ăn tính là suất thay thế (giống Sổ báo ăn)
+        // NUT-02 (25/11/2026): trẻ có khai dị ứng vẫn là suất thường, tổng hợp không có suất thay thế
         jdbc.update(
                 "INSERT INTO child_health_declarations (child_id, allergies_state, diet_state, other_notes_state,"
                         + " self_history_state, family_history_state, tb_contact_state, declared_by)"
@@ -540,7 +660,7 @@ class AttendanceIntegrationTest {
         assertThat(today.present()).isEqualTo(1);
         assertThat(today.unexcused()).isEqualTo(1);
         assertThat(today.mealTotal()).isEqualTo(1);
-        assertThat(today.substitute()).isEqualTo(1);
+        assertThat(today.substitute()).isZero();
         assertThat(today.meals()).containsEntry(MealSession.LUNCH, 1);
         assertThat(summary.days().getFirst().missing()).isEqualTo(2);
 
@@ -556,6 +676,32 @@ class AttendanceIntegrationTest {
                         .toList());
         expectError(() -> service.getSummary(teacherA, null, null, TODAY, TODAY), ApiCode.FORBIDDEN);
         expectError(() -> service.getClassSummary(teacherA, classA, TODAY, TODAY.plusDays(1)), ApiCode.BAD_REQUEST);
+    }
+
+    @Test
+    void referralKeepsEscortPhoneAndRejectsInvalidOne() {
+        service.saveClassAttendance(teacherA, classA, request(TODAY, present(child1)));
+
+        expectError(() -> healthService.addEntry(teacherA, referral("p1", "12345")), ApiCode.PHONE_NUMBER_INVALID);
+
+        var saved = healthService.addEntry(teacherA, referral("p2", "+84 912 000 111"));
+
+        assertThat(saved.referral().escort()).isEqualTo("Cô đi cùng");
+        assertThat(saved.referral().escortPhone()).isEqualTo("0912000111");
+    }
+
+    private DailyHealthRequest referral(String requestId, String escortPhone) {
+        return new DailyHealthRequest(
+                requestId,
+                classA,
+                child1,
+                TODAY,
+                new java.math.BigDecimal("39.1"),
+                HealthObservation.NOTED,
+                List.of(HealthSymptom.FEVER),
+                "",
+                List.of(HealthAction.REFERRAL),
+                new DailyHealthRequest.Referral("Trạm y tế", java.time.LocalTime.of(8, 0), "Cô đi cùng", escortPhone));
     }
 
     @Test
