@@ -18,4 +18,6 @@ public record AttendanceClassResponse(
         boolean canRecord,
         boolean canUnlock,
         Boolean historicalReadOnly,
-        LocalDate lastReadableDate) {}
+        LocalDate lastReadableDate,
+        // Tên ngắn điểm trường: giáo viên không đọc được danh sách điểm trường
+        String campusName) {}

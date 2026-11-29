@@ -166,11 +166,14 @@ public class YearCopyServiceImpl implements YearCopyService {
         }
         Map<String, Classroom> targetByKey = targetClasses.stream()
                 .collect(Collectors.toMap(YearCopyServiceImpl::classKey, Function.identity(), (a, b) -> a));
+        // AUTH-24: dạy thay không phải giáo viên của lớp nên không chép, cũng không tính là lớp đích đã có giáo viên
         Set<Long> targetWithTeachers = staffAssignmentRepository.findCurrentTeachers(ids(targetClasses), today).stream()
+                .filter(a -> !a.isSubstitute())
                 .map(StaffAssignment::getClassroomId)
                 .collect(Collectors.toSet());
         Map<Long, List<StaffAssignment>> sourceTeachers =
                 staffAssignmentRepository.findCurrentTeachers(ids(sourceClasses), asOf(source, today)).stream()
+                        .filter(a -> !a.isSubstitute())
                         .collect(Collectors.groupingBy(StaffAssignment::getClassroomId));
         Set<Long> userIds = sourceTeachers.values().stream()
                 .flatMap(List::stream)

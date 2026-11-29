@@ -347,6 +347,11 @@ public enum ApiCode {
     SUBSTITUTE_ALREADY_COVERED(
             2333, HttpStatus.CONFLICT, "Giáo viên này đã có người dạy thay trong khoảng ngày đã chọn"),
     SUBSTITUTE_TEACHER_BUSY(2334, HttpStatus.CONFLICT, "GV đang dạy thay lớp khác trong khoảng ngày này"),
+    // {0}: tên lớp gốc, {1}: số GV còn lại, {2}: ngày
+    SUBSTITUTE_HOME_CLASS_SHORT(
+            2336, HttpStatus.CONFLICT, "{0} sẽ chỉ còn {1} giáo viên ngày {2}. Cử người dạy thay cho lớp đó trước"),
+    SUBSTITUTE_COVER_STILL_NEEDED(
+            2337, HttpStatus.CONFLICT, "{0} còn giáo viên đang đi dạy thay ngày {1}, chưa kết thúc được đợt này"),
     VICE_PRINCIPAL_CAMPUS_TAKEN(
             2327,
             HttpStatus.CONFLICT,

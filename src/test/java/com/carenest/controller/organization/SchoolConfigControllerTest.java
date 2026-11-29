@@ -181,6 +181,7 @@ class SchoolConfigControllerTest {
                         null,
                         false,
                         "OPEN",
+                        List.of(),
                         List.of()));
 
         mockMvc.perform(post("/api/classes")

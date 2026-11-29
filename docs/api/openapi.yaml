@@ -12780,6 +12780,8 @@ components:
         campusId:
           type: integer
           format: int64
+        campusName:
+          type: string
         canRecord:
           type: boolean
         canUnlock:
@@ -14585,6 +14587,11 @@ components:
           enum:
           - ACTIVE
           - CLOSED
+        substituteTeacherIds:
+          type: array
+          items:
+            type: integer
+            format: int64
         teacherIds:
           type: array
           items:
@@ -14730,6 +14737,10 @@ components:
             format: int64
         name:
           type: string
+        substitutes:
+          type: array
+          items:
+            $ref: "#/components/schemas/Substitute"
         teacherIds:
           type: array
           items:
@@ -29762,6 +29773,23 @@ components:
           additionalProperties:
             type: integer
             format: int32
+    Substitute:
+      type: object
+      properties:
+        assignmentId:
+          type: integer
+          format: int64
+        fullName:
+          type: string
+        id:
+          type: integer
+          format: int64
+        validFrom:
+          type: string
+          format: date
+        validTo:
+          type: string
+          format: date
     SummaryInfo:
       type: object
       properties:
@@ -30016,6 +30044,10 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/ClassTeachersResponse"
+        substituteCandidates:
+          type: array
+          items:
+            $ref: "#/components/schemas/TeacherCandidateResponse"
         teachers:
           type: array
           items:

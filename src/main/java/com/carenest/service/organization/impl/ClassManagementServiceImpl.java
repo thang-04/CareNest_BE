@@ -522,7 +522,9 @@ public class ClassManagementServiceImpl implements ClassManagementService {
                             (int) Math.max(
                                     0,
                                     TEACHERS_PER_CLASS
-                                            - teacherIds(teachers, c.getId()).size()),
+                                            - (teacherIds(teachers, c.getId()).size()
+                                                    - substituteIds(teachers, c.getId())
+                                                            .size())),
                             teacherIds(teachers, c.getId()),
                             teachers.getOrDefault(c.getId(), List.of()).stream()
                                     .filter(StaffAssignment::isHomeroom)
@@ -533,7 +535,8 @@ public class ClassManagementServiceImpl implements ClassManagementService {
                             fill(childCount + (plannedCount == null ? 0 : plannedCount), capacity),
                             teacherIds(teachers, c.getId()).stream()
                                     .map(id -> new ClassTeachersResponse.Teacher(id, teacherNames.get(id)))
-                                    .toList());
+                                    .toList(),
+                            substituteIds(teachers, c.getId()));
                 })
                 .toList();
     }
@@ -541,6 +544,21 @@ public class ClassManagementServiceImpl implements ClassManagementService {
     private static List<Long> teacherIds(Map<Long, List<StaffAssignment>> teachers, Long classId) {
         return teachers.getOrDefault(classId, List.of()).stream()
                 .map(StaffAssignment::getUserId)
+                .distinct()
+                .toList();
+    }
+
+    // Chỉ người không đồng thời đứng chính lớp đó
+    private static List<Long> substituteIds(Map<Long, List<StaffAssignment>> teachers, Long classId) {
+        List<StaffAssignment> rows = teachers.getOrDefault(classId, List.of());
+        Set<Long> main = rows.stream()
+                .filter(a -> !a.isSubstitute())
+                .map(StaffAssignment::getUserId)
+                .collect(Collectors.toSet());
+        return rows.stream()
+                .filter(StaffAssignment::isSubstitute)
+                .map(StaffAssignment::getUserId)
+                .filter(id -> !main.contains(id))
                 .distinct()
                 .toList();
     }
