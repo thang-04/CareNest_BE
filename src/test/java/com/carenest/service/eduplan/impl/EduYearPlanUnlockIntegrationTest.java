@@ -51,7 +51,7 @@ class EduYearPlanUnlockIntegrationTest {
         @Bean
         @Primary
         Clock fixedClock() {
-            return Clock.fixed(Instant.parse("2026-10-22T03:00:00Z"), ZoneId.of("Asia/Ho_Chi_Minh"));
+            return new EduTestClock(Instant.parse("2026-10-22T03:00:00Z"), ZoneId.of("Asia/Ho_Chi_Minh"));
         }
     }
 
@@ -94,7 +94,7 @@ class EduYearPlanUnlockIntegrationTest {
         jdbc.update("UPDATE edu_settings SET duration_policy = '{\"theme\":{\"minWeeks\":1,\"maxWeeks\":4},"
                 + "\"branch\":{\"minWeeks\":1,\"maxWeeks\":2}}'::jsonb");
         UUID session = UUID.randomUUID();
-        YearPlanDetailResponse draft = service.createYearPlan(
+        YearPlanDetailResponse draft = createYearPlanInConfiguredYear(
                 vp, request(year, ageGroup, domain), new YearPlanEditRequest(session, 0L, UUID.randomUUID()));
 
         assertThat(service.getYearPlans(ht, year, null, null, Pageable.unpaged(), EduPlanLevel.SCHOOL_YEAR)
@@ -244,4 +244,20 @@ class EduYearPlanUnlockIntegrationTest {
     private long id(String sql, Object... args) {
         return jdbc.queryForObject(sql, Long.class, args);
     }
+
+    /** EDU-55: kế hoạch năm chỉ nhận nhóm tuổi đã cấu hình cho năm học; dữ liệu test chèn thẳng nên gắn mọi nhóm tuổi vào năm. */
+    private com.carenest.dto.eduplan.YearPlanDetailResponse createYearPlanInConfiguredYear(
+            com.carenest.security.CurrentUser user,
+            com.carenest.dto.eduplan.YearPlanRequest request,
+            com.carenest.dto.eduplan.YearPlanEditRequest edit) {
+        jdbc.update(
+                "INSERT INTO school_year_age_group_members (school_year_id, age_group_id, name, short_name,"
+                        + " age_from_months, age_to_months, meal_sessions, max_class_size, nutrition_note)"
+                        + " SELECT y.id, g.id, g.name, g.short_name, g.age_from_months, g.age_to_months, g.meal_sessions,"
+                        + " g.max_class_size, g.nutrition_note FROM school_years y CROSS JOIN age_groups g ON CONFLICT DO NOTHING");
+        return EduTestClock.beforeThemes(testClock, request, () -> service.createYearPlan(user, request, edit));
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    private java.time.Clock testClock;
 }

@@ -57,6 +57,8 @@ Feature: `eduplan` (`docs/architecture/PACKAGE_STRUCTURE.md`) · Status: đang c
 ## Mục đích
 Soạn/duyệt kế hoạch giáo dục theo chuỗi năm→tổ→lớp và nối nguồn giáo án đã duyệt với đánh giá trẻ. Năm biên soạn mục tiêu/nội dung và dự kiến chủ đề; tổ phân bổ từng nội dung bằng tick trên cây kế thừa; lớp triển khai lịch, hoạt động, tuần/ngày. Policy và trạng thái theo mốc hiện hành ở đầu card, không dùng luồng TT/PHT đồng soạn cũ.
 
+Lập kế hoạch năm học lấy nhóm tuổi qua `GET /age-groups?schoolYearId=…`. API tạo kiểm tra nhóm tuổi theo cùng cấu hình. Kiểm tra lịch chủ đề lớn và đợt nghỉ theo EDU-23, EDU-39–41 và EDU-56 trong [BUSINESS_RULES](../business/BUSINESS_RULES.md#edu--kế-hoạch-giáo-dục-module-education-plan).
+
 ## Owns
 - Kế hoạch năm: `EduYearPlan` (kèm khóa Đang sửa), `EduPlanSubDomain`, `EduPlanExpectedResult`, `EduPlanGoal`, `EduGoalContent`, `EduTheme`, `EduBreak`, `EduContentThemeTick`, lịch sử `EduPlanEvent`.
 - Danh mục và cấu hình: `EduDomain`, `EduSettings` (chuỗi người ký, dòng hoạt động tuần).
@@ -212,6 +214,8 @@ Feature013 delivery08/11/2026 (EDU-60): đã có scope annual theo policy/status
 - Xóa nhánh (EDU-111 (3)) ⇒ `deleteDraftWeekDocs` xóa tài liệu `week` (`wp_`) và `day` (`dd_`) **ở Nháp** của các tuần thuộc nhánh đó (kể cả khi nhánh khác kéo dài phủ lại tuần); bản REVIEW/APPROVED giữ nguyên trong DB (tuần không còn nhánh nên FE không hiện; thêm lại nhánh thì hiện lại, EDU-111 (7)); tài liệu Nháp đã có `daily_activity_results` ⇒ 7214, không xóa (`EduClassDocRepository.hasActivityResults`).
 - Bản đã ban hành bất biến (EDU-102, EDU-111 (8)): người xem đọc bản chụp `edu_class_doc_releases` (`releasedNode`); GVCN xem gói `sp_` APPROVED cũng lấy `branchNames`/`effectiveCalendar` từ bản chụp (`applyReleasedBranches`). Bản chụp cũ không có lịch nhánh (`members[kind=branch].content`) ⇒ chỉ có tên nhánh, không dùng lịch hiện hành.
 - Xem lịch nhánh (EDU-111 (5)): `publishedOrFrame` trả tài liệu `branch` hiện tại (chỉ xem, `publishedMetadata`) cho mọi người xem được lớp; FE `PublishedBranches` đọc `branchPlans` thay vì ghép từ gói đã ban hành.
+- Trang Dự kiến lấy `GET /education-plans/class-docs?view=BRANCH` theo năm, kèm `classId` nếu đang mở lớp. API trả danh sách lớp theo EDU-111 (5), mã nhóm tuổi cố định của Tổ trưởng trong `fixedBranchAgeGroups` và lịch của lớp đang mở.
+- EDU-109: khi mở hạn, BE trả mốc kết thúc độc quyền qua `timeLock.extensionBefore` (năm/tổ) hoặc `extensionBefore` (gói học kỳ/hồ sơ chủ đề). Các đường mở hạn cũ và mới đều kiểm tra mốc này.
 - Ghi chú tuần (EDU-111 (9)): `branches[].weekNotes` của lịch nhánh, FE hiện chỉ đọc ở `WeekPlanPage` (không vào bản in).
 - Kế hoạch tổ: bỏ chặn 7213 khi Tổ trưởng xóa nhánh kế thừa (`EduYearPlanServiceImpl` lưu `branchTemplates`); mẫu nhánh của kế hoạch năm học không đổi.
 - Kiểm chứng: JUnit `EduBranchRangeIntegrationTest.classBranchEditFollowsSemesterAndDossierStatus`; FE `school-year-team.test.mjs` (removeBranch); e2e `system/edu-approval-visibility-ui.spec.mjs` ST-002-06.

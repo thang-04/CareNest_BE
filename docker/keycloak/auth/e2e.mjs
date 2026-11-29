@@ -7,6 +7,7 @@ import { createAuthRealm } from './prepare.mjs';
 import { adminLogin, configureGateway } from './bootstrap.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
+const testImage = process.env.CARENEST_AUTH_TEST_IMAGE || 'carenest-keycloak-auth:26.8.0';
 const project = `carenest-auth-e2e-${randomBytes(4).toString('hex')}`;
 const directory = resolve(root, 'target', project);
 const composeFile = resolve(directory, 'compose.json');
@@ -14,6 +15,7 @@ const password = () => `Test-${randomBytes(18).toString('hex')}`;
 const adminPassword = password(); // carenest:allow-secret
 const adminSecret = password(); // carenest:allow-secret
 const gatewaySecret = password(); // carenest:allow-secret
+const mobileGatewaySecret = password(); // carenest:allow-secret
 const databasePassword = password(); // carenest:allow-secret
 const assertionSecret = randomBytes(32); // carenest:allow-secret
 let passed = 0;
@@ -39,7 +41,7 @@ async function response(url, options = {}) {
 
 try {
   docker(['version', '--format', '{{.Server.Version}}']);
-  docker(['image', 'inspect', 'carenest-keycloak-auth:26.8.0', '--format', '{{.Id}}']);
+  docker(['image', 'inspect', testImage, '--format', '{{.Id}}']);
   await mkdir(directory, { recursive: true });
   const realm = createAuthRealm(JSON.parse(await readFile(resolve(root, 'docker/keycloak/import/carenest-realm.json'), 'utf8')));
   const realmFile = resolve(directory, 'carenest-realm.json');
@@ -51,13 +53,14 @@ try {
       test: ['CMD-SHELL', 'pg_isready -U keycloak -d keycloak'], interval: '2s', timeout: '2s', retries: 30,
     } },
     mailpit: { image: 'axllent/mailpit:v1.31.4', ports: ['127.0.0.1::8025'] },
-    keycloak: { image: 'carenest-keycloak-auth:26.8.0', command: ['start-dev', '--import-realm'],
+    keycloak: { image: testImage, command: ['start-dev', '--import-realm'],
       depends_on: { postgres: { condition: 'service_healthy' }, mailpit: { condition: 'service_started' } },
       ports: ['127.0.0.1::8080'], volumes: [`${realmFile.replaceAll('\\', '/')}:/opt/keycloak/data/import/carenest-realm.json:ro`],
       environment: { KC_DB: 'postgres', KC_DB_URL: 'jdbc:postgresql://postgres:5432/keycloak',
         KC_DB_USERNAME: 'keycloak', KC_DB_PASSWORD: databasePassword, KC_HOSTNAME_STRICT: 'false', // carenest:allow-secret
         KC_BOOTSTRAP_ADMIN_USERNAME: 'test-admin', KC_BOOTSTRAP_ADMIN_PASSWORD: adminPassword, // carenest:allow-secret
-        KEYCLOAK_ADMIN_CLIENT_SECRET: adminSecret, KEYCLOAK_AUTH_GATEWAY_CLIENT_SECRET: gatewaySecret, // carenest:allow-secret
+        KEYCLOAK_ADMIN_CLIENT_SECRET: adminSecret, KEYCLOAK_AUTH_GATEWAY_CLIENT_SECRET: gatewaySecret, // carenest:allow-secret — giá trị test ngẫu nhiên
+        KEYCLOAK_MOBILE_AUTH_GATEWAY_CLIENT_SECRET: mobileGatewaySecret, // carenest:allow-secret
         KEYCLOAK_AUTH_RECOVERY_ASSERTION_SECRET: assertionSecret.toString('base64'), // carenest:allow-secret
         CARENEST_DEV_CLIENT_ENABLED: 'false', CARENEST_SMTP_HOST: 'mailpit', CARENEST_SMTP_PORT: '1025',
         CARENEST_WEB_ORIGIN: 'http://localhost:3000', CARENEST_AUTH_WEB_ORIGIN: 'http://localhost:5173', CARENEST_MOBILE_REDIRECT_URI: 'carenest://oauth/callback',
@@ -86,7 +89,9 @@ try {
   };
   const token = (username, value, clientId = 'carenest-auth-gateway') => response(`${baseUrl}/realms/carenest/protocol/openid-connect/token`, {
     method: 'POST', body: new URLSearchParams({ grant_type: 'password', client_id: clientId,
-      ...(clientId === 'carenest-auth-gateway' ? { client_secret: gatewaySecret } : {}), username, password: value }), // carenest:allow-secret
+      ...(clientId === 'carenest-auth-gateway' ? { client_secret: gatewaySecret } : {}), // carenest:allow-secret — biến test
+      ...(clientId === 'carenest-mobile-gateway' ? { client_secret: mobileGatewaySecret } : {}), // carenest:allow-secret — biến test
+      username, password: value }), // carenest:allow-secret
   });
   const createUser = async (name, temporary = false, actions = []) => {
     const value = password();
@@ -120,8 +125,17 @@ try {
   const [disabledByBootstrap] = await admin('/clients?clientId=carenest-auth-gateway');
   expect(rejectedUnsafeFlow && !disabledByBootstrap.enabled, 'Bootstrap enabled a flow with disabled OTP ancestry');
   await admin('/authentication/flows/carenest-web-direct-grant/executions', 'PUT', { ...otpParent, requirement: 'CONDITIONAL' });
-  await configureGateway({ baseUrl, adminToken, gatewaySecret, apply: true, enable: true });
+  await configureGateway({ baseUrl, adminToken, gatewaySecret, mobileGatewaySecret,
+    apply: true, enable: true, enableMobile: true });
   success('tampered OTP ancestry is rejected and gateway stays disabled');
+
+  const mobileLogin = await token(regular.username, regular.password, 'carenest-mobile-gateway');
+  expect(mobileLogin.status === 200 && mobileLogin.data?.refresh_token, 'Mobile gateway login failed');
+  const mobileClaims = JSON.parse(Buffer.from(mobileLogin.data.access_token.split('.')[1], 'base64url'));
+  expect(mobileClaims.azp === 'carenest-mobile-gateway'
+    && (Array.isArray(mobileClaims.aud) ? mobileClaims.aud : [mobileClaims.aud]).includes('carenest-api'),
+  'Mobile gateway token has wrong client or audience');
+  success('Mobile gateway issues a Mobile-scoped bearer token');
 
   const login = await token(regular.username, regular.password);
   expect(login.status === 200 && login.data?.access_token && login.data?.refresh_token, 'Complete account login failed');
@@ -152,6 +166,17 @@ try {
   expect(challenge.status === 400 && challenge.data?.error === 'carenest_password_change_required'
     && challenge.data?.setup_token && !challenge.data?.access_token && !challenge.data?.refresh_token, 'Temporary password issued unrestricted credentials');
   success('temporary password yields only a verified setup capability');
+  const mobileFirst = await createUser('auth-e2e-mobile-first', true, ['UPDATE_PASSWORD']);
+  const mobileChallenge = await token(mobileFirst.username, mobileFirst.password, 'carenest-mobile-gateway');
+  expect(mobileChallenge.status === 400 && mobileChallenge.data?.error === 'carenest_password_change_required'
+    && mobileChallenge.data?.setup_token && !mobileChallenge.data?.access_token,
+  'Mobile temporary password issued a token or missed setup capability');
+  const mobileNext = password();
+  expect((await operation('password/setup', { token: mobileChallenge.data.setup_token,
+    newPassword: mobileNext, confirmPassword: mobileNext })).status === 200, 'Mobile setup capability failed'); // carenest:allow-secret — biến test
+  expect((await token(mobileFirst.username, mobileNext, 'carenest-mobile-gateway')).status === 200,
+    'Mobile new password login failed');
+  success('Mobile temporary password sets a new password without browser login');
   const next = password();
   const setup = { token: challenge.data.setup_token, newPassword: next, confirmPassword: next };
   expect((await operation('password/setup', setup, null)).status === 401, 'Anonymous setup must be denied');
@@ -284,12 +309,26 @@ try {
   }) });
   expect(refresh.status === 200 && refresh.data.refresh_token !== login.data.refresh_token, 'Refresh rotation failed');
   success('native refresh-token rotation remains active');
+  const mobileRefresh = await response(`${baseUrl}/realms/carenest/protocol/openid-connect/token`, {
+    method: 'POST', body: new URLSearchParams({ grant_type: 'refresh_token', client_id: 'carenest-mobile-gateway',
+      client_secret: mobileGatewaySecret, refresh_token: mobileLogin.data.refresh_token }), // carenest:allow-secret
+  });
+  expect(mobileRefresh.status === 200 && mobileRefresh.data.refresh_token !== mobileLogin.data.refresh_token,
+    'Mobile refresh rotation failed');
+  const mobileLogout = await response(`${baseUrl}/realms/carenest/protocol/openid-connect/logout`, {
+    method: 'POST', body: new URLSearchParams({ client_id: 'carenest-mobile-gateway',
+      client_secret: mobileGatewaySecret, refresh_token: mobileRefresh.data.refresh_token }), // carenest:allow-secret
+  });
+  expect(mobileLogout.status === 204, 'Mobile logout failed');
+  success('Mobile refresh rotates and logout revokes its session');
   const currentRealm = await admin('');
   await admin('', 'PUT', { smtpServer: { ...currentRealm.smtpServer, port: '1' } });
   expect((await operation('recovery/email', { userId: regular.id, code: '024681' })).status === 503, 'SMTP outage must report unavailable');
   success('SMTP outage is a controlled 503');
   const [gateway] = await admin('/clients?clientId=carenest-auth-gateway');
   await admin(`/clients/${gateway.id}`, 'PUT', { ...gateway, enabled: false });
+  const [mobileGateway] = await admin('/clients?clientId=carenest-mobile-gateway');
+  await admin(`/clients/${mobileGateway.id}`, 'PUT', { ...mobileGateway, enabled: false });
   expect((await operation('recovery/email', { userId: regular.id, code: '024681' })).status === 503, 'Disabled gateway still permits extension operations');
   success('disabling the gateway also closes extension operations');
   console.log(`E2E PASS ${passed}/${passed}; passwords, OTP bodies and tokens were not printed.`);
