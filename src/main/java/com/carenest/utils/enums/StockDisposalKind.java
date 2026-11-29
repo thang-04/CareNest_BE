@@ -1,6 +1,6 @@
 package com.carenest.utils.enums;
 
-/** Loại phiếu xuất kho khô: trả NCC lô còn hạn (NUT-29) hoặc xuất hủy lô hết hạn (NUT-30). */
+/** Loại phiếu xuất kho khô: trả NCC lô còn hạn (NUT-29) hoặc xuất hủy lô hết hạn/hư hỏng (NUT-30). */
 public enum StockDisposalKind {
     SUPPLIER_RETURN("XT", StockMovementType.SUPPLIER_RETURN),
     WRITE_OFF("XH", StockMovementType.WRITE_OFF);
