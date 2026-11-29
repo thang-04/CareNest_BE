@@ -50,7 +50,7 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 // Resource Server giữ Bearer API; Web gateway opt-in dùng cookie và CSRF theo ADR-0013.
 @Configuration
 @EnableMethodSecurity
-@EnableConfigurationProperties({AuthProperties.class, ClientPlatformProperties.class})
+@EnableConfigurationProperties({AuthProperties.class, MobileAuthProperties.class, ClientPlatformProperties.class})
 @RequiredArgsConstructor
 public class SecurityConfig {
 
@@ -108,6 +108,16 @@ public class SecurityConfig {
                             .permitAll();
                     if (authProperties.enabled())
                         auth.requestMatchers(authGet, authPost).permitAll();
+                    auth.requestMatchers(
+                                    PathPatternRequestMatcher.withDefaults()
+                                            .matcher(HttpMethod.POST, apiPrefix + "/mobile/auth/login"),
+                                    PathPatternRequestMatcher.withDefaults()
+                                            .matcher(HttpMethod.POST, apiPrefix + "/mobile/auth/refresh"),
+                                    PathPatternRequestMatcher.withDefaults()
+                                            .matcher(HttpMethod.POST, apiPrefix + "/mobile/auth/logout"),
+                                    PathPatternRequestMatcher.withDefaults()
+                                            .matcher(HttpMethod.POST, apiPrefix + "/mobile/auth/password/setup"))
+                            .permitAll();
                     // AUTH-21: token không còn role nào dùng được trên nền tảng của client ⇒ 403 mọi API
                     auth.anyRequest()
                             .access(AuthorizationManagers.allOf(

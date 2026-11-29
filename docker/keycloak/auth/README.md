@@ -45,6 +45,10 @@ Docker Desktop phải chạy Linux engine. E2E dùng project `carenest-auth-e2e-
 
 ## Opt-in sau khi review
 
+### Form đăng nhập Mobile (ADR-0027)
+
+Giữ public client `carenest-mobile` PKCE nguyên trạng. Cấp `KEYCLOAK_MOBILE_AUTH_GATEWAY_CLIENT_SECRET` ngẫu nhiên ít nhất 32 ký tự ở Keycloak và API (không đưa vào App); client confidential `carenest-mobile-gateway` vẫn tắt sau import. Trên môi trường test đã review, chạy `bootstrap.mjs --apply --enable --enable-mobile` với cả secret Web và Mobile để ràng buộc hai client vào flow direct grant đã kiểm; sau đó bật `CARENEST_MOBILE_AUTH_ENABLED=true` ở API. Xem preview bằng `bootstrap.mjs` trước khi apply. Tắt cờ API và client Mobile gateway để rollback; không xóa realm, tài khoản hoặc volume.
+
 Không chạy các bước dưới để thử trên DB hiện có khi chưa xem preview. Import không cập nhật realm đã tồn tại.
 
 1. Build provider/image như trên; `node docker/keycloak/auth/prepare.mjs` tạo realm dẫn xuất trong thư mục generated bị ignore, không sửa bản import chuẩn.

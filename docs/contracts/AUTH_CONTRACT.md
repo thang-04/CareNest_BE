@@ -4,7 +4,7 @@
 
 ## Cơ chế (đã chốt)
 
-Web React dùng gateway opt-in theo ADR-0013 (`docs/decisions/ADR-0013-react-auth-gateway.md`). Backend Phase 2 đã có source API/session/OTP; xem trạng thái kiểm chứng trong plan. Tích hợp FE thuộc Phase 3: source gateway FE đã có trên FE `dev` (`8896d90`) nhưng mặc định `VITE_AUTH_MODE=mock`; bật `VITE_AUTH_MODE=gateway` để dùng gateway. Đối chiếu `docs/quality/reports/2026-10-22-auth-fe-integration-gap.md` (một số dòng về FE `dev` đã cũ). Mobile và Web legacy tiếp tục PKCE. Hướng dẫn extension: `docker/keycloak/auth/README.md`.
+Web React dùng gateway opt-in theo ADR-0013 (`docs/decisions/ADR-0013-react-auth-gateway.md`). Backend Phase 2 đã có source API/session/OTP; xem trạng thái kiểm chứng trong plan. Tích hợp FE thuộc Phase 3: source gateway FE đã có trên FE `dev` (`8896d90`) nhưng mặc định `VITE_AUTH_MODE=mock`; bật `VITE_AUTH_MODE=gateway` để dùng gateway. Đối chiếu `docs/quality/reports/2026-10-22-auth-fe-integration-gap.md` (một số dòng về FE `dev` đã cũ). Mobile có thêm gateway opt-in theo ADR-0027; bản PKCE cũ vẫn hoạt động khi chuyển đổi. Hướng dẫn extension: `docker/keycloak/auth/README.md`.
 
 - **Keycloak** (realm `carenest`) xác minh mật khẩu và phát token. Mobile/Web legacy dùng **OAuth2 Authorization Code + PKCE (S256)**; gateway React nhận mật khẩu tại backend qua confidential client riêng, không đưa client secret ra browser.
 - Client gửi `Authorization: Bearer <access_token>` cho mọi API (trừ `/actuator/health`, Swagger).
@@ -19,8 +19,23 @@ Web React dùng gateway opt-in theo ADR-0013 (`docs/decisions/ADR-0013-react-aut
 | --- | --- | --- | --- |
 | `carenest-web` | CareNest_FE | public + PKCE | `${CARENEST_WEB_ORIGIN}/*` |
 | `carenest-mobile` | CareNest_APP | public + PKCE | `${CARENEST_MOBILE_REDIRECT_URI}` (mặc định `carenest://oauth/callback`) |
+| `carenest-mobile-gateway` | BE xác thực cho form Mobile | confidential + Direct Grant, disabled mặc định | không có redirect |
 
 Endpoint OIDC lấy từ discovery: `{KEYCLOAK_HOSTNAME}/realms/carenest/.well-known/openid-configuration`.
+
+## API Mobile auth gateway (opt-in, ADR-0027)
+
+`CARENEST_MOBILE_AUTH_ENABLED=false` mặc định. Chỉ bật sau khi Keycloak client `carenest-mobile-gateway` được bootstrap với secret riêng và flow direct grant có checkpoint `carenest-setup-required`. `KEYCLOAK_MOBILE_AUTH_GATEWAY_CLIENT_SECRET` chỉ ở BE/Keycloak, không đóng gói vào App. Mobile gửi JSON qua HTTPS, không gửi cookie/CSRF; các response có `Cache-Control: no-store`, dạng `{code,errorCode,desc,data}`. Endpoint không dùng Bearer để đăng nhập/refresh/logout; API nghiệp vụ vẫn dùng Bearer. Token có `azp=carenest-mobile-gateway`, `aud=carenest-api`; BE lọc role Mobile theo AUTH-21.
+
+| Method/path (sau API prefix) | Request | Response `data` |
+| --- | --- | --- |
+| POST `/mobile/auth/login` | `{identifier,password}` | 200 `{accessToken,refreshToken,expiresAt,passwordChangeRequired:false,account}`; `identifier` là SĐT hoặc email/tên đăng nhập cũ |
+| POST `/mobile/auth/login` khi mật khẩu tạm đã xác minh | như trên | 428/1010 `{expiresAt,passwordChangeRequired:true,changeToken}`; không có access/refresh token |
+| POST `/mobile/auth/password/setup` | `{changeToken,newPassword,confirmPassword}` | 200; token một lần, hết hạn sau tối đa 10 phút; sau đó người dùng đăng nhập lại |
+| POST `/mobile/auth/refresh` | `{refreshToken}` | 200 `{accessToken,refreshToken,expiresAt,passwordChangeRequired:false,account}`; refresh token xoay vòng, thay token cũ trong secure storage |
+| POST `/mobile/auth/logout` | `{refreshToken}` | 200; thu hồi phiên Keycloak khi có thể và xóa token trên App |
+
+Sai tài khoản/mật khẩu trả 401/1001 chung, phiên refresh hết hạn trả 401/1002, tài khoản không dùng App trả 403/1101, tài khoản inactive trả 403/1015, Keycloak/config lỗi trả 503/1013. App không log password/token và chỉ giữ refresh token trong secure storage; access token ở bộ nhớ. Gateway Web `/auth/**` và takeover một phiên Web không áp dụng cho Mobile. Bản App PKCE cũ vẫn dùng `carenest-mobile` trong giai đoạn chuyển, không bật Direct Grant cho public client.
 
 ## API React auth gateway (opt-in, Phase 2)
 
@@ -271,7 +286,7 @@ Chỉ áp dụng khi `CARENEST_SMS_PROVIDER` là nhà cung cấp thật (vd. `te
 
 | Method + path | Body | `data` |
 | --- | --- | --- |
-| `POST /parent-activation` (công khai, không Bearer/cookie/CSRF — App) | `{ "phone", "code" (6 số), "newPassword", "confirmPassword" }` (mật khẩu 8–128) | `{ username }` ⇒ App đăng nhập PKCE bằng tên này + mật khẩu mới |
+| `POST /parent-activation` (công khai, không Bearer/cookie/CSRF — App) | `{ "phone", "code" (6 số), "newPassword", "confirmPassword" }` (mật khẩu 8–128) | `{ username }` ⇒ App về form đăng nhập đã điền SĐT; người dùng nhập mật khẩu mới |
 | `POST /parent-accounts/{userId}/activation-code` (`PARENT_ACCOUNT_MANAGE`, phạm vi như trên) | — | `{ userId, username, smsStatus, expiresAt, activationCode }` — `activationCode` chỉ có khi không gửi được SMS thật (cổng giả hoặc `FAILED`) để in phiếu; mã cũ mất hiệu lực |
 
 | Tình huống | HTTP / `errorCode` |
@@ -298,7 +313,7 @@ Quyền xem (`AccountPhotoAccessPolicy`): Admin/HT xem mọi nhân sự; PHT/GV/
 
 Cần thống nhất và làm ở `CareNest_FE` / `CareNest_APP` (cập nhật `FE:docs/integration/AUTH_FLOW.md`, `APP:docs/integration/AUTH_FLOW.md`, `BACKEND_INTEGRATION.md` của từng repo):
 
-- Web Phase 3: ghép các màn hình login/forgot-password/verify-otp/reset-password/change-password và AuthContext/HTTP client vào gateway phía trên. Public client `carenest-web` vẫn giữ PKCE cho legacy; Mobile `carenest-mobile` tiếp tục public + PKCE S256, cùng issuer/audience.
+- Web Phase 3: ghép các màn hình login/forgot-password/verify-otp/reset-password/change-password và AuthContext/HTTP client vào gateway phía trên. Public client `carenest-web` vẫn giữ PKCE cho legacy; Mobile form mới dùng gateway riêng, client public `carenest-mobile` vẫn giữ PKCE để khôi phục phiên cũ trong giai đoạn chuyển.
 - Gửi `Authorization: Bearer <access token>` cho mọi `{API_PREFIX}/**`; refresh: Web gateway gọi `POST /auth/refresh` (cookie + `withCredentials`), PKCE tự refresh với Keycloak; 401 ⇒ refresh 1 lần rồi gọi lại, thất bại ⇒ về đăng nhập.
 - 403 `ACCOUNT_NOT_PROVISIONED` / `ACCOUNT_INACTIVE` ⇒ báo liên hệ nhà trường, không retry. Thiếu/sai CSRF và chặn role Web cùng trả 403 `FORBIDDEN` 1101 (chốt 30/10/2026, không thêm mã riêng) ⇒ POST `/auth/**` nhận 403 1101 thì gọi lại `GET /auth/csrf` rồi gửi lại **1 lần**; vẫn 403 1101 ở login, đổi mật khẩu lần đầu hoặc refresh ⇒ tài khoản bếp/phụ huynh, báo dùng ứng dụng di động (AUTH-21). 403 khác ⇒ báo không có quyền. 503 `AUTH_SERVICE_UNAVAILABLE` ⇒ báo thử lại sau. Phân biệt bằng `errorCode` (không so `desc`, `desc` là câu tiếng Việt từ 27/10/2026 — `docs/contracts/ERROR_CONTRACT.md`).
 - Role theo nền tảng (ADR-0022): token Web (`carenest-auth-gateway`, `carenest-web`) chỉ mang ADMIN/PRINCIPAL/VICE_PRINCIPAL/TEACHER; token App (`carenest-mobile`) chỉ TEACHER/KITCHEN_STAFF/PARENT. GV kiêm phụ huynh: Web `/accounts/me` trả `roles=[TEACHER]`, `childIds=[]`; App trả cả hai ⇒ App hiện chuyển chế độ khi có PARENT và `childIds` không rỗng. Chế độ đang chọn chỉ để dựng giao diện, không gửi lên BE. Token `carenest-dev` chỉ chạy ở profile `dev`.

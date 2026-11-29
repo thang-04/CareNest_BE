@@ -8,7 +8,7 @@ File sinh tự động từ `BE:docs/api/openapi.yaml`, không sửa tay. Sinh l
 
 Nguồn: repo CareNest_BE (bản đang làm việc)
 
-Tổng: 462 endpoint.
+Tổng: 466 endpoint.
 
 ```text
 GET /accounts · src/main/java/com/carenest/controller/account/AccountController.java#searchAccounts
@@ -330,6 +330,10 @@ GET /meal-counts · src/main/java/com/carenest/controller/meals/MealCountControl
 POST /meal-counts/{mealCountId}/confirm · src/main/java/com/carenest/controller/meals/MealCountController.java#confirm
 POST /meal-counts/adjustments · src/main/java/com/carenest/controller/meals/MealCountController.java#adjust
 GET /meal-counts/class · src/main/java/com/carenest/controller/meals/MealCountController.java#getClassMealCount
+POST /mobile/auth/login · src/main/java/com/carenest/controller/account/MobileAuthController.java#mobileAuthLogin
+POST /mobile/auth/logout · src/main/java/com/carenest/controller/account/MobileAuthController.java#mobileAuthLogout
+POST /mobile/auth/password/setup · src/main/java/com/carenest/controller/account/MobileAuthController.java#mobileAuthSetupPassword
+POST /mobile/auth/refresh · src/main/java/com/carenest/controller/account/MobileAuthController.java#mobileAuthRefresh
 GET /notification-rules · src/main/java/com/carenest/controller/notification/NotificationRuleController.java#listRules
 PUT /notification-rules/{type} · src/main/java/com/carenest/controller/notification/NotificationRuleController.java#updateRule
 GET /nutrition/age-group-configs · src/main/java/com/carenest/controller/meals/AgeGroupMealConfigController.java#getEffectiveConfigs
