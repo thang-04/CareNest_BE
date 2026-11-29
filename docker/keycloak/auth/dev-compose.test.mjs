@@ -56,6 +56,6 @@ test('dev api uses dev port, dev database and dev keycloak', async () => {
     'https://dev.carenest.edu.vn',
     'https://app-dev.carenest.edu.vn',
   ]);
-  assert.equal(env.CARENEST_MOBILE_CLIENT_IDS, 'carenest-mobile,carenest-pwa');
+  assert.equal(env.CARENEST_MOBILE_CLIENT_IDS, 'carenest-mobile,carenest-pwa,carenest-mobile-gateway');
   assert.equal(env.CARENEST_AUTH_WEB_ORIGIN, 'https://dev.carenest.edu.vn');
 });
