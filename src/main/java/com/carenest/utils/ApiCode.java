@@ -1073,6 +1073,10 @@ public enum ApiCode {
     // EDU-97: REVIEW quá hạn phải được Hiệu trưởng mở lại trước khi xử lý tiếp.
     EDU_REVIEW_DEADLINE_PASSED(7412, HttpStatus.CONFLICT, "Đã quá hạn duyệt, cần Hiệu trưởng mở lại hạn"),
     THEME_EVALUATION_NO_GOALS(7414, HttpStatus.CONFLICT, "Chủ đề chưa có mục tiêu, chưa xác nhận được"),
+    // EDU-118: giáo án ngày mới cần kế hoạch giáo dục chủ đề của học kỳ đã ban hành
+    DAY_PLAN_SEMESTER_NOT_RELEASED(
+            7415, HttpStatus.CONFLICT, "Kế hoạch giáo dục chủ đề của học kỳ {0} chưa được duyệt"),
+    THEME_SEMESTER_UNKNOWN(7416, HttpStatus.CONFLICT, "Chưa xác định được học kỳ của chủ đề"),
 
     // ========== 80xx AI & TỆP ==========
     AI_SERVICE_UNAVAILABLE(8001, HttpStatus.SERVICE_UNAVAILABLE, "Trợ lý AI đang không khả dụng, vui lòng thử lại sau"),

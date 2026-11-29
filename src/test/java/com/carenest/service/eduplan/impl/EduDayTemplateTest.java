@@ -17,7 +17,7 @@ class EduDayTemplateTest {
     }
 
     @Test
-    void weekGocRowIsBuiltFromCornerTable() {
+    void legacyCornerTableNoLongerOverwritesGocRow() {
         ObjectNode week = json("""
                 {"grid":{"goc":{"allWeek":false,"common":"tự gõ","days":["a","","","",""]}},
                  "corners":[{"id":"c1","name":" Góc phân vai ","content":"Bán hàng"},
@@ -27,9 +27,10 @@ class EduDayTemplateTest {
 
         EduDayTemplate.normalizeWeek(week);
 
-        assertThat(week.path("grid").path("goc").path("allWeek").asBoolean()).isTrue();
-        assertThat(week.path("grid").path("goc").path("common").asString())
-                .isEqualTo("Góc phân vai: Bán hàng\nGóc xây dựng");
+        // EDU-119: dòng Góc soạn trực tiếp như ngoài trời/chiều; bảng góc cũ giữ nguyên, không sinh lại dòng
+        assertThat(week.path("grid").path("goc").path("allWeek").asBoolean()).isFalse();
+        assertThat(week.path("grid").path("goc").path("days").get(0).asString()).isEqualTo("a");
+        assertThat(week.path("corners")).hasSize(3);
     }
 
     @Test
