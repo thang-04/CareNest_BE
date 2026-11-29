@@ -43,12 +43,25 @@ class EduAiServiceImplTest {
             mock(com.carenest.service.eduplan.EduCurriculumService.class);
     private final com.carenest.service.eduplan.impl.rag.EduRagRetriever rag =
             mock(com.carenest.service.eduplan.impl.rag.EduRagRetriever.class);
+    private final com.carenest.service.eduplan.EduPreviousYearContentService previous =
+            mock(com.carenest.service.eduplan.EduPreviousYearContentService.class);
+    private final com.carenest.integration.ai.EmbeddingClient embedding =
+            mock(com.carenest.integration.ai.EmbeddingClient.class);
     private final CurrentUser user = mock(CurrentUser.class);
+    private final com.carenest.service.organization.ClassChildNameLookup childNames =
+            mock(com.carenest.service.organization.ClassChildNameLookup.class);
     private EduAiServiceImpl service;
 
     @BeforeEach
     void setUp() {
-        service = new EduAiServiceImpl(ai, new ObjectMapper(), config, docs, plans, curriculum, rag);
+        ObjectMapper mapper = new ObjectMapper();
+        var matcher = new com.carenest.service.eduplan.impl.match.EduGoalContentMatcher(
+                curriculum,
+                previous,
+                rag,
+                new com.carenest.service.eduplan.impl.match.EduCandidateRanker(embedding),
+                mapper);
+        service = new EduAiServiceImpl(ai, mapper, config, docs, plans, rag, matcher, childNames);
         when(ai.isAvailable(any())).thenReturn(true);
         when(user.userId()).thenReturn(7L);
     }
@@ -78,8 +91,8 @@ class EduAiServiceImplTest {
             AiRequest req = inv.getArgument(0);
             assertThat(req.userPrompt()).contains("[WEB-1] Đề tài: Bật xa");
             return new AiRawResult(
-                    "{\"items\":[{\"goalId\":\"1\",\"slot\":\"hoc\",\"name\":\"Bật xa\",\"from\":\"WEB-1\"},"
-                            + "{\"goalId\":\"2\",\"slot\":\"hoc\",\"name\":\"Bịa\",\"from\":\"WEB-9\"}]}",
+                    "{\"items\":[{\"goalId\":\"1\",\"slot\":\"hoc\",\"name\":\"Bật xa\",\"lines\":[0],\"from\":\"WEB-1\"},"
+                            + "{\"goalId\":\"2\",\"slot\":\"hoc\",\"name\":\"Bịa\",\"lines\":[0],\"from\":\"WEB-9\"}]}",
                     "t",
                     "t",
                     "t",
@@ -92,8 +105,8 @@ class EduAiServiceImplTest {
                 new EduAiRequest.Activities(
                         "Gia đình",
                         List.of(
-                                new EduAiRequest.Goal("1", 1, "MT1", List.of()),
-                                new EduAiRequest.Goal("2", 2, "MT2", null))));
+                                new EduAiRequest.Goal("1", 1, "MT1", List.of("Bật xa", "Chạy")),
+                                new EduAiRequest.Goal("2", 2, "MT2", List.of("Đọc thơ")))));
         assertThat(out).hasSize(1);
         assertThat(out.getFirst().ref().id()).isEqualTo("WEB-1");
         assertThat(out.getFirst().ref().title()).isEqualTo("Đề tài: Bật xa");
@@ -143,25 +156,36 @@ class EduAiServiceImplTest {
     }
 
     @Test
-    void activitiesDropUnknownGoalsSlotsAndDuplicates() {
+    @DisplayName("EDU-114: bỏ MT/loại giờ/dòng lạ, mỗi dòng chỉ một hoạt động, được gộp dòng; MT trống bỏ qua")
+    void activitiesFollowContentLines() {
         EduConfigResponse cfg = mock(EduConfigResponse.class);
         when(cfg.weekRows())
                 .thenReturn(List.of(new EduConfigResponse.WeekRow("hoc", "Hoạt động học", false, false, null)));
         when(config.getEduConfig()).thenReturn(cfg);
         aiReturns("""
-                {"items":[{"goalId":"1","slot":"hoc","name":"Thơ: Bé tới trường"},
-                {"goalId":"1","slot":"hoc","name":"Lặp lại"},
-                {"goalId":"99","slot":"hoc","name":"MT lạ"},
-                {"goalId":"2","slot":"bay","name":"Loại giờ lạ"}]}""");
+                {"items":[{"goalId":"1","slot":"hoc","name":"Gộp","lines":[0,1,7]},
+                {"goalId":"1","slot":"hoc","name":"Trùng dòng","lines":[1]},
+                {"goalId":"1","slot":"hoc","name":"Không dòng"},
+                {"goalId":"99","slot":"hoc","name":"MT lạ","lines":[0]},
+                {"goalId":"3","slot":"hoc","name":"MT trống","lines":[0]},
+                {"goalId":"2","slot":"bay","name":"Loại giờ lạ","lines":[0]}]}""");
         var out = service.suggestActivities(
                 user,
                 new EduAiRequest.Activities(
                         "Trường mầm non",
                         List.of(
-                                new EduAiRequest.Goal("1", 1, "MT1", List.of()),
-                                new EduAiRequest.Goal("2", 2, "MT2", null))));
-        assertThat(out).hasSize(1);
-        assertThat(out.getFirst().goalId()).isEqualTo("1");
+                                new EduAiRequest.Goal("1", 1, "MT1", List.of("Hát", "Vỗ tay")),
+                                new EduAiRequest.Goal("2", 2, "MT2", List.of("Đọc thơ")),
+                                new EduAiRequest.Goal("3", 3, "MT3", List.of()))));
+        assertThat(out).extracting(EduAiResponse.Activity::name).containsExactly("Gộp");
+        assertThat(out.getFirst().lines()).containsExactly(0, 1);
+        org.mockito.ArgumentCaptor<AiRequest> request = org.mockito.ArgumentCaptor.forClass(AiRequest.class);
+        verify(ai).complete(request.capture());
+        assertThat(request.getValue().userPrompt()).contains("[1] Vỗ tay").doesNotContain("MT3");
+        // Một lượt tìm tham khảo cho mỗi dòng nội dung
+        verify(rag, org.mockito.Mockito.times(3))
+                .retrieve(
+                        any(), any(), org.mockito.ArgumentMatchers.anyInt(), org.mockito.ArgumentMatchers.anyDouble());
     }
 
     @Test
@@ -295,35 +319,118 @@ class EduAiServiceImplTest {
     }
 
     @Test
-    void annualKeepsOnlyEmptyGoalsAndUsesCatalogText() {
+    @DisplayName("EDU-106: nút chung chỉ mục tiêu trống, chữ lấy từ nguồn, lọc key/điểm/căn cứ/trùng")
+    void annualKeepsOnlyEmptyGoalsAndUsesSourceText() {
         annual(true);
         aiReturns("""
-                {"matches":[{"goalId":10,"curriculumContentId":20,"from":"hát đúng","text":"CHỮ BỊA"},
-                {"goalId":11,"curriculumContentId":21,"from":"đọc thơ"},
-                {"goalId":12,"curriculumContentId":20,"from":"hát"},
-                {"goalId":10,"curriculumContentId":22,"from":"hát"},
-                {"goalId":99,"curriculumContentId":20,"from":"hát"},
-                {"goalId":10,"curriculumContentId":20,"from":"hát"},
-                {"goalId":11,"curriculumContentId":20,"from":"không nằm trong mục tiêu"}]}
+                {"matches":[{"goalId":10,"key":"C20","score":3,"from":"hát đúng","text":"CHỮ BỊA"},
+                {"goalId":11,"key":"C21","score":2,"from":"đọc  thơ"},
+                {"goalId":12,"key":"C20","score":3,"from":"hát"},
+                {"goalId":10,"key":"C22","score":3,"from":"hát"},
+                {"goalId":99,"key":"C20","score":3,"from":"hát"},
+                {"goalId":10,"key":"C20","score":3,"from":"hát"},
+                {"goalId":11,"key":"C20","score":3,"from":"không nằm trong mục tiêu"},
+                {"goalId":11,"key":"C20","score":1,"from":"đọc thơ"}],
+                "written":[{"goalId":10,"text":"Hát theo nhạc","from":"hát"}]}
                 """);
-        var out = service.matchGoalContents(user, 9L);
-        assertThat(out.matches()).hasSize(2);
+        var out = service.matchGoalContents(user, 9L, null);
         assertThat(out.matches()).extracting("text").containsExactly("Hát đúng giai điệu", "Đọc thơ, ca dao");
+        assertThat(out.matches()).extracting("source").containsOnly("CURRICULUM_C");
         org.mockito.ArgumentCaptor<AiRequest> request = org.mockito.ArgumentCaptor.forClass(AiRequest.class);
         verify(ai).complete(request.capture());
         assertThat(request.getValue().task()).isEqualTo(AiTask.EDU_MATCH);
-        assertThat(request.getValue().userPrompt()).doesNotContain("Đã có", "Khác lĩnh vực");
+        assertThat(request.getValue().userPrompt()).doesNotContain("Đã có", "Khác lĩnh vực", "\"goalId\":12");
+    }
+
+    @Test
+    @DisplayName("EDU-106: nút từng mục tiêu nhận mục tiêu đã có nội dung, không gợi ý lại câu đang có")
+    void annualSingleGoalIncludesGoalWithContents() {
+        annual(true);
+        when(curriculum.getContents(5L))
+                .thenReturn(List.of(catalog(20L, 100L, "Hát đúng giai điệu"), catalog(23L, 100L, "Đã có")));
+        aiReturns("{\"matches\":[{\"goalId\":12,\"key\":\"C20\",\"score\":3,\"from\":\"hát\"},"
+                + "{\"goalId\":12,\"key\":\"C23\",\"score\":3,\"from\":\"hát\"}]}");
+        var out = service.matchGoalContents(user, 9L, new EduAiRequest.GoalContents(12L, null));
+        assertThat(out.matches())
+                .extracting("goalId", "text")
+                .containsExactly(org.assertj.core.groups.Tuple.tuple(12L, "Hát đúng giai điệu"));
+        org.mockito.ArgumentCaptor<AiRequest> request = org.mockito.ArgumentCaptor.forClass(AiRequest.class);
+        verify(ai).complete(request.capture());
+        assertThat(request.getValue().userPrompt()).contains("\"goalId\":12").doesNotContain("\"goalId\":10", "C23");
+        assertThatThrownBy(() -> service.matchGoalContents(user, 9L, new EduAiRequest.GoalContents(77L, null)))
+                .extracting("apiCode")
+                .isEqualTo(ApiCode.BAD_REQUEST);
+    }
+
+    @Test
+    @DisplayName("EDU-106: nguồn mục D, năm trước, RAG; AI tự viết chỉ khi không chọn được ứng viên")
+    void annualUsesAllSourcesAndWritesOnlyWhenNothingFits() {
+        annual(true);
+        when(curriculum.getContents(5L)).thenReturn(List.of());
+        when(curriculum.getGoals(5L))
+                .thenReturn(List.of(new com.carenest.dto.eduplan.CurriculumGoalResponse(
+                        40L, 1L, 100L, "", null, "", null, "", "", "", "", "", 1, List.of("Hát cùng cô"))));
+        when(previous.previousYearContents(any(), any()))
+                .thenReturn(List.of(new com.carenest.service.eduplan.EduPreviousYearContentService.PreviousContent(
+                        100L, "g", "Hát dân ca")));
+        when(rag.active(any()))
+                .thenReturn(List.of(new com.carenest.service.eduplan.impl.rag.EduRagRetriever.Hit(
+                        "MT-1", "mt", "SEED", "YCCĐ A1: Trẻ hát\nNội dung: hát theo nhịp; vỗ tay", 0, null)));
+        aiReturns("""
+                {"matches":[{"goalId":10,"key":"D40_0","score":3,"from":"hát"},
+                {"goalId":10,"key":"Y0","score":2,"from":"hát"},
+                {"goalId":10,"key":"RMT-1_0","score":3,"from":"giai điệu"}],
+                "written":[{"goalId":11,"text":"đọc thơ theo cô","from":"đọc thơ"},
+                {"goalId":11,"text":"Bịa căn cứ","from":"không có"},
+                {"goalId":11,"text":"đọc thơ theo cô.","from":"đọc thơ"}]}
+                """);
+        var out = service.matchGoalContents(user, 9L, null);
+        assertThat(out.matches())
+                .extracting("goalId", "text", "source")
+                .containsExactly(
+                        org.assertj.core.groups.Tuple.tuple(10L, "Hát cùng cô", "CURRICULUM_D"),
+                        org.assertj.core.groups.Tuple.tuple(10L, "Hát theo nhịp.", "RAG"),
+                        org.assertj.core.groups.Tuple.tuple(10L, "Hát dân ca", "PREVIOUS_YEAR"),
+                        org.assertj.core.groups.Tuple.tuple(11L, "Đọc thơ theo cô.", "AI"));
+        assertThat(out.matches().get(1).ref().id()).isEqualTo("MT-1");
+    }
+
+    @Test
+    @DisplayName("EDU-106: tối đa 3 câu mỗi mục tiêu theo điểm cao; câu đã gợi ý không đưa lại cho AI")
+    void annualCapsAtThreeAndSkipsShownLines() {
+        annual(true);
+        when(curriculum.getContents(5L))
+                .thenReturn(List.of(
+                        catalog(20L, 100L, "Hát một"),
+                        catalog(21L, 100L, "Hát hai"),
+                        catalog(22L, 100L, "Hát ba"),
+                        catalog(23L, 100L, "Hát bốn"),
+                        catalog(24L, 100L, "Hát đã gợi ý")));
+        aiReturns("""
+                {"matches":[{"goalId":10,"key":"C20","score":2,"from":"hát"},
+                {"goalId":10,"key":"C21","score":3,"from":"hát"},
+                {"goalId":10,"key":"C22","score":2,"from":"hát"},
+                {"goalId":10,"key":"C23","score":3,"from":"hát"},
+                {"goalId":10,"key":"C24","score":3,"from":"hát"}]}""");
+        var out = service.matchGoalContents(
+                user, 9L, new EduAiRequest.GoalContents(10L, java.util.Map.of(10L, List.of("Hát đã gợi ý"))));
+        assertThat(out.matches()).extracting("text").containsExactly("Hát hai", "Hát bốn", "Hát một");
+        org.mockito.ArgumentCaptor<AiRequest> request = org.mockito.ArgumentCaptor.forClass(AiRequest.class);
+        verify(ai).complete(request.capture());
+        assertThat(request.getValue().userPrompt())
+                .contains("\"limit\":3", "\"current\":[\"Hát đã gợi ý\"]")
+                .doesNotContain("C24");
     }
 
     @Test
     void annualDeniedBeforeCatalogAndAiForWrongLevelOrNoEdit() {
         var p = annual(false);
-        assertThatThrownBy(() -> service.matchGoalContents(user, 9L))
+        assertThatThrownBy(() -> service.matchGoalContents(user, 9L, null))
                 .extracting("apiCode")
                 .isEqualTo(ApiCode.YEAR_PLAN_EDIT_FORBIDDEN);
         when(p.canEditCurriculum()).thenReturn(true);
         when(p.planLevel()).thenReturn(EduPlanLevel.TEAM);
-        assertThatThrownBy(() -> service.matchGoalContents(user, 9L))
+        assertThatThrownBy(() -> service.matchGoalContents(user, 9L, null))
                 .extracting("apiCode")
                 .isEqualTo(ApiCode.YEAR_PLAN_EDIT_FORBIDDEN);
         verify(curriculum, never()).getContents(any());
@@ -331,10 +438,10 @@ class EduAiServiceImplTest {
     }
 
     @Test
-    void annualNoCandidatesReturnsEmptyWithoutAi() {
-        annual(true);
-        when(curriculum.getContents(5L)).thenReturn(List.of());
-        assertThat(service.matchGoalContents(user, 9L).matches()).isEmpty();
+    void annualNoEmptyGoalReturnsEmptyWithoutAi() {
+        var p = annual(true);
+        when(p.domains()).thenReturn(List.of());
+        assertThat(service.matchGoalContents(user, 9L, null).matches()).isEmpty();
         verify(ai, never()).complete(any());
     }
 
@@ -342,16 +449,16 @@ class EduAiServiceImplTest {
     void annualAiOffTimeoutAndBrokenJsonRetainExistingErrors() {
         annual(true);
         when(ai.isAvailable(AiTask.EDU_MATCH)).thenReturn(false);
-        assertThatThrownBy(() -> service.matchGoalContents(user, 9L))
+        assertThatThrownBy(() -> service.matchGoalContents(user, 9L, null))
                 .extracting("apiCode")
                 .isEqualTo(ApiCode.AI_SERVICE_UNAVAILABLE);
         when(ai.isAvailable(AiTask.EDU_MATCH)).thenReturn(true);
         aiReturns("not json");
-        assertThatThrownBy(() -> service.matchGoalContents(user, 9L))
+        assertThatThrownBy(() -> service.matchGoalContents(user, 9L, null))
                 .extracting("apiCode")
                 .isEqualTo(ApiCode.AI_SERVICE_UNAVAILABLE);
         when(ai.complete(any())).thenThrow(new AiClientException(AiErrorReason.TIMEOUT, "slow", null));
-        assertThatThrownBy(() -> service.matchGoalContents(user, 9L))
+        assertThatThrownBy(() -> service.matchGoalContents(user, 9L, null))
                 .extracting("apiCode")
                 .isEqualTo(ApiCode.AI_TIMEOUT);
     }
@@ -368,7 +475,7 @@ class EduAiServiceImplTest {
             AiRequest r = inv.getArgument(0);
             if (r.userPrompt().contains("Toán")) throw new AiClientException(AiErrorReason.TIMEOUT, "slow", null);
             return new AiRawResult(
-                    "{\"matches\":[{\"goalId\":10,\"curriculumContentId\":20,\"from\":\"hát\"}]}",
+                    "{\"matches\":[{\"goalId\":10,\"key\":\"C20\",\"score\":3,\"from\":\"hát\"}]}",
                     "t",
                     "t",
                     "t",
@@ -376,9 +483,49 @@ class EduAiServiceImplTest {
                     0,
                     0);
         });
-        var out = service.matchGoalContents(user, 9L);
+        var out = service.matchGoalContents(user, 9L, null);
         assertThat(out.matches()).hasSize(1);
         assertThat(out.failedDomains()).extracting("domainId").containsExactly(200L);
+    }
+
+    private EduAiRequest.ClassContents classAsk(String situation, Integer lineIndex) {
+        return new EduAiRequest.ClassContents(
+                3L, 9L, situation, List.of(new EduAiRequest.ClassGoal(10L, List.of("Hát cũ", "Vỗ tay"), lineIndex)));
+    }
+
+    @Test
+    @DisplayName("EDU-115: có tình hình lớp thì AI viết lại, che tên trẻ trước khi gửi, một dòng thay đúng một câu")
+    void rewriteClassContentsMasksNamesAndKeepsOneLine() {
+        annual(true);
+        when(childNames.childNames(any(), any())).thenReturn(List.of("Nguyễn Gia An"));
+        aiReturns("""
+                {"matches":[],"written":[{"goalId":10,"text":"hát cùng bạn","from":"hát"},
+                {"goalId":10,"text":"hát theo cô","from":"hát"}]}
+                """);
+        var out = service.rewriteClassContents(user, classAsk("Gia An còn nhút nhát", 1));
+        assertThat(out.matches())
+                .extracting("text", "source")
+                .containsExactly(org.assertj.core.groups.Tuple.tuple("Hát cùng bạn.", "AI"));
+        verify(docs).requireThemeAuthor(user, 3L);
+        org.mockito.ArgumentCaptor<AiRequest> request = org.mockito.ArgumentCaptor.forClass(AiRequest.class);
+        verify(ai).complete(request.capture());
+        assertThat(request.getValue().systemPrompt()).contains("VIẾT LẠI");
+        assertThat(request.getValue().userPrompt())
+                .contains("trẻ còn nhút nhát", "\"current\":[\"Vỗ tay\"]", "\"limit\":1")
+                .doesNotContain("Gia An");
+    }
+
+    @Test
+    @DisplayName("EDU-115: bỏ trống tình hình lớp thì chọn lại theo luồng ghép; dòng ngoài phạm vi bị từ chối")
+    void rewriteClassContentsWithoutSituationUsesSources() {
+        annual(true);
+        aiReturns("{\"matches\":[{\"goalId\":10,\"key\":\"C20\",\"score\":3,\"from\":\"hát\"}]}");
+        var out = service.rewriteClassContents(user, classAsk(" ", null));
+        assertThat(out.matches()).extracting("source").containsExactly("CURRICULUM_C");
+        verify(childNames, never()).childNames(any(), any());
+        assertThatThrownBy(() -> service.rewriteClassContents(user, classAsk(null, 5)))
+                .extracting("apiCode")
+                .isEqualTo(ApiCode.BAD_REQUEST);
     }
 
     private EduAiRequest.ThemeContentMap asks() {

@@ -2,8 +2,11 @@ package com.carenest.service.account.impl;
 
 import com.carenest.dto.account.MyAccountResponse;
 import com.carenest.dto.account.MyAssignmentResponse;
+import com.carenest.dto.account.UpdateMyProfileRequest;
+import com.carenest.dto.common.FieldErrorResponse;
 import com.carenest.dto.organization.StaffAssignmentSummaryResponse;
 import com.carenest.entity.account.UserAccount;
+import com.carenest.exception.GlobalException;
 import com.carenest.repository.account.UserAccountRepository;
 import com.carenest.security.CurrentUser;
 import com.carenest.service.account.AccountService;
@@ -11,6 +14,7 @@ import com.carenest.service.child.EnrollmentService;
 import com.carenest.service.child.GuardianChildLinkService;
 import com.carenest.service.organization.SchoolStructureService;
 import com.carenest.service.organization.StaffAssignmentService;
+import com.carenest.utils.ApiCode;
 import com.carenest.utils.enums.CareNestRole;
 import com.carenest.utils.enums.StaffRole;
 import com.carenest.utils.enums.UserStatus;
@@ -26,6 +30,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
 
 @Slf4j
 @Service
@@ -90,9 +95,41 @@ public class AccountServiceImpl implements AccountService {
                     // Phụ huynh đăng nhập App lần đầu phải tải ảnh chân dung để GV đối chiếu khi trả trẻ
                     currentUser.hasRole(CareNestRole.PARENT) && !photoUploaded,
                     currentUser.pinnedCampusIds(),
-                    stored == null ? null : stored.getPasswordChangedAt());
+                    stored == null ? null : stored.getPasswordChangedAt(),
+                    stored == null ? null : stored.getDateOfBirth(),
+                    stored == null ? null : stored.getGender(),
+                    stored == null ? null : stored.getAddress());
             log.info("{}|END", logPrefix);
             return account;
+        } catch (RuntimeException ex) {
+            log.warn("{}|ERROR|type={}", logPrefix, ex.getClass().getSimpleName());
+            throw ex;
+        }
+    }
+
+    @Override
+    @Transactional
+    public MyAccountResponse updateMyProfile(CurrentUser currentUser, UpdateMyProfileRequest request) {
+        String logPrefix = LOG_PREFIX + "|updateMyProfile|userId=" + currentUser.userId();
+        log.info("{}|START", logPrefix);
+        try {
+            // Ngày sinh theo đồng hồ hệ thống (dev clock), không dùng @PastOrPresent vì annotation đọc giờ máy chủ
+            if (request.dateOfBirth() != null && request.dateOfBirth().isAfter(LocalDate.now(clock))) {
+                throw GlobalException.withFieldErrors(
+                        ApiCode.INVALID_REQUEST_DATA,
+                        List.of(new FieldErrorResponse("dateOfBirth", "Ngày sinh không được sau hôm nay")));
+            }
+            // userId luôn lấy từ token: chỉ sửa được hồ sơ của chính mình (AUTH-29)
+            UserAccount account = userAccountRepository
+                    .findById(currentUser.userId())
+                    .orElseThrow(() -> GlobalException.of(ApiCode.ACCOUNT_NOT_FOUND));
+            String address =
+                    StringUtils.hasText(request.address()) ? request.address().trim() : null;
+            account.updatePersonalInfo(request.dateOfBirth(), request.gender(), address);
+            userAccountRepository.save(account);
+            MyAccountResponse profile = getMyAccount(currentUser);
+            log.info("{}|END", logPrefix);
+            return profile;
         } catch (RuntimeException ex) {
             log.warn("{}|ERROR|type={}", logPrefix, ex.getClass().getSimpleName());
             throw ex;

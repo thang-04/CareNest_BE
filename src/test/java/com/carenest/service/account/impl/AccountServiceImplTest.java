@@ -1,20 +1,29 @@
 package com.carenest.service.account.impl;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
 import com.carenest.dto.account.MyAccountResponse;
 import com.carenest.dto.account.MyAssignmentResponse;
+import com.carenest.dto.account.UpdateMyProfileRequest;
 import com.carenest.dto.organization.StaffAssignmentSummaryResponse;
+import com.carenest.entity.account.UserAccount;
+import com.carenest.exception.GlobalException;
 import com.carenest.repository.account.UserAccountRepository;
 import com.carenest.security.CurrentUser;
 import com.carenest.service.child.EnrollmentService;
 import com.carenest.service.child.GuardianChildLinkService;
 import com.carenest.service.organization.SchoolStructureService;
 import com.carenest.service.organization.StaffAssignmentService;
+import com.carenest.utils.ApiCode;
 import com.carenest.utils.enums.CareNestRole;
+import com.carenest.utils.enums.Gender;
 import com.carenest.utils.enums.StaffRole;
 import java.time.Clock;
 import java.time.Instant;
@@ -22,6 +31,7 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -138,6 +148,49 @@ class AccountServiceImplTest {
                 .willReturn(Set.of(102L));
 
         assertThat(accountService.getMyAccount(parent).childIds()).containsExactly(101L);
+    }
+
+    @Test
+    @DisplayName("AUTH-29: lưu ngày sinh, giới tính, địa chỉ (cắt khoảng trắng) vào tài khoản của người đang đăng nhập")
+    void updateMyProfileSavesPersonalInfoOfCurrentUser() {
+        CurrentUser teacher = user(CareNestRole.TEACHER);
+        UserAccount account = UserAccount.create("kc-7", "demo.user", null, "Demo User");
+        given(userAccountRepository.findById(7L)).willReturn(Optional.of(account));
+        given(staffAssignmentService.findActiveAssignments(7L, TODAY)).willReturn(List.of());
+
+        MyAccountResponse response = accountService.updateMyProfile(
+                teacher, new UpdateMyProfileRequest(LocalDate.of(1990, 5, 20), Gender.MALE, "  Số 1 đường Demo  "));
+
+        verify(userAccountRepository).save(account);
+        assertThat(response.dateOfBirth()).isEqualTo(LocalDate.of(1990, 5, 20));
+        assertThat(response.gender()).isEqualTo(Gender.MALE);
+        assertThat(response.address()).isEqualTo("Số 1 đường Demo");
+    }
+
+    @Test
+    @DisplayName("AUTH-29: ô gửi trống thì xóa giá trị đã lưu")
+    void updateMyProfileClearsBlankFields() {
+        UserAccount account = UserAccount.create("kc-7", "demo.user", null, "Demo User");
+        account.updatePersonalInfo(LocalDate.of(1990, 5, 20), Gender.MALE, "Địa chỉ cũ");
+        given(userAccountRepository.findById(7L)).willReturn(Optional.of(account));
+
+        accountService.updateMyProfile(user(CareNestRole.TEACHER), new UpdateMyProfileRequest(null, null, "   "));
+
+        assertThat(account.getDateOfBirth()).isNull();
+        assertThat(account.getGender()).isNull();
+        assertThat(account.getAddress()).isNull();
+    }
+
+    @Test
+    @DisplayName("AUTH-29: ngày sinh sau hôm nay (theo đồng hồ hệ thống) bị từ chối ở ô dateOfBirth, không lưu")
+    void updateMyProfileRejectsFutureDateOfBirth() {
+        assertThatThrownBy(() -> accountService.updateMyProfile(
+                        user(CareNestRole.TEACHER), new UpdateMyProfileRequest(TODAY.plusDays(1), null, null)))
+                .isInstanceOfSatisfying(GlobalException.class, error -> {
+                    assertThat(error.getApiCode()).isEqualTo(ApiCode.INVALID_REQUEST_DATA);
+                    assertThat(error.getFieldErrors()).extracting("field").containsExactly("dateOfBirth");
+                });
+        verify(userAccountRepository, never()).save(any());
     }
 
     private static CurrentUser user(CareNestRole... roles) {

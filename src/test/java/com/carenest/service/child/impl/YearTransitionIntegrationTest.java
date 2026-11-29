@@ -2,6 +2,7 @@ package com.carenest.service.child.impl;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 
 import com.carenest.dto.child.AutoPlaceRequest;
 import com.carenest.dto.child.AutoPlaceResponse;
@@ -449,6 +450,33 @@ class YearTransitionIntegrationTest {
                 .containsExactly(newClass3);
         assertThat(enrollmentService.findActiveClassroomIds(child1, LocalDate.of(2027, 9, 4)))
                 .containsExactly(oldClass);
+    }
+
+    // CFG-YR-04: lớp nhóm lớn nhất còn lẫn trẻ chưa đủ tuổi thì trẻ đủ tuổi vẫn được chọn ra trường
+    @Test
+    void mixedOldestClassMarksEachChildThatMayGraduate() {
+        long ag5 = jdbc.queryForObject("SELECT id FROM age_groups WHERE code = 'ag-5'", Long.class);
+        jdbc.update("UPDATE classrooms SET age_group_id = ? WHERE id = ?", ag5, oldClass);
+        jdbc.update("UPDATE children SET date_of_birth = '2021-02-01' WHERE id = ?", child1);
+        jdbc.update("UPDATE children SET date_of_birth = '2022-06-01' WHERE id = ?", child2);
+        entityManager.clear();
+
+        PlacementBoardResponse.SourceClass source =
+                service.getPlacements(principal, newYear).classes().getFirst();
+
+        assertThat(source.graduating()).isFalse();
+        assertThat(source.children())
+                .extracting(
+                        PlacementBoardResponse.ChildPlacement::fullName,
+                        PlacementBoardResponse.ChildPlacement::graduationEligible)
+                .containsExactly(tuple("Trẻ 1", true), tuple("Trẻ 2", false));
+        assertThat(service.savePlacements(
+                        principal,
+                        newYear,
+                        new SavePlacementsRequest(List.of(
+                                new SavePlacementsRequest.Item(child1, PlacementAction.GRADUATE, null),
+                                new SavePlacementsRequest.Item(child2, PlacementAction.PROMOTE, newClass4)))))
+                .isEqualTo(2);
     }
 
     @Test
