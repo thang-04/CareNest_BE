@@ -6,6 +6,7 @@ import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -75,12 +76,39 @@ class PermissionControllerTest {
                 put("/api/accounts/20/permission-overrides")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"overrides\":[],\"reason\":\"x\"}"),
+                post("/api/accounts/20/permission-overrides/carry-over")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"reason\":\"x\"}"),
                 get("/api/permission-change-logs"))) {
             mockMvc.perform(withRole(request, role))
                     .andExpect(status().isForbidden())
                     .andExpect(jsonPath("$.code").value(403));
         }
         verifyNoInteractions(permissionService);
+    }
+
+    @Test
+    @DisplayName("AUTH-30: PRINCIPAL giữ việc giao riêng sang năm mới; thiếu lý do ⇒ 400")
+    void principalCarriesOverOverrides() throws Exception {
+        CurrentUser principal = authenticateAs(CareNestRole.PRINCIPAL);
+        given(permissionService.carryOverPermissionOverrides(eq(principal), eq(20L), any()))
+                .willReturn(new com.carenest.dto.account.UserPermissionOverridesResponse(
+                        20L, List.of(CareNestRole.VICE_PRINCIPAL), List.of(), List.of(), List.of()));
+
+        mockMvc.perform(withRole(
+                        post("/api/accounts/20/permission-overrides/carry-over")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"reason\":\"Giữ cho năm mới\"}"),
+                        CareNestRole.PRINCIPAL))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(200))
+                .andExpect(jsonPath("$.data.userId").value(20));
+        mockMvc.perform(withRole(
+                        post("/api/accounts/20/permission-overrides/carry-over")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"reason\":\" \"}"),
+                        CareNestRole.PRINCIPAL))
+                .andExpect(status().isBadRequest());
     }
 
     @Test

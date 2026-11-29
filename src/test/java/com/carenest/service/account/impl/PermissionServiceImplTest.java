@@ -10,6 +10,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
+import com.carenest.dto.account.CarryOverPermissionOverridesRequest;
 import com.carenest.dto.account.UpdatePermissionOverridesRequest;
 import com.carenest.dto.account.UpdatePermissionOverridesRequest.OverrideItem;
 import com.carenest.dto.account.UpdateRolePermissionsRequest;
@@ -29,7 +30,11 @@ import com.carenest.repository.account.UserPermissionOverrideRepository;
 import com.carenest.security.CurrentUser;
 import com.carenest.security.TestPermissions;
 import com.carenest.security.authorization.TeamLeaderAssignmentChecker;
+import com.carenest.dto.organization.SchoolYearDetailResponse;
 import com.carenest.service.organization.CampusService;
+import com.carenest.service.organization.SchoolYearService;
+import com.carenest.utils.enums.SchoolYearStatus;
+import java.time.LocalDate;
 import com.carenest.utils.ApiCode;
 import com.carenest.utils.enums.CampusStatus;
 import com.carenest.utils.enums.CareNestRole;
@@ -81,6 +86,12 @@ class PermissionServiceImplTest {
     @Mock
     private CampusService campusService;
 
+    @Mock
+    private SchoolYearService schoolYearService;
+
+    @Mock
+    private PermissionYearExpiry yearExpiry;
+
     private PermissionServiceImpl permissionService;
 
     private final CurrentUser principal = TestPermissions.userWithDefaults(PRINCIPAL_ID, CareNestRole.PRINCIPAL);
@@ -99,7 +110,9 @@ class PermissionServiceImplTest {
                 eduPlanAccessPolicy,
                 workflowSync,
                 java.time.Clock.systemUTC(),
-                campusService);
+                campusService,
+                schoolYearService,
+                yearExpiry);
     }
 
     @Mock
@@ -317,7 +330,7 @@ class PermissionServiceImplTest {
         given(teamLeaderAssignmentChecker.isActiveTeamLeader(TEACHER_ID, java.util.EnumSet.of(CareNestRole.TEACHER)))
                 .willReturn(true);
         given(rolePermissionRepository.findByRoleIn(any())).willReturn(List.of());
-        given(userPermissionOverrideRepository.findByUserId(TEACHER_ID)).willReturn(List.of());
+        given(userPermissionOverrideRepository.findEffectiveByUserId(eq(TEACHER_ID), any())).willReturn(List.of());
 
         UserPermissionOverridesResponse response = permissionService.getPermissionOverrides(TEACHER_ID);
 
@@ -353,11 +366,12 @@ class PermissionServiceImplTest {
     @DisplayName("AUTH-10: thu hồi quyền của một giáo viên lưu ngoại lệ, ghi lịch sử INHERIT→REVOKE")
     void revokingTeacherPermissionSavesOverrideAndHistory() {
         givenTarget(TEACHER_ID, "TEACHER");
-        given(userPermissionOverrideRepository.findByUserId(TEACHER_ID))
-                .willReturn(
-                        List.of(),
-                        List.of(UserPermissionOverride.create(
-                                TEACHER_ID, "CHILD_PROFILE_VIEW", PermissionEffect.REVOKE, "x", 1L)));
+        given(userPermissionOverrideRepository.findByUserId(TEACHER_ID)).willReturn(List.of());
+        given(userPermissionOverrideRepository.findEffectiveByUserId(eq(TEACHER_ID), any()))
+                .willReturn(List.of(UserPermissionOverride.create(
+                        TEACHER_ID, "CHILD_PROFILE_VIEW", PermissionEffect.REVOKE, "x", 1L)));
+        given(schoolYearService.getSchoolYears(principal, SchoolYearStatus.ACTIVE))
+                .willReturn(List.of(activeYear(7L)));
         given(rolePermissionRepository.findByRoleIn(any()))
                 .willReturn(List.of(RolePermission.create(CareNestRole.TEACHER, "CHILD_PROFILE_VIEW", null)));
 
@@ -370,7 +384,10 @@ class PermissionServiceImplTest {
         assertThat(saved.getValue()).singleElement().satisfies(override -> {
             assertThat(override.getEffect()).isEqualTo(PermissionEffect.REVOKE);
             assertThat(override.getCreatedBy()).isEqualTo(PRINCIPAL_ID);
+            // AUTH-30: giao riêng mới gắn năm đang hoạt động
+            assertThat(override.getSchoolYearId()).isEqualTo(7L);
         });
+        verify(yearExpiry).expireForUser(TEACHER_ID);
         assertThat(capturedLogs()).singleElement().satisfies(log -> {
             assertThat(log.getTargetUserId()).isEqualTo(TEACHER_ID);
             assertThat(log.getBeforeState()).isEqualTo(PermissionState.INHERIT);
@@ -378,6 +395,76 @@ class PermissionServiceImplTest {
         });
         assertThat(response.effectivePermissions()).containsExactly(Permission.ASSESSMENT_VIEW);
         assertThat(response.overrides()).hasSize(1);
+    }
+
+    @Test
+    @DisplayName("AUTH-30: giữ cho năm mới ⇒ chuyển mọi dòng sang năm sắp tới, lịch sử cùng trạng thái, lý do ghi năm đích")
+    void carryOverMovesRowsToNextYearAndLogsSameState() {
+        givenTarget(VICE_PRINCIPAL_ID, "VICE_PRINCIPAL");
+        given(schoolYearService.findNextPlannedYear()).willReturn(nextYear(8L, true));
+        UserPermissionOverride grant = UserPermissionOverride.create(
+                VICE_PRINCIPAL_ID, "MENU_MANAGE", PermissionEffect.GRANT, PermissionScope.SCHOOL, "x", 1L);
+        grant.assignSchoolYear(7L);
+        UserPermissionOverride alreadyNext = UserPermissionOverride.create(
+                VICE_PRINCIPAL_ID, "STOCK_MANAGE", PermissionEffect.GRANT, PermissionScope.CAMPUS, "x", 1L);
+        alreadyNext.assignSchoolYear(8L);
+        given(userPermissionOverrideRepository.findByUserId(VICE_PRINCIPAL_ID)).willReturn(List.of(grant, alreadyNext));
+        given(userPermissionOverrideRepository.findEffectiveByUserId(eq(VICE_PRINCIPAL_ID), any()))
+                .willReturn(List.of(grant, alreadyNext));
+
+        permissionService.carryOverPermissionOverrides(
+                principal, VICE_PRINCIPAL_ID, new CarryOverPermissionOverridesRequest("Vẫn phụ trách"));
+
+        assertThat(grant.getSchoolYearId()).isEqualTo(8L);
+        assertThat(capturedLogs()).singleElement().satisfies(log -> {
+            assertThat(log.getBeforeState()).isEqualTo(PermissionState.GRANT);
+            assertThat(log.getAfterState()).isEqualTo(PermissionState.GRANT);
+            assertThat(log.getBeforeScope()).isEqualTo(PermissionScope.SCHOOL);
+            assertThat(log.getAfterScope()).isEqualTo(PermissionScope.SCHOOL);
+            assertThat(log.getReason()).isEqualTo("Giữ cho năm học 2027-2028: Vẫn phụ trách");
+        });
+        verify(yearExpiry).expireForUser(VICE_PRINCIPAL_ID);
+    }
+
+    @Test
+    @DisplayName("AUTH-30: chưa tới ngày chuẩn bị ⇒ từ chối, dữ liệu không đổi")
+    void carryOverBeforePrepDateIsRejected() {
+        givenTarget(VICE_PRINCIPAL_ID, "VICE_PRINCIPAL");
+        given(schoolYearService.findNextPlannedYear()).willReturn(nextYear(8L, false));
+
+        assertThatThrownBy(() -> permissionService.carryOverPermissionOverrides(
+                        principal, VICE_PRINCIPAL_ID, new CarryOverPermissionOverridesRequest("x")))
+                .isInstanceOf(GlobalException.class)
+                .extracting("apiCode")
+                .isEqualTo(ApiCode.SCHOOL_YEAR_NOT_PREPARING);
+        verify(userPermissionOverrideRepository, never()).saveAll(any());
+    }
+
+    @Test
+    @DisplayName("AUTH-30: không có năm sắp tới ⇒ không tìm thấy năm học")
+    void carryOverWithoutNextYearIsRejected() {
+        givenTarget(VICE_PRINCIPAL_ID, "VICE_PRINCIPAL");
+        given(schoolYearService.findNextPlannedYear()).willReturn(null);
+
+        assertThatThrownBy(() -> permissionService.carryOverPermissionOverrides(
+                        principal, VICE_PRINCIPAL_ID, new CarryOverPermissionOverridesRequest("x")))
+                .isInstanceOf(GlobalException.class)
+                .extracting("apiCode")
+                .isEqualTo(ApiCode.SCHOOL_YEAR_NOT_FOUND);
+    }
+
+    private static SchoolYearDetailResponse nextYear(Long id, boolean preparing) {
+        LocalDate day = LocalDate.of(2027, 9, 1);
+        return new SchoolYearDetailResponse(
+                id, "2027-2028", day, day.plusYears(1), day, day, day, day, SchoolYearStatus.PLANNED, 0L, null, null,
+                null, null, null, null, day.minusMonths(1), preparing);
+    }
+
+    private static SchoolYearDetailResponse activeYear(Long id) {
+        LocalDate day = LocalDate.of(2026, 9, 1);
+        return new SchoolYearDetailResponse(
+                id, "2026-2027", day, day.plusYears(1), day, day, day, day, SchoolYearStatus.ACTIVE, 0L, null, null,
+                null, null, null, null, day, false);
     }
 
     @Test
@@ -469,9 +556,10 @@ class PermissionServiceImplTest {
     void raisingScopeToSchoolSavesOverrideAndScopeHistory() {
         givenTarget(VICE_PRINCIPAL_ID, "VICE_PRINCIPAL");
         given(userPermissionOverrideRepository.findByUserId(VICE_PRINCIPAL_ID))
+                .willReturn(List.of(UserPermissionOverride.create(
+                        VICE_PRINCIPAL_ID, "MEAL_COUNT_CONFIRM", PermissionEffect.GRANT, "x", 1L)));
+        given(userPermissionOverrideRepository.findEffectiveByUserId(eq(VICE_PRINCIPAL_ID), any()))
                 .willReturn(
-                        List.of(UserPermissionOverride.create(
-                                VICE_PRINCIPAL_ID, "MEAL_COUNT_CONFIRM", PermissionEffect.GRANT, "x", 1L)),
                         List.of(UserPermissionOverride.create(
                                 VICE_PRINCIPAL_ID,
                                 "MEAL_COUNT_CONFIRM",

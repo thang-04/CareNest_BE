@@ -8,7 +8,7 @@ File sinh tự động từ `BE:docs/api/openapi.yaml`, không sửa tay. Sinh l
 
 Nguồn: repo CareNest_BE (bản đang làm việc)
 
-Tổng: 461 endpoint.
+Tổng: 463 endpoint.
 
 ```text
 GET /accounts · src/main/java/com/carenest/controller/account/AccountController.java#searchAccounts
@@ -16,6 +16,7 @@ POST /accounts · src/main/java/com/carenest/controller/account/AccountControlle
 GET /accounts/{userId} · src/main/java/com/carenest/controller/account/AccountController.java#getAccountDetail
 GET /accounts/{userId}/permission-overrides · src/main/java/com/carenest/controller/account/PermissionController.java#getPermissionOverrides
 PUT /accounts/{userId}/permission-overrides · src/main/java/com/carenest/controller/account/PermissionController.java#updatePermissionOverrides
+POST /accounts/{userId}/permission-overrides/carry-over · src/main/java/com/carenest/controller/account/PermissionController.java#carryOverPermissionOverrides
 PATCH /accounts/{userId}/profile · src/main/java/com/carenest/controller/account/AccountController.java#updateProfile
 PUT /accounts/{userId}/staff-role · src/main/java/com/carenest/controller/account/AccountController.java#changeStaffRole
 POST /accounts/{userId}/staff-role/revoke · src/main/java/com/carenest/controller/account/AccountController.java#revokeStaffRole

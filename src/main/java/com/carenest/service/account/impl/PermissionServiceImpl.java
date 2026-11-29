@@ -1,6 +1,7 @@
 package com.carenest.service.account.impl;
 
 import com.carenest.dto.account.BulkUpdateRolePermissionsRequest;
+import com.carenest.dto.account.CarryOverPermissionOverridesRequest;
 import com.carenest.dto.account.EduWorkflowIssuesResponse;
 import com.carenest.dto.account.PermissionChangeLogResponse;
 import com.carenest.dto.account.PermissionOverrideResponse;
@@ -11,6 +12,7 @@ import com.carenest.dto.account.UpdatePermissionOverridesRequest.OverrideItem;
 import com.carenest.dto.account.UpdateRolePermissionsRequest;
 import com.carenest.dto.account.UserPermissionOverridesResponse;
 import com.carenest.dto.common.PageResponse;
+import com.carenest.dto.organization.SchoolYearDetailResponse;
 import com.carenest.entity.account.PermissionChangeLog;
 import com.carenest.entity.account.RolePermission;
 import com.carenest.entity.account.UserAccount;
@@ -30,6 +32,7 @@ import com.carenest.security.authorization.TeamLeaderAssignmentChecker;
 import com.carenest.service.account.PermissionService;
 import com.carenest.service.account.RoleMatrixWorkflowSync;
 import com.carenest.service.organization.CampusService;
+import com.carenest.service.organization.SchoolYearService;
 import com.carenest.utils.ApiCode;
 import com.carenest.utils.enums.CampusStatus;
 import com.carenest.utils.enums.CareNestRole;
@@ -37,7 +40,10 @@ import com.carenest.utils.enums.Permission;
 import com.carenest.utils.enums.PermissionEffect;
 import com.carenest.utils.enums.PermissionScope;
 import com.carenest.utils.enums.PermissionState;
+import com.carenest.utils.enums.SchoolYearStatus;
 import java.time.Clock;
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.EnumMap;
@@ -74,6 +80,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 public class PermissionServiceImpl implements PermissionService {
     private static final String LOG_PREFIX = "[PermissionServiceImpl]";
     static final String EDU_MATRIX_MIGRATION_REASON = "EDU-110 chuyển cấu hình";
+    private static final DateTimeFormatter DMY = DateTimeFormatter.ofPattern("dd/MM/yyyy");
     private static final Sort CHANGE_LOG_ORDER = Sort.by(Sort.Order.desc("changedAt"), Sort.Order.desc("id"));
 
     private final RolePermissionRepository rolePermissionRepository;
@@ -88,6 +95,8 @@ public class PermissionServiceImpl implements PermissionService {
     private final RoleMatrixWorkflowSync workflowSync;
     private final Clock clock;
     private final CampusService campusService;
+    private final SchoolYearService schoolYearService;
+    private final PermissionYearExpiry yearExpiry;
 
     @Override
     @Transactional(readOnly = true)
@@ -95,7 +104,7 @@ public class PermissionServiceImpl implements PermissionService {
         return EffectivePermissionResolver.resolve(
                         Set.of(role),
                         rolePermissionRepository.findByRole(role),
-                        userPermissionOverrideRepository.findByUserId(userId))
+                        userPermissionOverrideRepository.findEffectiveByUserId(userId, LocalDate.now(clock)))
                 .contains(permission);
     }
 
@@ -403,15 +412,47 @@ public class PermissionServiceImpl implements PermissionService {
             UserAccount account = findAccount(userId);
             Set<CareNestRole> roles = rolesOf(account);
             // AUTH-11: người có quyền cố định (PRINCIPAL/ADMIN) hoặc không có role cấu hình được thì không có ngoại lệ
-            boolean hasFixedPrivilegedRole =
-                    roles.contains(CareNestRole.PRINCIPAL) || roles.contains(CareNestRole.ADMIN);
-            if (hasFixedPrivilegedRole || roles.stream().noneMatch(Permission::isConfigurableRole)) {
-                throw GlobalException.of(ApiCode.PERMISSIONS_NOT_OVERRIDABLE);
-            }
+            requireOverridable(roles);
             Map<Permission, Requested> requested = toRequestedOverrides(request.overrides(), roles);
+            Long schoolYearId = currentSchoolYearId(actor);
 
             transactionTemplate.executeWithoutResult(
-                    status -> replaceOverrides(actor.userId(), userId, requested, request.reason()));
+                    status -> replaceOverrides(actor.userId(), userId, requested, request.reason(), schoolYearId));
+
+            UserPermissionOverridesResponse response = toOverridesResponse(userId, roles);
+            log.info("{}|END", logPrefix);
+            return response;
+        } catch (RuntimeException ex) {
+            log.warn("{}|ERROR|type={}", logPrefix, ex.getClass().getSimpleName());
+            throw ex;
+        }
+    }
+
+    @Override
+    public UserPermissionOverridesResponse carryOverPermissionOverrides(
+            CurrentUser actor, Long userId, CarryOverPermissionOverridesRequest request) {
+        String logPrefix =
+                LOG_PREFIX + "|carryOverPermissionOverrides|actorUserId=" + actor.userId() + "|userId=" + userId;
+        log.info("{}|START", logPrefix);
+        try {
+            // AUTH-12: không ai tự giữ quyền của chính mình
+            if (userId.equals(actor.userId())) {
+                throw GlobalException.of(ApiCode.CANNOT_CHANGE_OWN_PERMISSIONS);
+            }
+            UserAccount account = findAccount(userId);
+            Set<CareNestRole> roles = rolesOf(account);
+            requireOverridable(roles);
+            // AUTH-30: chỉ giữ sang năm sắp tới khi đã tới giai đoạn chuẩn bị (CFG-YR-05)
+            SchoolYearDetailResponse next = schoolYearService.findNextPlannedYear();
+            if (next == null) {
+                throw GlobalException.of(ApiCode.SCHOOL_YEAR_NOT_FOUND);
+            }
+            if (!next.preparing()) {
+                throw GlobalException.of(
+                        ApiCode.SCHOOL_YEAR_NOT_PREPARING, next.name(), DMY.format(next.prepDate()));
+            }
+            transactionTemplate.executeWithoutResult(
+                    status -> carryOverOverrides(actor.userId(), userId, next, request.reason()));
 
             UserPermissionOverridesResponse response = toOverridesResponse(userId, roles);
             log.info("{}|END", logPrefix);
@@ -428,7 +469,7 @@ public class PermissionServiceImpl implements PermissionService {
         String logPrefix = LOG_PREFIX + "|clearPermissionOverrides|actorUserId=" + actorUserId + "|userId=" + userId;
         log.info("{}|START", logPrefix);
         try {
-            replaceOverrides(actorUserId, userId, Map.of(), reason);
+            replaceOverrides(actorUserId, userId, Map.of(), reason, null);
             log.info("{}|END", logPrefix);
         } catch (RuntimeException ex) {
             log.warn("{}|ERROR|type={}", logPrefix, ex.getClass().getSimpleName());
@@ -490,7 +531,8 @@ public class PermissionServiceImpl implements PermissionService {
                 roles.stream().filter(Permission::isConfigurableRole).collect(Collectors.toSet());
         List<RolePermission> matrixRows =
                 configurableRoles.isEmpty() ? List.of() : rolePermissionRepository.findByRoleIn(configurableRoles);
-        List<UserPermissionOverride> overrides = userPermissionOverrideRepository.findByUserId(userId);
+        List<UserPermissionOverride> overrides =
+                userPermissionOverrideRepository.findEffectiveByUserId(userId, LocalDate.now(clock));
 
         EnumSet<Permission> configurable = EnumSet.noneOf(Permission.class);
         configurableRoles.forEach(role -> configurable.addAll(Permission.configurablePermissionsOf(role)));
@@ -564,7 +606,59 @@ public class PermissionServiceImpl implements PermissionService {
         return item.campusId();
     }
 
-    private void replaceOverrides(Long actorUserId, Long userId, Map<Permission, Requested> requested, String reason) {
+    // AUTH-11: người có quyền cố định (PRINCIPAL/ADMIN) hoặc không có role cấu hình được thì không có ngoại lệ
+    private static void requireOverridable(Set<CareNestRole> roles) {
+        boolean hasFixedPrivilegedRole = roles.contains(CareNestRole.PRINCIPAL) || roles.contains(CareNestRole.ADMIN);
+        if (hasFixedPrivilegedRole || roles.stream().noneMatch(Permission::isConfigurableRole)) {
+            throw GlobalException.of(ApiCode.PERMISSIONS_NOT_OVERRIDABLE);
+        }
+    }
+
+    /** AUTH-30: chuyển mọi việc giao riêng của người sang năm sắp tới; ghi lịch sử cùng trạng thái, khác lý do. */
+    private void carryOverOverrides(Long actorUserId, Long userId, SchoolYearDetailResponse next, String reason) {
+        yearExpiry.expireForUser(userId);
+        String logReason = ("Giữ cho năm học " + next.name() + ": " + reason);
+        if (logReason.length() > 500) {
+            logReason = logReason.substring(0, 500);
+        }
+        UUID batchId = UUID.randomUUID();
+        List<UserPermissionOverride> moved = new ArrayList<>();
+        List<PermissionChangeLog> changes = new ArrayList<>();
+        for (UserPermissionOverride row : userPermissionOverrideRepository.findByUserId(userId)) {
+            if (Objects.equals(row.getSchoolYearId(), next.id())) {
+                continue;
+            }
+            changes.add(PermissionChangeLog.forUser(
+                            batchId,
+                            actorUserId,
+                            userId,
+                            row.getPermissionCode(),
+                            PermissionState.of(row.getEffect()),
+                            PermissionState.of(row.getEffect()),
+                            logReason)
+                    .withScopes(row.getScope(), row.getScope())
+                    .withCampuses(row.getCampusId(), row.getCampusId()));
+            row.assignSchoolYear(next.id());
+            moved.add(row);
+        }
+        userPermissionOverrideRepository.saveAll(moved);
+        permissionChangeLogRepository.saveAll(changes);
+    }
+
+    /** AUTH-30: năm của việc giao riêng mới = năm đang hoạt động; chưa có thì năm sắp diễn ra sớm nhất. */
+    private Long currentSchoolYearId(CurrentUser actor) {
+        List<SchoolYearDetailResponse> active = schoolYearService.getSchoolYears(actor, SchoolYearStatus.ACTIVE);
+        if (!active.isEmpty()) {
+            return active.get(0).id();
+        }
+        SchoolYearDetailResponse next = schoolYearService.findNextPlannedYear();
+        return next == null ? null : next.id();
+    }
+
+    private void replaceOverrides(
+            Long actorUserId, Long userId, Map<Permission, Requested> requested, String reason, Long schoolYearId) {
+        // AUTH-30: dòng của năm đã đóng ghi lịch sử hết hạn rồi xoá trước, để không vướng unique (người, mã quyền)
+        yearExpiry.expireForUser(userId);
         Map<String, UserPermissionOverride> current = userPermissionOverrideRepository.findByUserId(userId).stream()
                 .collect(Collectors.toMap(
                         UserPermissionOverride::getPermissionCode,
@@ -605,8 +699,10 @@ public class PermissionServiceImpl implements PermissionService {
             if (after == null) {
                 toDelete.add(existing);
             } else if (existing == null) {
-                toSave.add(UserPermissionOverride.create(
-                        userId, code, after, afterScope, afterCampusId, reason, actorUserId));
+                UserPermissionOverride created = UserPermissionOverride.create(
+                        userId, code, after, afterScope, afterCampusId, reason, actorUserId);
+                created.assignSchoolYear(schoolYearId);
+                toSave.add(created);
             } else {
                 existing.change(after, afterScope, afterCampusId, reason, actorUserId);
                 toSave.add(existing);
