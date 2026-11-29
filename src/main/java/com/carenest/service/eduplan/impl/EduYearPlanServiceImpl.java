@@ -126,6 +126,7 @@ public class EduYearPlanServiceImpl implements EduYearPlanService {
     private final YearPlanPublicationValidator publicationValidator;
     private final com.carenest.service.eduplan.EduTeamPlanService teamService;
     private final EduTeamUpdateGenerator teamUpdates;
+    private final EduClassRootSeeder classRoots;
     private final EduPlanTimeLock timeLock;
     private final com.carenest.service.organization.SchoolYearService schoolYearService;
     private final com.carenest.service.notification.NotificationService notificationService;
@@ -759,6 +760,8 @@ public class EduYearPlanServiceImpl implements EduYearPlanService {
                         now);
                 yearPlanRepository.save(plan);
                 teamUpdates.updateAfterPublication(plan, now);
+                // EDU-98: kế hoạch tổ ban hành ⇒ hai danh sách hồ sơ lớp hiện ngay
+                classRoots.seed(plan);
                 recordEvent(plan, ACTION_ISSUE, "Ban hành", currentUser, roleLabel(currentUser), TONE_OK, note, now);
                 notifyAuthor(
                         plan,
@@ -858,6 +861,8 @@ public class EduYearPlanServiceImpl implements EduYearPlanService {
             plan.recordSave(edit == null ? null : edit.requestId());
             yearPlanRepository.save(plan);
             teamUpdates.updateAfterPublication(plan, now);
+            // EDU-98: kế hoạch tổ ban hành ⇒ hai danh sách hồ sơ lớp hiện ngay
+            classRoots.seed(plan);
             recordEvent(plan, ACTION_ISSUE, "Ban hành", currentUser, roleLabel(currentUser), TONE_OK, note, now);
             YearPlanDetailResponse response = toDetail(currentUser, plan);
             log.info("{}|END", logPrefix);
