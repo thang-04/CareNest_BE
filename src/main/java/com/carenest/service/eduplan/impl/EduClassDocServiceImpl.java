@@ -103,7 +103,7 @@ public class EduClassDocServiceImpl implements EduClassDocService {
             Map<Long, LocalDate> opened,
             // EDU-90: vai trò người tạo theo (người tạo, ngày tạo), tránh truy vấn lặp cho cả danh sách
             Map<String, Optional<EduWorkflowPolicy.Role>> creatorRoles,
-            // GV chủ nhiệm hiện hành theo lớp, nạp một lần cho cả danh sách (tránh truy vấn mỗi hồ sơ)
+            // GV phụ trách chính hiện hành theo lớp, nạp một lần cho cả danh sách (tránh truy vấn mỗi hồ sơ)
             Map<Long, Long> homerooms,
             // Hiệu trưởng xem quá hạn: mọi hồ sơ hiện đủ nhưng chỉ đọc
             boolean viewOnly) {}
@@ -1902,7 +1902,8 @@ public class EduClassDocServiceImpl implements EduClassDocService {
                         + info.deadline().daysLeft() + " ngày tới hạn "
                         + info.deadline().effective().format(DAY_FORMAT);
                 if (to.isEmpty()) {
-                    // FR-013: chưa gửi ⇒ nhắc GVCN; đang chờ mà thiếu người duyệt ⇒ vẫn nhắc GVCN, ghi rõ
+                    // FR-013: chưa gửi ⇒ nhắc GV phụ trách chính; đang chờ mà thiếu người duyệt ⇒ vẫn nhắc GV phụ trách
+                    // chính, ghi rõ
                     Long homeroom = homeroomOf(root.getClassroomId(), today);
                     to = homeroom == null ? Set.of() : Set.of(homeroom);
                     if (waiting) body += " (chưa có người duyệt)";
@@ -2213,7 +2214,7 @@ public class EduClassDocServiceImpl implements EduClassDocService {
                 .orElseThrow(() -> GlobalException.of(ApiCode.CLASS_NOT_FOUND));
     }
 
-    /** EDU-64: hai giáo viên cùng xem, nhưng chỉ chủ nhiệm đang hiệu lực được ghi hồ sơ lớp. */
+    /** EDU-64: hai giáo viên cùng xem, nhưng chỉ GV phụ trách chính đang hiệu lực được ghi hồ sơ lớp. */
     private boolean isHomeroomAuthor(CurrentUser user, ClassroomInfoResponse classroom) {
         if (!user.hasRole(CareNestRole.TEACHER)) return false;
         Long homeroomId = staffAssignmentService
@@ -2228,7 +2229,7 @@ public class EduClassDocServiceImpl implements EduClassDocService {
 
     /**
      * EDU-110 (11): loại hồ sơ có HT là người soạn ⇒ chỉ HT có phân công hiệu lực (có mã soạn) soạn hồ sơ của mọi
-     * lớp, GV chủ nhiệm không soạn; loại khác giữ luật cũ (GV chủ nhiệm của lớp).
+     * lớp, GV phụ trách chính không soạn; loại khác giữ luật cũ (GV phụ trách chính của lớp).
      */
     /** Người soạn theo chính sách đã nạp sẵn của danh sách. */
     private boolean authorIn(CurrentUser user, ClassroomInfoResponse cls, String kind, ClassListContext context) {
@@ -2242,7 +2243,7 @@ public class EduClassDocServiceImpl implements EduClassDocService {
         return isClassDocAuthor(user, classroom, kind, eduWorkflowService.loadPolicy(kind), null);
     }
 
-    /** homerooms: GV chủ nhiệm theo lớp đã nạp sẵn của danh sách; null ⇒ tra riêng lớp này. */
+    /** homerooms: GV phụ trách chính theo lớp đã nạp sẵn của danh sách; null ⇒ tra riêng lớp này. */
     private boolean isClassDocAuthor(
             CurrentUser user,
             ClassroomInfoResponse classroom,
@@ -2872,7 +2873,7 @@ public class EduClassDocServiceImpl implements EduClassDocService {
     }
 
     /**
-     * GVCN thấy mọi trạng thái hồ sơ lớp mình; người duyệt của lớp thấy bản Chờ duyệt; người khác chỉ thấy bản đã ban
+     * GV phụ trách chính thấy mọi trạng thái hồ sơ lớp mình; người duyệt của lớp thấy bản Chờ duyệt; người khác chỉ thấy bản đã ban
      * hành (spec 002 FR-007, FR-016c).
      */
     private boolean visibleInList(CurrentUser user, EduClassDoc doc, ClassListContext context, boolean reviewView) {
@@ -3861,7 +3862,7 @@ public class EduClassDocServiceImpl implements EduClassDocService {
 
     /**
      * Spec 004 Q7 + spec 005 FR-017a: phiên bản mới của kế hoạch giáo dục chủ đề đổi bảng tuần/MT/bảng góc ⇒ giáo án ngày đã duyệt của đúng tuần đó và hồ sơ chủ
-     * đề chứa nó về Nháp để soạn/gửi lại; tuần không đổi giữ nguyên. Báo GVCN.
+     * đề chứa nó về Nháp để soạn/gửi lại; tuần không đổi giữ nguyên. Báo GV phụ trách chính.
      */
     private void resetDaysOfChangedWeeks(
             EduClassDocRelease previous,

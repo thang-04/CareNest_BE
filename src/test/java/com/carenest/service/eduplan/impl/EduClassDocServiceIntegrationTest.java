@@ -710,7 +710,8 @@ class EduClassDocServiceIntegrationTest {
     }
 
     @Test
-    @DisplayName("EDU-73 (Tiền 24/11/2026): GV không chủ nhiệm không nhận lịch nhánh đang soạn; GVCN nhận, sửa được")
+    @DisplayName(
+            "EDU-73 (Tiền 24/11/2026): GV không phụ trách chính không nhận lịch nhánh đang soạn; GV phụ trách chính nhận, sửa được")
     void secondTeacherDoesNotSeeDraftBranchSchedule() {
         String key = "bp_" + classId + "_" + plan.id();
         ObjectNode content = branch(names("2026-09-07", "2026-09-21", "2026-09-28"));
@@ -723,7 +724,7 @@ class EduClassDocServiceIntegrationTest {
                 classId);
         entityManager.clear();
 
-        // EDU-111 (5): GV không chủ nhiệm xem lịch nhánh hiện tại, chỉ xem
+        // EDU-111 (5): GV không phụ trách chính xem lịch nhánh hiện tại, chỉ xem
         assertThat(service.getClassDocs(second, schoolYear).branchPlans())
                 .filteredOn(d -> d.path("id").asString().equals(key))
                 .singleElement()
@@ -1588,7 +1589,7 @@ class EduClassDocServiceIntegrationTest {
                 try {
                     service.saveClassDoc(user, "day", "dd_" + weekKey.substring(3), day, -1L, versionOf(rootKey));
                 } catch (GlobalException ignored) {
-                    // người gửi không phải GVCN: để lỗi của bước gửi tự báo
+                    // người gửi không phải GV phụ trách chính: để lỗi của bước gửi tự báo
                 }
             }
         }
@@ -2034,7 +2035,8 @@ class EduClassDocServiceIntegrationTest {
                         .collect(java.util.stream.Collectors.toSet()));
         for (CurrentUser viewer : List.of(second, principal, vicePrincipal, nutritionVp, leader)) {
             ClassDocsResponse docs = service.getClassDocs(viewer, schoolYear);
-            // EDU-111 (5): GV không chủ nhiệm, HT/PHT/Tổ trưởng xem lịch nhánh hiện tại (kể cả nhánh chưa ban hành),
+            // EDU-111 (5): GV không phụ trách chính, HT/PHT/Tổ trưởng xem lịch nhánh hiện tại (kể cả nhánh chưa ban
+            // hành),
             // chỉ xem
             assertThat(docs.branchPlans()).singleElement().satisfies(current -> {
                 assertThat(current.path("names").has("2026-10-05")).isTrue();
@@ -2113,7 +2115,7 @@ class EduClassDocServiceIntegrationTest {
     }
 
     @Test
-    @DisplayName("Spec 003 FR-013: kế hoạch giáo dục ngày vào 'Gần đến hạn' thì nhắc GVCN đúng một lần")
+    @DisplayName("Spec 003 FR-013: kế hoạch giáo dục ngày vào 'Gần đến hạn' thì nhắc GV phụ trách chính đúng một lần")
     void nearDeadlineReminderIsSentOnce() {
         String near = String.valueOf(jdbc.queryForObject(
                 "SELECT id FROM edu_themes WHERE team_plan_id=? AND start_date='2026-10-26'", Long.class, plan.id()));
@@ -2135,7 +2137,8 @@ class EduClassDocServiceIntegrationTest {
         assertThat(service.remindNearDeadlines()).isPositive();
         service.remindNearDeadlines();
         assertThat(notificationsOf(teacher, "EDU_DEADLINE_NEAR", link)).isEqualTo(1);
-        // Đổi GVCN giữa năm: lần nhắc sau tới GVCN mới (một lần), GVCN cũ không nhận thêm
+        // Đổi GV phụ trách chính giữa năm: lần nhắc sau tới GV phụ trách chính mới (một lần), GV phụ trách chính cũ
+        // không nhận thêm
         jdbc.update(
                 "UPDATE staff_assignments SET is_homeroom=false WHERE user_id=? AND classroom_id=?",
                 teacher.userId(),
@@ -2215,7 +2218,7 @@ class EduClassDocServiceIntegrationTest {
         assertErrorCode(
                 () -> service.saveClassDoc(teacher, "theme", themeKey, newBlankSlot, versionOf(themeKey), null),
                 ApiCode.INVALID_VALUE);
-        // FR-007: giáo viên không chủ nhiệm lớp không lưu được thẻ
+        // FR-007: giáo viên không phụ trách chính lớp không lưu được thẻ
         assertApiError(
                 () -> service.saveClassDoc(otherTeacher, "theme", themeKey, doc, versionOf(themeKey), null),
                 ApiCode.FORBIDDEN);

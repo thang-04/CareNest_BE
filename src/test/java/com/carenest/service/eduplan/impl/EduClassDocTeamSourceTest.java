@@ -120,7 +120,7 @@ class EduClassDocTeamSourceTest {
         EduPlan annual = plan(EduPlanLevel.SCHOOL_YEAR);
         when(accessPolicy.canView(user)).thenReturn(true);
         when(classroomService.findClassroomInfo(1L)).thenReturn(Optional.of(classroom));
-        // Quyền ghi hồ sơ lớp hiện chỉ theo GV chủ nhiệm đang hiệu lực
+        // Quyền ghi hồ sơ lớp hiện chỉ theo GV phụ trách chính đang hiệu lực
         when(clock.getZone()).thenReturn(java.time.ZoneId.of("Asia/Ho_Chi_Minh"));
         when(clock.instant()).thenReturn(Instant.parse("2026-11-09T00:00:00Z"));
         when(staffAssignmentService.findHomeroomTeacherIds(eq(List.of(1L)), any()))
@@ -221,7 +221,7 @@ class EduClassDocTeamSourceTest {
                 .isEqualTo(ApiCode.CLASS_DOC_TEACHER_ONLY);
     }
 
-    // EDU-110 (11): người soạn hồ sơ lớp theo policy; GV soạn ⇒ giữ luật GV chủ nhiệm của lớp
+    // EDU-110 (11): người soạn hồ sơ lớp theo policy; GV soạn ⇒ giữ luật GV phụ trách chính của lớp
     private void teacherAuthorsBranch() {
         when(eduWorkflowService.loadPolicy(EduClassDoc.BRANCH))
                 .thenReturn(new EduWorkflowPolicy.RolePolicy(
