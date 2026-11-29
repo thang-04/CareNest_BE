@@ -1,6 +1,7 @@
 package com.carenest.controller.account;
 
 import com.carenest.dto.account.BulkUpdateRolePermissionsRequest;
+import com.carenest.dto.account.CarryOverPermissionOverridesRequest;
 import com.carenest.dto.account.EduWorkflowIssuesResponse;
 import com.carenest.dto.account.PermissionChangeLogResponse;
 import com.carenest.dto.account.PermissionResponse;
@@ -24,6 +25,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -129,6 +131,21 @@ public class PermissionController {
                 permissionService.updatePermissionOverrides(currentUser, userId, request);
         log.info("{}|END", logPrefix);
         return ResponseJson.toJsonWithData(ApiCode.SUCCESSFUL, "Update permission overrides success", response);
+    }
+
+    @PostMapping("/accounts/{userId}/permission-overrides/carry-over")
+    @PreAuthorize("@permissionGuard.has('PERMISSION_MANAGE')")
+    public ResponseEntity<ResponseJson<UserPermissionOverridesResponse>> carryOverPermissionOverrides(
+            @PathVariable Long userId,
+            @Valid @RequestBody CarryOverPermissionOverridesRequest request,
+            CurrentUser currentUser) {
+        String logPrefix =
+                LOG_PREFIX + "|carryOverPermissionOverrides|actorUserId=" + currentUser.userId() + "|userId=" + userId;
+        log.info("{}|START", logPrefix);
+        UserPermissionOverridesResponse response =
+                permissionService.carryOverPermissionOverrides(currentUser, userId, request);
+        log.info("{}|END", logPrefix);
+        return ResponseJson.toJsonWithData(ApiCode.SUCCESSFUL, "Carry over permission overrides success", response);
     }
 
     @GetMapping("/permission-change-logs")
