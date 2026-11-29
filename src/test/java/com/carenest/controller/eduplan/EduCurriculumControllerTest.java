@@ -1,9 +1,8 @@
 package com.carenest.controller.eduplan;
 
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -49,8 +48,8 @@ class EduCurriculumControllerTest {
 
     @Test
     void teacherReadsGoalsInEnvelope() throws Exception {
-        authenticateAs(CareNestRole.TEACHER);
-        given(curriculumService.getGoals(2L))
+        CurrentUser teacher = authenticateAs(CareNestRole.TEACHER);
+        given(curriculumService.getGoals(2L, 42L, teacher))
                 .willReturn(List.of(new CurriculumGoalResponse(
                         1L,
                         1L,
@@ -67,7 +66,10 @@ class EduCurriculumControllerTest {
                         1,
                         List.of("Nội dung"))));
 
-        mockMvc.perform(get(BASE + "/goals").param("ageGroupId", "2").with(token(CareNestRole.TEACHER)))
+        mockMvc.perform(get(BASE + "/goals")
+                        .param("ageGroupId", "2")
+                        .param("schoolYearId", "42")
+                        .with(token(CareNestRole.TEACHER)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(200))
                 .andExpect(jsonPath("$.data[0].goalNo").value("2.1"))
@@ -76,12 +78,27 @@ class EduCurriculumControllerTest {
 
     @Test
     void unknownAgeGroupReturns404WithErrorCode() throws Exception {
-        authenticateAs(CareNestRole.VICE_PRINCIPAL);
-        given(curriculumService.getContents(9L)).willThrow(GlobalException.of(ApiCode.AGE_GROUP_NOT_FOUND));
+        CurrentUser vicePrincipal = authenticateAs(CareNestRole.VICE_PRINCIPAL);
+        given(curriculumService.getContents(9L, null, vicePrincipal))
+                .willThrow(GlobalException.of(ApiCode.AGE_GROUP_NOT_FOUND));
 
         mockMvc.perform(get(BASE + "/contents").param("ageGroupId", "9").with(token(CareNestRole.VICE_PRINCIPAL)))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.errorCode").value(ApiCode.AGE_GROUP_NOT_FOUND.getErrorCode()));
+    }
+
+    @Test
+    void contentsForwardsSelectedYearAndGroup() throws Exception {
+        CurrentUser teacher = authenticateAs(CareNestRole.TEACHER);
+        given(curriculumService.getContents(2L, 42L, teacher)).willReturn(List.of());
+
+        mockMvc.perform(get(BASE + "/contents")
+                        .param("ageGroupId", "2")
+                        .param("schoolYearId", "42")
+                        .with(token(CareNestRole.TEACHER)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data").isArray());
+        verify(curriculumService).getContents(2L, 42L, teacher);
     }
 
     @Test
@@ -90,8 +107,7 @@ class EduCurriculumControllerTest {
 
         mockMvc.perform(get(BASE + "/sources").with(token(CareNestRole.KITCHEN_STAFF)))
                 .andExpect(status().isForbidden());
-        verify(curriculumService, never()).getSources();
-        verify(curriculumService, never()).getGoals(any());
+        verifyNoInteractions(curriculumService);
     }
 
     private CurrentUser authenticateAs(CareNestRole role) {

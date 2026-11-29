@@ -4,6 +4,7 @@ import com.carenest.dto.eduplan.CurriculumContentResponse;
 import com.carenest.dto.eduplan.CurriculumGoalResponse;
 import com.carenest.dto.eduplan.CurriculumRef;
 import com.carenest.dto.eduplan.CurriculumSourceResponse;
+import com.carenest.security.CurrentUser;
 import com.carenest.utils.enums.EduGoalRowKind;
 import java.util.Collection;
 import java.util.List;
@@ -14,9 +15,17 @@ public interface EduCurriculumService {
 
     List<CurriculumSourceResponse> getSources();
 
-    List<CurriculumGoalResponse> getGoals(Long ageGroupId);
+    default List<CurriculumGoalResponse> getGoals(Long ageGroupId) {
+        return getGoals(ageGroupId, null, null);
+    }
 
-    List<CurriculumContentResponse> getContents(Long ageGroupId);
+    List<CurriculumGoalResponse> getGoals(Long ageGroupId, Long schoolYearId, CurrentUser currentUser);
+
+    default List<CurriculumContentResponse> getContents(Long ageGroupId) {
+        return getContents(ageGroupId, null, null);
+    }
+
+    List<CurriculumContentResponse> getContents(Long ageGroupId, Long schoolYearId, CurrentUser currentUser);
 
     /** Dòng danh mục của Bộ theo tầng và id, để kế hoạch năm kiểm nhóm tuổi và trả câu gốc. */
     Map<Long, CurriculumRef> findRefs(EduGoalRowKind kind, Collection<Long> ids);

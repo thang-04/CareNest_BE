@@ -4,7 +4,6 @@ import com.carenest.dto.eduplan.CurriculumContentResponse;
 import com.carenest.dto.eduplan.CurriculumGoalResponse;
 import com.carenest.dto.eduplan.CurriculumRef;
 import com.carenest.dto.eduplan.CurriculumSourceResponse;
-import com.carenest.dto.organization.AgeGroupResponse;
 import com.carenest.entity.eduplan.EduCurriculumExpectedResult;
 import com.carenest.entity.eduplan.EduCurriculumGoal;
 import com.carenest.entity.eduplan.EduCurriculumGoalContent;
@@ -18,7 +17,9 @@ import com.carenest.repository.eduplan.EduCurriculumGoalRepository;
 import com.carenest.repository.eduplan.EduCurriculumSourceRepository;
 import com.carenest.repository.eduplan.EduCurriculumSubDomainRepository;
 import com.carenest.repository.eduplan.EduDomainRepository;
+import com.carenest.security.CurrentUser;
 import com.carenest.service.eduplan.EduCurriculumService;
+import com.carenest.service.organization.AgeGroupService;
 import com.carenest.service.organization.SchoolStructureService;
 import com.carenest.utils.ApiCode;
 import com.carenest.utils.enums.EduGoalRowKind;
@@ -47,6 +48,7 @@ public class EduCurriculumServiceImpl implements EduCurriculumService {
     private final EduCurriculumContentRepository contentRepository;
     private final EduDomainRepository domainRepository;
     private final SchoolStructureService schoolStructureService;
+    private final AgeGroupService ageGroupService;
 
     @Override
     public List<CurriculumSourceResponse> getSources() {
@@ -76,11 +78,11 @@ public class EduCurriculumServiceImpl implements EduCurriculumService {
     }
 
     @Override
-    public List<CurriculumGoalResponse> getGoals(Long ageGroupId) {
+    public List<CurriculumGoalResponse> getGoals(Long ageGroupId, Long schoolYearId, CurrentUser currentUser) {
         String logPrefix = LOG_PREFIX + "|getGoals|ageGroupId=" + ageGroupId;
         log.info("{}|START", logPrefix);
         try {
-            var groupRange = requireAgeGroup(ageGroupId);
+            var groupRange = requireAgeRange(ageGroupId, schoolYearId, currentUser);
             List<EduCurriculumGoal> goals =
                     goalRepository.findAllByAgeFromMonthsAndAgeToMonthsOrderBySourceIdAscSortOrderAsc(
                             groupRange.ageFromMonths(), groupRange.ageToMonths());
@@ -132,11 +134,11 @@ public class EduCurriculumServiceImpl implements EduCurriculumService {
     }
 
     @Override
-    public List<CurriculumContentResponse> getContents(Long ageGroupId) {
+    public List<CurriculumContentResponse> getContents(Long ageGroupId, Long schoolYearId, CurrentUser currentUser) {
         String logPrefix = LOG_PREFIX + "|getContents|ageGroupId=" + ageGroupId;
         log.info("{}|START", logPrefix);
         try {
-            var groupRange = requireAgeGroup(ageGroupId);
+            var groupRange = requireAgeRange(ageGroupId, schoolYearId, currentUser);
             Map<Long, String> domainNames = domainNames();
             Map<Long, EduCurriculumSubDomain> subDomains = subDomains(groupRange);
             List<CurriculumContentResponse> result = contentRepository
@@ -205,14 +207,28 @@ public class EduCurriculumServiceImpl implements EduCurriculumService {
         }
     }
 
-    private AgeGroupResponse requireAgeGroup(Long id) {
-        if (id == null) throw GlobalException.of(ApiCode.AGE_GROUP_NOT_FOUND);
-        return schoolStructureService
-                .findAgeGroup(id)
+    private record AgeRange(Short ageFromMonths, Short ageToMonths) {}
+
+    private AgeRange requireAgeRange(Long ageGroupId, Long schoolYearId, CurrentUser currentUser) {
+        if (ageGroupId == null) throw GlobalException.of(ApiCode.AGE_GROUP_NOT_FOUND);
+        if (schoolYearId != null) {
+            var group = ageGroupService.getYearAgeGroups(currentUser, schoolYearId).stream()
+                    .filter(candidate -> ageGroupId.equals(candidate.id()))
+                    .findFirst()
+                    .orElseThrow(() -> GlobalException.of(ApiCode.AGE_GROUP_NOT_FOUND));
+            return new AgeRange(months(group.ageFromMonths()), months(group.ageToMonths()));
+        }
+        var group = schoolStructureService
+                .findAgeGroup(ageGroupId)
                 .orElseThrow(() -> GlobalException.of(ApiCode.AGE_GROUP_NOT_FOUND));
+        return new AgeRange(group.ageFromMonths(), group.ageToMonths());
     }
 
-    private Map<Long, EduCurriculumSubDomain> subDomains(AgeGroupResponse groupRange) {
+    private static Short months(Integer value) {
+        return value == null ? null : value.shortValue();
+    }
+
+    private Map<Long, EduCurriculumSubDomain> subDomains(AgeRange groupRange) {
         return subDomainRepository
                 .findAllByAgeFromMonthsAndAgeToMonthsOrderBySourceIdAscSortOrderAsc(
                         groupRange.ageFromMonths(), groupRange.ageToMonths())
