@@ -144,14 +144,16 @@ class ChildGuardianOverviewIntegrationTest {
     }
 
     @Test
-    @DisplayName("PHT chỉ thấy trẻ điểm trường được phân công, kèm tài khoản phụ huynh")
-    void vicePrincipalSeesOwnCampusOnly() {
+    @DisplayName("PHT xem tài khoản phụ huynh toàn trường và chỉ quản lý tại điểm trường được phân công")
+    void vicePrincipalReadsAllCampusesAndManagesAssignedCampus() {
         PageResponse<ChildGuardianOverviewResponse> page =
                 guardianService.guardianOverview(vicePrincipalA, filter(null));
 
         assertThat(page.items())
                 .extracting(item -> item.child().id())
-                .containsExactlyInAnyOrder(activated, notActivated, noGuardian);
+                .containsExactlyInAnyOrder(activated, notActivated, noGuardian, otherCampus);
+        assertThat(item(page, activated).child().canManage()).isTrue();
+        assertThat(item(page, otherCampus).child().canManage()).isFalse();
         assertThat(item(page, activated).account().userId()).isEqualTo(parentId);
     }
 

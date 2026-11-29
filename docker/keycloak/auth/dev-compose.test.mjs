@@ -52,6 +52,10 @@ test('dev api uses dev port, dev database and dev keycloak', async () => {
   assert.equal(env.KEYCLOAK_ISSUER_URI, 'https://auth-dev.carenest.edu.vn/realms/carenest');
   assert.equal(env.KEYCLOAK_JWK_SET_URI, 'http://127.0.0.1:18322/realms/carenest/protocol/openid-connect/certs');
   assert.equal(env.KEYCLOAK_BASE_URL, 'http://127.0.0.1:18322');
-  assert.equal(env.CARENEST_CORS_ALLOWED_ORIGINS, 'https://dev.carenest.edu.vn');
+  assert.deepEqual(env.CARENEST_CORS_ALLOWED_ORIGINS.split(','), [
+    'https://dev.carenest.edu.vn',
+    'https://app-dev.carenest.edu.vn',
+  ]);
+  assert.equal(env.CARENEST_MOBILE_CLIENT_IDS, 'carenest-mobile,carenest-pwa');
   assert.equal(env.CARENEST_AUTH_WEB_ORIGIN, 'https://dev.carenest.edu.vn');
 });

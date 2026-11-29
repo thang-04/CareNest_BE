@@ -2,6 +2,7 @@ package com.carenest.service.meals.impl;
 
 import com.carenest.dto.meals.DayMarketResponse;
 import com.carenest.dto.organization.AgeGroupDetailResponse;
+import com.carenest.dto.organization.CampusResponse;
 import com.carenest.entity.meals.AgeGroupMealConfig;
 import com.carenest.entity.meals.Dish;
 import com.carenest.entity.meals.Food;
@@ -22,6 +23,7 @@ import com.carenest.service.meals.DayMarketService;
 import com.carenest.service.meals.FoodPriceService;
 import com.carenest.service.meals.FoodPriceService.FoodPriceBook;
 import com.carenest.service.organization.AgeGroupService;
+import com.carenest.service.organization.CampusService;
 import com.carenest.utils.ApiCode;
 import com.carenest.utils.enums.FoodStorage;
 import com.carenest.utils.enums.MealSession;
@@ -57,6 +59,9 @@ public class DayMarketServiceImpl implements DayMarketService {
     private static final String NO_MENU = "NO_MENU";
     private static final String CONFIRMED = "CONFIRMED";
     private static final String FORECAST = "FORECAST";
+    private static final Comparator<AgeGroupDetailResponse> AGE_GROUP_ORDER = Comparator.comparing(
+                    AgeGroupDetailResponse::sortOrder, Comparator.nullsLast(Comparator.naturalOrder()))
+            .thenComparing(AgeGroupDetailResponse::id);
 
     private final MealPlanWeekRepository weekRepository;
     private final MealCountRepository mealCountRepository;
@@ -66,6 +71,7 @@ public class DayMarketServiceImpl implements DayMarketService {
     private final MealDemandCalculator demandCalculator;
     private final DayDemand dayDemand;
     private final AgeGroupService ageGroupService;
+    private final CampusService campusService;
     private final CampusAccessPolicy campusAccessPolicy;
     private final StockMapper stockMapper;
     private final FoodPriceService foodPriceService;
@@ -82,17 +88,44 @@ public class DayMarketServiceImpl implements DayMarketService {
                 LOG_PREFIX + "|getDayMarket|userId=" + currentUser.userId() + "|campusId=" + campusId + "|date=" + date;
         log.info("{}|START", logPrefix);
         try {
-            campusAccessPolicy.checkCanReadCampus(currentUser, campusId);
-            if (!campusLookup.campusExists(campusId)) {
-                throw GlobalException.of(ApiCode.CAMPUS_NOT_FOUND);
+            LocalDate day = date == null ? LocalDate.now(clock) : date;
+            DayMarketResponse response;
+            if (campusId == null) {
+                response = schoolMarket(currentUser, day);
+            } else {
+                campusAccessPolicy.checkCanReadCampus(currentUser, campusId);
+                if (!campusLookup.campusExists(campusId)) {
+                    throw GlobalException.of(ApiCode.CAMPUS_NOT_FOUND);
+                }
+                response = build(campusId, day);
             }
-            DayMarketResponse response = build(campusId, date == null ? LocalDate.now(clock) : date);
             log.info("{}|END", logPrefix);
             return response;
         } catch (RuntimeException ex) {
             log.warn("{}|ERROR|type={}", logPrefix, ex.getClass().getSimpleName());
             throw ex;
         }
+    }
+
+    // Cả trường: chỉ người đọc được mọi điểm trường (AUTH-20); PHT dinh dưỡng làm chung cả 2 điểm trường
+    private DayMarketResponse schoolMarket(CurrentUser currentUser, LocalDate date) {
+        if (!campusAccessPolicy.canReadAllCampuses(currentUser)) {
+            throw GlobalException.of(ApiCode.CAMPUS_ACCESS_DENIED);
+        }
+        List<DayMarketMerger.CampusMarket> parts = new ArrayList<>();
+        for (CampusResponse campus : campusService.getCampuses(currentUser, null)) {
+            DayMarketResponse market = build(campus.id(), date);
+            // Ngày nghỉ, chưa có thực đơn là chung cả trường ⇒ trả đúng trạng thái đó
+            if (!READY.equals(market.status())) {
+                return empty(null, date, market.status());
+            }
+            parts.add(new DayMarketMerger.CampusMarket(campus.name(), market));
+        }
+        List<Long> groupOrder = ageGroupService.getAgeGroups().stream()
+                .sorted(AGE_GROUP_ORDER)
+                .map(AgeGroupDetailResponse::id)
+                .toList();
+        return DayMarketMerger.merge(date, parts, groupOrder);
     }
 
     private DayMarketResponse build(Long campusId, LocalDate date) {
@@ -137,9 +170,7 @@ public class DayMarketServiceImpl implements DayMarketService {
                 servings.stream().collect(Collectors.groupingBy(MealDemandCalculator.Servings::ageGroupId));
         List<AgeGroupDetailResponse> ageGroups = ageGroupService.getAgeGroups().stream()
                 .filter(g -> servingsByGroup.containsKey(g.id()))
-                .sorted(Comparator.comparing(
-                                AgeGroupDetailResponse::sortOrder, Comparator.nullsLast(Comparator.naturalOrder()))
-                        .thenComparing(AgeGroupDetailResponse::id))
+                .sorted(AGE_GROUP_ORDER)
                 .toList();
         Map<Long, MenuBlock> blocks = demandCalculator.blockOfAgeGroup();
         Map<Long, Dish> dishes = demandCalculator.dishesOf(List.of(day));
@@ -261,7 +292,8 @@ public class DayMarketServiceImpl implements DayMarketService {
                 lines,
                 totals,
                 menu(day, dishes, blocks, ageGroups, servingsByGroup),
-                balanced == null ? null : balanced.round());
+                balanced == null ? null : balanced.round(),
+                List.of());
     }
 
     private static Map<Long, Integer> balancedCounts(DayDemand.Balanced balanced, Long campusId) {
@@ -282,7 +314,8 @@ public class DayMarketServiceImpl implements DayMarketService {
                 List.of(),
                 new DayMarketResponse.DayMarketTotals(0, null, null, zero, zero, zero, null, List.of()),
                 List.of(),
-                null);
+                null,
+                List.of());
     }
 
     // Tiền theo lượng thực dùng: lượng ÷ quy cách mua × đơn giá đơn vị mua, làm tròn đồng (cùng cách thống kê thực đơn)

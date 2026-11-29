@@ -154,7 +154,7 @@ public class StockDisposalServiceImpl implements StockDisposalService {
         return lots;
     }
 
-    // NUT-29: trả NCC chỉ lô còn hạn do đúng NCC giao; NUT-30: xuất hủy chỉ lô đã hết hạn (hạn dùng < ngày lập phiếu)
+    // NUT-29: trả NCC chỉ lô còn hạn do đúng NCC giao; NUT-30: xuất hủy nhận cả lô còn hạn bị hư hỏng, lý do bắt buộc
     private void checkLine(
             StockLot lot,
             BigDecimal quantity,
@@ -162,16 +162,13 @@ public class StockDisposalServiceImpl implements StockDisposalService {
             LocalDate today,
             StockDisposalKind kind,
             Long supplierId) {
-        boolean expired = lot.getExpiryDate().isBefore(today);
         if (kind == StockDisposalKind.SUPPLIER_RETURN) {
-            if (expired) {
+            if (lot.getExpiryDate().isBefore(today)) {
                 throw GlobalException.of(ApiCode.STOCK_DISPOSAL_LOT_EXPIRED, lot.getLotNo());
             }
             if (!supplierId.equals(lot.getSupplierId())) {
                 throw GlobalException.of(ApiCode.STOCK_DISPOSAL_SUPPLIER_MISMATCH, lot.getLotNo());
             }
-        } else if (!expired) {
-            throw GlobalException.of(ApiCode.STOCK_DISPOSAL_LOT_NOT_EXPIRED, lot.getLotNo());
         }
         BigDecimal balance = balances.getOrDefault(lot.getId(), BigDecimal.ZERO);
         if (quantity.compareTo(balance) > 0) {
