@@ -8,8 +8,14 @@ test -f "$sync_dir/pwa-client.mjs"
 test -f "$sync_dir/sync-pwa-client.mjs"
 cd "$app_dir"
 
-keycloak_container="$(docker compose -f compose.dev.yaml ps -q keycloak)"
+keycloak_container="$(docker ps -q \
+  --filter label=com.docker.compose.project=carenest-be-dev \
+  --filter label=com.docker.compose.service=keycloak)"
 test -n "$keycloak_container"
+if [[ "$keycloak_container" == *$'\n'* ]]; then
+  echo 'Expected exactly one dev Keycloak container' >&2
+  exit 1
+fi
 admin_user="$(docker inspect --format '{{range .Config.Env}}{{println .}}{{end}}' "$keycloak_container" | sed -n 's/^KC_BOOTSTRAP_ADMIN_USERNAME=//p')"
 admin_password="$(docker inspect --format '{{range .Config.Env}}{{println .}}{{end}}' "$keycloak_container" | sed -n 's/^KC_BOOTSTRAP_ADMIN_PASSWORD=//p')"
 test -n "$admin_user"
