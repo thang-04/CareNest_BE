@@ -79,11 +79,17 @@ class AiWeeklyCommentDraftGenerator implements WeeklyCommentDraftGenerator {
                 .append(counts(f.participation()))
                 .append('\n');
         b.append("- Ngủ trưa (số ngày): ").append(counts(f.nap())).append('\n');
-        b.append("- Ăn hết suất trưa ")
-                .append(f.lunchFinished())
-                .append('/')
-                .append(f.lunchDays())
-                .append(" ngày.\n");
+        f.meals().stream()
+                .filter(m -> m.finished() + m.little() + m.none() > 0)
+                .forEach(m -> b.append("- Ăn ")
+                        .append(TemplateWeeklyCommentDraftGenerator.mealName(m.session()))
+                        .append(" (số ngày): ăn hết ")
+                        .append(m.finished())
+                        .append(", ăn ít ")
+                        .append(m.little())
+                        .append(", không ăn ")
+                        .append(m.none())
+                        .append(".\n"));
         b.append("- Mục tiêu đạt: ").append(goals(f.metGoals())).append('\n');
         b.append("- Mục tiêu còn lúng túng: ").append(goals(f.unmetGoals())).append('\n');
         b.append("- Cờ bé ngoan: ").append(f.flagCount());

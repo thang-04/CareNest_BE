@@ -5,6 +5,7 @@ import com.carenest.dto.child.GuardianLinkResponse;
 import com.carenest.dto.eduplan.ApprovedDayLessonResponse;
 import com.carenest.dto.observation.EvaluationDtos.GoalCount;
 import com.carenest.dto.observation.EvaluationDtos.StructuredSummary;
+import com.carenest.dto.observation.WeeklyCommentDtos.MealWeek;
 import com.carenest.dto.observation.WeeklyCommentDtos.ParentWeeklyCommentResponse;
 import com.carenest.dto.observation.WeeklyCommentDtos.WeekData;
 import com.carenest.dto.observation.WeeklyCommentDtos.WeekOption;
@@ -898,6 +899,19 @@ public class WeeklyCommentServiceImpl implements WeeklyCommentService {
                     s == null ? Map.of() : s.meals().getOrDefault(MealSession.LUNCH, Map.of());
             int lunchDays = lunch.values().stream().mapToInt(Integer::intValue).sum();
             int lunchFinished = lunch.getOrDefault(EatingLevel.AN_HET, 0);
+            // Mọi bữa nhóm tuổi của lớp có ăn, theo thứ tự trong ngày
+            List<MealWeek> meals = cls.mealSessions().stream()
+                    .sorted()
+                    .map(session -> {
+                        Map<EatingLevel, Integer> levels =
+                                s == null ? Map.of() : s.meals().getOrDefault(session, Map.of());
+                        return new MealWeek(
+                                session,
+                                levels.getOrDefault(EatingLevel.AN_HET, 0),
+                                levels.getOrDefault(EatingLevel.AN_IT, 0),
+                                levels.getOrDefault(EatingLevel.KHONG_AN, 0));
+                    })
+                    .toList();
             Map<String, GoalCount> goals =
                     s == null || s.goals() == null ? Map.of() : s.goals().byGoal();
             List<String> met = new ArrayList<>();
@@ -923,8 +937,7 @@ public class WeeklyCommentServiceImpl implements WeeklyCommentService {
                     s == null ? Map.of() : s.emotion(),
                     s == null ? Map.of() : s.participation(),
                     s == null ? Map.of() : s.nap(),
-                    lunchFinished,
-                    lunchDays,
+                    meals,
                     met,
                     unmet,
                     flags,
@@ -943,7 +956,8 @@ public class WeeklyCommentServiceImpl implements WeeklyCommentService {
                                     flags,
                                     ticket,
                                     lunchFinished,
-                                    lunchDays)));
+                                    lunchDays,
+                                    meals)));
         }
         return out;
     }

@@ -21097,6 +21097,24 @@ components:
         weekStart:
           type: string
           format: date
+    MealWeek:
+      type: object
+      properties:
+        finished:
+          type: integer
+          format: int32
+        little:
+          type: integer
+          format: int32
+        none:
+          type: integer
+          format: int32
+        session:
+          type: string
+          enum:
+          - MORNING
+          - LUNCH
+          - AFTERNOON
     MeasuredIn:
       type: object
       properties:
@@ -30415,6 +30433,10 @@ components:
         lunchFinished:
           type: integer
           format: int32
+        meals:
+          type: array
+          items:
+            $ref: "#/components/schemas/MealWeek"
         presentDays:
           type: integer
           format: int32
