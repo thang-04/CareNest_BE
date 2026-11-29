@@ -178,6 +178,24 @@ paths:
           description: OK
       tags:
       - account-photo-controller
+  /api/accounts/me/profile:
+    patch:
+      operationId: updateMyProfile
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateMyProfileRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ResponseJsonMyAccountResponse"
+          description: OK
+      tags:
+      - account-controller
   /api/accounts/photos/urls:
     post:
       operationId: findPhotoUrls
@@ -21345,6 +21363,8 @@ components:
     MyAccountResponse:
       type: object
       properties:
+        address:
+          type: string
         assignments:
           type: array
           items:
@@ -21354,10 +21374,18 @@ components:
           items:
             type: integer
             format: int64
+        dateOfBirth:
+          type: string
+          format: date
         email:
           type: string
         fullName:
           type: string
+        gender:
+          type: string
+          enum:
+          - MALE
+          - FEMALE
         passwordChangedAt:
           type: string
           format: date-time
@@ -30123,6 +30151,21 @@ components:
           $ref: "#/components/schemas/EnrollmentChildInput"
         reason:
           type: string
+    UpdateMyProfileRequest:
+      type: object
+      properties:
+        address:
+          type: string
+          maxLength: 255
+          minLength: 0
+        dateOfBirth:
+          type: string
+          format: date
+        gender:
+          type: string
+          enum:
+          - MALE
+          - FEMALE
     UpdatePermissionOverridesRequest:
       type: object
       properties:

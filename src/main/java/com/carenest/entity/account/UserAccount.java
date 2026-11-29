@@ -1,6 +1,7 @@
 package com.carenest.entity.account;
 
 import com.carenest.utils.enums.CareNestRole;
+import com.carenest.utils.enums.Gender;
 import com.carenest.utils.enums.UserStatus;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -11,6 +12,7 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
+import java.time.LocalDate;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -58,6 +60,17 @@ public class UserAccount {
     private CareNestRole primaryRole;
 
     /** Ảnh chân dung (phụ huynh tải khi đăng nhập App lần đầu, GV đối chiếu khi trả trẻ — PCK-02); tệp ở S3. */
+    // Thông tin cá nhân người dùng tự cập nhật ở Hồ sơ cá nhân (AUTH-29, V213); null = chưa cập nhật
+    @Column(name = "date_of_birth")
+    private LocalDate dateOfBirth;
+
+    @Enumerated(EnumType.STRING)
+    @Column(length = 10)
+    private Gender gender;
+
+    @Column(length = 255)
+    private String address;
+
     @Column(name = "photo_key", length = 255)
     private String photoKey;
 
@@ -155,6 +168,13 @@ public class UserAccount {
     public void updateProfile(String newFullName, String newEmail) {
         this.fullName = newFullName;
         if (newEmail != null) this.email = newEmail;
+    }
+
+    /** Người dùng tự sửa thông tin cá nhân của mình (AUTH-29); null ⇒ xóa giá trị đã lưu. */
+    public void updatePersonalInfo(LocalDate newDateOfBirth, Gender newGender, String newAddress) {
+        this.dateOfBirth = newDateOfBirth;
+        this.gender = newGender;
+        this.address = newAddress;
     }
 
     /** Phụ huynh được nhận làm nhân sự (chỉ bản trong bộ nhớ, DB ghi bằng updatePrimaryRole). */
