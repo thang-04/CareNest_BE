@@ -297,6 +297,8 @@ EDU-14 (Tiền 13/11/2026) — tạo mới kế hoạch tuần/ngày khi tuần 
 
 EDU-118 (Tiền 30/11/2026) — tạo mới `day` khi gói học kỳ chứa chủ đề chưa từng ban hành ⇒ 409 **7415** `DAY_PLAN_SEMESTER_NOT_RELEASED`; chủ đề chưa xác định được học kỳ ⇒ 409 **7416** `THEME_SEMESTER_UNKNOWN`. `day` đã lưu vẫn sửa được. `themeDossiers[]` (người soạn) thêm `dayComposeBlocked` (`null` | `SEMESTER_NOT_RELEASED` | `SEMESTER_UNKNOWN`) và `themeSemesterNo` để Web khóa nút Soạn. Test: `EduClassDocDayComposeTest` (theo từng khoản EDU-118).
 
+EDU-119 (Tiền 30/11/2026) — `EduDayTemplate.normalizeWeek` không còn dựng `grid.goc` từ `content.corners`; `corners` cũ chỉ được kiểm hình dạng và giữ nguyên (Web không hiện, không xuất). Dòng Góc soạn như các dòng `canMerge` khác.
+
 EDU-14/39/59 — CONFIRMED (hiển thị): Bảng Dự kiến chủ đề - chủ đề nhánh hiện tất cả tháng, hàng tháng/cột Tuần 1–5, bỏ lọc tháng. Dùng đủ tuần lịch chủ đề lớn, gộp các tuần liền nhau của cùng mã nhánh (ví dụ Tuần 3 + 4), hiện ngày đầu–cuối và tên nhánh; giữ tuần trống, tách tại tháng mới. Không đổi ngày hoặc quy tắc lưu. Nguồn: Tiền chốt trực tiếp trong phiên 11/11/2026; bản chuẩn mục hai kiểu xem.
 - Thuật ngữ hiển thị (Tiền 11/11/2026): thông báo/ApiCode của kế hoạch giáo dục dùng "kế hoạch giáo dục ngày" thay "giáo án ngày", "kế hoạch tuần" thay "giáo án tuần" (7107, 7113, 7390, thông báo "Cần soạn lại kế hoạch giáo dục ngày"). Mã lỗi đánh giá trẻ (7306–7309) chưa đổi.
 

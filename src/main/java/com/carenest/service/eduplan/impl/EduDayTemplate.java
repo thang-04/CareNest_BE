@@ -23,7 +23,10 @@ final class EduDayTemplate {
 
     private EduDayTemplate() {}
 
-    /** Kế hoạch tuần: giới hạn độ dài; có bảng góc thì dòng Góc của bảng Thứ 2–6 luôn sinh từ bảng góc (FR-015b). */
+    /**
+     * Kế hoạch tuần: giới hạn độ dài. EDU-119 (Tiền 30/11/2026): bỏ bảng góc chi tiết, dòng Góc của bảng Thứ 2–6 soạn trực tiếp như
+     * ngoài trời/chiều; bảng góc cũ (nếu còn) chỉ được giữ nguyên, không còn sinh dòng Góc.
+     */
     static void normalizeWeek(ObjectNode content) {
         text(content.path("aims"), "knowledge", "mục đích tuần");
         text(content.path("aims"), "skills", "mục đích tuần");
@@ -35,21 +38,11 @@ final class EduDayTemplate {
         if (!content.has("corners")) return;
         if (!(content.path("corners") instanceof ArrayNode corners) || corners.size() > ROWS_MAX)
             throw invalid("bảng góc");
-        StringBuilder common = new StringBuilder();
         for (JsonNode corner : corners) {
             if (!corner.isObject() || corner.path("id").asString("").isBlank()) throw invalid("bảng góc");
             limit(corner.path("name").asString(""), NAME_MAX, "tên góc");
             for (String f : CORNER_TEXTS) text(corner, f, "bảng góc");
-            String name = corner.path("name").asString("").trim();
-            String body = corner.path("content").asString("").trim();
-            if (name.isEmpty() && body.isEmpty()) continue;
-            if (!common.isEmpty()) common.append('\n');
-            common.append(name.isEmpty() || body.isEmpty() ? name + body : name + ": " + body);
         }
-        ObjectNode grid = content.path("grid") instanceof ObjectNode g ? g : content.putObject("grid");
-        ObjectNode goc = grid.path("goc") instanceof ObjectNode g ? g : grid.putObject("goc");
-        goc.put("allWeek", true);
-        goc.put("common", common.toString());
     }
 
     /** Giáo án ngày: chỉ 4 mục cố định, mỗi mục a/b + dòng tiến hành, phần đánh giá 3 ô; mọi ô trong giới hạn độ dài. */
