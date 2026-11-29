@@ -1,5 +1,6 @@
 package com.carenest.service.observation.impl;
 
+import com.carenest.dto.observation.WeeklyCommentDtos;
 import com.carenest.utils.enums.Emotion;
 import com.carenest.utils.enums.NapLevel;
 import com.carenest.utils.enums.Participation;
@@ -16,8 +17,7 @@ interface WeeklyCommentDraftGenerator {
             Map<Emotion, Integer> emotion,
             Map<Participation, Integer> participation,
             Map<NapLevel, Integer> nap,
-            int lunchFinished,
-            int lunchDays,
+            List<WeeklyCommentDtos.MealWeek> meals,
             List<String> metGoals,
             List<String> unmetGoals,
             int flagCount,
@@ -31,8 +31,7 @@ interface WeeklyCommentDraftGenerator {
                 Map<Emotion, Integer> emotion,
                 Map<Participation, Integer> participation,
                 Map<NapLevel, Integer> nap,
-                int lunchFinished,
-                int lunchDays,
+                List<WeeklyCommentDtos.MealWeek> meals,
                 List<String> metGoals,
                 List<String> unmetGoals,
                 int flagCount,
@@ -43,8 +42,7 @@ interface WeeklyCommentDraftGenerator {
                     emotion,
                     participation,
                     nap,
-                    lunchFinished,
-                    lunchDays,
+                    meals,
                     metGoals,
                     unmetGoals,
                     flagCount,

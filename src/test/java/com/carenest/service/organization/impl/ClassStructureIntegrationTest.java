@@ -74,6 +74,9 @@ class ClassStructureIntegrationTest {
     private ClassManagementService classService;
 
     @Autowired
+    private com.carenest.service.organization.TeacherAssignmentService teacherAssignmentService;
+
+    @Autowired
     private JdbcTemplate jdbc;
 
     @Autowired
@@ -163,11 +166,45 @@ class ClassStructureIntegrationTest {
         AgeGroupDetailResponse created = ageGroupService.createAgeGroup(
                 principal,
                 new AgeGroupRequest(
-                        "Tên client", "x", 0, 1, List.of(MealSession.LUNCH, MealSession.MORNING), 15, "", ag0));
+                        "Tên client",
+                        "x",
+                        0,
+                        1,
+                        List.of(MealSession.MORNING, MealSession.LUNCH, MealSession.AFTERNOON),
+                        15,
+                        "",
+                        ag0));
 
         assertThat(created.id()).isEqualTo(ag0);
         assertThat(created.ageFromMonths()).isEqualTo(3);
-        assertThat(created.mealSessions()).containsExactly(MealSession.MORNING, MealSession.LUNCH);
+        assertThat(created.mealSessions())
+                .containsExactly(MealSession.MORNING, MealSession.LUNCH, MealSession.AFTERNOON);
+    }
+
+    @Test
+    @DisplayName("SCH-01: nhà trẻ đủ 3 bữa, mẫu giáo đúng bữa trưa và bữa chiều")
+    void mealSessionsFollowAgeBlock() {
+        plannedYear();
+        long ag0 = jdbc.queryForObject("SELECT id FROM age_groups WHERE code = 'ag-0'", Long.class);
+        expectError(
+                () -> ageGroupService.createAgeGroup(
+                        principal,
+                        new AgeGroupRequest(
+                                "x", "x", 0, 1, List.of(MealSession.LUNCH, MealSession.AFTERNOON), 15, "", ag0)),
+                ApiCode.AGE_GROUP_MEAL_SESSIONS_INVALID);
+        expectError(
+                () -> ageGroupService.createAgeGroup(
+                        principal,
+                        new AgeGroupRequest(
+                                "x",
+                                "x",
+                                0,
+                                1,
+                                List.of(MealSession.MORNING, MealSession.LUNCH, MealSession.AFTERNOON),
+                                25,
+                                "",
+                                ageGroup3)),
+                ApiCode.AGE_GROUP_MEAL_SESSIONS_INVALID);
     }
 
     @Test
@@ -218,7 +255,15 @@ class ClassStructureIntegrationTest {
         // Lỗi 2: thêm ở 2027-2028 không hiện ở 2026-2027
         AgeGroupDetailResponse added = ageGroupService.createAgeGroup(
                 principal,
-                new AgeGroupRequest("Tên client", "Tên tắt client", 0, 1, List.of(MealSession.LUNCH), 15, "", ag0),
+                new AgeGroupRequest(
+                        "Tên client",
+                        "Tên tắt client",
+                        0,
+                        1,
+                        List.of(MealSession.MORNING, MealSession.LUNCH, MealSession.AFTERNOON),
+                        15,
+                        "",
+                        ag0),
                 nextYear);
         assertThat(ids(ageGroupService.getYearAgeGroups(nextYear))).contains(added.id());
         assertThat(ids(ageGroupService.getYearAgeGroups(year))).doesNotContain(added.id());
@@ -235,13 +280,15 @@ class ClassStructureIntegrationTest {
         String ag5Name = jdbc.queryForObject("SELECT name FROM age_groups WHERE id = ?", String.class, ag5);
         AgeGroupDetailResponse reused = ageGroupService.createAgeGroup(
                 principal,
-                new AgeGroupRequest(ag5Name, "x", 60, 72, List.of(MealSession.LUNCH), 30, "", ag5),
+                new AgeGroupRequest(
+                        ag5Name, "x", 60, 72, List.of(MealSession.LUNCH, MealSession.AFTERNOON), 30, "", ag5),
                 nextYear);
         assertThat(reused.id()).isEqualTo(ag5);
         expectError(
                 () -> ageGroupService.createAgeGroup(
                         principal,
-                        new AgeGroupRequest(ag5Name, "x", 60, 72, List.of(MealSession.LUNCH), 30, "", ag5),
+                        new AgeGroupRequest(
+                                ag5Name, "x", 60, 72, List.of(MealSession.LUNCH, MealSession.AFTERNOON), 30, "", ag5),
                         nextYear),
                 ApiCode.CONFLICT);
     }
@@ -402,6 +449,90 @@ class ClassStructureIntegrationTest {
                         new ClassRequest("Lớp Mầm 1", year, campusA, ageGroup4, room.id(), 25)),
                 ApiCode.CONFLICT);
         expectError(() -> classService.deleteClass(principal, created.id()), ApiCode.CONFLICT);
+    }
+
+    @Test
+    @DisplayName("SCH-04: lớp không còn trẻ thì Hiệu trưởng gỡ hết giáo viên được; còn trẻ thì phải có người thay")
+    void principalMayEmptyClassWithoutChildren() {
+        RoomResponse room = createRoom(campusA, "P.301", 25);
+        ClassResponse created = classService.createClass(principal, classRequest("Lớp trống", campusA, room.id(), 25));
+        long first = teacherIn("t.empty1", created.id());
+        long second = teacherIn("t.empty2", created.id());
+        long child = insertId(
+                "INSERT INTO children (code, full_name, date_of_birth, gender, status, enrolled_on) VALUES ('IT' || substr(md5(random()::text), 1, 12), 'Trẻ IT', '2022-01-01', 'MALE', 'ACTIVE', CURRENT_DATE) RETURNING id");
+        jdbc.update(
+                "INSERT INTO enrollments (child_id, classroom_id, valid_from) VALUES (?, ?, '2026-09-01')",
+                child,
+                created.id());
+        var remove = new com.carenest.dto.organization.ClassTeachersRequest(java.util.List.of(), null);
+        CurrentUser assigner = new CurrentUser(
+                principal.userId(),
+                "kc-p",
+                "principal.it",
+                "P",
+                null,
+                Set.of(CareNestRole.PRINCIPAL),
+                Set.of(Permission.STAFF_ASSIGNMENT_MANAGE));
+
+        expectError(
+                () -> teacherAssignmentService.assignClassTeachers(assigner, created.id(), remove),
+                ApiCode.REPLACEMENT_TEACHER_REQUIRED);
+
+        jdbc.update("DELETE FROM enrollments WHERE child_id = ?", child);
+        assertThat(teacherAssignmentService
+                        .assignClassTeachers(assigner, created.id(), remove)
+                        .teacherIds())
+                .doesNotContain(first, second);
+    }
+
+    @Test
+    @DisplayName("Lớp chỉ có phân công giáo viên thì xóa được kèm phân công và báo giáo viên")
+    void classWithOnlyTeacherAssignmentsCanBeDeleted() {
+        RoomResponse room = createRoom(campusA, "P.302", 25);
+        ClassResponse created =
+                classService.createClass(principal, classRequest("Lớp tạo nhầm", campusA, room.id(), 25));
+        long teacher = teacherIn("t.delete", created.id());
+
+        classService.deleteClass(principal, created.id());
+        entityManager.flush();
+
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM classrooms WHERE id = ?", Long.class, created.id()))
+                .isZero();
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM staff_assignments WHERE classroom_id = ?", Long.class, created.id()))
+                .isZero();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM notifications WHERE user_id = ?", Long.class, teacher))
+                .isEqualTo(1L);
+    }
+
+    private long teacherIn(String username, long classId) {
+        long id =
+                insertId("INSERT INTO user_accounts (keycloak_user_id, username, full_name, primary_role) VALUES ('kc-"
+                        + username + "', '" + username + "', '" + username + "', 'TEACHER') RETURNING id");
+        jdbc.update(
+                "INSERT INTO staff_assignments (user_id, staff_role, classroom_id, valid_from)"
+                        + " VALUES (?, 'TEACHER', ?, '2026-09-01')",
+                id,
+                classId);
+        return id;
+    }
+
+    @Test
+    @DisplayName("Tên lớp trùng khi chỉ khác khoảng trắng quanh dấu gạch")
+    void classNameDuplicateIgnoresSpacingAroundDash() {
+        classService.createClass(
+                principal,
+                classRequest(
+                        "Lớp A-1", campusA, createRoom(campusA, "P.401", 25).id(), 25));
+        long room = createRoom(campusA, "P.402", 25).id();
+
+        expectError(
+                () -> classService.createClass(principal, classRequest("lớp a – 1", campusA, room, 25)),
+                ApiCode.CLASS_NAME_EXISTS);
+        assertThat(classService
+                        .createClass(principal, classRequest("Lớp A 1", campusA, room, 25))
+                        .id())
+                .isNotNull();
     }
 
     @Test

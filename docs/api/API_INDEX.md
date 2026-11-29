@@ -8,7 +8,7 @@ File sinh tự động từ `BE:docs/api/openapi.yaml`, không sửa tay. Sinh l
 
 Nguồn: repo CareNest_BE (bản đang làm việc)
 
-Tổng: 467 endpoint.
+Tổng: 469 endpoint.
 
 ```text
 GET /accounts · src/main/java/com/carenest/controller/account/AccountController.java#searchAccounts
@@ -214,12 +214,14 @@ PUT /classes/{classId}/daily-assessment/general · src/main/java/com/carenest/co
 PUT /classes/{classId}/daily-assessment/skills · src/main/java/com/carenest/controller/observation/DailyAssessmentController.java#saveSkills
 GET /classes/{classId}/menu · src/main/java/com/carenest/controller/meals/ClassMenuController.java#getWeek
 GET /classes/{classId}/pickups · src/main/java/com/carenest/controller/attendance/PickupController.java#getBoard
+GET /classes/{classId}/substitute-unavailable · src/main/java/com/carenest/controller/organization/TeacherAssignmentController.java#getUnavailableSubstitutes
 GET /classes/{classId}/teacher-assignments/history · src/main/java/com/carenest/controller/organization/TeacherAssignmentController.java#getClassTeacherHistory
 PUT /classes/{classId}/teachers · src/main/java/com/carenest/controller/organization/TeacherAssignmentController.java#assignClassTeachers
 GET /classes/{classId}/teaching-activities · src/main/java/com/carenest/controller/eduplan/ClassTeachingActivityController.java#getWeek
 GET /classes/{classId}/transferred-assessment-history · src/main/java/com/carenest/controller/observation/DailyAssessmentController.java#getTransferredHistory
 GET /classrooms · src/main/java/com/carenest/controller/organization/SchoolStructureController.java#listClassrooms
 POST /daily-health-entries · src/main/java/com/carenest/controller/attendance/DailyHealthController.java#addEntry
+POST /daily-health-entries/{entryId}/mistake · src/main/java/com/carenest/controller/attendance/DailyHealthController.java#markMistaken
 GET /daily-health/overview · src/main/java/com/carenest/controller/attendance/DailyHealthController.java#getOverview
 POST /education-plans/ai/activities · src/main/java/com/carenest/controller/eduplan/EduAiController.java#suggestActivities
 POST /education-plans/ai/class-contents · src/main/java/com/carenest/controller/eduplan/EduAiController.java#rewriteClassContents

@@ -479,6 +479,26 @@ class YearTransitionIntegrationTest {
                 .isEqualTo(2);
     }
 
+    // CFG-YR-03: lớp lẫn độ tuổi thì mỗi trẻ có gợi ý nhóm và lớp riêng theo tuổi tại ngày khai giảng
+    @Test
+    void boardSuggestsAgeGroupAndClassForEachChild() {
+        long ag3 = jdbc.queryForObject("SELECT id FROM age_groups WHERE code = 'ag-3'", Long.class);
+        long ag4 = jdbc.queryForObject("SELECT id FROM age_groups WHERE code = 'ag-4'", Long.class);
+        jdbc.update("UPDATE children SET date_of_birth = '2024-01-01' WHERE id = ?", child2);
+        entityManager.clear();
+
+        PlacementBoardResponse.SourceClass source =
+                service.getPlacements(principal, newYear).classes().getFirst();
+
+        assertThat(source.suggestedTargetId()).isNull();
+        assertThat(source.children())
+                .extracting(
+                        PlacementBoardResponse.ChildPlacement::fullName,
+                        PlacementBoardResponse.ChildPlacement::suggestedAgeGroupId,
+                        PlacementBoardResponse.ChildPlacement::suggestedTargetId)
+                .containsExactly(tuple("Trẻ 1", ag4, newClass4), tuple("Trẻ 2", ag3, newClass3));
+    }
+
     @Test
     void classCapacityIsEnforced() {
         expectError(

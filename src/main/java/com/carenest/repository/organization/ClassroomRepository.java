@@ -53,8 +53,14 @@ public interface ClassroomRepository extends JpaRepository<Classroom, Long> {
             + " and y.status <> com.carenest.utils.enums.SchoolYearStatus.CLOSED")
     List<Classroom> findOpenYearClassesByAgeGroupId(@Param("ageGroupId") Long ageGroupId);
 
-    @Query("select count(c) > 0 from Classroom c where c.schoolYearId = :schoolYearId and c.campusId = :campusId"
-            + " and lower(c.name) = lower(:name) and (:excludeId is null or c.id <> :excludeId)")
+    // Trùng tên không phân biệt hoa thường, loại dấu gạch và khoảng trắng quanh dấu gạch
+    @Query(
+            value = "select count(*) > 0 from classrooms c where c.school_year_id = :schoolYearId"
+                    + " and c.campus_id = :campusId"
+                    + " and lower(regexp_replace(c.name, '\\s*[-‐‑‒–—−]\\s*', '-', 'g'))"
+                    + " = lower(regexp_replace(:name, '\\s*[-‐‑‒–—−]\\s*', '-', 'g'))"
+                    + " and c.id <> coalesce(cast(:excludeId as bigint), -1)",
+            nativeQuery = true)
     boolean existsName(
             @Param("schoolYearId") Long schoolYearId,
             @Param("campusId") Long campusId,
@@ -102,6 +108,15 @@ public interface ClassroomRepository extends JpaRepository<Classroom, Long> {
             nativeQuery = true)
     List<ClassroomCount> countPlannedChildren(
             @Param("classroomIds") Collection<Long> classroomIds, @Param("date") LocalDate date);
+
+    // Trẻ đang học hoặc đã hẹn vào lớp (chuyển lớp hẹn ngày, tiếp nhận chờ vào)
+    @Query(
+            value = "select (select count(*) from enrollments e where e.classroom_id = :classroomId"
+                    + " and (e.valid_to is null or e.valid_to >= :date))"
+                    + " + (select count(*) from planned_admissions p where p.classroom_id = :classroomId"
+                    + " and p.status = 'PLACED')",
+            nativeQuery = true)
+    long countCurrentAndArrivingChildren(@Param("classroomId") Long classroomId, @Param("date") LocalDate date);
 
     @Query(value = "select count(*) from enrollments where classroom_id = :classroomId", nativeQuery = true)
     long countAllEnrollments(@Param("classroomId") Long classroomId);

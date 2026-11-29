@@ -1,5 +1,6 @@
 package com.carenest.dto.observation;
 
+import com.carenest.utils.enums.MealSession;
 import com.carenest.utils.enums.WeeklyCommentSource;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -78,7 +79,11 @@ public final class WeeklyCommentDtos {
             int flagCount,
             boolean weeklyTicket,
             int lunchFinished,
-            int lunchDays) {}
+            int lunchDays,
+            List<MealWeek> meals) {}
+
+    /** Một bữa trong tuần: số ngày trẻ ăn hết, ăn ít, không ăn (từ đánh giá hằng ngày). */
+    public record MealWeek(MealSession session, int finished, int little, int none) {}
 
     /** GV mở xem bản nháp của một trẻ (nháp AI chỉ gửi cả lớp được sau khi đã xem hoặc sửa). */
     public record WeeklyCommentViewRequest(

@@ -80,6 +80,7 @@ public class DailyAssessmentServiceImpl implements DailyAssessmentService {
     private final EduLessonQueryService lessonQueryService;
     private final ObjectMapper objectMapper;
     private final ClassDailyCommentRepository classCommentRepository;
+    private final com.carenest.service.organization.SchoolStructureService schoolStructureService;
 
     @Override
     @Transactional(readOnly = true)
@@ -87,7 +88,12 @@ public class DailyAssessmentServiceImpl implements DailyAssessmentService {
         String logPrefix = LOG_PREFIX + "|listClasses|userId=" + user.userId();
         log.info("{}|START", logPrefix);
         try {
-            var classes = rules.yearClasses(schoolYearId).stream()
+            var yearClasses = rules.yearClasses(schoolYearId);
+            Map<Long, String> campusNames = yearClasses.isEmpty()
+                    ? Map.of()
+                    : schoolStructureService.findCampusShortNames(
+                            yearClasses.getFirst().schoolYearId());
+            var classes = yearClasses.stream()
                     .filter(c -> rules.canView(user, c)
                             || rules.hasReadableHistory(user, c)
                             || rules.canUnlockClass(user, c))
@@ -104,7 +110,8 @@ public class DailyAssessmentServiceImpl implements DailyAssessmentService {
                                 teaches && user.hasPermission(Permission.ASSESSMENT_RECORD),
                                 rules.canUnlockClass(user, c),
                                 !teaches && last != null,
-                                last);
+                                last,
+                                campusNames.get(c.campusId()));
                     })
                     .toList();
             log.info("{}|END", logPrefix);

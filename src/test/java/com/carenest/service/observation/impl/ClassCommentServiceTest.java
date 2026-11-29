@@ -101,7 +101,8 @@ class ClassCommentServiceTest {
                 health,
                 lessons,
                 mock(ObjectMapper.class),
-                comments);
+                comments,
+                mock(com.carenest.service.organization.SchoolStructureService.class));
         overview = new ClassAssessmentOverviewServiceImpl(
                 rules, classes, enrollments, attendance, health, observations, results, unlocks, comments, lessons);
         when(classes.findClassroomInfo(anyLong()))

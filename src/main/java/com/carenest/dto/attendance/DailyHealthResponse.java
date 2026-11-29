@@ -21,7 +21,8 @@ public final class DailyHealthResponse {
             List<DailyHealthEntryResponse> entries,
             Instant handedOverAt,
             List<DailyHealthContact> contacts,
-            String historyStatus) {}
+            String historyStatus,
+            boolean canMarkMistake) {}
 
     public record DailyHealthContact(String fullName, GuardianRelationship relationship, String phone) {}
 

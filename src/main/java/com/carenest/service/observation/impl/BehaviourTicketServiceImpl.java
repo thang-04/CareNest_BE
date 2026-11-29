@@ -12,6 +12,7 @@ import com.carenest.dto.observation.TicketDtos.TicketOverviewResponse;
 import com.carenest.dto.observation.TicketDtos.TicketOverviewRow;
 import com.carenest.dto.observation.TicketDtos.TicketOverviewTotals;
 import com.carenest.dto.observation.TicketDtos.TicketPeriod;
+import com.carenest.dto.observation.TicketDtos.TicketPeriodStatus;
 import com.carenest.dto.observation.TicketDtos.TicketSummaryResponse;
 import com.carenest.dto.observation.TicketDtos.TicketSummaryRow;
 import com.carenest.dto.observation.TicketDtos.TicketSummaryTotals;
@@ -111,7 +112,14 @@ public class BehaviourTicketServiceImpl implements BehaviourTicketService {
                                     views ? ApiCode.TICKET_PERIOD_INVALID : ApiCode.TICKET_VIEW_FORBIDDEN));
             List<TicketBoardRow> rows = current == null ? List.of() : boardRows(currentUser, cls, t, current);
             log.info("{}|rows={}|END", logPrefix, rows.size());
-            return new TicketBoardResponse(new TicketClassRef(cls.id(), cls.name()), t, periods, current, rows, RULES);
+            return new TicketBoardResponse(
+                    new TicketClassRef(cls.id(), cls.name()),
+                    t,
+                    periods,
+                    current,
+                    rows,
+                    RULES,
+                    periods.stream().map(p -> periodStatus(cls, t, p)).toList());
         } catch (RuntimeException ex) {
             log.warn("{}|ERROR|type={}", logPrefix, ex.getClass().getSimpleName());
             throw ex;
@@ -527,6 +535,41 @@ public class BehaviourTicketServiceImpl implements BehaviourTicketService {
 
     private List<ClassChildResponse> childrenOf(ClassroomInfoResponse cls, TicketPeriod period) {
         return rosterDuring(cls.id(), period.start(), period.end(), cls.yearStart(), cls.yearEnd());
+    }
+
+    // Trẻ còn ở lớp vào ngày cuối kỳ và chưa chuyển đi, nghỉ học
+    private List<Long> issuableMembers(ClassroomInfoResponse cls, TicketPeriod period) {
+        List<Long> members =
+                enrollmentService
+                        .findChildrenInClassroom(cls.id(), clamp(period.end(), cls.yearStart(), cls.yearEnd()))
+                        .stream()
+                        .map(ClassChildResponse::id)
+                        .toList();
+        if (members.isEmpty()) {
+            return members;
+        }
+        var history = childClassHistoryService.statuses(cls.id(), members, minDate(rules.today(), cls.yearEnd()));
+        return members.stream().filter(id -> !history.containsKey(id)).toList();
+    }
+
+    // Cùng cách tính đủ điều kiện với bảng phát phiếu; chỉ đếm trẻ lớp này phát được (còn ở lớp cuối kỳ, đang học)
+    private TicketPeriodStatus periodStatus(ClassroomInfoResponse cls, TicketType type, TicketPeriod period) {
+        List<Long> ids = issuableMembers(cls, period);
+        if (ids.isEmpty()) {
+            return new TicketPeriodStatus(period.start(), 0, 0);
+        }
+        Map<Long, BehaviourTicket> issued = ticketsOf(ids, type, period.start());
+        WeekStats week = type == TicketType.WEEKLY ? weekStats(ids, period) : null;
+        Map<Long, Integer> weekly = type == TicketType.MONTHLY ? weeklyTicketCounts(ids, period.start()) : Map.of();
+        int pending = (int) ids.stream()
+                .filter(id -> !issued.containsKey(id)
+                        && eligible(
+                                type,
+                                week == null ? null : week.present().getOrDefault(id, 0),
+                                week == null ? null : week.flags().getOrDefault(id, 0),
+                                week == null ? weekly.getOrDefault(id, 0) : null))
+                .count();
+        return new TicketPeriodStatus(period.start(), pending + issued.size(), pending);
     }
 
     private Map<Long, BehaviourTicket> ticketsOf(Collection<Long> childIds, TicketType type, LocalDate start) {

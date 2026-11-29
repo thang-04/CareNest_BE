@@ -316,6 +316,56 @@ class SchoolYearServiceImplTest {
         assertThat(updated.semester1End()).isEqualTo(LocalDate.of(2028, 1, 13));
     }
 
+    // TODAY = 22/10/2026
+    private com.carenest.entity.organization.SchoolYear runningYear() {
+        var year = year(6L, "2026-2027", SchoolYearStatus.ACTIVE, "2026-09-01");
+        year.changeSemesters(
+                LocalDate.of(2026, 9, 1),
+                LocalDate.of(2027, 1, 15),
+                LocalDate.of(2027, 1, 18),
+                LocalDate.of(2027, 5, 31));
+        given(schoolYearRepository.findById(6L)).willReturn(Optional.of(year));
+        return year;
+    }
+
+    @Test
+    void startedSemesterKeepsStartAndCannotEndBeforeToday() {
+        runningYear();
+
+        expectCode(
+                () -> service.updateSemester(
+                        PRINCIPAL, 6L, semesters("2026-09-07", "2027-01-15", "2027-01-18", "2027-05-31")),
+                ApiCode.SEMESTER_STARTED);
+        expectCode(
+                () -> service.updateSemester(
+                        PRINCIPAL, 6L, semesters("2026-09-01", "2026-10-21", "2027-01-18", "2027-05-31")),
+                ApiCode.SEMESTER_DATE_IN_PAST);
+        // Ngày kết thúc dời được tới hôm nay trở đi; học kỳ chưa bắt đầu sửa tự do trong tương lai
+        SchoolYearDetailResponse updated = service.updateSemester(
+                PRINCIPAL, 6L, semesters("2026-09-01", "2026-10-22", "2027-01-11", "2027-05-28"));
+        assertThat(updated.semester1End()).isEqualTo(LocalDate.of(2026, 10, 22));
+        assertThat(updated.semester2Start()).isEqualTo(LocalDate.of(2027, 1, 11));
+    }
+
+    @Test
+    void endedSemesterKeepsBothDatesAndFutureSemesterCannotMoveToPast() {
+        var year = runningYear();
+        year.changeSemesters(
+                LocalDate.of(2026, 9, 1),
+                LocalDate.of(2026, 10, 16),
+                LocalDate.of(2026, 11, 2),
+                LocalDate.of(2027, 5, 31));
+
+        expectCode(
+                () -> service.updateSemester(
+                        PRINCIPAL, 6L, semesters("2026-09-01", "2026-10-30", "2026-11-02", "2027-05-31")),
+                ApiCode.SEMESTER_STARTED);
+        expectCode(
+                () -> service.updateSemester(
+                        PRINCIPAL, 6L, semesters("2026-09-01", "2026-10-16", "2026-10-19", "2027-05-31")),
+                ApiCode.SEMESTER_DATE_IN_PAST);
+    }
+
     @Test
     void semesterDatesAreValidated() {
         given(schoolYearRepository.findById(5L))

@@ -1,11 +1,15 @@
 package com.carenest.service.observation.impl;
 
+import com.carenest.dto.observation.WeeklyCommentDtos;
 import com.carenest.utils.enums.Emotion;
+import com.carenest.utils.enums.MealSession;
 import com.carenest.utils.enums.NapLevel;
 import com.carenest.utils.enums.Participation;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.springframework.stereotype.Component;
 
 /**
@@ -62,16 +66,55 @@ class TemplateWeeklyCommentDraftGenerator implements WeeklyCommentDraftGenerator
         if (mostly(f.participation(), Participation.TICH_CUC, f.presentDays())) {
             parts.add("tham gia hoạt động tích cực");
         }
-        if (f.lunchDays() > 0) {
-            parts.add(
-                    f.lunchFinished() == f.lunchDays()
-                            ? "ăn hết suất trưa các ngày"
-                            : "ăn hết suất trưa " + f.lunchFinished() + "/" + f.lunchDays() + " ngày");
-        }
         if (mostly(f.nap(), NapLevel.NGU_TOT, f.presentDays())) {
             parts.add("ngủ trưa ngon");
         }
-        return parts.isEmpty() ? "" : "Con " + String.join(", ", parts) + ".";
+        String activity = parts.isEmpty() ? "" : "Con " + String.join(", ", parts) + ".";
+        return Stream.of(activity, eating(f.meals())).filter(s -> !s.isEmpty()).collect(Collectors.joining(" "));
+    }
+
+    // Tính mọi bữa của lớp: ăn hết cả thì gộp một câu, có bữa chưa trọn thì nêu từng bữa, không nhận định sức khỏe
+    private static String eating(List<WeeklyCommentDtos.MealWeek> meals) {
+        List<WeeklyCommentDtos.MealWeek> recorded = meals.stream()
+                .filter(m -> m.finished() + m.little() + m.none() > 0)
+                .toList();
+        if (recorded.isEmpty()) {
+            return "";
+        }
+        if (recorded.stream().allMatch(m -> m.little() == 0 && m.none() == 0)) {
+            return "Con ăn hết suất ở tất cả các bữa.";
+        }
+        return "Về ăn uống: "
+                + recorded.stream()
+                        .map(TemplateWeeklyCommentDraftGenerator::mealSentence)
+                        .collect(Collectors.joining("; "))
+                + ".";
+    }
+
+    private static String mealSentence(WeeklyCommentDtos.MealWeek m) {
+        String name = mealName(m.session());
+        if (m.little() == 0 && m.none() == 0) {
+            return name + " con ăn hết các ngày";
+        }
+        List<String> parts = new ArrayList<>();
+        if (m.finished() > 0) {
+            parts.add("ăn hết " + m.finished() + "/" + (m.finished() + m.little() + m.none()) + " ngày");
+        }
+        if (m.little() > 0) {
+            parts.add("ăn ít " + m.little() + " ngày");
+        }
+        if (m.none() > 0) {
+            parts.add("chưa ăn " + m.none() + " ngày");
+        }
+        return name + " con " + String.join(", ", parts);
+    }
+
+    static String mealName(MealSession session) {
+        return switch (session) {
+            case MORNING -> "bữa phụ sáng";
+            case LUNCH -> "bữa trưa";
+            case AFTERNOON -> "bữa chiều";
+        };
     }
 
     // Phần lớn số ngày đi học có ghi nhận này

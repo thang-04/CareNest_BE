@@ -1,6 +1,7 @@
 package com.carenest.controller.attendance;
 
 import com.carenest.dto.attendance.DailyHealthEntryResponse;
+import com.carenest.dto.attendance.DailyHealthMistakeRequest;
 import com.carenest.dto.attendance.DailyHealthRequest;
 import com.carenest.dto.attendance.DailyHealthResponse;
 import com.carenest.security.CurrentUser;
@@ -58,6 +59,19 @@ public class DailyHealthController {
         DailyHealthEntryResponse entry = dailyHealthService.addEntry(currentUser, request);
         log.info("{}|END", logPrefix);
         return ResponseJson.toJsonWithData(ApiCode.CREATED, "Add daily health success", entry);
+    }
+
+    @PostMapping("/daily-health-entries/{entryId}/mistake")
+    @PreAuthorize("@permissionGuard.has('DAILY_HEALTH_RECORD')")
+    public ResponseEntity<ResponseJson<DailyHealthEntryResponse>> markMistaken(
+            @PathVariable Long entryId,
+            @Valid @RequestBody DailyHealthMistakeRequest request,
+            CurrentUser currentUser) {
+        String logPrefix = LOG_PREFIX + "|markMistaken|userId=" + currentUser.userId() + "|entryId=" + entryId;
+        log.info("{}|START", logPrefix);
+        DailyHealthEntryResponse entry = dailyHealthService.markMistaken(currentUser, entryId, request.reason());
+        log.info("{}|END", logPrefix);
+        return ResponseJson.toJsonWithData(ApiCode.SUCCESSFUL, "Mark daily health mistake success", entry);
     }
 
     @GetMapping("/daily-health/overview")

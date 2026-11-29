@@ -4934,6 +4934,37 @@ paths:
           description: OK
       tags:
       - pickup-controller
+  /api/classes/{classId}/substitute-unavailable:
+    get:
+      operationId: getUnavailableSubstitutes
+      parameters:
+      - in: path
+        name: classId
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - in: query
+        name: from
+        required: true
+        schema:
+          type: string
+          format: date
+      - in: query
+        name: to
+        required: true
+        schema:
+          type: string
+          format: date
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ResponseJsonListUnavailableSubstituteResponse"
+          description: OK
+      tags:
+      - teacher-assignment-controller
   /api/classes/{classId}/teacher-assignments/history:
     get:
       operationId: getClassTeacherHistory
@@ -5069,6 +5100,31 @@ paths:
               schema:
                 $ref: "#/components/schemas/ResponseJsonDailyHealthEntryResponse"
           description: Created
+      tags:
+      - daily-health-controller
+  /api/daily-health-entries/{entryId}/mistake:
+    post:
+      operationId: markMistaken
+      parameters:
+      - in: path
+        name: entryId
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DailyHealthMistakeRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ResponseJsonDailyHealthEntryResponse"
+          description: OK
       tags:
       - daily-health-controller
   /api/daily-health/overview:
@@ -12864,6 +12920,8 @@ components:
         campusId:
           type: integer
           format: int64
+        campusName:
+          type: string
         canRecord:
           type: boolean
         canUnlock:
@@ -13386,6 +13444,8 @@ components:
     ChildDay:
       type: object
       properties:
+        canMarkMistake:
+          type: boolean
         canRecord:
           type: boolean
         childId:
@@ -13765,6 +13825,12 @@ components:
           $ref: "#/components/schemas/Placement"
         programCompleted:
           type: boolean
+        suggestedAgeGroupId:
+          type: integer
+          format: int64
+        suggestedTargetId:
+          type: integer
+          format: int64
         yearEndConfirmed:
           type: boolean
     ChildPlacementResponse:
@@ -14670,6 +14736,11 @@ components:
           enum:
           - ACTIVE
           - CLOSED
+        substituteTeacherIds:
+          type: array
+          items:
+            type: integer
+            format: int64
         teacherIds:
           type: array
           items:
@@ -14815,6 +14886,10 @@ components:
             format: int64
         name:
           type: string
+        substitutes:
+          type: array
+          items:
+            $ref: "#/components/schemas/Substitute"
         teacherIds:
           type: array
           items:
@@ -15371,6 +15446,8 @@ components:
         id:
           type: integer
           format: int64
+        mistake:
+          $ref: "#/components/schemas/Mistake"
         note:
           type: string
         notificationStatus:
@@ -15405,6 +15482,15 @@ components:
             - OTHER
         temperature:
           type: number
+    DailyHealthMistakeRequest:
+      type: object
+      properties:
+        reason:
+          type: string
+          maxLength: 300
+          minLength: 0
+      required:
+      - reason
     DailyHealthRequest:
       type: object
       properties:
@@ -21474,6 +21560,24 @@ components:
         weekStart:
           type: string
           format: date
+    MealWeek:
+      type: object
+      properties:
+        finished:
+          type: integer
+          format: int32
+        little:
+          type: integer
+          format: int32
+        none:
+          type: integer
+          format: int32
+        session:
+          type: string
+          enum:
+          - MORNING
+          - LUNCH
+          - AFTERNOON
     MeasuredIn:
       type: object
       properties:
@@ -21684,6 +21788,19 @@ components:
         updatedAt:
           type: string
           format: date-time
+    Mistake:
+      type: object
+      properties:
+        markedAt:
+          type: string
+          format: date-time
+        markedBy:
+          type: integer
+          format: int64
+        markedByName:
+          type: string
+        reason:
+          type: string
     MobileAuthLogin:
       type: object
       properties:
@@ -27123,6 +27240,21 @@ components:
         errorCode:
           type: integer
           format: int32
+    ResponseJsonListUnavailableSubstituteResponse:
+      type: object
+      properties:
+        code:
+          type: integer
+          format: int32
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/UnavailableSubstituteResponse"
+        desc:
+          type: string
+        errorCode:
+          type: integer
+          format: int32
     ResponseJsonListUserSignatureResponse:
       type: object
       properties:
@@ -29878,6 +30010,23 @@ components:
           additionalProperties:
             type: integer
             format: int32
+    Substitute:
+      type: object
+      properties:
+        assignmentId:
+          type: integer
+          format: int64
+        fullName:
+          type: string
+        id:
+          type: integer
+          format: int64
+        validFrom:
+          type: string
+          format: date
+        validTo:
+          type: string
+          format: date
     SummaryInfo:
       type: object
       properties:
@@ -30132,6 +30281,10 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/ClassTeachersResponse"
+        substituteCandidates:
+          type: array
+          items:
+            $ref: "#/components/schemas/TeacherCandidateResponse"
         teachers:
           type: array
           items:
@@ -30367,6 +30520,10 @@ components:
           $ref: "#/components/schemas/TicketClassRef"
         period:
           $ref: "#/components/schemas/TicketPeriod"
+        periodStatus:
+          type: array
+          items:
+            $ref: "#/components/schemas/TicketPeriodStatus"
         periods:
           type: array
           items:
@@ -30529,6 +30686,18 @@ components:
         weekNo:
           type: integer
           format: int32
+    TicketPeriodStatus:
+      type: object
+      properties:
+        eligible:
+          type: integer
+          format: int32
+        pending:
+          type: integer
+          format: int32
+        start:
+          type: string
+          format: date
     TicketRef:
       type: object
       properties:
@@ -30676,6 +30845,14 @@ components:
           type: string
         text:
           type: string
+    UnavailableSubstituteResponse:
+      type: object
+      properties:
+        reason:
+          type: string
+        teacherId:
+          type: integer
+          format: int64
     UnmatchedAllergy:
       type: object
       properties:
@@ -31029,6 +31206,10 @@ components:
         lunchFinished:
           type: integer
           format: int32
+        meals:
+          type: array
+          items:
+            $ref: "#/components/schemas/MealWeek"
         presentDays:
           type: integer
           format: int32
