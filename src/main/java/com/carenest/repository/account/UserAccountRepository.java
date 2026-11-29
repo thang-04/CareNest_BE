@@ -55,4 +55,6 @@ public interface UserAccountRepository extends JpaRepository<UserAccount, Long>,
     List<UserAccount> findAllByUsernameIn(Collection<String> usernames);
 
     List<UserAccount> findAllByPrimaryRoleAndStatusOrderByFullNameAsc(CareNestRole primaryRole, UserStatus status);
+
+    long countByPrimaryRoleAndStatus(CareNestRole primaryRole, UserStatus status);
 }

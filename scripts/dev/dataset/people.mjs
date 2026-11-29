@@ -162,12 +162,16 @@ export function buildDataset(seed = 20260901) {
       reason: 'Phó hiệu trưởng phụ trách dinh dưỡng quản lý danh mục bán trú toàn trường', grantedBy: principal },
     { user: vpA, permission: 'MENU_MANAGE', effect: 'GRANT', scope: 'CAMPUS',
       reason: 'Phó hiệu trưởng phụ trách dinh dưỡng lập và công bố thực đơn chung hai cơ sở', grantedBy: principal },
-    ...[vpA, vpB].flatMap((vp) => [
-      { user: vp, permission: 'STOCK_MANAGE', effect: 'GRANT', scope: 'CAMPUS',
-        reason: 'Phó hiệu trưởng nhập kho khô tại cơ sở phụ trách', grantedBy: principal },
-      { user: vp, permission: 'FOOD_SAFETY_APPROVE', effect: 'GRANT', scope: 'CAMPUS',
-        reason: 'Phó hiệu trưởng duyệt lưu mẫu, hủy mẫu thức ăn tại cơ sở phụ trách', grantedBy: principal },
-    ]),
+    // AUTH-02: mỗi PHT một mảng ⇒ PHT dinh dưỡng làm việc bán trú cả hai cơ sở, PHT chuyên môn chỉ xem bán trú
+    { user: vpA, permission: 'STOCK_MANAGE', effect: 'GRANT', scope: 'SCHOOL',
+      reason: 'Phó hiệu trưởng phụ trách dinh dưỡng nhập kho khô, kiểm nhận hàng tươi hai cơ sở', grantedBy: principal },
+    { user: vpA, permission: 'FOOD_SAFETY_APPROVE', effect: 'GRANT', scope: 'SCHOOL',
+      reason: 'Phó hiệu trưởng phụ trách dinh dưỡng duyệt lưu mẫu, hủy mẫu thức ăn hai cơ sở', grantedBy: principal },
+    { user: vpA, permission: 'MEAL_COUNT_CONFIRM', effect: 'GRANT', scope: 'SCHOOL',
+      reason: 'Phó hiệu trưởng phụ trách dinh dưỡng xác nhận số suất hai cơ sở', grantedBy: principal },
+    // NUT-02: PHT không làm dinh dưỡng bị thu hồi xác nhận số suất (mặc định bật)
+    { user: vpB, permission: 'MEAL_COUNT_CONFIRM', effect: 'REVOKE', scope: null,
+      reason: 'Phó hiệu trưởng phụ trách chuyên môn, không làm việc bán trú', grantedBy: principal },
   ];
 
   // ---- Trẻ + phụ huynh ----

@@ -26,6 +26,7 @@ import com.carenest.service.account.AccountProvisioningService;
 import com.carenest.service.account.PermissionService;
 import com.carenest.service.child.EnrollmentService;
 import com.carenest.service.child.GuardianChildLinkService;
+import com.carenest.service.organization.CampusService;
 import com.carenest.service.organization.StaffAssignmentService;
 import com.carenest.utils.ApiCode;
 import com.carenest.utils.PersonNames;
@@ -79,6 +80,7 @@ public class AccountProvisioningServiceImpl implements AccountProvisioningServic
     private final GuardianChildLinkService guardianChildLinkService;
     private final EnrollmentService enrollmentService;
     private final PermissionService permissionService;
+    private final CampusService campusService;
     private final Clock clock;
 
     @Override
@@ -118,6 +120,9 @@ public class AccountProvisioningServiceImpl implements AccountProvisioningServic
             Long workCampusId = teacherWorkCampusId(request.role(), request.assignment());
             staffAccessPolicy.checkCanCreate(
                     actor, request.role(), resolveCreatorCampusId(request.role(), request.assignment(), scope));
+            if (request.role() == CareNestRole.VICE_PRINCIPAL) {
+                checkVicePrincipalSeat();
+            }
 
             // Đăng nhập bằng SĐT (user chốt 2026-10-30); bếp dùng SĐT bếp của cơ sở
             String username = PhoneNumbers.normalize(request.phone())
@@ -190,6 +195,11 @@ public class AccountProvisioningServiceImpl implements AccountProvisioningServic
             }
             // AUTH-17: HT khóa/mở PHT/GV/bếp; PHT (nếu được bật quyền) chỉ GV/bếp campus mình; Admin mọi tài khoản
             UserAccount account = managedAccountLoader.loadManageable(actor, userId);
+            if (status == UserStatus.ACTIVE
+                    && !account.isActive()
+                    && account.getPrimaryRole() == CareNestRole.VICE_PRINCIPAL) {
+                checkVicePrincipalSeat();
+            }
             accountLifecycle.applyStatus(logPrefix, account, status);
             log.info("{}|END", logPrefix);
             return accountMapper.toAccountResponse(account);
@@ -285,6 +295,9 @@ public class AccountProvisioningServiceImpl implements AccountProvisioningServic
             Long workCampusId = teacherWorkCampusId(newRole, request.assignment());
             staffAccessPolicy.checkCanCreate(
                     actor, newRole, resolveCreatorCampusId(newRole, request.assignment(), scope));
+            if (newRole == CareNestRole.VICE_PRINCIPAL) {
+                checkVicePrincipalSeat();
+            }
 
             LocalDate today = LocalDate.now(clock);
             accountLifecycle.replaceRealmRole(logPrefix, account, oldRole, newRole, () -> {
@@ -365,6 +378,16 @@ public class AccountProvisioningServiceImpl implements AccountProvisioningServic
     }
 
     // Phụ huynh được nhận làm nhân sự: một tài khoản, giữ SĐT/mật khẩu; chỉ khi người tạo đã xác nhận đúng người
+    // AUTH-02 (user chốt 29/11/2026): mỗi điểm trường một PHT ⇒ thêm PHT đang hoạt động khi chưa đủ số điểm trường
+    private void checkVicePrincipalSeat() {
+        long activeCampuses = campusService.countActiveCampuses();
+        long activeVicePrincipals =
+                userAccountRepository.countByPrimaryRoleAndStatus(CareNestRole.VICE_PRINCIPAL, UserStatus.ACTIVE);
+        if (activeVicePrincipals >= activeCampuses) {
+            throw GlobalException.of(ApiCode.VICE_PRINCIPAL_LIMIT_REACHED, activeVicePrincipals);
+        }
+    }
+
     private CreateAccountResponse addStaffRoleToParent(
             CurrentUser actor,
             UserAccount account,
