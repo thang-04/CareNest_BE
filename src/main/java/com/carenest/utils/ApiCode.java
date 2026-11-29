@@ -713,6 +713,8 @@ public enum ApiCode {
     DAY_BALANCE_NO_MENU(6143, HttpStatus.CONFLICT, "Ngày {0} chưa có thực đơn để cân đối"),
     DAY_BALANCE_INPUT_INVALID(6144, HttpStatus.BAD_REQUEST, "Số liệu cân đối không hợp lệ: {0}"),
     FRESH_CHECK_HANDLING_INVALID(6145, HttpStatus.BAD_REQUEST, "Xử lý chênh lệch {0} chưa hợp lệ: {1}"),
+    FRESH_FORECAST_BALANCE_MISSING(
+            6146, HttpStatus.CONFLICT, "Chưa cân đối khẩu phần lần 1 ngày {0}, cân đối xong mới lập được bản dự trù"),
     FOOD_PRICE_NOT_FOUND(6095, HttpStatus.NOT_FOUND, "Không tìm thấy mức giá"),
     FOOD_PRICE_DATE_PAST(
             6096, HttpStatus.BAD_REQUEST, "Ngày hiệu lực phải từ hôm nay trở đi, giá các ngày đã qua giữ nguyên"),
