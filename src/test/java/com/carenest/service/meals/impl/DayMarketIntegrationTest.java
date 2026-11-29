@@ -71,13 +71,7 @@ class DayMarketIntegrationTest {
         classroom = insertId("INSERT INTO classrooms (campus_id, school_year_id, name, age_group_id) VALUES (" + campus
                 + ", " + year + ", 'Lớp M', " + ag3 + ") RETURNING id");
         for (String name : List.of("Trẻ A", "Trẻ B")) {
-            long child = insertId(
-                    "INSERT INTO children (code, full_name, date_of_birth, gender, status, enrolled_on) VALUES ('IT' || substr(md5(random()::text), 1, 12), '"
-                            + name + "', '2022-06-01', 'MALE', 'ACTIVE', CURRENT_DATE) RETURNING id");
-            jdbc.update(
-                    "INSERT INTO enrollments (child_id, classroom_id, valid_from) VALUES (?, ?, '2026-09-01')",
-                    child,
-                    classroom);
+            enrol(name, classroom);
         }
         // Mọi thực phẩm 20.000đ/kg. Gạo kho khô thải bỏ 20%; thịt tươi không thải bỏ; rau tươi thải bỏ 20%
         long rice = food("GAO", "Gạo", "DRY", "20");
@@ -251,6 +245,92 @@ class DayMarketIntegrationTest {
                 .isInstanceOf(GlobalException.class)
                 .extracting("apiCode")
                 .isEqualTo(ApiCode.CAMPUS_NOT_FOUND);
+    }
+
+    @Test
+    @DisplayName("Cả trường: cộng lượng, tiền, suất của hai điểm trường; giữ phần từng điểm trường")
+    void schoolWideSumsBothCampuses() {
+        yearCampuses();
+        long otherClass = insertId("INSERT INTO classrooms (campus_id, school_year_id, name, age_group_id) VALUES ("
+                + otherCampus + ", " + year + ", 'Lớp N', " + ag3 + ") RETURNING id");
+        for (String name : List.of("Trẻ C", "Trẻ D", "Trẻ E")) {
+            enrol(name, otherClass);
+        }
+        mealPrice(30000, 5000);
+
+        DayMarketResponse school = dayMarketService.getDayMarket(principal, null, MONDAY);
+
+        assertThat(school.campusId()).isNull();
+        assertThat(school.status()).isEqualTo("READY");
+        assertThat(school.basis()).isEqualTo("FORECAST");
+        assertThat(school.groups())
+                .singleElement()
+                .satisfies(g -> assertThat(g.servings()).isEqualTo(5));
+        // Rau 125 g + 187,5 g; thịt 80 g + 120 g; gạo 150 g + 225 g — mỗi 1 kg 20.000đ
+        assertThat(school.lines())
+                .extracting(
+                        l -> l.food().code(),
+                        l -> l.quantity().doubleValue(),
+                        l -> l.cost().intValue())
+                .containsExactly(tuple("RAU", 312.5, 6250), tuple("THIT", 200.0, 4000), tuple("GAO", 375.0, 7500));
+        assertThat(school.totals().cost()).isEqualByComparingTo("17750");
+        assertThat(school.totals().foodBudget()).isEqualByComparingTo("125000");
+        assertThat(school.totals().balance()).isEqualByComparingTo("107250");
+        assertThat(school.campuses())
+                .extracting(
+                        c -> c.campusId(),
+                        c -> c.name(),
+                        c -> c.servings(),
+                        c -> c.cost().intValue())
+                .containsExactly(tuple(campus, "Cơ sở M", 2, 7100), tuple(otherCampus, "Cơ sở N", 3, 10650));
+        // Xem một điểm trường không đổi: không có phần theo điểm trường
+        assertThat(dayMarketService.getDayMarket(principal, campus, MONDAY).campuses())
+                .isEmpty();
+    }
+
+    @Test
+    @DisplayName("Cả trường: ngày nghỉ, chưa có thực đơn giữ trạng thái chung; chỉ HT, PHT còn phân công được xem")
+    void schoolWideFollowsDayStatusAndAccess() {
+        yearCampuses();
+
+        assertThat(dayMarketService
+                        .getDayMarket(principal, null, MONDAY.plusDays(5))
+                        .status())
+                .isEqualTo("DAY_OFF");
+        assertThat(dayMarketService.getDayMarket(principal, null, DRAFT_MONDAY).status())
+                .isEqualTo("NO_MENU");
+        assertThat(dayMarketService.getDayMarket(vp, null, MONDAY).campuses())
+                .extracting(c -> c.campusId())
+                .containsExactly(campus);
+        for (CurrentUser denied :
+                List.of(user("vp-none", CareNestRole.VICE_PRINCIPAL), user("teacher", CareNestRole.TEACHER))) {
+            assertThatThrownBy(() -> dayMarketService.getDayMarket(denied, null, MONDAY))
+                    .isInstanceOf(GlobalException.class)
+                    .extracting("apiCode")
+                    .isEqualTo(ApiCode.CAMPUS_ACCESS_DENIED);
+        }
+    }
+
+    // Danh sách điểm trường cả trường lấy theo năm học đang chạy (V151)
+    private void yearCampuses() {
+        for (long id : List.of(campus, otherCampus)) {
+            jdbc.update(
+                    "INSERT INTO school_year_campus_members (school_year_id, campus_id, code, name, short_name, address)"
+                            + " SELECT ?, id, code, name, COALESCE(short_name, ''), COALESCE(address, '')"
+                            + " FROM campuses WHERE id = ?",
+                    year,
+                    id);
+        }
+    }
+
+    private void enrol(String name, long classroomId) {
+        long child = insertId(
+                "INSERT INTO children (code, full_name, date_of_birth, gender, status, enrolled_on) VALUES ('IT' || substr(md5(random()::text), 1, 12), '"
+                        + name + "', '2022-06-01', 'MALE', 'ACTIVE', CURRENT_DATE) RETURNING id");
+        jdbc.update(
+                "INSERT INTO enrollments (child_id, classroom_id, valid_from) VALUES (?, ?, '2026-09-01')",
+                child,
+                classroomId);
     }
 
     private void mealPrice(int price) {
