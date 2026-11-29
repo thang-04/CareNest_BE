@@ -1,6 +1,8 @@
 package com.carenest.service.account.impl;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.mock;
 
@@ -57,19 +59,19 @@ class CampusPermissionRecipientsTest {
         for (Permission permission : List.of(Permission.CHILD_PROFILE_EDIT, Permission.PARENT_ACCOUNT_MANAGE)) {
             given(matrix.findByRole(CareNestRole.VICE_PRINCIPAL))
                     .willReturn(List.of(RolePermission.create(CareNestRole.VICE_PRINCIPAL, permission.name(), 9L)));
-            given(overrides.findByUserId(1L))
+            given(overrides.findEffectiveByUserId(eq(1L), any()))
                     .willReturn(List.of(UserPermissionOverride.create(
                             1L, permission.name(), PermissionEffect.GRANT, PermissionScope.SCHOOL, null, "Test", 9L)));
-            given(overrides.findByUserId(2L))
+            given(overrides.findEffectiveByUserId(eq(2L), any()))
                     .willReturn(List.of(UserPermissionOverride.create(
                             2L, permission.name(), PermissionEffect.GRANT, PermissionScope.CAMPUS, 20L, "Test", 9L)));
-            given(overrides.findByUserId(3L))
+            given(overrides.findEffectiveByUserId(eq(3L), any()))
                     .willReturn(List.of(UserPermissionOverride.create(
                             3L, permission.name(), PermissionEffect.GRANT, PermissionScope.CAMPUS, 10L, "Test", 9L)));
-            given(overrides.findByUserId(5L))
+            given(overrides.findEffectiveByUserId(eq(5L), any()))
                     .willReturn(List.of(
                             UserPermissionOverride.create(5L, permission.name(), PermissionEffect.REVOKE, "Test", 9L)));
-            given(overrides.findByUserId(6L))
+            given(overrides.findEffectiveByUserId(eq(6L), any()))
                     .willReturn(List.of(UserPermissionOverride.create(
                             6L, permission.name(), PermissionEffect.GRANT, PermissionScope.SCHOOL, null, "Test", 9L)));
             assertThat(recipients.approverIds(permission, 20L)).containsExactlyInAnyOrder(9L, 1L, 2L);
