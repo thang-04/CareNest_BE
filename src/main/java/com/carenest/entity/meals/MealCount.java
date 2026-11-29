@@ -151,7 +151,15 @@ public class MealCount {
      */
     public boolean replaceClassFigures(Long classroomId, int present, int absent, int missing, int eating) {
         MealCountLine current = visibleLine(classroomId).orElse(null);
-        if (current == null || current.sameAs(present, absent, missing, eating, 0)) {
+        if (current == null) {
+            // Sổ chưa chốt lập trước khi lớp có bữa này (đổi số bữa của nhóm tuổi): thêm dòng để không thiếu suất
+            if (eating == 0 || isConfirmed() || hasPending()) {
+                return false;
+            }
+            addLine(classroomId, present, absent, missing, eating);
+            return true;
+        }
+        if (current.sameAs(present, absent, missing, eating, 0)) {
             return false;
         }
         workingLine(classroomId).orElseThrow().setFigures(present, absent, missing, eating, 0);
