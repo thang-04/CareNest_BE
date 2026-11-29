@@ -17,6 +17,7 @@ import com.carenest.repository.eduplan.EduThemeRepository;
 import com.carenest.service.organization.SchoolStructureService;
 import com.carenest.utils.ApiCode;
 import com.carenest.utils.enums.EduGoalRowKind;
+import com.carenest.utils.enums.EduPlanLevel;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -68,6 +69,11 @@ public class YearPlanPublicationValidator {
                 throw GlobalException.of(ApiCode.BREAK_END_BEFORE_START);
             }
         }
+        if (plan.getPlanLevel() == EduPlanLevel.SCHOOL_YEAR) {
+            requireNonOverlappingBreaks(breaks.stream()
+                    .map(item -> new EduTeachingCalendar.BreakRange(item.getStartDate(), item.getEndDate()))
+                    .toList());
+        }
 
         List<EduTheme> themes = themeRepository.findAllByYearPlanIdOrderBySortOrderAsc(plan.getId());
         Set<String> abbrs = new HashSet<>();
@@ -92,7 +98,7 @@ public class YearPlanPublicationValidator {
             }
         }
 
-        if (plan.getPlanLevel() == com.carenest.utils.enums.EduPlanLevel.SCHOOL_YEAR) {
+        if (plan.getPlanLevel() == EduPlanLevel.SCHOOL_YEAR) {
             requireMinimumThemes(themes.size());
         }
         requireThemeWeeks(themes, breaks);
@@ -157,6 +163,21 @@ public class YearPlanPublicationValidator {
                 dates.filter(Objects::nonNull).anyMatch(d -> d.isBefore(year.startDate()) || d.isAfter(year.endDate()));
         if (outside) {
             throw GlobalException.of(ApiCode.THEME_DATE_OUT_OF_YEAR, year.startDate(), year.endDate());
+        }
+    }
+
+    static void requireNonOverlappingBreaks(List<EduTeachingCalendar.BreakRange> breaks) {
+        LocalDate previousEnd = null;
+        var sortedBreaks = breaks.stream()
+                .filter(item -> item.start() != null
+                        && (item.end() == null || !item.end().isBefore(item.start())))
+                .sorted(java.util.Comparator.comparing(EduTeachingCalendar.BreakRange::start))
+                .toList();
+        for (var item : sortedBreaks) {
+            if (previousEnd != null && !item.start().isAfter(previousEnd)) {
+                throw GlobalException.of(ApiCode.EDUCATION_CALENDAR_INVALID, "Các đợt nghỉ không được trùng ngày");
+            }
+            previousEnd = item.end() == null ? item.start() : item.end();
         }
     }
 

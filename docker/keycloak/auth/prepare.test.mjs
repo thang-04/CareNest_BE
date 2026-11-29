@@ -37,3 +37,16 @@ test('PWA has a dedicated public PKCE client limited to the dev origin', async (
   assert.equal(pwa.attributes['pkce.code.challenge.method'], 'S256');
   assert.ok(pwa.protocolMappers.some((mapper) => mapper.config['included.custom.audience'] === 'carenest-api'));
 });
+
+test('Mobile gateway is private and disabled without changing public PKCE clients', async () => {
+  const base = JSON.parse(await readFile(new URL('../import/carenest-realm.json', import.meta.url), 'utf8'));
+  const output = createAuthRealm(base, { pwaOrigin: 'https://app-dev.carenest.edu.vn' });
+  const mobile = output.clients.find((client) => client.clientId === 'carenest-mobile-gateway');
+  assert.ok(mobile);
+  assert.equal(mobile.enabled, false);
+  assert.equal(mobile.publicClient, false);
+  assert.equal(mobile.standardFlowEnabled, false);
+  assert.equal(mobile.directAccessGrantsEnabled, true);
+  assert.equal(output.clients.find((client) => client.clientId === 'carenest-mobile').directAccessGrantsEnabled, false);
+  assert.equal(output.clients.find((client) => client.clientId === 'carenest-pwa').directAccessGrantsEnabled, false);
+});

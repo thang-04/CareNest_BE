@@ -179,12 +179,16 @@ carenest:
     platform:
       # AUTH-21: client Keycloak (claim azp) ⇒ nền tảng; client lạ hoặc token thiếu azp bị từ chối mọi API
       web-clients: ${CARENEST_WEB_CLIENT_IDS:carenest-auth-gateway,carenest-web}
-      mobile-clients: ${CARENEST_MOBILE_CLIENT_IDS:carenest-mobile}
+      mobile-clients: ${CARENEST_MOBILE_CLIENT_IDS:carenest-mobile,carenest-mobile-gateway}
       # Chỉ dev: client lấy token bằng curl, giữ mọi role
       dev-clients: ${CARENEST_DEV_CLIENT_IDS:}
     cors:
       # Danh sách origin, phân tách bằng dấu phẩy; không dùng "*"
       allowed-origins: ${CARENEST_CORS_ALLOWED_ORIGINS:http://localhost:3000}
+  mobile-auth:
+    enabled: ${CARENEST_MOBILE_AUTH_ENABLED:false}
+    client-id: carenest-mobile-gateway
+    client-secret: ${KEYCLOAK_MOBILE_AUTH_GATEWAY_CLIENT_SECRET:}
   keycloak:
     # Keycloak Admin REST API (cấp/khóa tài khoản) qua service account của client carenest-backend
     base-url: ${KEYCLOAK_BASE_URL:http://localhost:8180}
