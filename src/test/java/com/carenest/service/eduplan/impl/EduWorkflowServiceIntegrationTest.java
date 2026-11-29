@@ -241,7 +241,8 @@ class EduWorkflowServiceIntegrationTest {
     }
 
     @Test
-    @DisplayName("EDU-110 (11): hồ sơ chủ đề có HT soạn ⇒ GV chủ nhiệm bị chặn, HT ban hành thẳng từ Nháp ở lớp bất kỳ")
+    @DisplayName(
+            "EDU-110 (11): hồ sơ chủ đề có HT soạn ⇒ GV phụ trách chính bị chặn, HT ban hành thẳng từ Nháp ở lớp bất kỳ")
     void principalAuthorsAndPublishesDraftDossier() {
         var fixture = classFixture(true, true);
         var principal = workflowUser("wf-ht-author", com.carenest.utils.enums.CareNestRole.PRINCIPAL);

@@ -31,7 +31,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * BE:EDU-98 (Tiền 29/11/2026): kế hoạch tổ ban hành ⇒ tạo sẵn gói học kỳ (Kế hoạch giáo dục chủ đề) và hồ sơ chủ đề
- * (Kế hoạch giáo dục ngày) cho mọi lớp của nhóm tuổi, để hai danh sách hiện ngay, không chờ GVCN lưu chủ đề nhánh.
+ * (Kế hoạch giáo dục ngày) cho mọi lớp của nhóm tuổi, để hai danh sách hiện ngay, không chờ GV phụ trách chính lưu chủ đề nhánh.
  * Chỉ thêm hồ sơ còn thiếu; ràng buộc soạn giữ nguyên (kế hoạch tuần/ngày vẫn cần kế hoạch chủ đề đã lưu, EDU-64).
  */
 @Slf4j
@@ -67,8 +67,9 @@ public class EduClassRootSeeder {
                     .filter(c -> Objects.equals(c.ageGroupId(), plan.getAgeGroupId()))
                     .map(c -> c.id())
                     .toList();
-            // Người tạo tính là tác giả (luật không tự duyệt) ⇒ ghi GVCN hiện hành như khi GVCN tự lưu lần đầu;
-            // lớp chưa có GVCN thì để lần lưu đầu tạo như trước
+            // Người tạo tính là tác giả (luật không tự duyệt) ⇒ ghi GV phụ trách chính hiện hành như khi GV phụ trách
+            // chính tự lưu lần đầu;
+            // lớp chưa có GV phụ trách chính thì để lần lưu đầu tạo như trước
             Map<Long, Long> homerooms = classIds.isEmpty()
                     ? Map.of()
                     : staffAssignmentService.findHomeroomTeacherIds(classIds, LocalDate.now(clock));

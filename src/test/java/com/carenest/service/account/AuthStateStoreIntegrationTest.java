@@ -18,6 +18,23 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 @SpringBootTest
 @Testcontainers(disabledWithoutDocker = true)
 class AuthStateStoreIntegrationTest {
+    @Autowired
+    OtpSendLimitRepository limits;
+
+    @Test
+    void concurrentSmsRequestsClaimOneCooldownUntilExpiry() {
+        String bucket = "9".repeat(64);
+        limits.deleteById(bucket);
+        try {
+            int accepted = java.util.stream.IntStream.range(0, 6)
+                    .parallel()
+                    .map(unused -> limits.claimRecoverySlot(bucket, 60))
+                    .sum();
+            assertThat(accepted).isEqualTo(1);
+        } finally {
+            limits.deleteById(bucket);
+        }
+    }
 
     @Test
     void expiredAuthStateIsPrunedWithoutRemovingLiveRecoveryMetadata() {
