@@ -220,6 +220,11 @@ public enum ApiCode {
     SCHOOL_YEAR_PREP_BEFORE_PREVIOUS_END(
             2036, HttpStatus.BAD_REQUEST, "Ngày mở chuẩn bị phải sau ngày kết thúc năm học {0} ({1})"),
     SCHOOL_YEAR_PREP_IN_PAST(2037, HttpStatus.BAD_REQUEST, "Ngày mở chuẩn bị không được trước hôm nay"),
+    // {0}: học kỳ, {1}: phần bị khóa
+    SEMESTER_STARTED(2042, HttpStatus.CONFLICT, "{0} {1}"),
+    SEMESTER_DATE_IN_PAST(2043, HttpStatus.BAD_REQUEST, "{0}: ngày mới không được trước hôm nay"),
+    // {0}: lý do do module đang dùng học kỳ nêu
+    SEMESTER_PLAN_CONFLICT(2044, HttpStatus.CONFLICT, "{0}"),
     SCHOOL_YEAR_PREP_LOCKED(
             2038, HttpStatus.CONFLICT, "Năm học đã bắt đầu hoặc đã kết thúc, không đổi được ngày mở chuẩn bị"),
     ACTIVATION_BEFORE_PREP(
