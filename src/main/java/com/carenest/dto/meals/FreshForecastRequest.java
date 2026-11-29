@@ -11,8 +11,8 @@ import java.time.LocalDate;
 import java.util.List;
 
 /**
- * Bản dự trù hàng tươi của điểm trường theo kỳ (≤ 31 ngày). {@code counts} null ⇒ điền sẵn sĩ số đang học; nhóm tuổi
- * không gửi cũng lấy sĩ số đang học. {@code dryOrder}: lượng hàng khô đặt cho kỳ PHT đã sửa (đơn vị gốc g/ml); null ⇒
+ * Bản dự trù hàng tươi của điểm trường theo kỳ (≤ 31 ngày). {@code counts} không còn dùng: số trẻ dự kiến lấy theo bản
+ * cân đối khẩu phần lần 1 (giữ field để client cũ gửi vẫn hợp lệ). {@code dryOrder}: lượng hàng khô đặt cho kỳ PHT đã sửa (đơn vị gốc g/ml); null ⇒
  * lấy gợi ý phần thiếu tới hết kỳ.
  */
 public record FreshForecastRequest(
