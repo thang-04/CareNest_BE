@@ -12,6 +12,7 @@ import com.carenest.dto.account.PhoneLookupRequest;
 import com.carenest.dto.account.ResetTemporaryPasswordRequest;
 import com.carenest.dto.account.UpdateAccountProfileRequest;
 import com.carenest.dto.account.UpdateAccountStatusRequest;
+import com.carenest.dto.account.UpdateMyProfileRequest;
 import com.carenest.dto.common.PageResponse;
 import com.carenest.security.CurrentUser;
 import com.carenest.service.account.AccountProvisioningService;
@@ -60,6 +61,17 @@ public class AccountController {
         MyAccountResponse profile = accountService.getMyAccount(currentUser);
         log.info("{}|END", logPrefix);
         return ResponseJson.toJsonWithData(ApiCode.SUCCESSFUL, "Get my account success", profile);
+    }
+
+    @PatchMapping("/me/profile")
+    @PreAuthorize("isAuthenticated()")
+    public ResponseEntity<ResponseJson<MyAccountResponse>> updateMyProfile(
+            @Valid @RequestBody UpdateMyProfileRequest request, CurrentUser currentUser) {
+        String logPrefix = LOG_PREFIX + "|updateMyProfile|userId=" + currentUser.userId();
+        log.info("{}|START", logPrefix);
+        MyAccountResponse profile = accountService.updateMyProfile(currentUser, request);
+        log.info("{}|END", logPrefix);
+        return ResponseJson.toJsonWithData(ApiCode.SUCCESSFUL, "Update my profile success", profile);
     }
 
     @PostMapping("/lookup")
