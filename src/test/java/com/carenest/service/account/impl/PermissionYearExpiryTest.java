@@ -47,7 +47,8 @@ class PermissionYearExpiryTest {
     private PermissionYearExpiry expiry;
 
     @Test
-    @DisplayName("AUTH-30: năm đóng ⇒ mỗi việc giao riêng ghi lịch sử → INHERIT, người đóng năm là người thực hiện, rồi xoá")
+    @DisplayName(
+            "AUTH-30: năm đóng ⇒ mỗi việc giao riêng ghi lịch sử → INHERIT, người đóng năm là người thực hiện, rồi xoá")
     void expiredRowsAreLoggedThenDeleted() {
         UserPermissionOverride grant = row(10L, "MENU_MANAGE", PermissionEffect.GRANT, PermissionScope.SCHOOL);
         UserPermissionOverride revoke = row(11L, "CHILD_ENROLL", PermissionEffect.REVOKE, null);
@@ -66,7 +67,8 @@ class PermissionYearExpiryTest {
         assertThat(logs.getValue().get(0).getBeforeState()).isEqualTo(PermissionState.GRANT);
         assertThat(logs.getValue().get(0).getBeforeScope()).isEqualTo(PermissionScope.SCHOOL);
         assertThat(logs.getValue().get(1).getBeforeState()).isEqualTo(PermissionState.REVOKE);
-        assertThat(logs.getValue().get(0).getBatchId()).isEqualTo(logs.getValue().get(1).getBatchId());
+        assertThat(logs.getValue().get(0).getBatchId())
+                .isEqualTo(logs.getValue().get(1).getBatchId());
         verify(overrideRepository).deleteAll(List.of(grant, revoke));
     }
 
@@ -81,8 +83,9 @@ class PermissionYearExpiryTest {
 
         ArgumentCaptor<List<PermissionChangeLog>> logs = listCaptor();
         verify(changeLogRepository).saveAll(logs.capture());
-        assertThat(logs.getValue()).singleElement().satisfies(log -> assertThat(log.getActorUserId())
-                .isEqualTo(grant.getCreatedBy()));
+        assertThat(logs.getValue())
+                .singleElement()
+                .satisfies(log -> assertThat(log.getActorUserId()).isEqualTo(grant.getCreatedBy()));
     }
 
     @Test
@@ -118,8 +121,24 @@ class PermissionYearExpiryTest {
     private static SchoolYearDetailResponse year(Long closedBy) {
         LocalDate day = LocalDate.of(2025, 9, 1);
         return new SchoolYearDetailResponse(
-                YEAR_ID, "2025-2026", day, day.plusYears(1), day, day, day, day, SchoolYearStatus.CLOSED, 0L, null,
-                null, Instant.parse("2026-06-01T00:00:00Z"), closedBy, null, null, day, false);
+                YEAR_ID,
+                "2025-2026",
+                day,
+                day.plusYears(1),
+                day,
+                day,
+                day,
+                day,
+                SchoolYearStatus.CLOSED,
+                0L,
+                null,
+                null,
+                Instant.parse("2026-06-01T00:00:00Z"),
+                closedBy,
+                null,
+                null,
+                day,
+                false);
     }
 
     @SuppressWarnings("unchecked")

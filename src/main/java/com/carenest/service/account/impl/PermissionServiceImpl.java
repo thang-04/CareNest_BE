@@ -448,8 +448,7 @@ public class PermissionServiceImpl implements PermissionService {
                 throw GlobalException.of(ApiCode.SCHOOL_YEAR_NOT_FOUND);
             }
             if (!next.preparing()) {
-                throw GlobalException.of(
-                        ApiCode.SCHOOL_YEAR_NOT_PREPARING, next.name(), DMY.format(next.prepDate()));
+                throw GlobalException.of(ApiCode.SCHOOL_YEAR_NOT_PREPARING, next.name(), DMY.format(next.prepDate()));
             }
             transactionTemplate.executeWithoutResult(
                     status -> carryOverOverrides(actor.userId(), userId, next, request.reason()));

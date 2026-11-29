@@ -15,6 +15,7 @@ import com.carenest.dto.account.UpdatePermissionOverridesRequest;
 import com.carenest.dto.account.UpdatePermissionOverridesRequest.OverrideItem;
 import com.carenest.dto.account.UpdateRolePermissionsRequest;
 import com.carenest.dto.account.UserPermissionOverridesResponse;
+import com.carenest.dto.organization.SchoolYearDetailResponse;
 import com.carenest.entity.account.PermissionChangeLog;
 import com.carenest.entity.account.RolePermission;
 import com.carenest.entity.account.UserAccount;
@@ -30,11 +31,8 @@ import com.carenest.repository.account.UserPermissionOverrideRepository;
 import com.carenest.security.CurrentUser;
 import com.carenest.security.TestPermissions;
 import com.carenest.security.authorization.TeamLeaderAssignmentChecker;
-import com.carenest.dto.organization.SchoolYearDetailResponse;
 import com.carenest.service.organization.CampusService;
 import com.carenest.service.organization.SchoolYearService;
-import com.carenest.utils.enums.SchoolYearStatus;
-import java.time.LocalDate;
 import com.carenest.utils.ApiCode;
 import com.carenest.utils.enums.CampusStatus;
 import com.carenest.utils.enums.CareNestRole;
@@ -43,6 +41,8 @@ import com.carenest.utils.enums.Permission;
 import com.carenest.utils.enums.PermissionEffect;
 import com.carenest.utils.enums.PermissionScope;
 import com.carenest.utils.enums.PermissionState;
+import com.carenest.utils.enums.SchoolYearStatus;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -330,7 +330,8 @@ class PermissionServiceImplTest {
         given(teamLeaderAssignmentChecker.isActiveTeamLeader(TEACHER_ID, java.util.EnumSet.of(CareNestRole.TEACHER)))
                 .willReturn(true);
         given(rolePermissionRepository.findByRoleIn(any())).willReturn(List.of());
-        given(userPermissionOverrideRepository.findEffectiveByUserId(eq(TEACHER_ID), any())).willReturn(List.of());
+        given(userPermissionOverrideRepository.findEffectiveByUserId(eq(TEACHER_ID), any()))
+                .willReturn(List.of());
 
         UserPermissionOverridesResponse response = permissionService.getPermissionOverrides(TEACHER_ID);
 
@@ -398,7 +399,8 @@ class PermissionServiceImplTest {
     }
 
     @Test
-    @DisplayName("AUTH-30: giữ cho năm mới ⇒ chuyển mọi dòng sang năm sắp tới, lịch sử cùng trạng thái, lý do ghi năm đích")
+    @DisplayName(
+            "AUTH-30: giữ cho năm mới ⇒ chuyển mọi dòng sang năm sắp tới, lịch sử cùng trạng thái, lý do ghi năm đích")
     void carryOverMovesRowsToNextYearAndLogsSameState() {
         givenTarget(VICE_PRINCIPAL_ID, "VICE_PRINCIPAL");
         given(schoolYearService.findNextPlannedYear()).willReturn(nextYear(8L, true));
@@ -456,15 +458,47 @@ class PermissionServiceImplTest {
     private static SchoolYearDetailResponse nextYear(Long id, boolean preparing) {
         LocalDate day = LocalDate.of(2027, 9, 1);
         return new SchoolYearDetailResponse(
-                id, "2027-2028", day, day.plusYears(1), day, day, day, day, SchoolYearStatus.PLANNED, 0L, null, null,
-                null, null, null, null, day.minusMonths(1), preparing);
+                id,
+                "2027-2028",
+                day,
+                day.plusYears(1),
+                day,
+                day,
+                day,
+                day,
+                SchoolYearStatus.PLANNED,
+                0L,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                day.minusMonths(1),
+                preparing);
     }
 
     private static SchoolYearDetailResponse activeYear(Long id) {
         LocalDate day = LocalDate.of(2026, 9, 1);
         return new SchoolYearDetailResponse(
-                id, "2026-2027", day, day.plusYears(1), day, day, day, day, SchoolYearStatus.ACTIVE, 0L, null, null,
-                null, null, null, null, day, false);
+                id,
+                "2026-2027",
+                day,
+                day.plusYears(1),
+                day,
+                day,
+                day,
+                day,
+                SchoolYearStatus.ACTIVE,
+                0L,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                day,
+                false);
     }
 
     @Test
@@ -559,14 +593,13 @@ class PermissionServiceImplTest {
                 .willReturn(List.of(UserPermissionOverride.create(
                         VICE_PRINCIPAL_ID, "MEAL_COUNT_CONFIRM", PermissionEffect.GRANT, "x", 1L)));
         given(userPermissionOverrideRepository.findEffectiveByUserId(eq(VICE_PRINCIPAL_ID), any()))
-                .willReturn(
-                        List.of(UserPermissionOverride.create(
-                                VICE_PRINCIPAL_ID,
-                                "MEAL_COUNT_CONFIRM",
-                                PermissionEffect.GRANT,
-                                PermissionScope.SCHOOL,
-                                "x",
-                                1L)));
+                .willReturn(List.of(UserPermissionOverride.create(
+                        VICE_PRINCIPAL_ID,
+                        "MEAL_COUNT_CONFIRM",
+                        PermissionEffect.GRANT,
+                        PermissionScope.SCHOOL,
+                        "x",
+                        1L)));
         given(rolePermissionRepository.findByRoleIn(any()))
                 .willReturn(List.of(RolePermission.create(CareNestRole.VICE_PRINCIPAL, "MEAL_COUNT_CONFIRM", null)));
         var request = new UpdatePermissionOverridesRequest(

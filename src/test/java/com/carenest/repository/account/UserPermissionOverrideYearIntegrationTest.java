@@ -48,8 +48,8 @@ class UserPermissionOverrideYearIntegrationTest {
         jdbc.update("DELETE FROM permission_change_log");
         jdbc.update("DELETE FROM permission_grants WHERE user_id IS NOT NULL");
         jdbc.update("DELETE FROM school_years");
-        userId = insert("INSERT INTO user_accounts (keycloak_user_id, username, full_name) "
-                + "VALUES ('yr-" + System.nanoTime() + "', 'yr-" + System.nanoTime() + "', 'Test') RETURNING id");
+        userId = insert("INSERT INTO user_accounts (keycloak_user_id, username, full_name) " + "VALUES ('yr-"
+                + System.nanoTime() + "', 'yr-" + System.nanoTime() + "', 'Test') RETURNING id");
         closedYear = insert("INSERT INTO school_years (name, start_date, end_date, status, closed_at, closed_by) "
                 + "VALUES ('T-25', '2025-09-01', '2026-05-31', 'CLOSED', now(), " + userId + ") RETURNING id");
         activeYear = insert("INSERT INTO school_years (name, start_date, end_date, status) "
@@ -64,12 +64,15 @@ class UserPermissionOverrideYearIntegrationTest {
 
         List<UserPermissionOverride> effective = overrides.findEffectiveByUserId(userId, TODAY);
 
-        assertThat(effective).extracting(UserPermissionOverride::getPermissionCode).containsExactly("STOCK_MANAGE");
+        assertThat(effective)
+                .extracting(UserPermissionOverride::getPermissionCode)
+                .containsExactly("STOCK_MANAGE");
         assertThat(overrides.findByUserId(userId)).hasSize(2);
     }
 
     @Test
-    @DisplayName("AUTH-30: năm đóng ⇒ ghi lịch sử hết hạn với người đóng năm rồi xoá dòng, dòng năm hoạt động giữ nguyên")
+    @DisplayName(
+            "AUTH-30: năm đóng ⇒ ghi lịch sử hết hạn với người đóng năm rồi xoá dòng, dòng năm hoạt động giữ nguyên")
     void expiryWritesHistoryAndDeletesClosedYearRows() {
         overrides.save(row("MENU_MANAGE", closedYear));
         overrides.save(row("STOCK_MANAGE", activeYear));
@@ -136,8 +139,8 @@ class UserPermissionOverrideYearIntegrationTest {
 
     // granted_by phải khác user_id (CHECK ck_permission_grants_user_row)
     private Long userIdForGrantor() {
-        return insert("INSERT INTO user_accounts (keycloak_user_id, username, full_name) "
-                + "VALUES ('gr-" + System.nanoTime() + "', 'gr-" + System.nanoTime() + "', 'Grantor') RETURNING id");
+        return insert("INSERT INTO user_accounts (keycloak_user_id, username, full_name) " + "VALUES ('gr-"
+                + System.nanoTime() + "', 'gr-" + System.nanoTime() + "', 'Grantor') RETURNING id");
     }
 
     private Long insert(String sql) {

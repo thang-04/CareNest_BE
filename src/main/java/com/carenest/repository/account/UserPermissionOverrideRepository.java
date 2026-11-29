@@ -16,10 +16,7 @@ public interface UserPermissionOverrideRepository extends JpaRepository<UserPerm
      * AUTH-30: dòng còn hiệu lực = thuộc năm đang hoạt động, hoặc năm sắp diễn ra đã tới ngày chuẩn bị (mặc định ngày
      * bắt đầu trừ 1 tháng, như {@code SchoolYear}), hoặc chưa gắn năm (hệ thống chưa có năm học nào).
      */
-    @Query(
-            nativeQuery = true,
-            value =
-                    """
+    @Query(nativeQuery = true, value = """
             select g.* from permission_grants g
             where g.user_id = :userId
               and (g.school_year_id is null

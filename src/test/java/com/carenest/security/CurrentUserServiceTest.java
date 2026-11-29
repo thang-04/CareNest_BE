@@ -63,7 +63,8 @@ class CurrentUserServiceTest {
             new KeycloakRealmRoleConverter(KeycloakRealmRoleConverterTest.PLATFORMS);
 
     @Spy
-    private java.time.Clock clock = java.time.Clock.fixed(Instant.parse("2026-11-27T03:00:00Z"), java.time.ZoneOffset.UTC);
+    private java.time.Clock clock =
+            java.time.Clock.fixed(Instant.parse("2026-11-27T03:00:00Z"), java.time.ZoneOffset.UTC);
 
     @InjectMocks
     private CurrentUserService currentUserService;
@@ -130,7 +131,8 @@ class CurrentUserServiceTest {
                 .willReturn(Optional.of(account(UserStatus.ACTIVE)));
         given(rolePermissionRepository.findByRoleIn(Set.of(CareNestRole.TEACHER)))
                 .willReturn(List.of(RolePermission.create(CareNestRole.TEACHER, "CHILD_PROFILE_VIEW", null)));
-        given(userPermissionOverrideRepository.findEffectiveByUserId(eq(10L), any())).willReturn(List.of());
+        given(userPermissionOverrideRepository.findEffectiveByUserId(eq(10L), any()))
+                .willReturn(List.of());
 
         // ASSESSMENT_VIEW cố định cho GV (AUTH-20), không bị REVOKE trừ
         assertThat(currentUserService.getCurrentUser().permissions())
@@ -153,7 +155,8 @@ class CurrentUserServiceTest {
                 .willReturn(true);
         given(rolePermissionRepository.findByRoleIn(Set.of(CareNestRole.TEACHER, CareNestRole.TEAM_LEADER)))
                 .willReturn(List.of(RolePermission.create(CareNestRole.TEACHER, "CHILD_PROFILE_VIEW", null)));
-        given(userPermissionOverrideRepository.findEffectiveByUserId(eq(10L), any())).willReturn(List.of());
+        given(userPermissionOverrideRepository.findEffectiveByUserId(eq(10L), any()))
+                .willReturn(List.of());
 
         CurrentUser currentUser = currentUserService.getCurrentUser();
 
