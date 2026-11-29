@@ -1616,11 +1616,11 @@ class EduClassDocServiceIntegrationTest {
             "Spec 005 FR-021: quá hạn khóa gửi kế hoạch giáo dục chủ đề; chỉ HT mở hạn (lý do + hạn mới) rồi gửi được, có thông báo")
     void overdueSemesterPackageNeedsExtension() {
         semesterOneEndsAfterToday();
-        String key = "bp_" + classId + "_" + plan.id();
-        service.saveClassDoc(
-                teacher, "branch", key, branch(names("2026-09-07", "2026-09-21", "2026-09-28")), versionOf(key), null);
-        // EDU-98 (Tiền 29/11/2026): hồ sơ tạo sẵn quá hạn khóa ngay ⇒ dựng dữ liệu trước rồi mới bật hạn chót
         enableDeadlines();
+        String key = "bp_" + classId + "_" + plan.id();
+        ObjectNode savedBranch = service.saveClassDoc(
+                teacher, "branch", key, branch(names("2026-09-07", "2026-09-21", "2026-09-28")), versionOf(key), null);
+        assertThat(savedBranch.path("permissions").path("canEdit").asBoolean()).isTrue();
         String sp = "sp_" + classId + "_" + plan.id() + "_1";
         String link = "/education/class/" + classId + "/semesters/1";
         assertErrorCode(
