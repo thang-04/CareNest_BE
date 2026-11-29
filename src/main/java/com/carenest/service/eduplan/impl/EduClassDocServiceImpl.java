@@ -769,6 +769,8 @@ public class EduClassDocServiceImpl implements EduClassDocService {
             "reviewDeadline",
             "extendedTo",
             "blockedReason",
+            "dayComposeBlocked",
+            "themeSemesterNo",
             // "missing" (mục còn thiếu) cần kế hoạch tuần/giáo án ngày ⇒ không có ở bản gọn, trang soạn tự tính
             "completedAt",
             // EDU-112 (4)–(5): các lần ban hành (bản cũ, mới) cho trang danh sách phiên bản
@@ -1466,6 +1468,18 @@ public class EduClassDocServiceImpl implements EduClassDocService {
                     throw GlobalException.of(ApiCode.CONCURRENT_UPDATE);
                 }
                 requireCanCreate(kind, cls.id(), plan.getId(), themeId, weekStart);
+                // Tiền 30/11/2026: giáo án ngày mới chỉ soạn khi kế hoạch giáo dục chủ đề của học kỳ chứa chủ đề đã ban
+                // hành;
+                // bản đã lưu trước vẫn sửa được
+                if (EduClassDoc.DAY.equals(kind)) {
+                    String blocked = dayComposeBlocked(classId, plan.getId(), themeId, planDocs, year);
+                    if ("SEMESTER_UNKNOWN".equals(blocked)) throw GlobalException.of(ApiCode.THEME_SEMESTER_UNKNOWN);
+                    if (blocked != null)
+                        throw GlobalException.of(
+                                ApiCode.DAY_PLAN_SEMESTER_NOT_RELEASED,
+                                EduSemesters.of(year, themeStart(themeId, planDocs))
+                                        .orElseThrow());
+                }
                 entity = EduClassDoc.create(
                         docKey, kind, classId, plan.getId(), themeId, weekStart, currentUser.userId());
                 String sourceKey = doc.path("sourceDocKey").asString("").trim();
@@ -2299,13 +2313,10 @@ public class EduClassDocServiceImpl implements EduClassDocService {
         // EDU-14 (Tiền 13/11/2026): tuần chưa có tên chủ đề nhánh thì chưa tạo kế hoạch tuần/ngày; bản đã tạo vẫn sửa
         // được
         if ((EduClassDoc.WEEK.equals(kind) || EduClassDoc.DAY.equals(kind)) && weekStart != null) {
-            boolean named = docs.stream()
-                    .filter(d -> EduClassDoc.BRANCH.equals(d.getKind()))
-                    .anyMatch(d -> !readObject(d.getContent())
-                            .path("names")
-                            .path(weekStart.toString())
-                            .asString("")
-                            .isBlank());
+            boolean named = !branchNames(yearPlanId, docs)
+                    .path(weekStart.toString())
+                    .asString("")
+                    .isBlank();
             if (!named) throw GlobalException.of(ApiCode.BRANCH_WEEKS_UNNAMED, 1);
         }
     }
@@ -2359,11 +2370,7 @@ public class EduClassDocServiceImpl implements EduClassDocService {
                         throw GlobalException.of(ApiCode.SEMESTER_PACKAGE_NOT_RELEASED);
                 }),
                 new SubmitCheck("branchNames", "Mọi tuần của chủ đề đã đặt tên chủ đề nhánh", () -> {
-                    JsonNode names = docs.stream()
-                            .filter(d -> EduClassDoc.BRANCH.equals(d.getKind()))
-                            .findFirst()
-                            .map(d -> (JsonNode) readObject(d.getContent()).path("names"))
-                            .orElseThrow(() -> GlobalException.of(ApiCode.BRANCH_WEEKS_UNNAMED, 1));
+                    JsonNode names = branchNames(planId, docs);
                     long empty = weeks.get().stream()
                             .filter(w -> names.path(w.start().toString())
                                     .asString("")
@@ -2633,11 +2640,7 @@ public class EduClassDocServiceImpl implements EduClassDocService {
         ArrayNode out = objectMapper.createArrayNode();
         if (!EduSemesters.configured(year)) return out;
         List<Long> themes = semesterThemes(root.getYearPlanId(), root.getSemesterNo(), docs, year);
-        JsonNode names = docs.stream()
-                .filter(d -> EduClassDoc.BRANCH.equals(d.getKind()))
-                .findFirst()
-                .map(d -> (JsonNode) readObject(d.getContent()).path("names"))
-                .orElse(objectMapper.createObjectNode());
+        JsonNode names = branchNames(root.getYearPlanId(), docs);
         List<TeachingWeek> weeks = teachingWeeks(root.getClassroomId(), root.getYearPlanId(), true);
         for (Long themeId : themes) {
             if (docs.stream().noneMatch(d -> EduClassDoc.THEME.equals(d.getKind()) && themeId.equals(d.getThemeId())))
@@ -3113,6 +3116,13 @@ public class EduClassDocServiceImpl implements EduClassDocService {
                                     ? "SEMESTER_NOT_RELEASED"
                                     : null;
             node.put("blockedReason", blocked);
+            if (EduClassDoc.DOSSIER.equals(doc.getKind())) {
+                EduSemesters.of(year, themeStart(doc.getThemeId(), planDocs))
+                        .ifPresent(no -> node.put("themeSemesterNo", no));
+                node.put(
+                        "dayComposeBlocked",
+                        dayComposeBlocked(doc.getClassroomId(), doc.getYearPlanId(), doc.getThemeId(), planDocs, year));
+            }
             boolean locked = timeLocked(doc, info, LocalDate.now(clock));
             node.put("timeLocked", locked);
             EduReviewDeadline.Info reviewDeadline = reviewDeadlineOf(info);
@@ -3143,7 +3153,10 @@ public class EduClassDocServiceImpl implements EduClassDocService {
             node.put("canDiscardRevision", yearOpen && canDiscardRevision(currentUser, doc));
             if (EduClassDoc.SEMESTER.equals(doc.getKind()) && author)
                 node.set("missing", missingParts(doc, planDocs, year));
-            if (!author) node.putNull("blockedReason");
+            if (!author) {
+                node.putNull("blockedReason");
+                node.remove("dayComposeBlocked");
+            }
         }
         boolean rootKind = EduClassDoc.isRoot(doc.getKind());
         ObjectNode permissions = node.putObject("permissions");
@@ -3390,6 +3403,13 @@ public class EduClassDocServiceImpl implements EduClassDocService {
                 .orElse(false);
     }
 
+    /** Tiền 30/11/2026: lý do chưa soạn được giáo án ngày mới của chủ đề (null = soạn được). */
+    private String dayComposeBlocked(
+            Long classId, Long planId, Long themeId, List<EduClassDoc> docs, SchoolYearDetailResponse year) {
+        if (EduSemesters.of(year, themeStart(themeId, docs)).isEmpty()) return "SEMESTER_UNKNOWN";
+        return semesterReleased(classId, planId, themeId, docs, year, false) ? null : "SEMESTER_NOT_RELEASED";
+    }
+
     private static EduReviewDeadline.Info reviewDeadlineOf(RootInfo info) {
         return EduReviewDeadline.of(info.deadline());
     }
@@ -3519,20 +3539,40 @@ public class EduClassDocServiceImpl implements EduClassDocService {
         LocalDate from = EduSemesters.start(year, root.getSemesterNo());
         LocalDate to = EduSemesters.end(year, root.getSemesterNo());
         if (from == null) return names;
-        docs.stream()
+        branchNames(root.getYearPlanId(), docs).properties().forEach(e -> {
+            try {
+                LocalDate week = LocalDate.parse(e.getKey());
+                if (!week.isBefore(from) && !week.isAfter(to)) names.set(e.getKey(), e.getValue());
+            } catch (DateTimeParseException ignored) {
+                // khóa không phải ngày tuần: bỏ qua
+            }
+        });
+        return names;
+    }
+
+    /**
+     * EDU-14 (Tiền 30/11/2026): lớp chưa lưu lịch chủ đề nhánh riêng dùng tên nhánh của kế hoạch tổ đã ban hành (mẫu có ngày,
+     * phủ trọn tuần học); đã lưu thì chỉ theo lịch của lớp, kể cả tuần GV đã bỏ tên.
+     */
+    private JsonNode branchNames(Long planId, List<EduClassDoc> docs) {
+        var saved = docs.stream()
                 .filter(d -> EduClassDoc.BRANCH.equals(d.getKind()))
-                .findFirst()
-                .ifPresent(b -> readObject(b.getContent())
-                        .path("names")
-                        .properties()
-                        .forEach(e -> {
-                            try {
-                                LocalDate week = LocalDate.parse(e.getKey());
-                                if (!week.isBefore(from) && !week.isAfter(to)) names.set(e.getKey(), e.getValue());
-                            } catch (DateTimeParseException ignored) {
-                                // khóa không phải ngày tuần: bỏ qua
-                            }
-                        }));
+                .findFirst();
+        if (saved.isPresent()) return readObject(saved.get().getContent()).path("names");
+        ObjectNode names = objectMapper.createObjectNode();
+        var templates = templateRepository.findAllByYearPlanIdOrderBySortOrderAsc(planId).stream()
+                .filter(t -> t.getStartDate() != null
+                        && t.getEndDate() != null
+                        && t.getName() != null
+                        && !t.getName().isBlank())
+                .toList();
+        for (TeachingWeek w : teachingWeeks(planId))
+            templates.stream()
+                    .filter(t -> t.getThemeId().equals(w.themeId())
+                            && !w.start().isBefore(t.getStartDate())
+                            && !w.start().plusDays(4).isAfter(t.getEndDate()))
+                    .findFirst()
+                    .ifPresent(t -> names.put(w.start().toString(), t.getName()));
         return names;
     }
 

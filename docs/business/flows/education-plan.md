@@ -98,7 +98,8 @@ Hạn − 7 ngày: "Gần đến hạn" + nhắc một lần │ Từ hạn chư
 ## Cách duyệt cố định, phiên bản và khóa theo thời gian (spec 004 — Tiền 11/11/2026, EDU-75/76/77)
 
 - Không còn lựa chọn "theo học kỳ"/"theo chủ đề". Gửi kế hoạch giáo dục chủ đề thiếu tên nhánh, kế hoạch chủ đề hoặc kế hoạch tuần ⇒ chặn
-  (7387), hiện danh sách mục thiếu. Kế hoạch giáo dục chủ đề chưa ban hành vẫn soạn/lưu được giáo án ngày, chỉ chưa gửi kế hoạch giáo dục ngày.
+  (7387), hiện danh sách mục thiếu. Từ 30/11/2026 (EDU-75, Tiền): kế hoạch giáo dục chủ đề của học kỳ chưa ban hành ⇒ chưa soạn giáo án ngày mới (khóa Soạn, báo "Kế hoạch giáo dục chủ đề của học kỳ N chưa được duyệt"); giáo án ngày đã lưu trước vẫn sửa được, chỉ chưa gửi kế hoạch giáo dục ngày.
+- EDU-14 (Tiền 30/11/2026): lớp chưa lưu lịch chủ đề nhánh riêng dùng tên nhánh của kế hoạch tổ đã ban hành (mẫu có ngày) ⇒ soạn kế hoạch tuần/ngày ngay, không cần Chỉnh sửa → Lưu; đã lưu lịch riêng thì theo lịch lớp.
 - Màn hình: "Chủ đề / Chủ đề nhánh" và kế hoạch chủ đề chỉ để sửa (không nút gửi). Kế hoạch giáo dục chủ đề gửi/duyệt ở **Kế hoạch giáo
   dục chủ đề** (từ danh sách vào thẳng chủ đề đầu của học kỳ; thanh thao tác đầu trang có trạng thái, hạn và Gửi duyệt học kỳ); kế hoạch giáo dục ngày ở **Kế hoạch giáo dục ngày** (vào thẳng tuần đầu của chủ đề; kế hoạch tuần chỉ xem ở trên + giáo án 5 ngày).
 - EDU-112 (Tiền 29/11/2026): ở trang kế hoạch chủ đề và tuần trong cùng luồng, hàng Chuyển chủ đề ở đầu trang điều hướng giữa các chủ đề của học kỳ. Gửi duyệt nằm ở thanh thao tác trang chi tiết trước Xuất file nếu có. Bảng Tiến độ học kỳ hoặc chủ đề chỉ hiện sau khi gửi mà thiếu nội dung và ẩn lại khi hết thiếu. Trang Kế hoạch giáo dục ngày có hàng Chuyển tuần trong chủ đề đang mở. Nút chuyển chủ đề và chuyển tuần hiển thị tên và trạng thái trên một dòng; nút chuyển tuần chỉ hiện số tuần và trạng thái. Mở đúng tuần được chọn theo phạm vi xem và hỏi trước khi rời nếu còn sửa chưa lưu.
