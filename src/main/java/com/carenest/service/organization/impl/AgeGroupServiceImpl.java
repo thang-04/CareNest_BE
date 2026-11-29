@@ -17,7 +17,6 @@ import com.carenest.utils.ApiCode;
 import com.carenest.utils.enums.MealSession;
 import com.carenest.utils.enums.SchoolYearStatus;
 import java.util.Comparator;
-import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -35,8 +34,6 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional
 public class AgeGroupServiceImpl implements AgeGroupService {
     private static final String LOG_PREFIX = "[AgeGroupServiceImpl]";
-    // Nhà trẻ là trẻ dưới 36 tháng; từ 36 tháng là mẫu giáo
-    private static final int NURSERY_BELOW_MONTHS = 36;
 
     private final AgeGroupRepository ageGroupRepository;
     private final ClassroomRepository classroomRepository;
@@ -68,6 +65,7 @@ public class AgeGroupServiceImpl implements AgeGroupService {
     public List<AgeGroupDetailResponse> getStandardAgeGroupCatalog() {
         return ageGroupRepository.findAllByStandardGroupTrueOrderBySortOrderAsc().stream()
                 .map(schoolStructureMapper::toDetailResponse)
+                .map(StandardAgeGroups::overlay)
                 .toList();
     }
 
@@ -174,6 +172,7 @@ public class AgeGroupServiceImpl implements AgeGroupService {
         try {
             if (sourceYearId != null) {
                 ageGroupRepository.copyYearAgeGroups(sourceYearId, targetYearId);
+                applyStandards(targetYearId);
             }
             log.info("{}|END", logPrefix);
         } catch (RuntimeException ex) {
@@ -240,8 +239,14 @@ public class AgeGroupServiceImpl implements AgeGroupService {
             }
             // Cần chốt 19/11/2026: sửa ở năm nào chỉ năm đó đổi; tên, độ tuổi không trùng trong cùng năm
             List<AgeGroupDetailResponse> inYear = yearDetails(schoolYearId);
-            checkNameInYear(inYear, normalized.name().trim(), ageGroupId);
-            checkOverlapInYear(inYear, normalized.ageFromMonths(), normalized.ageToMonths(), ageGroupId);
+            boolean keepsIdentity = ageGroup.isStandardGroup() && year.getStatus() == SchoolYearStatus.ACTIVE;
+            if (keepsIdentity) {
+                normalized = keepYearIdentity(normalized, inYear, ageGroupId);
+            } else {
+                // Tên, độ tuổi giữ nguyên thì không xét trùng: dữ liệu năm đã chốt từ trước
+                checkNameInYear(inYear, normalized.name().trim(), ageGroupId);
+                checkOverlapInYear(inYear, normalized.ageFromMonths(), normalized.ageToMonths(), ageGroupId);
+            }
             checkMaxClassSize(ageGroupId, normalized.maxClassSize(), schoolYearId);
             checkRangeUnchangedWhenInUse(year, ageGroupId, inYear, normalized);
             saveYearInfo(year, ageGroup, normalized);
@@ -438,34 +443,85 @@ public class AgeGroupServiceImpl implements AgeGroupService {
         return group;
     }
 
-    private static AgeGroupRequest standardRequest(AgeGroup standard, AgeGroupRequest request) {
-        int legalMax = standard.getMaxClassSize();
-        if (request.maxClassSize() > legalMax) {
-            throw GlobalException.of(ApiCode.AGE_GROUP_MAX_EXCEEDS_STANDARD, standard.getName(), legalMax);
+    private static AgeGroupRequest standardRequest(AgeGroup group, AgeGroupRequest request) {
+        StandardAgeGroups.Standard standard = standardOf(group);
+        if (request.maxClassSize() > standard.maxClassSize()) {
+            throw GlobalException.of(ApiCode.AGE_GROUP_MAX_EXCEEDS_STANDARD, standard.name(), standard.maxClassSize());
         }
         checkMealSessions(standard, request.mealSessions());
         return new AgeGroupRequest(
-                standard.getName(),
-                standard.getShortName(),
-                standard.getAgeFromMonths().intValue(),
-                standard.getAgeToMonths().intValue(),
+                standard.name(),
+                standard.shortName(),
+                standard.ageFromMonths(),
+                standard.ageToMonths(),
                 request.mealSessions(),
                 request.maxClassSize(),
                 request.nutritionNote(),
-                standard.getId());
+                group.getId());
     }
 
-    // SCH-01 (Chương trình GDMN): nhà trẻ 2 bữa chính + 1 bữa phụ, mẫu giáo 1 bữa chính + 1 bữa phụ
-    private static void checkMealSessions(AgeGroup standard, List<MealSession> sessions) {
-        boolean nursery = standard.getAgeFromMonths() < NURSERY_BELOW_MONTHS;
-        Set<MealSession> required =
-                nursery ? EnumSet.allOf(MealSession.class) : EnumSet.of(MealSession.LUNCH, MealSession.AFTERNOON);
-        if (!required.equals(new HashSet<>(sessions))) {
+    // Mã ngoài sáu mã chuẩn (dữ liệu cũ đánh dấu chuẩn) thì theo chính dòng nhóm đó
+    private static StandardAgeGroups.Standard standardOf(AgeGroup group) {
+        return StandardAgeGroups.of(group.getCode())
+                .orElseGet(() -> new StandardAgeGroups.Standard(
+                        group.getName(),
+                        group.getShortName(),
+                        group.getAgeFromMonths(),
+                        group.getAgeToMonths(),
+                        group.getMaxClassSize()));
+    }
+
+    private static void checkMealSessions(StandardAgeGroups.Standard standard, List<MealSession> sessions) {
+        boolean nursery = standard.nursery();
+        if (!new HashSet<>(StandardAgeGroups.mealSessions(nursery)).equals(new HashSet<>(sessions))) {
             throw GlobalException.of(
                     ApiCode.AGE_GROUP_MEAL_SESSIONS_INVALID,
-                    standard.getName(),
+                    standard.name(),
                     nursery ? "nhà trẻ" : "mẫu giáo",
                     nursery ? "bữa phụ sáng, bữa trưa, bữa chiều" : "bữa trưa, bữa chiều");
+        }
+    }
+
+    // Năm đang hoạt động giữ tên, độ tuổi đã chốt của năm: chỉ đổi sĩ số, bữa, ghi chú (lớp đã có trẻ theo mốc cũ)
+    private static AgeGroupRequest keepYearIdentity(
+            AgeGroupRequest request, List<AgeGroupDetailResponse> inYear, Long ageGroupId) {
+        return inYear.stream()
+                .filter(g -> g.id().equals(ageGroupId) && g.ageFromMonths() != null && g.ageToMonths() != null)
+                .findFirst()
+                .map(g -> new AgeGroupRequest(
+                        g.name(),
+                        g.shortName(),
+                        g.ageFromMonths(),
+                        g.ageToMonths(),
+                        request.mealSessions(),
+                        request.maxClassSize(),
+                        request.nutritionNote(),
+                        request.standardAgeGroupId()))
+                .orElse(request);
+    }
+
+    // Năm mới sao chép cấu hình năm trước: nhóm chuẩn lấy lại tên, độ tuổi, bữa theo chuẩn; sĩ số không vượt chuẩn
+    private void applyStandards(Long schoolYearId) {
+        Set<Long> standardIds = ageGroupRepository.findAllByStandardGroupTrueOrderBySortOrderAsc().stream()
+                .map(AgeGroup::getId)
+                .collect(Collectors.toSet());
+        for (AgeGroupDetailResponse group : yearDetails(schoolYearId)) {
+            if (!standardIds.contains(group.id())) {
+                continue;
+            }
+            StandardAgeGroups.of(group.code())
+                    .ifPresent(standard -> ageGroupRepository.updateYearInfo(
+                            schoolYearId,
+                            group.id(),
+                            standard.name(),
+                            standard.shortName(),
+                            (short) standard.ageFromMonths(),
+                            (short) standard.ageToMonths(),
+                            YearAgeGroups.joinSessions(StandardAgeGroups.mealSessions(standard.nursery())),
+                            (short) Math.min(
+                                    group.maxClassSize() == null ? standard.maxClassSize() : group.maxClassSize(),
+                                    standard.maxClassSize()),
+                            group.nutritionNote() == null ? "" : group.nutritionNote()));
         }
     }
 
