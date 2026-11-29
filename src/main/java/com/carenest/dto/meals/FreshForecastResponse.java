@@ -29,11 +29,17 @@ public record FreshForecastResponse(
         boolean deletable,
         boolean outdated) {
 
-    /** {@code enrolledCount}: số trẻ đang học lúc lập; {@code expectedCount}: số dùng để tính suất. */
+    /**
+     * {@code enrolledCount}: số trẻ đang học lúc lập; {@code expectedCount}: số trẻ lớn nhất của nhóm tuổi trong các bản cân
+     * đối lần 1 của kỳ (chưa có bản cân đối nào thì bằng số đang học).
+     */
     public record FreshForecastCount(Long ageGroupId, String ageGroupName, int enrolledCount, int expectedCount) {}
 
-    /** {@code planStatus} của thực đơn tuần chứa ngày: NONE, DRAFT, PUBLISHED; ngày nghỉ không có lượng. */
-    public record FreshForecastDay(LocalDate date, boolean off, String planStatus) {}
+    /**
+     * {@code planStatus} của thực đơn tuần chứa ngày: NONE, DRAFT, PUBLISHED; ngày nghỉ không có lượng.
+     * {@code balanceMissing}: ngày có bữa nhưng chưa cân đối khẩu phần lần 1 ⇒ không có lượng, chưa lưu được bản dự trù.
+     */
+    public record FreshForecastDay(LocalDate date, boolean off, String planStatus, boolean balanceMissing) {}
 
     /**
      * {@code supplierId}/{@code supplierName}: NCC của thực phẩm tại ngày đầu có lượng (NUT-27) để nhóm và in theo NCC;

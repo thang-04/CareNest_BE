@@ -18188,6 +18188,8 @@ components:
     FreshForecastDay:
       type: object
       properties:
+        balanceMissing:
+          type: boolean
         date:
           type: string
           format: date

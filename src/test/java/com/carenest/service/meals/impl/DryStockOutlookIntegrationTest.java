@@ -153,14 +153,6 @@ class DryStockOutlookIntegrationTest {
             assertThat(line.shortQty()).isEqualByComparingTo("375");
             assertThat(line.shortFrom()).isEqualTo(MONDAY.plusDays(2));
         });
-
-        // Số dự kiến của bản dự trù 4 trẻ ⇒ 300 g/ngày, thiếu từ thứ Ba
-        FreshForecastResponse expected = freshService.previewForecast(
-                principal, request(List.of(new FreshForecastRequest.FreshForecastCountInput(ag3, 4))));
-        assertThat(expected.dryLines()).singleElement().satisfies(line -> {
-            assertThat(line.shortQty()).isEqualByComparingTo("1125");
-            assertThat(line.shortFrom()).isEqualTo(MONDAY.plusDays(1));
-        });
     }
 
     @Test
