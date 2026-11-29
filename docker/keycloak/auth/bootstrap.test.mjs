@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { assertSafeFlow, validateOrigin } from './bootstrap.mjs';
+import { assertSafeFlow, validateOrigin, configureGateway } from './bootstrap.mjs';
 
 const safe = [
   { providerId: 'direct-grant-validate-username', requirement: 'REQUIRED', level: 0 },
@@ -24,6 +24,11 @@ test('credentials go only to HTTPS or a local loopback origin', () => {
   for (const value of ['http://auth.example.test', 'https://user:pass@auth.example.test', 'https://auth.example.test/path']) {
     assert.throws(() => validateOrigin(value));
   }
+});
+
+test('cannot enable Mobile gateway without a private secret', async () => {
+  await assert.rejects(configureGateway({ baseUrl: 'http://localhost:8180', adminToken: 'test',
+    gatewaySecret: 'a'.repeat(32), apply: true, enableMobile: true }), /Mobile gateway secret/);
 });
 
 test('rejects native validators nested beneath a disabled parent', () => {

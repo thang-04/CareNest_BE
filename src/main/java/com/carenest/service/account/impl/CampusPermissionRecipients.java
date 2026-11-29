@@ -35,7 +35,7 @@ class CampusPermissionRecipients {
         var rows = matrix.findByRole(CareNestRole.VICE_PRINCIPAL);
         for (var account : accounts.findAllByPrimaryRoleAndStatusOrderByFullNameAsc(
                 CareNestRole.VICE_PRINCIPAL, UserStatus.ACTIVE)) {
-            var grants = overrides.findByUserId(account.getId());
+            var grants = overrides.findEffectiveByUserId(account.getId(), LocalDate.now(clock));
             CurrentUser recipient = new CurrentUser(
                     account.getId(),
                     account.getKeycloakUserId(),

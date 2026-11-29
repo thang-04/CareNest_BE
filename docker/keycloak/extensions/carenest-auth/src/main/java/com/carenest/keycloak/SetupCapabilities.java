@@ -18,6 +18,12 @@ import org.keycloak.models.UserModel;
 final class SetupCapabilities {
     static final long TTL_SECONDS = 600;
     static final String GATEWAY_CLIENT = "carenest-auth-gateway";
+    static final String MOBILE_GATEWAY_CLIENT = "carenest-mobile-gateway";
+
+    static boolean isGatewayClient(String clientId) {
+        return GATEWAY_CLIENT.equals(clientId) || MOBILE_GATEWAY_CLIENT.equals(clientId);
+    }
+
     private static final SecureRandom RANDOM = new SecureRandom();
     private final SingleUseObjectProvider cache;
     private final RealmModel realm;
@@ -32,20 +38,25 @@ final class SetupCapabilities {
     }
 
     String issue(UserModel user) {
-        return issue(user, "FIRST_LOGIN");
+        return issue(user, "FIRST_LOGIN", GATEWAY_CLIENT);
+    }
+
+    String issue(UserModel user, String clientId) {
+        if (!isGatewayClient(clientId)) throw invalid();
+        return issue(user, "FIRST_LOGIN", clientId);
     }
 
     String issueVerified(UserModel user) {
-        return issue(user, "VERIFIED");
+        return issue(user, "VERIFIED", GATEWAY_CLIENT);
     }
 
-    private String issue(UserModel user, String mode) {
+    private String issue(UserModel user, String mode, String clientId) {
         try (MutationLock ignored = lock(user.getId())) {
-            return issueLocked(user, mode);
+            return issueLocked(user, mode, clientId);
         }
     }
 
-    private String issueLocked(UserModel user, String mode) {
+    private String issueLocked(UserModel user, String mode, String clientId) {
         String binding = credentialBinding(user);
         if ("FIRST_LOGIN".equals(mode) && "NO_PASSWORD".equals(binding)) throw invalid();
         byte[] bytes = new byte[32];
@@ -62,7 +73,7 @@ final class SetupCapabilities {
                         "realmId",
                         realm.getId(),
                         "clientId",
-                        GATEWAY_CLIENT,
+                        clientId,
                         "generation",
                         generation,
                         "binding",
@@ -108,9 +119,8 @@ final class SetupCapabilities {
     Map<String, String> require(String token) {
         if (token == null || !token.matches("[A-Za-z0-9_-]{43}")) throw invalid();
         Map<String, String> notes = cache.get(key(token));
-        if (notes == null
-                || !realm.getId().equals(notes.get("realmId"))
-                || !GATEWAY_CLIENT.equals(notes.get("clientId"))) throw invalid();
+        if (notes == null || !realm.getId().equals(notes.get("realmId")) || !isGatewayClient(notes.get("clientId")))
+            throw invalid();
         try {
             if (clock.instant().getEpochSecond() >= Long.parseLong(notes.get("expiresAt"))) throw invalid();
         } catch (NumberFormatException ex) {

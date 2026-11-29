@@ -12,6 +12,8 @@ import com.carenest.security.authorization.TeamLeaderAssignmentChecker;
 import com.carenest.utils.ApiCode;
 import com.carenest.utils.enums.CareNestRole;
 import com.carenest.utils.enums.Permission;
+import java.time.Clock;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -37,6 +39,7 @@ public class CurrentUserService {
     private final UserPermissionOverrideRepository userPermissionOverrideRepository;
     private final TeamLeaderAssignmentChecker teamLeaderAssignmentChecker;
     private final KeycloakRealmRoleConverter realmRoleConverter;
+    private final Clock clock;
 
     @Transactional(readOnly = true)
     public CurrentUser getCurrentUser() {
@@ -88,7 +91,7 @@ public class CurrentUserService {
                 configurableRoles.isEmpty() ? List.of() : rolePermissionRepository.findByRoleIn(configurableRoles);
         List<UserPermissionOverride> overrides = configurableRoles.isEmpty()
                 ? List.of()
-                : userPermissionOverrideRepository.findByUserId(account.getId());
+                : userPermissionOverrideRepository.findEffectiveByUserId(account.getId(), LocalDate.now(clock));
         return new CurrentUser(
                 account.getId(),
                 keycloakUserId,

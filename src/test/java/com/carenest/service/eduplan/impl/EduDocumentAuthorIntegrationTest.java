@@ -111,7 +111,7 @@ class EduDocumentAuthorIntegrationTest {
         leaderB = user("leaderB", CareNestRole.TEACHER);
 
         teacher1 = user("teacher1", CareNestRole.TEACHER);
-        // Chỉ GV chủ nhiệm được soạn hồ sơ lớp
+        // Chỉ GV phụ trách chính được soạn hồ sơ lớp
         jdbc.update(
                 "INSERT INTO staff_assignments (user_id, staff_role, classroom_id, valid_from, is_homeroom) "
                         + "VALUES (?, 'TEACHER', ?, '2026-09-01', true)",

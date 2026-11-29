@@ -93,7 +93,7 @@ class EduClassRootSeederTest {
         int created = seeder.seed(plan);
 
         assertThat(created).isEqualTo(8);
-        // Người tạo là GVCN của lớp (tính là tác giả), không phải tổ trưởng soạn kế hoạch tổ
+        // Người tạo là GV phụ trách chính của lớp (tính là tác giả), không phải tổ trưởng soạn kế hoạch tổ
         assertThat(saved()).allMatch(d -> d.getCreatedBy().equals(d.getClassroomId() == 1L ? 5L : 6L));
         assertThat(saved())
                 .extracting(EduClassDoc::getDocKey)
