@@ -26,7 +26,11 @@ Kế hoạch năm học (nhóm tuổi, toàn trường)
 
 Mỗi loại năm/tổ có một chuỗi cho một năm học/nhóm tuổi, tối đa một bản DRAFT/REVIEW trong chuỗi.
 
+**EDU-24 (Tiền 30/11/2026).** Chọn nhóm tuổi ở kế hoạch năm học đang soạn trước khi lấy mục tiêu. Với mọi vai trò, hộp thoại giữ nhóm tuổi đó và chỉ hiện nguồn có cùng hai mốc tháng theo cấu hình của năm nguồn và năm đích. Có thể đổi năm nguồn trong hộp thoại.
+
 Khi gửi kế hoạch năm, mọi chủ đề và mẫu nhánh đã khai báo phải đủ ngày bắt đầu/kết thúc để kiểm số tuần theo khoảng áp dụng; nháp vẫn được lưu thiếu ngày. EDU-66 CONFIRMED (Tiền 10/11/2026); EDU-52 đổi: **mọi điều kiện bắt buộc khi ban hành chặn ngay từ bước gửi duyệt** — gửi và ban hành dùng chung một bộ kiểm (`requireReadyToIssue`).
+
+**EDU-120 (Tiền 30/11/2026).** Khi gửi hoặc ban hành kế hoạch năm học, mỗi nhóm kết quả mong đợi đã nhập cần có mục tiêu của nhóm đó. Với kế hoạch tổ, mỗi chủ đề cần có ít nhất một nội dung không rỗng được tích vào chính chủ đề đó. Vẫn kiểm phân bổ theo từng mục tiêu theo EDU-69 và cho phép lưu nháp.
 
 Theo EDU-71 PROPOSED (user trực tiếp 09/11), nếu giới hạn bị mất hoặc chưa đủ bằng chứng phân biệt với legacy thật, chặn gửi và báo kiểm tra/khôi phục. Khôi phục theo bằng chứng, giữ trạng thái; legacy thật có bằng chứng không tự bị áp khoảng tuần mới nhưng vẫn kiểm đủ ngày. STT hệ thống tự sinh; nhãn trống về mặc định theo EDU-09/58.
 

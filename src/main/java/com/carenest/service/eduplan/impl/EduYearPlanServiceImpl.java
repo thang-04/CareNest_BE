@@ -1743,22 +1743,43 @@ public class EduYearPlanServiceImpl implements EduYearPlanService {
                     .map(r -> r.curriculumId(kind))
                     .filter(Objects::nonNull)
                     .collect(Collectors.toSet());
-            var group = ids.isEmpty()
-                    ? null
-                    : schoolStructureService.findAgeGroup(plan.getAgeGroupId()).orElse(null);
-            Map<Long, CurriculumRef> refs = curriculumService.findRefs(kind, ids);
-            for (Long id : ids) {
-                CurriculumRef ref = refs.get(id);
-                if (ref == null
-                        || group == null
-                        || !ref.ageFromMonths().equals(group.ageFromMonths())
-                        || !ref.ageToMonths().equals(group.ageToMonths())) {
-                    throw GlobalException.of(ApiCode.CURRICULUM_GOAL_INVALID);
-                }
-            }
             valid.put(kind, ids);
         }
+        if (valid.values().stream().allMatch(Set::isEmpty)) return valid;
+
+        CurriculumAgeRange range = curriculumAgeRange(plan);
+        if (range == null) throw GlobalException.of(ApiCode.CURRICULUM_GOAL_INVALID);
+        valid.forEach((kind, ids) -> {
+            if (ids.isEmpty()) return;
+            Map<Long, CurriculumRef> refs = curriculumService.findRefs(kind, ids);
+            if (ids.stream().anyMatch(id -> !range.matches(refs.get(id)))) {
+                throw GlobalException.of(ApiCode.CURRICULUM_GOAL_INVALID);
+            }
+        });
         return valid;
+    }
+
+    private CurriculumAgeRange curriculumAgeRange(EduPlan plan) {
+        return ageGroupService.getYearAgeGroups(plan.getSchoolYearId()).stream()
+                .filter(group -> plan.getAgeGroupId().equals(group.id()))
+                .findFirst()
+                .map(group -> new CurriculumAgeRange(group.ageFromMonths(), group.ageToMonths()))
+                .orElseGet(() -> schoolStructureService
+                        .findAgeGroup(plan.getAgeGroupId())
+                        .map(group -> new CurriculumAgeRange(group.ageFromMonths(), group.ageToMonths()))
+                        .orElse(null));
+    }
+
+    private record CurriculumAgeRange(Number from, Number to) {
+        boolean matches(CurriculumRef ref) {
+            return ref != null
+                    && from != null
+                    && to != null
+                    && ref.ageFromMonths() != null
+                    && ref.ageToMonths() != null
+                    && from.intValue() == ref.ageFromMonths().intValue()
+                    && to.intValue() == ref.ageToMonths().intValue();
+        }
     }
 
     private void validateFixedSnapshot(EduPlan plan, Long sourceId, YearPlanRequest request, boolean creating) {

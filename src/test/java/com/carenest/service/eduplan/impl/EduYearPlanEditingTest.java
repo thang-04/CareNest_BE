@@ -6,8 +6,11 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
+import com.carenest.dto.eduplan.CurriculumRef;
 import com.carenest.dto.eduplan.YearPlanDetailResponse;
 import com.carenest.dto.eduplan.YearPlanEditRequest;
+import com.carenest.dto.eduplan.YearPlanRequest;
+import com.carenest.dto.organization.AgeGroupDetailResponse;
 import com.carenest.entity.eduplan.EduPlan;
 import com.carenest.entity.eduplan.EduPlanEvent;
 import com.carenest.entity.eduplan.EduSettings;
@@ -18,15 +21,19 @@ import com.carenest.repository.eduplan.EduPlanRepository;
 import com.carenest.repository.eduplan.EduSettingsRepository;
 import com.carenest.security.CurrentUser;
 import com.carenest.security.authorization.EduPlanAccessPolicy;
+import com.carenest.service.eduplan.EduCurriculumService;
 import com.carenest.service.eduplan.EduWorkflowService;
+import com.carenest.service.organization.AgeGroupService;
 import com.carenest.service.organization.SchoolYearService;
 import com.carenest.utils.ApiCode;
 import com.carenest.utils.enums.CareNestRole;
+import com.carenest.utils.enums.EduGoalRowKind;
 import com.carenest.utils.enums.EduPlanLevel;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -55,6 +62,12 @@ class EduYearPlanEditingTest {
     private EduWorkflowService eduWorkflowService;
 
     @Mock
+    private EduCurriculumService curriculumService;
+
+    @Mock
+    private AgeGroupService ageGroupService;
+
+    @Mock
     private SchoolYearService schoolYearService;
 
     @Mock
@@ -77,6 +90,31 @@ class EduYearPlanEditingTest {
                         .map(java.lang.reflect.Method::getName))
                 .doesNotContain("requireDesignatedAuthor", "isOwner");
         assertThat(ApiCode.YEAR_PLAN_EDIT_FORBIDDEN.name()).isNotBlank();
+    }
+
+    @Test
+    void ministryLinksMatchBothMonthsOfTheAgeGroupInThePlanYear() {
+        EduPlan plan = EduPlan.createDraft(EduPlanLevel.SCHOOL_YEAR, "YEAR", 1L, 2L, "Năm học", "", 7L, "TT", NOW);
+        var group =
+                new AgeGroupDetailResponse(2L, "ag-2", "Nhà trẻ", "Nhà trẻ", (short) 3, 24, 36, List.of(), 0, 25, "");
+        var domains = List.of(new YearPlanRequest.Domain(
+                1L, List.of(new YearPlanRequest.Row(null, "goal", "Mục tiêu", List.of(), 41L))));
+        when(ageGroupService.getYearAgeGroups(1L)).thenReturn(List.of(group));
+        when(curriculumService.findRefs(EduGoalRowKind.GOAL, Set.of(41L)))
+                .thenReturn(
+                        Map.of(41L, new CurriculumRef(41L, (short) 24, (short) 36, "Mục tiêu", null)),
+                        Map.of(41L, new CurriculumRef(41L, (short) 25, (short) 36, "Mục tiêu", null)),
+                        Map.of(41L, new CurriculumRef(41L, (short) 24, (short) 37, "Mục tiêu", null)));
+
+        Map<EduGoalRowKind, Set<Long>> accepted =
+                ReflectionTestUtils.invokeMethod(service, "requireCurriculum", plan, domains);
+        assertThat(accepted).containsEntry(EduGoalRowKind.GOAL, Set.of(41L));
+        for (int i = 0; i < 2; i++) {
+            assertThatThrownBy(() -> ReflectionTestUtils.invokeMethod(service, "requireCurriculum", plan, domains))
+                    .isInstanceOfSatisfying(
+                            GlobalException.class,
+                            error -> assertThat(error.getApiCode()).isEqualTo(ApiCode.CURRICULUM_GOAL_INVALID));
+        }
     }
 
     @Test

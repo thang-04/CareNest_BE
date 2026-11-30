@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.carenest.entity.eduplan.EduContentThemeTick;
 import com.carenest.entity.eduplan.EduGoalContent;
 import com.carenest.entity.eduplan.EduGoalRow;
 import com.carenest.entity.eduplan.EduPlan;
@@ -12,6 +13,7 @@ import com.carenest.entity.eduplan.EduPlanBranchTemplate;
 import com.carenest.entity.eduplan.EduTheme;
 import com.carenest.exception.GlobalException;
 import com.carenest.repository.eduplan.EduBreakRepository;
+import com.carenest.repository.eduplan.EduContentThemeTickRepository;
 import com.carenest.repository.eduplan.EduGoalContentRepository;
 import com.carenest.repository.eduplan.EduPlanBranchTemplateRepository;
 import com.carenest.repository.eduplan.EduPlanExpectedResultRepository;
@@ -74,6 +76,66 @@ class YearPlanPublicationValidatorTest {
     }
 
     @Test
+    void annualPlanCannotSendAfterDeletingTheLastGoalOfOneGroup() {
+        var complete = mock(EduGoalRow.class);
+        when(complete.getKind()).thenReturn(EduGoalRowKind.GROUP);
+        when(complete.getId()).thenReturn(1L);
+        when(complete.getText()).thenReturn("Nhóm đã đủ");
+        var empty = mock(EduGoalRow.class);
+        when(empty.getKind()).thenReturn(EduGoalRowKind.GROUP);
+        when(empty.getId()).thenReturn(2L);
+        when(empty.getText()).thenReturn("Nhóm bị xóa mục tiêu");
+        var goal = mock(EduGoalRow.class);
+        when(goal.getKind()).thenReturn(EduGoalRowKind.GOAL);
+        when(goal.getExpectedResultId()).thenReturn(1L);
+        when(goal.getText()).thenReturn("Mục tiêu ở nhóm khác");
+
+        assertThatThrownBy(() ->
+                        YearPlanPublicationValidator.requireGoalsForExpectedResults(List.of(complete, goal, empty)))
+                .isInstanceOfSatisfying(
+                        GlobalException.class,
+                        error -> assertThat(error.getFieldErrors())
+                                .singleElement()
+                                .satisfies(field -> {
+                                    assertThat(field.field()).isEqualTo("group.2");
+                                    assertThat(field.message()).contains("Nhóm bị xóa mục tiêu");
+                                }));
+        YearPlanPublicationValidator.requireGoalsForExpectedResults(List.of(complete, goal));
+    }
+
+    @Test
+    void teamPlanRequiresNonBlankContentInEveryTheme() {
+        var first = mock(EduTheme.class);
+        when(first.getId()).thenReturn(101L);
+        var second = mock(EduTheme.class);
+        when(second.getId()).thenReturn(102L);
+        when(second.getName()).thenReturn("Chủ đề chưa được tích");
+        var content = mock(EduGoalContent.class);
+        when(content.getId()).thenReturn(11L);
+        when(content.getText()).thenReturn("Nội dung");
+        var blank = mock(EduGoalContent.class);
+        when(blank.getId()).thenReturn(12L);
+        when(blank.getText()).thenReturn(" ");
+
+        assertThatThrownBy(() -> YearPlanPublicationValidator.requireContentsForThemes(
+                        List.of(first, second),
+                        List.of(content, blank),
+                        List.of(EduContentThemeTick.of(11L, 101L), EduContentThemeTick.of(12L, 102L))))
+                .isInstanceOfSatisfying(
+                        GlobalException.class,
+                        error -> assertThat(error.getFieldErrors())
+                                .singleElement()
+                                .satisfies(field -> {
+                                    assertThat(field.field()).isEqualTo("theme.102");
+                                    assertThat(field.message()).contains("Chủ đề chưa được tích");
+                                }));
+        YearPlanPublicationValidator.requireContentsForThemes(
+                List.of(first, second),
+                List.of(content),
+                List.of(EduContentThemeTick.of(11L, 101L), EduContentThemeTick.of(11L, 102L)));
+    }
+
+    @Test
     void submissionChecksSavedDurationLimitAndRejectsUnknownSnapshot() {
         var themes = mock(EduThemeRepository.class);
         var breaks = mock(EduBreakRepository.class);
@@ -86,6 +148,7 @@ class YearPlanPublicationValidatorTest {
                 mock(EduPlanExpectedResultRepository.class),
                 mock(EduPlanGoalRepository.class),
                 mock(EduGoalContentRepository.class),
+                mock(EduContentThemeTickRepository.class),
                 templates,
                 new tools.jackson.databind.ObjectMapper());
         var plan = mock(EduPlan.class);
@@ -123,6 +186,7 @@ class YearPlanPublicationValidatorTest {
                 mock(EduPlanExpectedResultRepository.class),
                 mock(EduPlanGoalRepository.class),
                 mock(EduGoalContentRepository.class),
+                mock(EduContentThemeTickRepository.class),
                 templates,
                 new tools.jackson.databind.ObjectMapper());
         var plan = mock(EduPlan.class);
@@ -161,6 +225,7 @@ class YearPlanPublicationValidatorTest {
                 mock(EduPlanExpectedResultRepository.class),
                 mock(EduPlanGoalRepository.class),
                 mock(EduGoalContentRepository.class),
+                mock(EduContentThemeTickRepository.class),
                 templates,
                 mock(tools.jackson.databind.ObjectMapper.class));
     }
