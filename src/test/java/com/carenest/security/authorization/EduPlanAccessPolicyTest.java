@@ -109,4 +109,27 @@ class EduPlanAccessPolicyTest {
                         vp(EnumSet.of(Permission.EDU_THEME_PLAN_APPROVE)), "branch", Role.VICE_PRINCIPAL, 3L, 200L))
                 .isFalse();
     }
+
+    @Test
+    @DisplayName("EDU-108/110(12): PHT có mã hồ sơ lớp thấy lớp mọi điểm trường; PHT dinh dưỡng không")
+    void classDocCodesGiveSchoolwideScope() {
+        assertThat(policy.hasSchoolwideClassDocScope(vp(EnumSet.of(Permission.EDU_SEMESTER_PACKAGE_APPROVE))))
+                .isTrue();
+        assertThat(policy.hasSchoolwideClassDocScope(vp(EnumSet.of(Permission.EDU_THEME_PLAN_EDIT))))
+                .isTrue();
+        assertThat(policy.hasSchoolwideClassDocScope(vp(EnumSet.of(Permission.EDU_SCHOOL_YEAR_PLAN_EDIT))))
+                .isFalse();
+        assertThat(policy.hasSchoolwideClassDocScope(vp(EnumSet.noneOf(Permission.class))))
+                .isFalse();
+    }
+
+    @Test
+    @DisplayName("EDU-110(12): PHT có mã soạn gói học kỳ soạn được lớp ở điểm trường khác")
+    void vicePrincipalAuthorsClassDocOnOtherCampus() {
+        RolePolicy branch = new RolePolicy(List.of(Role.VICE_PRINCIPAL), List.of(Role.PRINCIPAL), "branch");
+
+        assertThat(policy.canAuthorClassDoc(
+                        vp(EnumSet.of(Permission.EDU_SEMESTER_PACKAGE_EDIT)), branch, null, 3L, 200L))
+                .isTrue();
+    }
 }

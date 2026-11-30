@@ -455,7 +455,8 @@ public class EduPlanAccessPolicy {
             boolean inScope =
                     switch (creatorRole) {
                         case PRINCIPAL -> true;
-                        case VICE_PRINCIPAL -> isVicePrincipal(user) && inViceCampus(user, classroomId, today);
+                        // EDU-110 (12): PHT chuyên môn có mã soạn soạn hồ sơ lớp ở mọi điểm trường
+                        case VICE_PRINCIPAL -> isVicePrincipal(user) && classroomId != null;
                         case TEAM_LEADER ->
                             ageGroupId != null
                                     && ledAgeGroups(user, schoolYearId, today).contains(ageGroupId);
@@ -489,14 +490,11 @@ public class EduPlanAccessPolicy {
         };
     }
 
-    private boolean inViceCampus(CurrentUser user, Long classroomId, LocalDate today) {
-        return classroomId != null
-                && classroomService
-                        .findCampusId(classroomId)
-                        .map(campusId -> staffAssignmentService
-                                .findActiveCampusIds(user.userId(), StaffRole.VICE_PRINCIPAL, today)
-                                .contains(campusId))
-                        .orElse(false);
+    /** EDU-108, EDU-110 (12): PHT còn phân công có mã soạn/duyệt hồ sơ lớp ⇒ phạm vi lớp là mọi điểm trường. */
+    public boolean hasSchoolwideClassDocScope(CurrentUser user) {
+        return isVicePrincipal(user)
+                && java.util.stream.Stream.of(DocType.SEMESTER_PACKAGE, DocType.THEME_PLAN)
+                        .anyMatch(t -> hasPermission(user, t.edit()) || hasPermission(user, t.approve()));
     }
 
     public boolean canReviewClassDoc(

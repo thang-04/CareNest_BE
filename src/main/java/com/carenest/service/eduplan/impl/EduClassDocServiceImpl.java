@@ -2212,7 +2212,7 @@ public class EduClassDocServiceImpl implements EduClassDocService {
     // Phạm vi tác vụ theo campus, lớp và nhóm tuổi được phân công còn hiệu lực.
     private List<ClassroomInfoResponse> visibleClasses(CurrentUser user, Long schoolYearId, LocalDate today) {
         List<ClassroomInfoResponse> classes = classroomService.findYearClassrooms(schoolYearId);
-        if (accessPolicy.isPrincipal(user)) {
+        if (accessPolicy.isPrincipal(user) || accessPolicy.hasSchoolwideClassDocScope(user)) {
             return classes;
         }
         Set<Long> campuses = user.hasRole(CareNestRole.VICE_PRINCIPAL)
