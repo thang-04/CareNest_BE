@@ -27,6 +27,7 @@ import java.time.LocalTime;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -100,12 +101,20 @@ public class MealPhotoServiceImpl implements MealPhotoService {
     }
 
     @Override
-    public MealPhotoResponse uploadPhoto(CurrentUser currentUser, MealSession session, MultipartFile file) {
+    public MealPhotoResponse uploadPhoto(
+            CurrentUser currentUser, MealSession session, MultipartFile file, UUID captureId) {
         String logPrefix = LOG_PREFIX + "|uploadPhoto|userId=" + currentUser.userId() + "|session=" + session;
         log.info("{}|START", logPrefix);
         try {
             Long campusId = kitchenAccess.resolveWriteCampus(currentUser);
             inspect(file);
+            LocalDate today = LocalDate.now(clock);
+            photoRepository.lockCampus(campusId);
+            if (captureId != null) {
+                var previous = photoRepository.findByCampusIdAndPhotoDateAndSessionAndCaptureId(
+                        campusId, today, session, captureId);
+                if (previous.isPresent()) return toResponse(previous.get());
+            }
             // NUT-16: ngày nghỉ, lễ, cuối tuần không có bữa ăn nên không đăng ảnh
             DayInfoResponse dayInfo = attendanceService.getActiveYearDayInfo(LocalDate.now(clock));
             if (dayInfo == null || !dayInfo.schoolDay()) {
@@ -118,18 +127,16 @@ public class MealPhotoServiceImpl implements MealPhotoService {
             if (!window.contains(LocalTime.now(clock))) {
                 throw GlobalException.of(ApiCode.MEAL_PHOTO_OUT_OF_WINDOW, label(session));
             }
-            LocalDate today = LocalDate.now(clock);
-            // Đăng cùng (điểm trường, ngày, bữa) chạy tuần tự: đăng hai lần không đụng khóa duy nhất
-            photoRepository.lockCampus(campusId);
+            if (photoRepository.countByCampusIdAndPhotoDateAndSession(campusId, today, session) >= 5) {
+                throw GlobalException.of(ApiCode.MEAL_PHOTO_LIMIT);
+            }
             FileStorage.StoredFile stored = store(campusId, file);
             String newKey = stored.key();
-            MealPhoto photo = photoRepository
-                    .findByCampusIdAndPhotoDateAndSession(campusId, today, session)
-                    .orElseGet(() -> MealPhoto.of(campusId, today, session));
-            String oldKey = photo.getId() == null ? null : photo.getStorageKey();
+            removeFileOnCompletion(newKey, TransactionSynchronization.STATUS_ROLLED_BACK);
+            MealPhoto photo = MealPhoto.of(campusId, today, session);
+            photo.identifyCapture(captureId);
             photo.replaceFile(newKey, stored.contentType(), stored.size(), currentUser.userId(), clock.instant());
             MealPhoto saved = photoRepository.saveAndFlush(photo);
-            cleanupAfterCompletion(newKey, oldKey);
             MealPhotoResponse response = toResponse(saved);
             log.info("{}|photoId={}|END", logPrefix, saved.getId());
             return response;
@@ -137,6 +144,19 @@ public class MealPhotoServiceImpl implements MealPhotoService {
             log.warn("{}|ERROR|type={}", logPrefix, ex.getClass().getSimpleName());
             throw ex;
         }
+    }
+
+    @Override
+    public void deletePhoto(CurrentUser currentUser, Long photoId) {
+        Long campusId = kitchenAccess.resolveWriteCampus(currentUser);
+        photoRepository.lockCampus(campusId);
+        MealPhoto photo = photoRepository
+                .findById(photoId)
+                .filter(p ->
+                        campusId.equals(p.getCampusId()) && LocalDate.now(clock).equals(p.getPhotoDate()))
+                .orElseThrow(() -> GlobalException.of(ApiCode.MEAL_PHOTO_NOT_FOUND));
+        photoRepository.delete(photo);
+        removeFileOnCompletion(photo.getStorageKey(), TransactionSynchronization.STATUS_COMMITTED);
     }
 
     @Override
@@ -148,7 +168,7 @@ public class MealPhotoServiceImpl implements MealPhotoService {
             Long campus = kitchenAccess.resolveReadCampus(currentUser, campusId);
             LocalDate day = date == null ? LocalDate.now(clock) : date;
             List<MealPhotoResponse> response =
-                    photoRepository.findByCampusIdAndPhotoDateOrderBySessionAsc(campus, day).stream()
+                    photoRepository.findByCampusIdAndPhotoDateOrderBySessionAscIdAsc(campus, day).stream()
                             .map(MealPhotoServiceImpl::toResponse)
                             .toList();
             log.info("{}|END", logPrefix);
@@ -241,17 +261,15 @@ public class MealPhotoServiceImpl implements MealPhotoService {
         }
     }
 
-    /** Rollback ⇒ xóa tệp mới; commit ⇒ xóa tệp cũ bị thay. Xóa tệp lỗi chỉ ghi log, không làm hỏng thao tác. */
-    private void cleanupAfterCompletion(String newKey, String oldKey) {
+    private void removeFileOnCompletion(String key, int expectedStatus) {
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override
             public void afterCompletion(int status) {
-                String orphan = status == STATUS_COMMITTED ? oldKey : newKey;
-                if (orphan == null) {
+                if (status != expectedStatus) {
                     return;
                 }
                 try {
-                    storageService.remove(FileCategory.MEAL, orphan);
+                    storageService.remove(FileCategory.MEAL, key);
                 } catch (RuntimeException ex) {
                     log.warn(
                             "{}|cleanupFile|ERROR|type={}",

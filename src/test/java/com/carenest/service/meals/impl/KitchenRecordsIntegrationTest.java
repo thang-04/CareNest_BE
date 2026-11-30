@@ -350,6 +350,7 @@ class KitchenRecordsIntegrationTest {
     @Test
     @DisplayName("NUT-21: ghi lưu mẫu ⇒ RECORDED; PHT có mã duyệt ⇒ APPROVED; bếp sửa bản đã duyệt ⇒ 409")
     void recordApproveAndLockSample() {
+        insertCount(MONDAY, "LUNCH", "CONFIRMED");
         FoodSampleResponse created = foodSampleService.createSample(kitchen, sampleRequest(null));
 
         assertThat(created.status()).isEqualTo(FoodSampleStatus.RECORDED);
@@ -363,8 +364,14 @@ class KitchenRecordsIntegrationTest {
         FoodSampleResponse edited = foodSampleService.updateSample(
                 kitchen,
                 created.id(),
-                new FoodSampleRequest(MONDAY, MealSession.LUNCH, List.of(com), null, "  đổi món "));
-        assertThat(edited.dishes()).extracting(d -> d.code()).containsExactly("COM");
+                new FoodSampleRequest(
+                        MONDAY,
+                        MealSession.LUNCH,
+                        List.of(com, thit),
+                        null,
+                        "  đổi món ",
+                        sampleRequest(null).dishDetails()));
+        assertThat(edited.dishes()).extracting(d -> d.code()).containsExactly("COM", "THITRIM");
         assertThat(edited.note()).isEqualTo("đổi món");
 
         FoodSampleResponse approved = foodSampleService.approveSample(vpApprover, created.id());
@@ -385,55 +392,36 @@ class KitchenRecordsIntegrationTest {
     }
 
     @Test
-    @DisplayName(
-            "NUT-21, AC-9: ghi khối lượng, dụng cụ chứa, nhiệt độ từng món; bản không gửi ⇒ rỗng; sửa không gửi ⇒ giữ")
+    @DisplayName("Chỉ ghi đủ món và thông tin khi suất ăn của bữa đã chốt")
     void sampleDishDetails() {
-        // Client cũ không gửi ghi chú từng món: đọc về rỗng, không lỗi
-        FoodSampleResponse plain = foodSampleService.createSample(kitchen, sampleRequest(null));
-        assertThat(plain.dishes())
-                .allSatisfy(d -> assertThat(List.of(d.weight(), d.container(), d.temperature()))
-                        .containsOnly(""));
-
-        FoodSampleResponse detailed = foodSampleService.createSample(
-                kitchen,
-                new FoodSampleRequest(
-                        MONDAY,
-                        MealSession.AFTERNOON,
-                        List.of(com, thit),
-                        null,
-                        null,
-                        List.of(
-                                new FoodSampleRequest.DishDetailInput(com, " 100 g ", "Hộp nhựa có nắp", "2-8 °C"),
-                                new FoodSampleRequest.DishDetailInput(thit, "80 g", null, "2-8 °C"))));
-        assertThat(detailed.dishes())
-                .extracting(d -> d.code(), d -> d.weight(), d -> d.container(), d -> d.temperature())
-                .containsExactly(
-                        org.assertj.core.groups.Tuple.tuple("COM", "100 g", "Hộp nhựa có nắp", "2-8 °C"),
-                        org.assertj.core.groups.Tuple.tuple("THITRIM", "80 g", "", "2-8 °C"));
-        assertThat(jdbc.queryForObject(
-                        "SELECT jsonb_array_length(dish_details) FROM food_samples WHERE id = ?",
-                        Integer.class,
-                        detailed.id()))
-                .isEqualTo(2);
-
-        // Sửa không gửi ghi chú ⇒ giữ; bỏ món ⇒ ghi chú món đó bỏ theo
-        FoodSampleResponse kept = foodSampleService.updateSample(
-                kitchen,
-                detailed.id(),
-                new FoodSampleRequest(MONDAY, MealSession.AFTERNOON, List.of(com), null, "ghi chú"));
-        assertThat(kept.dishes())
-                .singleElement()
-                .satisfies(d -> assertThat(d.weight()).isEqualTo("100 g"));
-
-        // Gửi mảng rỗng ⇒ xóa hết ghi chú
-        FoodSampleResponse cleared = foodSampleService.updateSample(
-                kitchen,
-                detailed.id(),
-                new FoodSampleRequest(MONDAY, MealSession.AFTERNOON, List.of(com), null, null, List.of()));
-        assertThat(cleared.dishes())
-                .singleElement()
-                .satisfies(d -> assertThat(d.weight()).isEmpty());
-
+        expectCode(
+                () -> foodSampleService.createSample(kitchen, sampleRequest(null)),
+                ApiCode.FOOD_SAMPLE_COUNT_UNCONFIRMED);
+        long count = insertCount(MONDAY, "LUNCH", "CONFIRMED");
+        jdbc.update("UPDATE meal_counts SET needs_reconfirmation = true WHERE id = ?", count);
+        expectCode(
+                () -> foodSampleService.createSample(kitchen, sampleRequest(null)),
+                ApiCode.FOOD_SAMPLE_COUNT_UNCONFIRMED);
+        jdbc.update("UPDATE meal_counts SET needs_reconfirmation = false WHERE id = ?", count);
+        var sample = foodSampleService.createSample(kitchen, sampleRequest(null));
+        var partial = new FoodSampleRequest(
+                MONDAY,
+                MealSession.LUNCH,
+                List.of(com),
+                null,
+                null,
+                List.of(sampleRequest(null).dishDetails().getFirst()));
+        expectCode(() -> foodSampleService.updateSample(kitchen, sample.id(), partial), ApiCode.FOOD_SAMPLE_INCOMPLETE);
+        var blank = new FoodSampleRequest(
+                MONDAY,
+                MealSession.LUNCH,
+                List.of(com, thit),
+                null,
+                null,
+                List.of(
+                        sampleRequest(null).dishDetails().getFirst(),
+                        new FoodSampleRequest.DishDetailInput(thit, " ", "Hộp", "4°C")));
+        expectCode(() -> foodSampleService.createSample(kitchen, blank), ApiCode.FOOD_SAMPLE_INCOMPLETE);
         // Món không nằm trong mẫu hoặc ghi trùng một món ⇒ 400
         expectCode(
                 () -> foodSampleService.createSample(
@@ -464,6 +452,7 @@ class KitchenRecordsIntegrationTest {
     @Test
     @DisplayName("NUT-21: hủy mẫu trước 24 giờ ⇒ 409; sau 24 giờ ⇒ RECORDED; PHT có mã duyệt ⇒ APPROVED")
     void disposeAfter24Hours() {
+        insertCount(MONDAY, "LUNCH", "CONFIRMED");
         // Lấy mẫu 06:00 và 08:00 thứ Hai; sang 07:00 thứ Ba bản 06:00 đủ 25 giờ, bản 08:00 mới 23 giờ
         CLOCK.set(MONDAY, LocalTime.of(6, 0));
         FoodSampleResponse old = foodSampleService.createSample(kitchen, sampleRequest(null));
@@ -504,6 +493,7 @@ class KitchenRecordsIntegrationTest {
     @Test
     @DisplayName("AUTH-20: PHT không có FOOD_SAFETY_APPROVE (hoặc ngoài điểm trường) không duyệt được; món lạ bị chặn")
     void approvalNeedsPermissionAndValidDishes() {
+        insertCount(MONDAY, "LUNCH", "CONFIRMED");
         CLOCK.set(MONDAY, LocalTime.of(6, 0));
         FoodSampleResponse sample = foodSampleService.createSample(kitchen, sampleRequest(null));
         CLOCK.set(MONDAY.plusDays(1), LocalTime.of(12, 0));
@@ -547,6 +537,7 @@ class KitchenRecordsIntegrationTest {
     @Test
     @DisplayName("NUT-21: lưu mẫu chỉ ghi/sửa cho hôm nay, giờ lấy mẫu cùng ngày, không dời ngày")
     void sampleOnlyForToday() {
+        insertCount(MONDAY, "LUNCH", "CONFIRMED");
         expectCode(
                 () -> foodSampleService.createSample(
                         kitchen,
@@ -582,6 +573,7 @@ class KitchenRecordsIntegrationTest {
     @Test
     @DisplayName("INS-03: M5 đã ký ⇒ không thêm, sửa, ghi hủy mẫu của ngày; Sửa lại biên bản (về nháp) thì ghi được")
     void signedSampleBookLocksSamples() {
+        insertCount(MONDAY, "LUNCH", "CONFIRMED");
         CLOCK.set(MONDAY, LocalTime.of(6, 0));
         FoodSampleResponse sample = foodSampleService.createSample(kitchen, sampleRequest(null));
         CLOCK.set(NOW);
@@ -626,6 +618,7 @@ class KitchenRecordsIntegrationTest {
     @Test
     @DisplayName("CFG-YR-01: mẫu thuộc năm học đã kết thúc ⇒ không ghi hủy, dữ liệu giữ nguyên")
     void disposeRejectedWhenSchoolYearClosed() {
+        insertCount(MONDAY, "LUNCH", "CONFIRMED");
         CLOCK.set(MONDAY, LocalTime.of(6, 0));
         FoodSampleResponse sample = foodSampleService.createSample(kitchen, sampleRequest(null));
         CLOCK.set(MONDAY.plusDays(1), LocalTime.of(7, 0));
@@ -652,8 +645,9 @@ class KitchenRecordsIntegrationTest {
     }
 
     @Test
-    @DisplayName("NUT-16: chưa cấu hình hoặc ngoài khung giờ ⇒ 409; trong khung giờ ⇒ lưu, đăng lại thì thay ảnh")
-    void uploadWithinWindowAndReplace() {
+    @DisplayName(
+            "NUT-16: chưa cấu hình hoặc ngoài khung giờ ⇒ 409; trong khung giờ ⇒ lưu, chụp thêm thì giữ cả hai ảnh")
+    void uploadWithinWindowAndAppend() {
         MockMultipartFile jpeg = jpeg();
         expectCode(
                 () -> mealPhotoService.uploadPhoto(kitchen, MealSession.LUNCH, jpeg),
@@ -670,22 +664,49 @@ class KitchenRecordsIntegrationTest {
         assertThat(first.contentType()).isEqualTo("image/jpeg");
         String firstKey = storageKeyOf(first.id());
 
-        MealPhotoResponse second = mealPhotoService.uploadPhoto(kitchen, MealSession.LUNCH, jpeg);
-        assertThat(second.id()).isEqualTo(first.id());
+        var capture = java.util.UUID.randomUUID();
+        MealPhotoResponse second = mealPhotoService.uploadPhoto(kitchen, MealSession.LUNCH, jpeg, capture);
+        assertThat(mealPhotoService
+                        .uploadPhoto(kitchen, MealSession.LUNCH, jpeg, capture)
+                        .id())
+                .isEqualTo(second.id());
+        assertThat(storageKeyOf(first.id())).isEqualTo(firstKey);
+        assertThat(second.id()).isNotEqualTo(first.id());
         assertThat(storageKeyOf(second.id())).isNotEqualTo(firstKey);
         assertThat(storageKeyOf(second.id())).startsWith("meals/meal_" + campus + "_");
         assertThat(mealPhotoService.getPhotos(vp, campus, MONDAY))
-                .singleElement()
-                .satisfies(p -> {
-                    assertThat(p.session()).isEqualTo(MealSession.LUNCH);
-                    assertThat(p.id()).isEqualTo(first.id());
-                });
-        assertThat(mealPhotoService.getPhotos(kitchen, null, null)).hasSize(1);
+                .extracting(MealPhotoResponse::id)
+                .containsExactly(first.id(), second.id());
+        assertThat(mealPhotoService.getPhotos(kitchen, null, null)).hasSize(2);
         assertThat(mealPhotoService.getPhotoContent(vp, first.id()).contentType())
                 .isEqualTo("image/jpeg");
         // Bếp điểm trường khác không xem được ảnh
         expectCode(() -> mealPhotoService.getPhotoContent(otherKitchen, first.id()), ApiCode.KITCHEN_CAMPUS_DENIED);
         expectCode(() -> mealPhotoService.getPhotoContent(vp, -1L), ApiCode.MEAL_PHOTO_NOT_FOUND);
+        expectCode(() -> mealPhotoService.deletePhoto(otherKitchen, first.id()), ApiCode.MEAL_PHOTO_NOT_FOUND);
+        mealPhotoService.deletePhoto(kitchen, first.id());
+        assertThat(mealPhotoService.getPhotos(kitchen, null, null))
+                .extracting(MealPhotoResponse::id)
+                .containsExactly(second.id());
+        expectCode(() -> mealPhotoService.getPhotoContent(vp, first.id()), ApiCode.MEAL_PHOTO_NOT_FOUND);
+    }
+
+    @Test
+    void fivePhotosPerMealIncludingRetriesAndDeletion() {
+        mealPhotoService.updateWindows(principal, windows(MealSession.LUNCH, "10:00", "11:00"));
+        for (int i = 0; i < 4; i++) {
+            mealPhotoService.uploadPhoto(kitchen, MealSession.LUNCH, jpeg());
+        }
+        var capture = java.util.UUID.randomUUID();
+        var fifth = mealPhotoService.uploadPhoto(kitchen, MealSession.LUNCH, jpeg(), capture);
+        expectCode(() -> mealPhotoService.uploadPhoto(kitchen, MealSession.LUNCH, jpeg()), ApiCode.MEAL_PHOTO_LIMIT);
+        assertThat(mealPhotoService
+                        .uploadPhoto(kitchen, MealSession.LUNCH, jpeg(), capture)
+                        .id())
+                .isEqualTo(fifth.id());
+        mealPhotoService.deletePhoto(kitchen, fifth.id());
+        mealPhotoService.uploadPhoto(kitchen, MealSession.LUNCH, jpeg());
+        assertThat(mealPhotoService.getPhotos(kitchen, null, null)).hasSize(5);
     }
 
     @Test
@@ -821,7 +842,15 @@ class KitchenRecordsIntegrationTest {
     }
 
     private FoodSampleRequest sampleRequest(Instant sampledAt) {
-        return new FoodSampleRequest(MONDAY, MealSession.LUNCH, List.of(com, thit), sampledAt, null);
+        return new FoodSampleRequest(
+                MONDAY,
+                MealSession.LUNCH,
+                List.of(com, thit),
+                sampledAt,
+                null,
+                List.of(
+                        new FoodSampleRequest.DishDetailInput(com, "100 g", "Hộp", "4°C"),
+                        new FoodSampleRequest.DishDetailInput(thit, "80 g", "Hộp", "4°C")));
     }
 
     private static MealPhotoWindowsRequest windows(MealSession session, String start, String end) {

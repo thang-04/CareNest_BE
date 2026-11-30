@@ -169,9 +169,7 @@ class DevBoardingFileSeeder implements ApplicationRunner {
     // ---------- ảnh bữa ăn ----------
 
     private boolean seedMealPhoto(Staff staff, LocalDate day, MealSession session) {
-        if (photoRepository
-                .findByCampusIdAndPhotoDateAndSession(staff.campusId(), day, session)
-                .isPresent()) {
+        if (photoRepository.existsByCampusIdAndPhotoDateAndSession(staff.campusId(), day, session)) {
             return false;
         }
         byte[] content = mealImage(session, day);

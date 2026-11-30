@@ -396,10 +396,12 @@ class InspectionIntegrationTest {
                 new FoodSampleRequest(
                         MONDAY,
                         MealSession.LUNCH,
-                        List.of(com),
+                        List.of(com, thit),
                         null,
                         null,
-                        List.of(new FoodSampleRequest.DishDetailInput(com, "100 g", "Hộp nhựa", "2-8 °C"))));
+                        List.of(
+                                new FoodSampleRequest.DishDetailInput(com, "100 g", "Hộp nhựa", "2-8 °C"),
+                                new FoodSampleRequest.DishDetailInput(thit, "80 g", "Hộp nhựa", "2-8 °C"))));
         inspectionService.save(
                 approver,
                 campus,

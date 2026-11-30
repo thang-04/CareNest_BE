@@ -4,22 +4,29 @@ import com.carenest.dto.meals.ClassMenuResponse;
 import com.carenest.dto.meals.ClassMenuResponse.ClassMenuDay;
 import com.carenest.dto.meals.ClassMenuResponse.ClassMenuDish;
 import com.carenest.dto.meals.ClassMenuResponse.ClassMenuMeal;
+import com.carenest.dto.meals.ClassMenuResponse.ClassMenuPhoto;
 import com.carenest.dto.organization.ClassroomInfoResponse;
 import com.carenest.entity.meals.Dish;
+import com.carenest.entity.meals.MealPhoto;
 import com.carenest.entity.meals.MealPlanDay;
 import com.carenest.entity.meals.MealPlanItem;
 import com.carenest.entity.meals.MealPlanWeek;
 import com.carenest.exception.GlobalException;
+import com.carenest.integration.storage.FileStorage;
 import com.carenest.mapper.meals.NutritionCatalogMapper;
 import com.carenest.repository.meals.DishRepository;
+import com.carenest.repository.meals.MealPhotoRepository;
 import com.carenest.repository.meals.MealPlanWeekRepository;
 import com.carenest.security.CurrentUser;
 import com.carenest.security.authorization.ClassroomAccessPolicy;
 import com.carenest.service.meals.ClassMenuService;
+import com.carenest.service.meals.MealPhotoService;
 import com.carenest.service.organization.ClassroomService;
 import com.carenest.service.organization.SchoolYearService;
 import com.carenest.utils.ApiCode;
 import com.carenest.utils.enums.Allergen;
+import com.carenest.utils.enums.FileCategory;
+import com.carenest.utils.enums.MealSession;
 import com.carenest.utils.enums.MenuBlock;
 import java.time.Clock;
 import java.time.DayOfWeek;
@@ -52,26 +59,37 @@ public class ClassMenuServiceImpl implements ClassMenuService {
     private final MealDemandCalculator demandCalculator;
     private final NutritionCatalogMapper catalogMapper;
     private final Clock clock;
+    private final MealPhotoRepository photoRepository;
+    private final FileStorage storage;
+
+    private record PhotoSlot(LocalDate date, MealSession session) {}
 
     @Override
     public ClassMenuResponse getWeek(CurrentUser currentUser, Long classId, LocalDate weekStart) {
         String logPrefix = LOG_PREFIX + "|getWeek|userId=" + currentUser.userId() + "|classId=" + classId;
         log.info("{}|START", logPrefix);
         try {
-            // AUTH-03: giáo viên chỉ lớp đang được phân công
-            classroomAccessPolicy.checkCanViewClassroom(currentUser, classId);
-            ClassroomInfoResponse classroom = classroomService
-                    .findClassroomInfo(classId)
-                    .orElseThrow(() -> GlobalException.of(ApiCode.CLASS_ACCESS_DENIED));
+            ClassroomInfoResponse classroom = requireClassroom(currentUser, classId);
             LocalDate monday = (weekStart == null ? LocalDate.now(clock) : weekStart).with(DayOfWeek.MONDAY);
             MealPlanWeek week = weekRepository.findByWeekStart(monday).orElse(null);
             // NUT-08: tuần nháp hoặc chưa lập thì không trả món
             boolean published = week != null && week.isPublished();
             Map<Long, Dish> dishes = published ? dishesOf(week) : Map.of();
             MenuBlock block = demandCalculator.blockOfAgeGroup().get(classroom.ageGroupId());
+            Map<PhotoSlot, List<ClassMenuPhoto>> photos = published
+                    ? photoRepository
+                            .findByCampusIdAndPhotoDateBetweenOrderByPhotoDateAscSessionAscIdAsc(
+                                    classroom.campusId(), monday, monday.plusDays(SCHOOL_DAYS - 1))
+                            .stream()
+                            .collect(Collectors.groupingBy(
+                                    photo -> new PhotoSlot(photo.getPhotoDate(), photo.getSession()),
+                                    Collectors.mapping(
+                                            photo -> new ClassMenuPhoto(photo.getId(), photo.getUploadedAt()),
+                                            Collectors.toList())))
+                    : Map.of();
             List<ClassMenuDay> days = IntStream.range(0, SCHOOL_DAYS)
                     .mapToObj(monday::plusDays)
-                    .map(date -> day(date, classroom, published ? week : null, block, dishes))
+                    .map(date -> day(date, classroom, published ? week : null, block, dishes, photos))
                     .toList();
             log.info("{}|published={}|END", logPrefix, published);
             return new ClassMenuResponse(classId, monday, published, days);
@@ -79,6 +97,38 @@ public class ClassMenuServiceImpl implements ClassMenuService {
             log.warn("{}|ERROR|type={}", logPrefix, ex.getClass().getSimpleName());
             throw ex;
         }
+    }
+
+    @Override
+    public MealPhotoService.Content getPhotoContent(CurrentUser currentUser, Long classId, Long photoId) {
+        ClassroomInfoResponse classroom = requireClassroom(currentUser, classId);
+        MealPhoto photo = photoRepository
+                .findById(photoId)
+                .filter(candidate -> classroom.campusId().equals(candidate.getCampusId()))
+                .orElseThrow(() -> GlobalException.of(ApiCode.MEAL_PHOTO_NOT_FOUND));
+        LocalDate date = photo.getPhotoDate();
+        MealPlanWeek week = weekRepository
+                .findByWeekStart(date.with(DayOfWeek.MONDAY))
+                .filter(MealPlanWeek::isPublished)
+                .orElseThrow(() -> GlobalException.of(ApiCode.MEAL_PHOTO_NOT_FOUND));
+        MealPlanDay planDay = week.day(date).orElse(null);
+        boolean visible = date.getDayOfWeek().getValue() <= SCHOOL_DAYS
+                && inSchoolYear(classroom, date)
+                && planDay != null
+                && !isDayOff(date, planDay)
+                && classroom.mealSessions().contains(photo.getSession());
+        if (!visible) {
+            throw GlobalException.of(ApiCode.MEAL_PHOTO_NOT_FOUND);
+        }
+        return new MealPhotoService.Content(
+                storage.load(FileCategory.MEAL, photo.getStorageKey()), photo.getContentType());
+    }
+
+    private ClassroomInfoResponse requireClassroom(CurrentUser currentUser, Long classId) {
+        classroomAccessPolicy.checkCanViewClassroom(currentUser, classId);
+        return classroomService
+                .findClassroomInfo(classId)
+                .orElseThrow(() -> GlobalException.of(ApiCode.CLASS_ACCESS_DENIED));
     }
 
     private Map<Long, Dish> dishesOf(MealPlanWeek week) {
@@ -97,10 +147,11 @@ public class ClassMenuServiceImpl implements ClassMenuService {
             ClassroomInfoResponse classroom,
             MealPlanWeek week,
             MenuBlock block,
-            Map<Long, Dish> dishes) {
-        boolean inYear = !date.isBefore(classroom.yearStart()) && !date.isAfter(classroom.yearEnd());
+            Map<Long, Dish> dishes,
+            Map<PhotoSlot, List<ClassMenuPhoto>> photos) {
+        boolean inYear = inSchoolYear(classroom, date);
         MealPlanDay planDay = week == null ? null : week.day(date).orElse(null);
-        boolean dayOff = (planDay != null && planDay.isOff()) || !schoolYearService.isSchoolDay(date);
+        boolean dayOff = isDayOff(date, planDay);
         if (planDay == null || !inYear || dayOff) {
             return new ClassMenuDay(date, inYear, dayOff, List.of());
         }
@@ -113,10 +164,19 @@ public class ClassMenuServiceImpl implements ClassMenuService {
                                 .map(item -> dishes.get(item.getDishId()))
                                 .filter(Objects::nonNull)
                                 .map(this::dish)
-                                .toList()))
-                .filter(meal -> !meal.dishes().isEmpty())
+                                .toList(),
+                        photos.getOrDefault(new PhotoSlot(date, session), List.of())))
+                .filter(meal -> !meal.dishes().isEmpty() || !meal.photos().isEmpty())
                 .toList();
         return new ClassMenuDay(date, true, false, meals);
+    }
+
+    private static boolean inSchoolYear(ClassroomInfoResponse classroom, LocalDate date) {
+        return !date.isBefore(classroom.yearStart()) && !date.isAfter(classroom.yearEnd());
+    }
+
+    private boolean isDayOff(LocalDate date, MealPlanDay planDay) {
+        return (planDay != null && planDay.isOff()) || !schoolYearService.isSchoolDay(date);
     }
 
     private ClassMenuDish dish(Dish dish) {
