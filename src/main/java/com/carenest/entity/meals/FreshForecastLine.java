@@ -47,6 +47,10 @@ public class FreshForecastLine {
         return line;
     }
 
+    void changeQuantity(BigDecimal value) {
+        this.quantity = value;
+    }
+
     void attachTo(FreshForecast forecast) {
         this.forecast = forecast;
     }

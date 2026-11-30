@@ -286,6 +286,51 @@ public class FreshGoodsServiceImpl implements FreshGoodsService {
         }
     }
 
+    @Override
+    public void syncForecastsWithBalance(LocalDate date) {
+        String logPrefix = LOG_PREFIX + "|syncForecastsWithBalance|date=" + date;
+        log.info("{}|START", logPrefix);
+        try {
+            if (!date.isBefore(LocalDate.now(clock))
+                    && dayDemand.of(date, DayBalanceReader.ROUND_EXPECTED).isPresent()) {
+                classroomService.findActiveYearClassrooms().stream()
+                        .map(ClassroomInfoResponse::campusId)
+                        .filter(Objects::nonNull)
+                        .distinct()
+                        .forEach(campusId -> syncForecast(campusId, date));
+            }
+            log.info("{}|END", logPrefix);
+        } catch (RuntimeException ex) {
+            log.warn("{}|ERROR|type={}", logPrefix, ex.getClass().getSimpleName());
+            throw ex;
+        }
+    }
+
+    // Bản mới lập nhất có kỳ chứa ngày là bản đang dùng; ngày đã kiểm nhận lần 1 giữ số đã kiểm
+    private void syncForecast(Long campusId, LocalDate date) {
+        if (checkRepository
+                .findByCampusIdAndCheckDateAndRound(campusId, date, (short) ROUND_FORECAST)
+                .isPresent()) {
+            return;
+        }
+        forecastRepository.findCovering(campusId, date).stream().findFirst().ifPresent(current -> {
+            FreshForecast forecast =
+                    forecastRepository.findWithLinesById(current.getId()).orElseThrow();
+            Calculated fresh = calculate(
+                    new FreshForecastRequest(
+                            campusId, forecast.getPeriodFrom(), forecast.getPeriodTo(), forecast.getNote(), null),
+                    forecast.getCreatedBy());
+            forecast.syncDay(
+                    date,
+                    fresh.forecast().getLines().stream()
+                            .filter(line -> line.getMenuDate().equals(date))
+                            .map(line -> FreshForecastLine.of(date, line.getFoodId(), line.getQuantity()))
+                            .toList(),
+                    fresh.forecast().getCounts());
+            forecastRepository.save(forecast);
+        });
+    }
+
     private void createFromBalance(Long campusId, LocalDate from, LocalDate to, Long userId) {
         Calculated calculated = calculate(
                 new FreshForecastRequest(campusId, from, to, "Lập tự động khi công bố thực đơn", null, null), userId);

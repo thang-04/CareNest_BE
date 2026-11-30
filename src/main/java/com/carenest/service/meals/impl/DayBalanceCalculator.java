@@ -76,16 +76,19 @@ final class DayBalanceCalculator {
     }
 
     /**
-     * Làm tròn lên lượng mua toàn trường theo từng thực phẩm tươi rồi nhân gam mỗi trẻ cùng một hệ số. Luôn tính từ
+     * Làm tròn lượng mua của từng nhóm tuổi theo từng thực phẩm tươi (gần nhất, hàng có lượng tối thiểu 1 bước) rồi nhân
+     * gam mỗi trẻ của nhóm đó cùng một hệ số; tổng toàn trường là cộng các nhóm nên cũng là bội của bước. Luôn tính từ
      * {@code baseGrams} nên làm tròn nhiều lần cho cùng kết quả; hàng khô giữ nguyên.
      */
     static List<Line> round(
             List<Line> lines, Map<Long, Integer> children, Map<Long, FoodMeta> foods, BigDecimal measuredStep) {
-        Map<Long, BigDecimal> factors = new LinkedHashMap<>();
+        Map<String, BigDecimal> factors = new LinkedHashMap<>();
         List<Line> result = new ArrayList<>(lines.size());
         for (Line line : lines) {
             BigDecimal factor = factors.computeIfAbsent(
-                    line.foodId(), id -> factorOf(lines, children, id, foods.get(id), measuredStep));
+                    line.ageGroupId() + "|" + line.foodId(),
+                    key -> factorOf(
+                            lines, children, line.ageGroupId(), line.foodId(), foods.get(line.foodId()), measuredStep));
             BigDecimal grams = factor.compareTo(BigDecimal.ONE) == 0
                     ? line.baseGrams()
                     : line.baseGrams().multiply(factor).setScale(GRAM_SCALE, RoundingMode.HALF_UP);
@@ -95,18 +98,27 @@ final class DayBalanceCalculator {
     }
 
     private static BigDecimal factorOf(
-            List<Line> lines, Map<Long, Integer> children, Long foodId, FoodMeta food, BigDecimal measuredStep) {
+            List<Line> lines,
+            Map<Long, Integer> children,
+            Long ageGroupId,
+            Long foodId,
+            FoodMeta food,
+            BigDecimal measuredStep) {
         BigDecimal step = stepOf(food, measuredStep);
         if (step == null) {
             return BigDecimal.ONE;
         }
-        BigDecimal raw = rawPurchase(lines, children, foodId, food, true);
+        // Chỉ tính phần của nhóm tuổi này
+        BigDecimal raw = rawPurchase(
+                lines.stream().filter(l -> l.ageGroupId().equals(ageGroupId)).toList(), children, foodId, food, true);
         if (raw.signum() <= 0) {
             return BigDecimal.ONE;
         }
-        BigDecimal rounded = raw.setScale(2, RoundingMode.HALF_UP)
-                .divide(step, 0, RoundingMode.CEILING)
-                .multiply(step);
+        // Gần nhất theo bước, hàng có lượng ít nhất 1 bước để không về 0
+        BigDecimal steps = raw.setScale(2, RoundingMode.HALF_UP)
+                .divide(step, 0, RoundingMode.HALF_UP)
+                .max(BigDecimal.ONE);
+        BigDecimal rounded = steps.multiply(step);
         return rounded.divide(raw, 12, RoundingMode.HALF_UP);
     }
 
