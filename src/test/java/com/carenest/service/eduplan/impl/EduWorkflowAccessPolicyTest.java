@@ -44,8 +44,8 @@ class EduWorkflowAccessPolicyTest {
     }
 
     @Test
-    @DisplayName("EDU-108 FR4.1: PHT có mã duyệt duyệt lớp mọi điểm trường; soạn vẫn theo campus phân công")
-    void vicePrincipalReviewsAnyCampusButAuthorsOwnCampus() {
+    @DisplayName("EDU-108 FR4.1, EDU-110 (12): PHT có mã soạn/duyệt hồ sơ lớp làm ở mọi điểm trường")
+    void vicePrincipalReviewsAndAuthorsAnyCampus() {
         CurrentUser vp = user(25L, CareNestRole.VICE_PRINCIPAL);
         given(staffAssignmentService.findActiveCampusIds(25L, StaffRole.VICE_PRINCIPAL, TODAY))
                 .willReturn(Set.of(1L));
@@ -56,7 +56,7 @@ class EduWorkflowAccessPolicyTest {
         assertThat(accessPolicy.canReviewClassDoc(vp, "theme", Role.VICE_PRINCIPAL, 3L, 100L))
                 .isTrue();
         var policy = new RolePolicy(List.of(Role.VICE_PRINCIPAL), List.of(Role.PRINCIPAL));
-        assertThat(accessPolicy.canAuthorClassDoc(vp, policy, 3L, 200L)).isFalse();
+        assertThat(accessPolicy.canAuthorClassDoc(vp, policy, 3L, 200L)).isTrue();
         assertThat(accessPolicy.canAuthorClassDoc(vp, policy, 3L, 100L)).isTrue();
     }
 
