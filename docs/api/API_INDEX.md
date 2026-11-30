@@ -8,7 +8,7 @@ File sinh tự động từ `BE:docs/api/openapi.yaml`, không sửa tay. Sinh l
 
 Nguồn: repo CareNest_BE (bản đang làm việc)
 
-Tổng: 469 endpoint.
+Tổng: 471 endpoint.
 
 ```text
 GET /accounts · src/main/java/com/carenest/controller/account/AccountController.java#searchAccounts
@@ -212,6 +212,7 @@ GET /classes/{classId}/children/{childId}/daily-health · src/main/java/com/care
 GET /classes/{classId}/daily-assessment · src/main/java/com/carenest/controller/observation/DailyAssessmentController.java#getDailySheet
 PUT /classes/{classId}/daily-assessment/general · src/main/java/com/carenest/controller/observation/DailyAssessmentController.java#saveGeneral
 PUT /classes/{classId}/daily-assessment/skills · src/main/java/com/carenest/controller/observation/DailyAssessmentController.java#saveSkills
+GET /classes/{classId}/meal-photos/{photoId}/content · src/main/java/com/carenest/controller/meals/ClassMenuController.java#getClassMealPhotoContent
 GET /classes/{classId}/menu · src/main/java/com/carenest/controller/meals/ClassMenuController.java#getWeek
 GET /classes/{classId}/pickups · src/main/java/com/carenest/controller/attendance/PickupController.java#getBoard
 GET /classes/{classId}/substitute-unavailable · src/main/java/com/carenest/controller/organization/TeacherAssignmentController.java#getUnavailableSubstitutes
@@ -388,6 +389,7 @@ GET /nutrition/meal-photo-windows · src/main/java/com/carenest/controller/meals
 PUT /nutrition/meal-photo-windows · src/main/java/com/carenest/controller/meals/KitchenRecordsController.java#updateWindows
 GET /nutrition/meal-photos · src/main/java/com/carenest/controller/meals/KitchenRecordsController.java#getPhotos
 POST /nutrition/meal-photos · src/main/java/com/carenest/controller/meals/KitchenRecordsController.java#uploadPhoto
+DELETE /nutrition/meal-photos/{photoId} · src/main/java/com/carenest/controller/meals/KitchenRecordsController.java#deletePhoto
 GET /nutrition/meal-photos/{photoId}/content · src/main/java/com/carenest/controller/meals/KitchenRecordsController.java#getPhotoContent
 GET /nutrition/meal-photos/{photoId}/url · src/main/java/com/carenest/controller/meals/KitchenRecordsController.java#getPhotoUrl
 GET /nutrition/meal-photos/week · src/main/java/com/carenest/controller/meals/KitchenRecordsController.java#getPhotoWeek

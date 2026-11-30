@@ -704,6 +704,10 @@ public enum ApiCode {
     FOOD_SAMPLE_STATE_INVALID(6070, HttpStatus.CONFLICT, "Bản lưu mẫu đang ở trạng thái không cho phép thao tác này"),
     FOOD_SAMPLE_DISH_INVALID(6071, HttpStatus.BAD_REQUEST, "Cần chọn ít nhất một món, các món phải còn trong danh mục"),
     MEAL_PHOTO_WINDOW_FORBIDDEN(6072, HttpStatus.FORBIDDEN, "Chỉ Hiệu trưởng được cấu hình khung giờ đăng ảnh bữa ăn"),
+    FOOD_SAMPLE_COUNT_UNCONFIRMED(6197, HttpStatus.CONFLICT, "Chờ hiệu phó chốt suất ăn của bữa này"),
+    FOOD_SAMPLE_INCOMPLETE(
+            6198, HttpStatus.BAD_REQUEST, "Cần ghi đủ khối lượng, dụng cụ chứa và nhiệt độ cho tất cả món trong bữa"),
+    MEAL_PHOTO_LIMIT(6199, HttpStatus.CONFLICT, "Mỗi bữa chỉ được đăng tối đa 5 ảnh."),
     // INS-01..04: biên bản kiểm thực
     INSPECTION_ACCESS_DENIED(6080, HttpStatus.FORBIDDEN, "Bạn không có quyền ghi biên bản kiểm thực ở điểm trường này"),
     INSPECTION_SIGNED(6081, HttpStatus.CONFLICT, "Biên bản đã ký, hãy bấm Sửa lại trước khi chỉnh sửa"),

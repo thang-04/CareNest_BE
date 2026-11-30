@@ -86,7 +86,7 @@ public class ParentMenuServiceImpl implements ParentMenuService {
             Map<LocalDate, ClassroomInfoResponse> classByDate,
             Map<Long, MenuBlock> blocks,
             Map<Long, Dish> dishes,
-            Map<PhotoSlot, MealPhoto> photos,
+            Map<PhotoSlot, List<MealPhoto>> photos,
             Set<Allergen> childAllergens) {}
 
     @Override
@@ -169,7 +169,8 @@ public class ParentMenuServiceImpl implements ParentMenuService {
                 photoRepository.findById(photoId).orElseThrow(() -> GlobalException.of(ApiCode.MEAL_PHOTO_NOT_FOUND));
         boolean shown = week(childId, photo.getPhotoDate().with(DayOfWeek.MONDAY)).days().stream()
                 .flatMap(day -> day.meals().stream())
-                .anyMatch(meal -> meal.photo() != null && meal.photo().photoId().equals(photo.getId()));
+                .flatMap(meal -> meal.photos().stream())
+                .anyMatch(visible -> visible.photoId().equals(photo.getId()));
         if (!shown) {
             throw GlobalException.of(ApiCode.MEAL_PHOTO_NOT_FOUND);
         }
@@ -202,15 +203,14 @@ public class ParentMenuServiceImpl implements ParentMenuService {
                 ? Map.of()
                 : dishRepository.findByIdIn(dishIds).stream()
                         .collect(Collectors.toMap(Dish::getId, Function.identity()));
-        Map<PhotoSlot, MealPhoto> photos = classByDate.values().stream()
+        Map<PhotoSlot, List<MealPhoto>> photos = classByDate.values().stream()
                 .map(ClassroomInfoResponse::campusId)
                 .distinct()
                 .flatMap(campusId -> photoRepository
-                        .findByCampusIdAndPhotoDateBetweenOrderByPhotoDateAscSessionAsc(
+                        .findByCampusIdAndPhotoDateBetweenOrderByPhotoDateAscSessionAscIdAsc(
                                 campusId, dates.getFirst(), dates.getLast())
                         .stream())
-                .collect(Collectors.toMap(
-                        p -> new PhotoSlot(p.getCampusId(), p.getPhotoDate(), p.getSession()), Function.identity()));
+                .collect(Collectors.groupingBy(p -> new PhotoSlot(p.getCampusId(), p.getPhotoDate(), p.getSession())));
         return new WeekView(
                 week, true, classByDate, demandCalculator.blockOfAgeGroup(), dishes, photos, childAllergens);
     }
@@ -265,9 +265,10 @@ public class ParentMenuServiceImpl implements ParentMenuService {
                         .filter(Objects::nonNull)
                         .map(dish -> dish(dish, view.childAllergens()))
                         .toList();
-        MealPhoto photo = view.photos().get(new PhotoSlot(classroom.campusId(), date, session));
-        return new ParentMenuMeal(
-                session, dishes, photo == null ? null : new ParentMenuPhoto(photo.getId(), photo.getUploadedAt()));
+        var photos = view.photos().getOrDefault(new PhotoSlot(classroom.campusId(), date, session), List.of()).stream()
+                .map(photo -> new ParentMenuPhoto(photo.getId(), photo.getUploadedAt()))
+                .toList();
+        return new ParentMenuMeal(session, dishes, photos.isEmpty() ? null : photos.getLast(), photos);
     }
 
     private ParentMenuDish dish(Dish dish, Set<Allergen> childAllergens) {
