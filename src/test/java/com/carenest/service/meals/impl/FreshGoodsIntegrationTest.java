@@ -241,6 +241,23 @@ class FreshGoodsIntegrationTest {
     }
 
     @Test
+    @DisplayName("NUT-07: đơn vị mua đếm được ⇒ bản dự trù làm tròn lên nguyên đơn vị dù cân đối chưa làm tròn")
+    void forecastRoundsCountablePurchaseUnitUp() {
+        jdbc.update("UPDATE foods SET purchase_unit = 'hộp 150 g', purchase_unit_size = 150 WHERE id = ?", pork);
+
+        FreshForecastResponse created = forecast(MONDAY, MONDAY, 1);
+
+        // Thịt 1 × 40 g ⇒ 1 hộp 150 g; rau mua theo kg giữ 1 × 50 g ÷ 0,8 = 62,5 g
+        assertThat(created.lines())
+                .extracting(
+                        l -> l.food().code(),
+                        l -> l.totalQty().stripTrailingZeros().toPlainString())
+                .containsExactlyInAnyOrder(tuple("THIT", "150"), tuple("RAU", "62.5"));
+        // Cùng cách làm tròn khi so lại với bản cân đối nên bản vừa lập không bị báo lệch
+        assertThat(freshService.getForecast(principal, created.id()).outdated()).isFalse();
+    }
+
+    @Test
     @DisplayName(
             "NUT-07: lưu lại cân đối lần 1 ⇒ sửa thẳng lượng ngày đó trong bản dự trù đang dùng; ngày khác không đổi")
     void balanceRoundOneSyncsCurrentForecast() {
