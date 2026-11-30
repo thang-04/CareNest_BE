@@ -9,6 +9,8 @@ import com.carenest.entity.meals.FoodSampleDishDetail;
 import com.carenest.exception.GlobalException;
 import com.carenest.repository.meals.DishRepository;
 import com.carenest.repository.meals.FoodSampleRepository;
+import com.carenest.repository.meals.MealCountRepository;
+import com.carenest.repository.meals.MealPlanWeekRepository;
 import com.carenest.security.CurrentUser;
 import com.carenest.security.authorization.CampusAccessPolicy;
 import com.carenest.service.meals.FoodSampleService;
@@ -17,8 +19,10 @@ import com.carenest.utils.ApiCode;
 import com.carenest.utils.enums.FoodSampleDisposalStatus;
 import com.carenest.utils.enums.FoodSampleStatus;
 import com.carenest.utils.enums.InspectionTab;
+import com.carenest.utils.enums.MealCountStatus;
 import com.carenest.utils.enums.Permission;
 import java.time.Clock;
+import java.time.DayOfWeek;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
@@ -55,6 +59,8 @@ public class FoodSampleServiceImpl implements FoodSampleService {
     private final CampusAccessPolicy campusAccessPolicy;
     private final SchoolYearService schoolYearService;
     private final Clock clock;
+    private final MealCountRepository mealCounts;
+    private final MealPlanWeekRepository menus;
 
     @Override
     @Transactional(readOnly = true)
@@ -90,7 +96,9 @@ public class FoodSampleServiceImpl implements FoodSampleService {
             Instant now = clock.instant();
             Instant sampledAt = validateRequest(request, now, now);
             requireToday(request.date(), sampledAt);
+            mealCounts.lockCampusDay(campusId, request.date());
             requireSampleUnsigned(campusId, request.date());
+            requireCompleteMeal(campusId, request);
             FoodSample saved = sampleRepository.save(FoodSample.record(
                     campusId,
                     request.date(),
@@ -126,7 +134,9 @@ public class FoodSampleServiceImpl implements FoodSampleService {
             }
             Instant sampledAt = validateRequest(request, clock.instant(), sample.getSampledAt());
             requireToday(sample.getSampleDate(), sampledAt);
+            mealCounts.lockCampusDay(sample.getCampusId(), request.date());
             requireSampleUnsigned(sample.getCampusId(), sample.getSampleDate());
+            requireCompleteMeal(sample.getCampusId(), request);
             sample.change(
                     request.date(),
                     request.session(),
@@ -300,6 +310,34 @@ public class FoodSampleServiceImpl implements FoodSampleService {
     private void requireSampleUnsigned(Long campusId, LocalDate date) {
         writeGuard.lock(campusId);
         writeGuard.requireUnsigned(campusId, date, ApiCode.FOOD_SAMPLE_INSPECTION_SIGNED, InspectionTab.SAMPLE);
+    }
+
+    private void requireCompleteMeal(Long campus, FoodSampleRequest request) {
+        if (!mealCounts.existsByCampusIdAndDateAndSessionAndStatusAndNeedsReconfirmationFalse(
+                campus, request.date(), request.session(), MealCountStatus.CONFIRMED)) {
+            throw GlobalException.of(ApiCode.FOOD_SAMPLE_COUNT_UNCONFIRMED);
+        }
+        Set<Long> expected = menus
+                .findByWeekStart(request.date().with(DayOfWeek.MONDAY))
+                .filter(week -> week.isPublished())
+                .flatMap(week -> week.day(request.date()))
+                .filter(day -> !day.isOff())
+                .stream()
+                .flatMap(day -> day.getItems().stream())
+                .filter(item -> item.getSession() == request.session())
+                .map(item -> item.getDishId())
+                .collect(Collectors.toSet());
+        var details = request.dishDetails();
+        if (expected.isEmpty()
+                || !expected.equals(Set.copyOf(request.dishIds()))
+                || details == null
+                || details.size() != expected.size()
+                || details.stream()
+                        .anyMatch(d -> trimmed(d.weight()).isBlank()
+                                || trimmed(d.container()).isBlank()
+                                || trimmed(d.temperature()).isBlank())) {
+            throw GlobalException.of(ApiCode.FOOD_SAMPLE_INCOMPLETE);
+        }
     }
 
     private static String noteOf(FoodSampleRequest request) {

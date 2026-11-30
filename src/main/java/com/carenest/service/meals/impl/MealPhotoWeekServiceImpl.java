@@ -64,10 +64,13 @@ public class MealPhotoWeekServiceImpl implements MealPhotoWeekService {
             LocalDate monday = (weekStart == null ? today : weekStart).with(DayOfWeek.MONDAY);
             LocalDate friday = monday.plusDays(SCHOOL_DAYS - 1L);
 
-            List<MealPhoto> photos = photoRepository.findByCampusIdAndPhotoDateBetweenOrderByPhotoDateAscSessionAsc(
-                    campus, monday, friday);
-            Map<String, MealPhoto> photoByKey = new HashMap<>();
-            photos.forEach(p -> photoByKey.put(key(p.getPhotoDate(), p.getSession()), p));
+            List<MealPhoto> photos =
+                    photoRepository.findByCampusIdAndPhotoDateBetweenOrderByPhotoDateAscSessionAscIdAsc(
+                            campus, monday, friday);
+            Map<String, List<MealPhoto>> photoByKey = new HashMap<>();
+            photos.forEach(p -> photoByKey
+                    .computeIfAbsent(key(p.getPhotoDate(), p.getSession()), ignored -> new ArrayList<>())
+                    .add(p));
             Map<Long, String> names = accountQueryService.getDisplayNames(photos.stream()
                     .map(MealPhoto::getUploadedBy)
                     .filter(java.util.Objects::nonNull)
@@ -106,7 +109,7 @@ public class MealPhotoWeekServiceImpl implements MealPhotoWeekService {
             LocalDate date,
             LocalDate today,
             KitchenDayResponse kitchenDay,
-            Map<String, MealPhoto> photoByKey,
+            Map<String, List<MealPhoto>> photoByKey,
             Map<Long, String> names,
             MealPhotoSettings settings,
             Map<String, FoodSample> sampleByKey,
@@ -115,13 +118,15 @@ public class MealPhotoWeekServiceImpl implements MealPhotoWeekService {
         List<MealPhotoWeekResponse.WeekSession> sessions = new ArrayList<>();
         for (MealSession session : MealSession.values()) {
             List<String> dishes = dishes(kitchenDay, session);
-            MealPhoto photo = photoByKey.get(key(date, session));
+            var entries = photoByKey.getOrDefault(key(date, session), List.of());
+            MealPhoto photo = entries.isEmpty() ? null : entries.getLast();
             Optional<MealPhotoWindow> window = settings == null ? Optional.empty() : settings.window(session);
             FoodSample sample = sampleByKey.get(key(date, session));
             sessions.add(new MealPhotoWeekResponse.WeekSession(
                     session,
                     status(photo, kitchenDay.dayOff(), dishes, upcoming, date.isBefore(today), window),
                     photo == null ? null : photo(photo, names, window),
+                    entries.stream().map(entry -> photo(entry, names, window)).toList(),
                     dishes,
                     servings(kitchenDay, session, true),
                     servings(kitchenDay, session, false),

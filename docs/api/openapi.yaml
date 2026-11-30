@@ -4884,6 +4884,32 @@ paths:
           description: OK
       tags:
       - daily-assessment-controller
+  /api/classes/{classId}/meal-photos/{photoId}/content:
+    get:
+      operationId: getClassMealPhotoContent
+      parameters:
+      - in: path
+        name: classId
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - in: path
+        name: photoId
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                type: string
+                format: binary
+          description: OK
+      tags:
+      - class-menu-controller
   /api/classes/{classId}/menu:
     get:
       operationId: getWeek_1
@@ -9476,6 +9502,12 @@ paths:
           - MORNING
           - LUNCH
           - AFTERNOON
+      - in: query
+        name: captureId
+        required: false
+        schema:
+          type: string
+          format: uuid
       requestBody:
         content:
           multipart/form-data:
@@ -9518,6 +9550,25 @@ paths:
             '*/*':
               schema:
                 $ref: "#/components/schemas/ResponseJsonMealPhotoWeekResponse"
+          description: OK
+      tags:
+      - kitchen-records-controller
+  /api/nutrition/meal-photos/{photoId}:
+    delete:
+      operationId: deletePhoto
+      parameters:
+      - in: path
+        name: photoId
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ResponseJsonVoid"
           description: OK
       tags:
       - kitchen-records-controller
@@ -14533,12 +14584,25 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/ClassMenuDish"
+        photos:
+          type: array
+          items:
+            $ref: "#/components/schemas/ClassMenuPhoto"
         session:
           type: string
           enum:
           - MORNING
           - LUNCH
           - AFTERNOON
+    ClassMenuPhoto:
+      type: object
+      properties:
+        photoId:
+          type: integer
+          format: int64
+        uploadedAt:
+          type: string
+          format: date-time
     ClassMenuResponse:
       type: object
       properties:
@@ -23201,6 +23265,10 @@ components:
             $ref: "#/components/schemas/ParentMenuDish"
         photo:
           $ref: "#/components/schemas/ParentMenuPhoto"
+        photos:
+          type: array
+          items:
+            $ref: "#/components/schemas/ParentMenuPhoto"
         session:
           type: string
           enum:
@@ -31383,6 +31451,10 @@ components:
             type: string
         photo:
           $ref: "#/components/schemas/WeekPhoto"
+        photos:
+          type: array
+          items:
+            $ref: "#/components/schemas/WeekPhoto"
         sample:
           $ref: "#/components/schemas/WeekSample"
         servingsNormal:

@@ -158,7 +158,7 @@ class ParentMenuIntegrationTest {
 
     @Test
     @DisplayName("App giáo viên: thực đơn lớp chỉ khi đã công bố, đúng khối và bữa, chỉ giáo viên của lớp")
-    void assignedTeacherReadsPublishedClassMenu() {
+    void assignedTeacherReadsPublishedClassMenu() throws java.io.IOException {
         CurrentUser teacher = user("gv-lop", Set.of(CareNestRole.TEACHER));
         CurrentUser other = user("gv-khac", Set.of(CareNestRole.TEACHER));
         jdbc.update(
@@ -167,6 +167,13 @@ class ParentMenuIntegrationTest {
                 teacher.userId(),
                 kinderClass);
 
+        long lunchPhoto = storedPhoto(campusA, MONDAY, "LUNCH");
+        long secondPhoto = storedPhoto(campusA, MONDAY, "LUNCH");
+        jdbc.update("DELETE FROM meal_plan_items WHERE menu_date = ? AND session = 'AFTERNOON'", MONDAY);
+        long afternoonPhoto = storedPhoto(campusA, MONDAY, "AFTERNOON");
+        long otherCampusPhoto = photo(campusB, MONDAY, "LUNCH");
+        long morningPhoto = photo(campusA, MONDAY, "MORNING");
+        long draftPhoto = photo(campusA, DRAFT_MONDAY, "LUNCH");
         var week = classMenuService.getWeek(teacher, kinderClass, MONDAY.plusDays(2));
 
         assertThat(week.weekStart()).isEqualTo(MONDAY);
@@ -178,6 +185,26 @@ class ParentMenuIntegrationTest {
         assertThat(week.days().getFirst().meals().getFirst().dishes())
                 .extracting("name")
                 .containsExactly("Cơm", "Cá kho");
+
+        assertThat(week.days().getFirst().meals().getFirst().photos())
+                .extracting("photoId")
+                .containsExactly(lunchPhoto, secondPhoto);
+        var afternoon = week.days().getFirst().meals().getLast();
+        assertThat(afternoon.dishes()).isEmpty();
+        assertThat(afternoon.photos()).extracting("photoId").containsExactly(afternoonPhoto);
+        assertThat(classMenuService
+                        .getPhotoContent(teacher, kinderClass, afternoonPhoto)
+                        .contentType())
+                .isEqualTo("image/jpeg");
+        var content = classMenuService.getPhotoContent(teacher, kinderClass, lunchPhoto);
+        assertThat(content.contentType()).isEqualTo("image/jpeg");
+        assertThat(content.resource().getContentAsByteArray()).isEqualTo(JPEG);
+        for (long hiddenPhoto : List.of(otherCampusPhoto, morningPhoto, draftPhoto)) {
+            expectCode(
+                    () -> classMenuService.getPhotoContent(teacher, kinderClass, hiddenPhoto),
+                    ApiCode.MEAL_PHOTO_NOT_FOUND);
+        }
+        expectCode(() -> classMenuService.getPhotoContent(other, kinderClass, lunchPhoto), ApiCode.CLASS_ACCESS_DENIED);
 
         var draft = classMenuService.getWeek(teacher, kinderClass, DRAFT_MONDAY);
         assertThat(draft.published()).isFalse();

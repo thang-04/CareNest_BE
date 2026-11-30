@@ -11,11 +11,12 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.UUID;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 
-/** Ảnh bữa ăn của một điểm trường–ngày–bữa (NUT-16); đăng lại thì thay tệp của chính dòng này. */
+/** Ảnh bữa ăn của một điểm trường–ngày–bữa (NUT-16). */
 @Getter
 @Entity
 @Table(name = "meal_photos")
@@ -38,6 +39,13 @@ public class MealPhoto {
 
     @Column(name = "storage_key", nullable = false, length = 255)
     private String storageKey;
+
+    @Column(name = "capture_id")
+    private UUID captureId;
+
+    public void identifyCapture(UUID captureId) {
+        this.captureId = captureId;
+    }
 
     @Column(name = "content_type", nullable = false, length = 50)
     private String contentType;

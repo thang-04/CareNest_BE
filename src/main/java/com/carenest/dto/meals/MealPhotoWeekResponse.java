@@ -28,6 +28,7 @@ public record MealPhotoWeekResponse(Long campusId, LocalDate weekStart, List<Wee
             MealSession session,
             String status,
             WeekPhoto photo,
+            List<WeekPhoto> photos,
             List<String> dishes,
             Integer servingsNormal,
             Integer servingsSubstitute,

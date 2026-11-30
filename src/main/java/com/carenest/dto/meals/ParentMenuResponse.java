@@ -21,7 +21,8 @@ public record ParentMenuResponse(
     /** {@code enrolled} false: ngày con chưa học hoặc ngoài năm học. */
     public record ParentMenuDay(LocalDate date, boolean enrolled, boolean dayOff, List<ParentMenuMeal> meals) {}
 
-    public record ParentMenuMeal(MealSession session, List<ParentMenuDish> dishes, ParentMenuPhoto photo) {}
+    public record ParentMenuMeal(
+            MealSession session, List<ParentMenuDish> dishes, ParentMenuPhoto photo, List<ParentMenuPhoto> photos) {}
 
     /** {@code childAllergens}: chất của món trùng khai báo dị ứng của con (NUT-23, chỉ cảnh báo). */
     public record ParentMenuDish(

@@ -1,6 +1,7 @@
 package com.carenest.dto.meals;
 
 import com.carenest.utils.enums.MealSession;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 
@@ -10,7 +11,9 @@ public record ClassMenuResponse(Long classId, LocalDate weekStart, boolean publi
     /** {@code inSchoolYear} false: ngày ngoài năm học của lớp. */
     public record ClassMenuDay(LocalDate date, boolean inSchoolYear, boolean dayOff, List<ClassMenuMeal> meals) {}
 
-    public record ClassMenuMeal(MealSession session, List<ClassMenuDish> dishes) {}
+    public record ClassMenuMeal(MealSession session, List<ClassMenuDish> dishes, List<ClassMenuPhoto> photos) {}
+
+    public record ClassMenuPhoto(Long photoId, Instant uploadedAt) {}
 
     public record ClassMenuDish(String name, List<AllergenResponse> allergens) {}
 }

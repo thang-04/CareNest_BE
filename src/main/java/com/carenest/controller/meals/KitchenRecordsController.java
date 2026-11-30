@@ -20,6 +20,7 @@ import com.carenest.utils.enums.MealSession;
 import jakarta.validation.Valid;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.io.Resource;
@@ -29,6 +30,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -167,12 +169,22 @@ public class KitchenRecordsController {
     @PreAuthorize("@permissionGuard.has('KITCHEN_RECORD')")
     @ResponseStatus(HttpStatus.CREATED)
     public ResponseEntity<ResponseJson<MealPhotoResponse>> uploadPhoto(
-            @RequestPart MultipartFile file, @RequestParam MealSession session, CurrentUser currentUser) {
+            @RequestPart MultipartFile file,
+            @RequestParam MealSession session,
+            @RequestParam(required = false) UUID captureId,
+            CurrentUser currentUser) {
         String logPrefix = LOG_PREFIX + "|uploadPhoto|userId=" + currentUser.userId() + "|session=" + session;
         log.info("{}|START", logPrefix);
-        MealPhotoResponse photo = mealPhotoService.uploadPhoto(currentUser, session, file);
+        MealPhotoResponse photo = mealPhotoService.uploadPhoto(currentUser, session, file, captureId);
         log.info("{}|photoId={}|END", logPrefix, photo.id());
         return ResponseJson.toJsonWithData(ApiCode.CREATED, "Upload meal photo success", photo);
+    }
+
+    @DeleteMapping("/meal-photos/{photoId}")
+    @PreAuthorize("@permissionGuard.has('KITCHEN_RECORD')")
+    public ResponseEntity<ResponseJson<Void>> deletePhoto(@PathVariable Long photoId, CurrentUser currentUser) {
+        mealPhotoService.deletePhoto(currentUser, photoId);
+        return ResponseJson.toJson(ApiCode.SUCCESSFUL, "Delete meal photo success");
     }
 
     @GetMapping("/meal-photos")
