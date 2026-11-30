@@ -236,6 +236,52 @@ class FreshGoodsIntegrationTest {
     }
 
     @Test
+    @DisplayName(
+            "NUT-07: lưu lại cân đối lần 1 ⇒ sửa thẳng lượng ngày đó trong bản dự trù đang dùng; ngày khác không đổi")
+    void balanceRoundOneSyncsCurrentForecast() {
+        setOff(FRIDAY);
+        FreshForecastResponse saved = forecast(MONDAY, FRIDAY, 2);
+
+        balance(MONDAY, MONDAY, 1);
+        freshService.syncForecastsWithBalance(MONDAY);
+        entityManager.flush();
+        entityManager.clear();
+
+        FreshForecastResponse synced = freshService.getForecast(principal, saved.id());
+        assertThat(synced.id()).isEqualTo(saved.id());
+        assertThat(synced.lines())
+                .filteredOn(l -> "THIT".equals(l.food().code()))
+                .singleElement()
+                .satisfies(l -> assertThat(l.byDate())
+                        .extracting(d -> d.date(), d -> d.quantity().intValue())
+                        .contains(tuple(MONDAY, 40), tuple(MONDAY.plusDays(1), 80)));
+        assertThat(synced.outdated()).isFalse();
+        assertThat(freshService.getForecasts(principal, campus)).hasSize(1);
+    }
+
+    @Test
+    @DisplayName("NUT-12: ngày đã kiểm nhận lần 1 thì cân đối lại không đổi số đã kiểm")
+    void balanceSyncSkipsDayWithRoundOneCheck() {
+        FreshForecastResponse saved = forecast(MONDAY, MONDAY, 2);
+        freshService.recordCheck(
+                principal,
+                campus,
+                MONDAY,
+                1,
+                check(line(pork, FreshCheckResult.ENOUGH), line(veg, FreshCheckResult.ENOUGH)));
+
+        balance(MONDAY, MONDAY, 1);
+        freshService.syncForecastsWithBalance(MONDAY);
+        entityManager.flush();
+        entityManager.clear();
+
+        assertThat(freshService.getForecast(principal, saved.id()).lines())
+                .filteredOn(l -> "THIT".equals(l.food().code()))
+                .singleElement()
+                .satisfies(l -> assertThat(l.totalQty()).isEqualByComparingTo("80"));
+    }
+
+    @Test
     @DisplayName("NUT-07: tuần nháp cân đối rồi thì tính; tuần chưa có thực đơn không có dòng, không đòi cân đối")
     void draftWeekCountsAndMissingMenuHasNoLines() {
         FreshForecastResponse draft =

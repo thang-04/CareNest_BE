@@ -25,6 +25,12 @@ public interface FreshGoodsService {
     /** Lập bản dự trù mỗi điểm trường cho các ngày còn lại của tuần vừa công bố; điểm trường không có nhu cầu thì bỏ. */
     void createForecastsForPublishedWeek(LocalDate weekStart, Long userId);
 
+    /**
+     * Cân đối khẩu phần lần 1 của ngày vừa lưu ⇒ sửa thẳng lượng ngày đó trong bản dự trù đang dùng của từng điểm trường.
+     * Ngày đã qua hoặc đã kiểm nhận lần 1 thì giữ nguyên số đã kiểm.
+     */
+    void syncForecastsWithBalance(LocalDate date);
+
     FreshForecastResponse createForecast(CurrentUser currentUser, FreshForecastRequest request);
 
     FreshForecastResponse getForecast(CurrentUser currentUser, Long forecastId);

@@ -13,7 +13,11 @@ import jakarta.persistence.Table;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -22,7 +26,10 @@ import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.annotations.UpdateTimestamp;
 import org.hibernate.type.SqlTypes;
 
-/** Bản dự trù hàng tươi của một điểm trường theo kỳ (NUT-07): lưu xong không sửa, muốn đổi thì lập bản mới. */
+/**
+ * Bản dự trù hàng tươi của một điểm trường theo kỳ (NUT-07). Lượng từng ngày theo bản cân đối lần 1 nên tự đổi theo khi
+ * cân đối của ngày đó được lưu lại ({@link #syncDay}); các thông tin còn lại lưu xong không sửa.
+ */
 @Getter
 @Entity
 @Table(name = "fresh_forecasts")
@@ -95,6 +102,28 @@ public class FreshForecast {
     /** Lượng hàng khô đặt cho kỳ; chỉ gán trước khi lưu (bản dự trù lưu xong không sửa). */
     public void orderDry(List<FreshForecastDryOrder> order) {
         this.dryOrder = List.copyOf(order);
+    }
+
+    /** Thay lượng của một ngày và số trẻ dự kiến theo bản cân đối lần 1 mới lưu. */
+    public void syncDay(LocalDate date, List<FreshForecastLine> newLines, List<FreshForecastCount> newCounts) {
+        // Sửa tại chỗ dòng đã có (khóa duy nhất ngày + thực phẩm), bỏ dòng không còn, thêm dòng mới
+        Map<Long, FreshForecastLine> existing = new HashMap<>();
+        lines.stream()
+                .filter(line -> line.getMenuDate().equals(date))
+                .forEach(line -> existing.put(line.getFoodId(), line));
+        Set<Long> kept = new HashSet<>();
+        for (FreshForecastLine incoming : newLines) {
+            kept.add(incoming.getFoodId());
+            FreshForecastLine current = existing.get(incoming.getFoodId());
+            if (current == null) {
+                incoming.attachTo(this);
+                lines.add(incoming);
+            } else {
+                current.changeQuantity(incoming.getQuantity());
+            }
+        }
+        lines.removeIf(line -> line.getMenuDate().equals(date) && !kept.contains(line.getFoodId()));
+        counts = List.copyOf(newCounts);
     }
 
     public boolean covers(LocalDate date) {
