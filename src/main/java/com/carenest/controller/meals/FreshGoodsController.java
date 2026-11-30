@@ -6,8 +6,11 @@ import com.carenest.dto.meals.FreshCheckResponse;
 import com.carenest.dto.meals.FreshForecastRequest;
 import com.carenest.dto.meals.FreshForecastResponse;
 import com.carenest.dto.meals.FreshForecastSummaryResponse;
+import com.carenest.dto.meals.SchoolForecastRequest;
+import com.carenest.dto.meals.SchoolForecastResponse;
 import com.carenest.security.CurrentUser;
 import com.carenest.service.meals.FreshGoodsService;
+import com.carenest.service.meals.SchoolForecastService;
 import com.carenest.utils.ApiCode;
 import com.carenest.utils.ResponseJson;
 import jakarta.validation.Valid;
@@ -32,7 +35,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
-/** Hàng tươi › bản dự trù theo kỳ (NUT-07) và kiểm nhận 2 lần/ngày (NUT-12); ghi cần STOCK_MANAGE ở điểm trường. */
+/** Dự trù: MENU_MANAGE toàn trường hoặc STOCK_MANAGE ở cơ sở; kiểm nhận và xóa vẫn cần STOCK_MANAGE. */
 @RestController
 @RequestMapping("/nutrition")
 @RequiredArgsConstructor
@@ -41,6 +44,7 @@ public class FreshGoodsController {
     private static final String LOG_PREFIX = "[FreshGoodsController]";
 
     private final FreshGoodsService freshGoodsService;
+    private final SchoolForecastService schoolForecastService;
 
     @GetMapping("/fresh-forecasts")
     @PreAuthorize("hasAnyRole('PRINCIPAL', 'VICE_PRINCIPAL')")
@@ -66,7 +70,7 @@ public class FreshGoodsController {
     }
 
     @PostMapping("/fresh-forecasts")
-    @PreAuthorize("@permissionGuard.has('STOCK_MANAGE')")
+    @PreAuthorize("@permissionGuard.has('STOCK_MANAGE') or @permissionGuard.has('MENU_MANAGE')")
     @ResponseStatus(HttpStatus.CREATED)
     public ResponseEntity<ResponseJson<FreshForecastResponse>> createForecast(
             @Valid @RequestBody FreshForecastRequest request, CurrentUser currentUser) {
@@ -76,6 +80,32 @@ public class FreshGoodsController {
         FreshForecastResponse forecast = freshGoodsService.createForecast(currentUser, request);
         log.info("{}|forecastId={}|END", logPrefix, forecast.id());
         return ResponseJson.toJsonWithData(ApiCode.CREATED, "Create fresh forecast success", forecast);
+    }
+
+    @GetMapping("/fresh-forecasts/school")
+    @PreAuthorize("hasAnyRole('PRINCIPAL', 'VICE_PRINCIPAL')")
+    public ResponseEntity<ResponseJson<SchoolForecastResponse>> getSchoolForecast(
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate periodFrom,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate periodTo,
+            CurrentUser currentUser) {
+        String logPrefix = LOG_PREFIX + "|getSchoolForecast|userId=" + currentUser.userId();
+        log.info("{}|START", logPrefix);
+        SchoolForecastResponse response =
+                schoolForecastService.getSchoolForecast(currentUser, date, periodFrom, periodTo);
+        log.info("{}|END", logPrefix);
+        return ResponseJson.toJsonWithData(ApiCode.SUCCESSFUL, "Get school forecast success", response);
+    }
+
+    @PostMapping("/fresh-forecasts/school/ensure")
+    @PreAuthorize("@permissionGuard.has('STOCK_MANAGE') or @permissionGuard.has('MENU_MANAGE')")
+    public ResponseEntity<ResponseJson<FreshForecastResponse>> ensureSchoolForecast(
+            @Valid @RequestBody SchoolForecastRequest request, CurrentUser currentUser) {
+        String logPrefix = LOG_PREFIX + "|ensureSchoolForecast|userId=" + currentUser.userId();
+        log.info("{}|START", logPrefix);
+        FreshForecastResponse response = schoolForecastService.ensureForecast(currentUser, request);
+        log.info("{}|END", logPrefix);
+        return ResponseJson.toJsonWithData(ApiCode.SUCCESSFUL, "Ensure school forecast success", response);
     }
 
     @GetMapping("/fresh-forecasts/{forecastId}")

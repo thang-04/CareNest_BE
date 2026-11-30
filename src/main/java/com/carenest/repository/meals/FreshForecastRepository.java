@@ -31,6 +31,10 @@ public interface FreshForecastRepository extends JpaRepository<FreshForecast, Lo
     @Query(value = "select count(*) > 0 from campuses where id = :campusId", nativeQuery = true)
     boolean campusExists(@Param("campusId") Long campusId);
 
+    // Khóa cùng một cơ sở để hai lần bấm lập bổ sung không cùng tạo bản mới.
+    @Query(value = "select id from campuses where id = :campusId for update", nativeQuery = true)
+    Optional<Long> lockForecastCampus(@Param("campusId") Long campusId);
+
     interface FoodCount {
         Long getForecastId();
 

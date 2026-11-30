@@ -11,6 +11,7 @@ import com.carenest.dto.meals.FreshCheckRequest;
 import com.carenest.dto.meals.FreshCheckResponse;
 import com.carenest.dto.meals.FreshForecastRequest;
 import com.carenest.dto.meals.FreshForecastResponse;
+import com.carenest.dto.meals.SchoolForecastRequest;
 import com.carenest.dto.meals.StockReceiptResponse;
 import com.carenest.exception.GlobalException;
 import com.carenest.security.CurrentUser;
@@ -18,6 +19,7 @@ import com.carenest.security.TestPermissions;
 import com.carenest.service.meals.DayBalanceService;
 import com.carenest.service.meals.DayBoardService;
 import com.carenest.service.meals.FreshGoodsService;
+import com.carenest.service.meals.SchoolForecastService;
 import com.carenest.service.meals.StockReceiptService;
 import com.carenest.support.MovableClock;
 import com.carenest.utils.ApiCode;
@@ -79,6 +81,9 @@ class FreshGoodsIntegrationTest {
 
     @Autowired
     private FreshGoodsService freshService;
+
+    @Autowired
+    private SchoolForecastService schoolForecastService;
 
     @Autowired
     private DayBoardService dayBoardService;
@@ -1003,6 +1008,98 @@ class FreshGoodsIntegrationTest {
     private FreshForecastResponse forecast(LocalDate from, LocalDate to, int children) {
         balance(from, to, children);
         return freshService.createForecast(principal, request(from, to, null));
+    }
+
+    @Test
+    @DisplayName("NUT-07: PHT dinh dưỡng lập dự trù cơ sở khác nhưng không được ghi kiểm hàng")
+    void nutritionManagerCreatesForecastAcrossCampusesWithoutStockPermission() {
+        balance(MONDAY, FRIDAY, 2);
+        long other = insertId(
+                "INSERT INTO campuses (code, name, is_main) VALUES ('CS-OTHER', 'Cơ sở khác', FALSE) RETURNING id");
+        CurrentUser nutrition = withPermissions(vp, Set.of(Permission.MENU_MANAGE));
+        FreshForecastResponse saved =
+                freshService.createForecast(nutrition, new FreshForecastRequest(other, MONDAY, FRIDAY, "", null));
+        assertThat(saved.campusId()).isEqualTo(other);
+        assertThat(saved.canManage()).isTrue();
+        assertThat(saved.deletable()).isFalse();
+        expectCode(() -> freshService.recordCheck(nutrition, other, MONDAY, 1, null), ApiCode.STOCK_ACCESS_DENIED);
+        expectCode(() -> freshService.deleteForecast(nutrition, saved.id()), ApiCode.STOCK_ACCESS_DENIED);
+    }
+
+    @Test
+    @DisplayName("NUT-07: lập bổ sung lặp lại giữ cùng bản dự trù, bản đã có không thay thế")
+    void schoolEnsurePreservesExistingAndRepeatedRequest() {
+        balance(MONDAY, FRIDAY, 2);
+        CurrentUser nutrition = withPermissions(vp, Set.of(Permission.MENU_MANAGE));
+        SchoolForecastRequest input = new SchoolForecastRequest(campus, MONDAY.plusDays(2), MONDAY, FRIDAY);
+        var first = schoolForecastService.ensureForecast(nutrition, input);
+        var second = schoolForecastService.ensureForecast(nutrition, input);
+        assertThat(second.id()).isEqualTo(first.id());
+        assertThat(freshService.getForecasts(nutrition, campus)).hasSize(1);
+        var school = schoolForecastService.getSchoolForecast(nutrition, MONDAY.plusDays(2), MONDAY, FRIDAY);
+        var item = school.campuses().stream()
+                .filter(c -> c.campusId().equals(campus))
+                .findFirst()
+                .orElseThrow();
+        assertThat(item.saved()).isTrue();
+        assertThat(item.forecast().id()).isEqualTo(first.id());
+        assertThat(item.canCreate()).isFalse();
+    }
+
+    @Test
+    @DisplayName("NUT-07: dự trù cả trường chọn bản phủ ngày mới nhất và chỉ cộng ngày trong kỳ xem")
+    void schoolViewResolvesNewestCoveringDateAndClipsTotal() {
+        forecast(MONDAY, FRIDAY, 2);
+        var latest = freshService.createForecast(principal, request(MONDAY.plusDays(1), FRIDAY, null));
+        entityManager.flush();
+        var school = schoolForecastService.getSchoolForecast(
+                principal, MONDAY.plusDays(2), MONDAY.plusDays(2), MONDAY.plusDays(2));
+        var item = school.campuses().stream()
+                .filter(c -> c.campusId().equals(campus))
+                .findFirst()
+                .orElseThrow();
+        assertThat(item.forecast().id()).isEqualTo(latest.id());
+        assertThat(school.lines()).isNotEmpty();
+        school.lines().forEach(line -> {
+            assertThat(line.byDate()).allSatisfy(d -> assertThat(d.date()).isEqualTo(MONDAY.plusDays(2)));
+            assertThat(line.totalQty())
+                    .isEqualByComparingTo(
+                            line.byDate().stream().map(d -> d.quantity()).reduce(BigDecimal.ZERO, BigDecimal::add));
+        });
+    }
+
+    @Test
+    @DisplayName("NUT-07: thiếu cân đối và ngày quá khứ không cho lập bổ sung")
+    void schoolEnsureRequiresBalanceAndRejectsPast() {
+        var school = schoolForecastService.getSchoolForecast(principal, MONDAY, MONDAY, FRIDAY);
+        var item = school.campuses().stream()
+                .filter(c -> c.campusId().equals(campus))
+                .findFirst()
+                .orElseThrow();
+        assertThat(item.saved()).isFalse();
+        assertThat(item.canCreate()).isFalse();
+        expectCode(
+                () -> schoolForecastService.ensureForecast(
+                        principal, new SchoolForecastRequest(campus, MONDAY, MONDAY, FRIDAY)),
+                ApiCode.FRESH_FORECAST_BALANCE_MISSING);
+        today(MONDAY.plusDays(1));
+        expectCode(
+                () -> schoolForecastService.ensureForecast(
+                        principal, new SchoolForecastRequest(campus, MONDAY, MONDAY, FRIDAY)),
+                ApiCode.FRESH_FORECAST_PERIOD_PAST);
+    }
+
+    @Test
+    @DisplayName("NUT-07: không có quyền và phân công hết hiệu lực không được lập cả trường")
+    void schoolEnsureRejectsNoPermissionAndInactiveAssignment() {
+        var input = new SchoolForecastRequest(campus, MONDAY, MONDAY, FRIDAY);
+        expectCode(
+                () -> schoolForecastService.ensureForecast(withPermissions(vp, Set.of()), input),
+                ApiCode.STOCK_ACCESS_DENIED);
+        jdbc.update("UPDATE staff_assignments SET valid_to = '2026-11-08' WHERE user_id = ?", vp.userId());
+        expectCode(
+                () -> schoolForecastService.ensureForecast(withPermissions(vp, Set.of(Permission.MENU_MANAGE)), input),
+                ApiCode.CAMPUS_ACCESS_DENIED);
     }
 
     private FreshForecastRequest request(

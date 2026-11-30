@@ -12,7 +12,7 @@ import java.util.List;
 
 /**
  * Hàng tươi (NUT-10, NUT-12): bản dự trù theo kỳ (NUT-07) và kiểm nhận 2 lần/ngày. Hàng tươi không vào kho nên không
- * có sổ kho. Đọc: HT/PHT; ghi: {@code STOCK_MANAGE} ở điểm trường (AUTH-20).
+ * có sổ kho. Đọc: HT/PHT; lập dự trù: MENU_MANAGE hoặc STOCK_MANAGE theo NUT-07; kiểm nhận/xóa: STOCK_MANAGE ở cơ sở.
  */
 public interface FreshGoodsService {
 

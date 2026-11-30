@@ -9374,6 +9374,55 @@ paths:
           description: OK
       tags:
       - fresh-goods-controller
+  /api/nutrition/fresh-forecasts/school:
+    get:
+      operationId: getSchoolForecast
+      parameters:
+      - in: query
+        name: date
+        required: true
+        schema:
+          type: string
+          format: date
+      - in: query
+        name: periodFrom
+        required: true
+        schema:
+          type: string
+          format: date
+      - in: query
+        name: periodTo
+        required: true
+        schema:
+          type: string
+          format: date
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ResponseJsonSchoolForecastResponse"
+          description: OK
+      tags:
+      - fresh-goods-controller
+  /api/nutrition/fresh-forecasts/school/ensure:
+    post:
+      operationId: ensureSchoolForecast
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SchoolForecastRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ResponseJsonFreshForecastResponse"
+          description: OK
+      tags:
+      - fresh-goods-controller
   /api/nutrition/fresh-forecasts/{forecastId}:
     delete:
       operationId: deleteForecast
@@ -13235,6 +13284,22 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/StaffBriefResponse"
+    CampusForecast:
+      type: object
+      properties:
+        campusId:
+          type: integer
+          format: int64
+        canCreate:
+          type: boolean
+        forecast:
+          $ref: "#/components/schemas/FreshForecastResponse"
+        name:
+          type: string
+        reason:
+          type: string
+        saved:
+          type: boolean
     CampusOptionResponse:
       type: object
       properties:
@@ -28113,6 +28178,19 @@ components:
         errorCode:
           type: integer
           format: int32
+    ResponseJsonSchoolForecastResponse:
+      type: object
+      properties:
+        code:
+          type: integer
+          format: int32
+        data:
+          $ref: "#/components/schemas/SchoolForecastResponse"
+        desc:
+          type: string
+        errorCode:
+          type: integer
+          format: int32
     ResponseJsonSchoolStructureResponse:
       type: object
       properties:
@@ -29129,6 +29207,50 @@ components:
           items:
             type: integer
             format: int64
+    SchoolForecastRequest:
+      type: object
+      properties:
+        campusId:
+          type: integer
+          format: int64
+        date:
+          type: string
+          format: date
+        periodFrom:
+          type: string
+          format: date
+        periodTo:
+          type: string
+          format: date
+      required:
+      - campusId
+      - date
+      - periodFrom
+      - periodTo
+    SchoolForecastResponse:
+      type: object
+      properties:
+        campuses:
+          type: array
+          items:
+            $ref: "#/components/schemas/CampusForecast"
+        date:
+          type: string
+          format: date
+        days:
+          type: array
+          items:
+            $ref: "#/components/schemas/FreshForecastDay"
+        lines:
+          type: array
+          items:
+            $ref: "#/components/schemas/FreshForecastLine"
+        periodFrom:
+          type: string
+          format: date
+        periodTo:
+          type: string
+          format: date
     SchoolHolidayItem:
       type: object
       properties:
