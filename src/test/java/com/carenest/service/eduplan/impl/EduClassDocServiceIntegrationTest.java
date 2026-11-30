@@ -2392,6 +2392,12 @@ class EduClassDocServiceIntegrationTest {
     @DisplayName("EDU-80 FR-031: hồ sơ của chủ đề cuối năm, bản tuần sửa bỏ MT duy nhất của năm ⇒ 7397")
     void lastThemeDossierChecksYearGoals() {
         String lastWeek = "2026-11-16";
+        Long lastThemeId = jdbc.queryForObject(
+                "SELECT id FROM edu_themes WHERE team_plan_id=? ORDER BY start_date DESC LIMIT 1",
+                Long.class,
+                plan.id());
+        // Bản tổ đã ban hành trước EDU-120 chưa phân bổ MT vào chủ đề cuối.
+        jdbc.update("DELETE FROM edu_content_theme_ticks WHERE theme_id=?", lastThemeId);
         pickGoal = lastWeek::equals;
         String key = "bp_" + classId + "_" + plan.id();
         service.saveClassDoc(
@@ -2401,10 +2407,7 @@ class EduClassDocServiceIntegrationTest {
         service.actOnClassDoc(teacher, "semester", sp2, submit(), versionOf(sp2));
         service.actOnClassDoc(leader, "semester", sp2, approve(), versionOf(sp2));
         service.actOnClassDoc(vicePrincipal, "semester", sp2, approve(), versionOf(sp2));
-        String lastTheme = String.valueOf(jdbc.queryForObject(
-                "SELECT id FROM edu_themes WHERE team_plan_id=? ORDER BY start_date DESC LIMIT 1",
-                Long.class,
-                plan.id()));
+        String lastTheme = String.valueOf(lastThemeId);
         ObjectNode edited = objectMapper.createObjectNode();
         edited.set("picks", picksOf(null));
         ObjectNode day = dayWith(lastWeek, edited);

@@ -523,8 +523,6 @@ class EduReviewRoundIntegrationTest {
                 new YearPlanEditRequest(session(leader), returned.revision(), UUID.randomUUID()));
 
         // Tác giả sửa kế hoạch
-        var firstTheme = editingStarted.themes().getFirst();
-        String themeKey = "t-" + firstTheme.id();
         List<YearPlanRequest.Theme> updateThemes = editingStarted.themes().stream()
                 .map(t -> new YearPlanRequest.Theme(
                         "t-" + t.id(), t.id(), t.name(), t.abbr(), t.startDate(), t.endDate(), t.festivals(), t.note()))
@@ -540,7 +538,11 @@ class EduReviewRoundIntegrationTest {
                                         r.text(),
                                         r.contents().stream()
                                                 .map(c -> new YearPlanRequest.Content(
-                                                        c.id(), c.text(), List.of(themeKey)))
+                                                        c.id(),
+                                                        c.text(),
+                                                        c.themeIds().stream()
+                                                                .map(themeId -> "t-" + themeId)
+                                                                .toList()))
                                                 .toList()))
                                 .toList()))
                 .toList();
