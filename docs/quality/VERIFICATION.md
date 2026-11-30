@@ -1,5 +1,15 @@
 # Verification — bằng chứng trước khi báo xong
 
+## Dự trù cả trường từ cân đối — 30/11/2026
+
+- Worktree `CareNest_BE-school-forecast`, base `70e11eda`; chưa commit/push/deploy.
+- `mvnw.cmd -o spotless:apply test -Dtest=SchoolForecastControllerTest,FreshGoodsIntegrationTest,DayBalanceIntegrationTest,OpenApiSnapshotTest,ArchitectureRulesTest`: 62 test, 0 failure/error/skip, BUILD SUCCESS. PostgreSQL Testcontainers thực sự chạy; không phải test bị skip vì thiếu Docker.
+- Regression trước sửa: PHT chỉ có MENU_MANAGE bị STOCK_ACCESS_DENIED khi lập dự trù cơ sở khác. Sau sửa: lập được; nhập/kiểm hàng và xóa vẫn bị từ chối khi không có STOCK_MANAGE; thiếu phân công hiệu lực vẫn từ chối.
+- Test API: GET trả đúng envelope/ngày, POST ensure chấp nhận MENU_MANAGE, thiếu quyền 403, thiếu ngày 400. Integration: giữ bản đã có, gọi lặp không tạo trùng, chọn bản mới nhất phủ ngày và chỉ cộng lượng trong kỳ xem, chặn thiếu cân đối/ngày quá khứ.
+- Contract mới: GET `/nutrition/fresh-forecasts/school`, POST `/nutrition/fresh-forecasts/school/ensure`. Consumer mới: FE `src/services/freshGoodsApi.js` → `SchoolForecastWorkspace` từ `DayBalancePage`/`FreshForecastPage`; không cần APP đổi endpoint cũ.
+- Review độc lập không phát hiện lỗi BE còn lại. Chưa chạy toàn bộ suite BE, chưa kiểm thử tải đồng thời bằng nhiều transaction và chưa UAT live/browser. Log local: `target/school-forecast-final-tests.log`.
+- Nghiệp vụ mới: [NUT-07 bổ sung](../business/school-forecast-2026-11-30.md).
+
 ## BR bổ sung 31–35 — 27/11/2026
 
 - Nguồn: người dùng yêu cầu sửa theo `../report/sua_sau/CODE-can-sua-theo-BR-2026-11-26.md`, mục 31–35. Thay đổi trên BE/FE worktree G94-180.

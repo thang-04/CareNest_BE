@@ -124,6 +124,8 @@ Khi thêm rule mới: thêm ID kế tiếp trong nhóm, ghi nguồn, cập nhậ
 
 ## NUT — Dinh dưỡng, suất ăn, bếp (module: nutrition)
 
+Bổ sung NUT-07 đã được user duyệt 30/11/2026: PHT dinh dưỡng lập dự trù cả trường, giữ bản riêng từng cơ sở và quyền kho/kiểm nhận tách biệt. Quyết định mới và phạm vi áp dụng: [Dự trù cả trường](school-forecast-2026-11-30.md).
+
 | ID | Rule | Status | Nguồn |
 | --- | --- | --- | --- |
 | NUT-01 | Số suất = số trẻ **có mặt** (ATT-02), cho từng bữa đã cấu hình theo nhóm tuổi; không tính từ sĩ số lớp; không tính suất GV/nhân viên | CONFIRMED | Report 1, guide 13.1; khảo sát team 27/10 (ATT-10, MEA-03) |

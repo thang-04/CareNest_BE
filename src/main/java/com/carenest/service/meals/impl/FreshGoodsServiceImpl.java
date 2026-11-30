@@ -237,8 +237,11 @@ public class FreshGoodsServiceImpl implements FreshGoodsService {
                 LOG_PREFIX + "|createForecast|userId=" + currentUser.userId() + "|campusId=" + request.campusId();
         log.info("{}|START", logPrefix);
         try {
-            checkCanManage(currentUser, request.campusId());
+            if (!canCreateForecast(currentUser, request.campusId())) {
+                throw GlobalException.of(ApiCode.STOCK_ACCESS_DENIED);
+            }
             requireCampus(request.campusId());
+            forecastRepository.lockForecastCampus(request.campusId());
             // NUT-12: dự trù chỉ lập cho kỳ từ hôm nay trở đi (xem trước thì không chặn)
             if (request.periodFrom().isBefore(LocalDate.now(clock))) {
                 throw GlobalException.of(ApiCode.FRESH_FORECAST_PERIOD_PAST);
@@ -540,7 +543,12 @@ public class FreshGoodsServiceImpl implements FreshGoodsService {
         }
     }
 
-    // AUTH-20: STOCK_MANAGE theo điểm trường (HT mọi điểm trường; PHT điểm trường được giao hoặc cả trường)
+    // NUT-07: PHT dinh dưỡng lập cả trường; không mở rộng quyền nhập kho hoặc kiểm nhận.
+    private boolean canCreateForecast(CurrentUser user, Long campusId) {
+        return (user.hasPermission(Permission.MENU_MANAGE) && campusAccessPolicy.canReadAllCampuses(user))
+                || campusAccessPolicy.canEditCampus(user, Permission.STOCK_MANAGE, campusId);
+    }
+
     private void checkCanManage(CurrentUser currentUser, Long campusId) {
         if (!campusAccessPolicy.canEditCampus(currentUser, Permission.STOCK_MANAGE, campusId)) {
             throw GlobalException.of(ApiCode.STOCK_ACCESS_DENIED);
@@ -711,9 +719,12 @@ public class FreshGoodsServiceImpl implements FreshGoodsService {
                         .toList(),
                 forecast.getCreatedAt(),
                 forecast.getCreatedBy(),
-                campusAccessPolicy.canEditCampus(currentUser, Permission.STOCK_MANAGE, forecast.getCampusId()),
+                canCreateForecast(currentUser, forecast.getCampusId()),
                 // Bản xem trước chưa lưu (id null) thì không có gì để xóa
-                forecast.getId() != null && !checkRepository.existsByForecastId(forecast.getId()),
+                forecast.getId() != null
+                        && campusAccessPolicy.canEditCampus(
+                                currentUser, Permission.STOCK_MANAGE, forecast.getCampusId())
+                        && !checkRepository.existsByForecastId(forecast.getId()),
                 forecast.getId() != null && outdated(forecast));
     }
 

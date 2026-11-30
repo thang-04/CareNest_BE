@@ -8,7 +8,7 @@ File sinh tự động từ `BE:docs/api/openapi.yaml`, không sửa tay. Sinh l
 
 Nguồn: repo CareNest_BE (bản đang làm việc)
 
-Tổng: 471 endpoint.
+Tổng: 473 endpoint.
 
 ```text
 GET /accounts · src/main/java/com/carenest/controller/account/AccountController.java#searchAccounts
@@ -384,6 +384,8 @@ POST /nutrition/fresh-forecasts · src/main/java/com/carenest/controller/meals/F
 DELETE /nutrition/fresh-forecasts/{forecastId} · src/main/java/com/carenest/controller/meals/FreshGoodsController.java#deleteForecast
 GET /nutrition/fresh-forecasts/{forecastId} · src/main/java/com/carenest/controller/meals/FreshGoodsController.java#getForecast
 POST /nutrition/fresh-forecasts/preview · src/main/java/com/carenest/controller/meals/FreshGoodsController.java#previewForecast
+GET /nutrition/fresh-forecasts/school · src/main/java/com/carenest/controller/meals/FreshGoodsController.java#getSchoolForecast
+POST /nutrition/fresh-forecasts/school/ensure · src/main/java/com/carenest/controller/meals/FreshGoodsController.java#ensureSchoolForecast
 GET /nutrition/kitchen/day · src/main/java/com/carenest/controller/meals/KitchenRecordsController.java#getKitchenDay
 GET /nutrition/meal-photo-windows · src/main/java/com/carenest/controller/meals/KitchenRecordsController.java#getWindows
 PUT /nutrition/meal-photo-windows · src/main/java/com/carenest/controller/meals/KitchenRecordsController.java#updateWindows
