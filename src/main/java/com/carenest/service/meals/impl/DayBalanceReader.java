@@ -34,6 +34,7 @@ import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.temporal.TemporalAdjusters;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -385,6 +386,11 @@ class DayBalanceReader {
 
     /** Chấm khẩu phần đang xét theo cùng bộ kiểm với kế hoạch tuần, thay công thức món bằng gam của bản cân đối. */
     MealPlanEvaluator.Result evaluate(Source source, Draft draft) {
+        return evaluate(source, draft, List.of());
+    }
+
+    /** {@code sessions}: chỉ chấm các bữa này (NUT-38); trống = mọi bữa. */
+    MealPlanEvaluator.Result evaluate(Source source, Draft draft, Collection<MealSession> sessions) {
         Map<String, Long> syntheticIds = new LinkedHashMap<>();
         Map<Long, DishInfo> dishes = new HashMap<>();
         List<ItemPlan> items = new ArrayList<>();
@@ -406,7 +412,8 @@ class DayBalanceReader {
                 source.groups(),
                 dishes,
                 evaluationSupport.normsUntil(source.date()),
-                (foodId, date) -> draft.prices().get(foodId));
+                (foodId, date) -> draft.prices().get(foodId),
+                sessions);
     }
 
     private DishInfo dishInfo(Source source, Draft draft, Dish dish, MenuBlock block, MealSession session) {

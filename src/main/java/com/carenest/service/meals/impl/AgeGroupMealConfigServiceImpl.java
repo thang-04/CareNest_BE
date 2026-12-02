@@ -15,6 +15,7 @@ import com.carenest.service.organization.AgeGroupService;
 import com.carenest.utils.ApiCode;
 import com.carenest.utils.NutritionConversion;
 import com.carenest.utils.SchoolNutritionPolicy;
+import com.carenest.utils.enums.MenuBlock;
 import java.math.BigDecimal;
 import java.math.MathContext;
 import java.math.RoundingMode;
@@ -101,7 +102,7 @@ public class AgeGroupMealConfigServiceImpl implements AgeGroupMealConfigService 
                     .findByEffectiveFromLessThanEqualOrderByEffectiveFromDesc(at)
                     .forEach(config -> effective.putIfAbsent(config.getAgeGroupId(), config));
             List<AgeGroupMealConfigResponse> response = effective.values().stream()
-                    .map(config -> mapper.toResponse(config, today, conversion()))
+                    .map(config -> respond(config, today))
                     .toList();
             log.info("{}|END", logPrefix);
             return response;
@@ -120,7 +121,7 @@ public class AgeGroupMealConfigServiceImpl implements AgeGroupMealConfigService 
             LocalDate today = LocalDate.now(clock);
             List<AgeGroupMealConfigResponse> response =
                     configRepository.findByAgeGroupIdOrderByEffectiveFromDesc(ageGroupId).stream()
-                            .map(config -> mapper.toResponse(config, today, conversion()))
+                            .map(config -> respond(config, today))
                             .toList();
             log.info("{}|END", logPrefix);
             return response;
@@ -143,7 +144,7 @@ public class AgeGroupMealConfigServiceImpl implements AgeGroupMealConfigService 
             }
             AgeGroupMealConfig config = createNew(currentUser, request, today);
             log.info("{}|configId={}|END", logPrefix, config.getId());
-            return mapper.toResponse(config, today, conversion());
+            return respond(config, today);
         } catch (RuntimeException ex) {
             log.warn("{}|ERROR|type={}", logPrefix, ex.getClass().getSimpleName());
             throw ex;
@@ -172,7 +173,7 @@ public class AgeGroupMealConfigServiceImpl implements AgeGroupMealConfigService 
             apply(config, request, currentUser.userId());
             configRepository.flush();
             log.info("{}|END", logPrefix);
-            return mapper.toResponse(config, today, conversion());
+            return respond(config, today);
         } catch (RuntimeException ex) {
             log.warn("{}|ERROR|type={}", logPrefix, ex.getClass().getSimpleName());
             throw ex;
@@ -208,7 +209,7 @@ public class AgeGroupMealConfigServiceImpl implements AgeGroupMealConfigService 
                     apply(existing, request, currentUser.userId());
                     config = existing;
                 }
-                response.add(mapper.toResponse(config, today, conversion()));
+                response.add(respond(config, today));
             }
             configRepository.flush();
             log.info("{}|END", logPrefix);
@@ -234,6 +235,21 @@ public class AgeGroupMealConfigServiceImpl implements AgeGroupMealConfigService 
         if (!config.getEffectiveFrom().isAfter(today)) {
             throw GlobalException.of(ApiCode.MEAL_CONFIG_LOCKED);
         }
+    }
+
+    private AgeGroupMealConfigResponse respond(AgeGroupMealConfig config, LocalDate today) {
+        MenuBlock block = ageGroupService.getAgeGroups().stream()
+                .filter(g -> g.id().equals(config.getAgeGroupId()))
+                .map(g -> MenuBlock.ofAgeGroup(g.ageToMonths()))
+                .findFirst()
+                .orElse(null);
+        List<AgeGroupMealConfigResponse.SessionKcalDefault> defaults =
+                NutritionStandards.defaultSessionKcalPcts(block).entrySet().stream()
+                        .sorted(Map.Entry.comparingByKey())
+                        .map(e -> new AgeGroupMealConfigResponse.SessionKcalDefault(
+                                e.getKey(), e.getValue().min(), e.getValue().max()))
+                        .toList();
+        return mapper.toResponse(config, today, conversion(), defaults);
     }
 
     private Set<Long> ageGroupIds() {
@@ -280,8 +296,9 @@ public class AgeGroupMealConfigServiceImpl implements AgeGroupMealConfigService 
         checkRange("kẽm", request.zincMin(), request.zincMax());
         checkSessionShares(request);
         BigDecimal serviceFee = request.serviceFee() == null ? BigDecimal.ZERO : request.serviceFee();
+        BigDecimal mealPrice = request.effectiveMealPrice();
         // NUT-19: phí dịch vụ là một phần giá suất ⇒ ngân sách thực phẩm không âm
-        if (serviceFee.compareTo(request.mealPrice()) > 0) {
+        if (serviceFee.compareTo(mealPrice) > 0) {
             throw GlobalException.of(ApiCode.MEAL_SERVICE_FEE_INVALID);
         }
         checkMaxGramsWithinEnergy(request, energy);
@@ -289,9 +306,10 @@ public class AgeGroupMealConfigServiceImpl implements AgeGroupMealConfigService 
         // NUT-19: để trống biên tiền thì dùng 5%
         config.changeBudgetTolerance(
                 request.budgetTolerancePct() == null ? BigDecimal.valueOf(5) : request.budgetTolerancePct());
+        config.changeSessionPrices(request.morningPrice(), request.lunchPrice(), request.afternoonPrice());
         config.changeInfo(
                 request.effectiveFrom(),
-                request.mealPrice(),
+                mealPrice,
                 serviceFee,
                 new AgeGroupMealConfig.Norms(
                         energy.kcalMin(),

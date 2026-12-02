@@ -7,6 +7,7 @@ import com.carenest.security.CurrentUser;
 import com.carenest.service.meals.DayBalanceService;
 import com.carenest.utils.ApiCode;
 import com.carenest.utils.ResponseJson;
+import com.carenest.utils.enums.MealSession;
 import jakarta.validation.Valid;
 import java.time.LocalDate;
 import java.util.List;
@@ -65,11 +66,12 @@ public class DayBalanceController {
     public ResponseEntity<ResponseJson<DayBalanceResponse>> previewBalance(
             @PathVariable @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
             @RequestParam(defaultValue = "1") int round,
+            @RequestParam(required = false) List<MealSession> sessions,
             @Valid @RequestBody DayBalanceRequest request,
             CurrentUser currentUser) {
         String logPrefix = LOG_PREFIX + "|previewBalance|userId=" + currentUser.userId() + "|date=" + date;
         log.info("{}|START", logPrefix);
-        DayBalanceResponse balance = dayBalanceService.previewBalance(currentUser, date, round, request);
+        DayBalanceResponse balance = dayBalanceService.previewBalance(currentUser, date, round, request, sessions);
         log.info("{}|END", logPrefix);
         return ResponseJson.toJsonWithData(ApiCode.SUCCESSFUL, "Preview day balance success", balance);
     }

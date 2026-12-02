@@ -203,6 +203,8 @@ class MealCountIntegrationTest {
         assertThat(preview.id()).isNull();
         assertThat(preview.status()).isEqualTo("OPEN");
         assertThat(preview.totals().normal()).isEqualTo(1);
+        // NUT-39: dòng lớp kèm số trẻ có mặt buổi của bữa để đối chiếu với suất
+        assertThat(preview.classes().getFirst().sessionPresent()).isEqualTo(1);
         assertThat(service.getMealCounts(kitchenA, TODAY, null).counts()).isEmpty();
 
         clock.now = AFTER_CUTOFF;

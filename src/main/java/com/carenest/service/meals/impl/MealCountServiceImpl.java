@@ -27,6 +27,7 @@ import com.carenest.service.organization.ClassroomService;
 import com.carenest.service.organization.StaffAssignmentService;
 import com.carenest.utils.ApiCode;
 import com.carenest.utils.enums.CareNestRole;
+import com.carenest.utils.enums.DayPart;
 import com.carenest.utils.enums.InspectionTab;
 import com.carenest.utils.enums.MealCountStatus;
 import com.carenest.utils.enums.MealSession;
@@ -176,6 +177,7 @@ public class MealCountServiceImpl implements MealCountService {
                 Map<Long, List<MealCountHistory>> history = history(shown);
                 Map<Long, String> names = names(shown, history);
                 for (Long campusId : campusIds) {
+                    int firstOfCampus = counts.size();
                     List<ClassMealTally> preview = null;
                     boolean signed = inspectionSigned(campusId, day);
                     Set<MealSession> sessions = new java.util.TreeSet<>(year.sessions(campusId));
@@ -199,6 +201,13 @@ public class MealCountServiceImpl implements MealCountService {
                                 preview = attendanceService.tallyMeals(day, campusId, year.id());
                             }
                             counts.add(toPreview(campusId, year.id(), day, session, preview, classById, signed));
+                        }
+                    }
+                    if (viewer.reviews(campusId) && counts.size() > firstOfCampus) {
+                        List<ClassMealTally> tallies =
+                                preview != null ? preview : attendanceService.tallyMeals(day, campusId, year.id());
+                        for (int i = firstOfCampus; i < counts.size(); i++) {
+                            counts.set(i, withSessionPresence(counts.get(i), tallies));
                         }
                     }
                 }
@@ -787,6 +796,21 @@ public class MealCountServiceImpl implements MealCountService {
                 confirmed == null ? null : 0,
                 false,
                 false);
+    }
+
+    // NUT-39: kèm số trẻ có mặt ở buổi của bữa để người duyệt đối chiếu suất với điểm danh từng buổi
+    private static MealCountResponse withSessionPresence(MealCountResponse count, List<ClassMealTally> tallies) {
+        boolean afternoon = DayPart.AFTERNOON.includes(count.session());
+        Map<Long, ClassMealTally> byClass =
+                tallies.stream().collect(Collectors.toMap(ClassMealTally::classroomId, t -> t, (a, b) -> a));
+        return count.withClasses(count.classes().stream()
+                .map(line -> {
+                    ClassMealTally tally = byClass.get(line.classId());
+                    return tally == null
+                            ? line
+                            : line.withSessionPresent(afternoon ? tally.presentAfternoon() : tally.presentMorning());
+                })
+                .toList());
     }
 
     private static Totals totals(List<Line> lines) {

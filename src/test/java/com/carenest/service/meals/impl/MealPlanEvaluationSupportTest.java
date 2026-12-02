@@ -6,6 +6,8 @@ import com.carenest.config.NutritionConversionProperties;
 import com.carenest.entity.meals.AgeGroupMealConfig;
 import com.carenest.service.meals.impl.MealPlanEvaluator.Norm;
 import com.carenest.utils.NutritionConversion;
+import com.carenest.utils.enums.MealSession;
+import com.carenest.utils.enums.MenuBlock;
 import java.math.BigDecimal;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -42,6 +44,37 @@ class MealPlanEvaluationSupportTest {
         Norm norm = MealPlanEvaluationSupport.toNorm(config("615", "726", null, null, null, "11"), CONVERTER);
 
         assertThat(norm.animalProteinG().min()).isEqualByComparingTo("11");
+    }
+
+    @Test
+    @DisplayName("NUT-37: bữa chưa nhập % năng lượng thì dùng mặc định theo khối; đã nhập thì giữ số của trường")
+    void sessionSharesFallBackToBlockDefaults() {
+        AgeGroupMealConfig config = config("615", "726", null, null, null, "11");
+        ReflectionTestUtils.setField(config, "lunchKcalPctMin", new BigDecimal("28"));
+        ReflectionTestUtils.setField(config, "lunchKcalPctMax", new BigDecimal("33"));
+
+        Norm nursery = MealPlanEvaluationSupport.toNorm(config, CONVERTER, MenuBlock.NURSERY);
+        Norm kindergarten = MealPlanEvaluationSupport.toNorm(config, CONVERTER, MenuBlock.KINDERGARTEN);
+
+        assertThat(nursery.sessionKcalPct().get(MealSession.MORNING).min()).isEqualByComparingTo("5");
+        assertThat(nursery.sessionKcalPct().get(MealSession.LUNCH).min()).isEqualByComparingTo("28");
+        assertThat(nursery.sessionKcalPct().get(MealSession.AFTERNOON).max()).isEqualByComparingTo("30");
+        assertThat(kindergarten.sessionKcalPct().get(MealSession.AFTERNOON).min())
+                .isEqualByComparingTo("15");
+        assertThat(kindergarten.sessionKcalPct().get(MealSession.MORNING).set()).isFalse();
+    }
+
+    @Test
+    @DisplayName("NUT-38: giá bữa đã nhập đi kèm định mức để chấm tiền theo bữa")
+    void sessionPricesAreCarried() {
+        AgeGroupMealConfig config = config("615", "726", null, null, null, "11");
+        config.changeSessionPrices(null, new BigDecimal("22000"), new BigDecimal("8000"));
+
+        Norm norm = MealPlanEvaluationSupport.toNorm(config, CONVERTER, MenuBlock.KINDERGARTEN);
+
+        assertThat(norm.sessionPrice())
+                .containsOnlyKeys(MealSession.LUNCH, MealSession.AFTERNOON)
+                .containsEntry(MealSession.LUNCH, new BigDecimal("22000"));
     }
 
     private static AgeGroupMealConfig config(

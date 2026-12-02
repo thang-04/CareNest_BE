@@ -112,6 +112,36 @@ class AttendanceServiceImplTest {
     }
 
     @Test
+    void tallyMealsCountsPresenceByDayPart() {
+        // NUT-39: trẻ có mặt cả ngày, nghỉ chiều, đến buổi chiều sau đơn nghỉ sáng và trẻ vắng cả ngày
+        List<MealSession> both = List.of(MealSession.LUNCH, MealSession.AFTERNOON);
+        AttendanceRecord fullDay =
+                AttendanceRecord.create(101L, CLASS, CAMPUS, TODAY, AttendanceStatus.PRESENT, both, 1L, NOW);
+        AttendanceRecord leftAtNoon = AttendanceRecord.create(
+                102L, CLASS, CAMPUS, TODAY, AttendanceStatus.PRESENT, List.of(MealSession.LUNCH), 1L, NOW);
+        leftAtNoon.markAbsentPart(DayPart.AFTERNOON);
+        AttendanceRecord cameAfternoon = AttendanceRecord.create(
+                103L, CLASS, CAMPUS, TODAY, AttendanceStatus.PRESENT, List.of(MealSession.AFTERNOON), 1L, NOW);
+        cameAfternoon.markAbsentPart(DayPart.MORNING);
+        AttendanceRecord absent =
+                AttendanceRecord.create(104L, CLASS, CAMPUS, TODAY, AttendanceStatus.EXCUSED, List.of(), 1L, NOW);
+        ClassroomInfoResponse cls = classrooms.findClassroomInfo(CLASS).orElseThrow();
+        when(classrooms.findYearClassrooms(7L)).thenReturn(List.of(cls));
+        when(enrollments.findChildIdsInClassrooms(List.of(CLASS), TODAY))
+                .thenReturn(Map.of(CLASS, Set.of(101L, 102L, 103L, 104L)));
+        when(records.findByChildIdInAndDate(any(), eq(TODAY)))
+                .thenReturn(List.of(fullDay, leftAtNoon, cameAfternoon, absent));
+
+        AttendanceService.ClassMealTally tally =
+                service.tallyMeals(TODAY, CAMPUS, 7L).getFirst();
+
+        assertThat(tally.present()).isEqualTo(3);
+        assertThat(tally.presentMorning()).isEqualTo(2);
+        assertThat(tally.presentAfternoon()).isEqualTo(2);
+        assertThat(tally.meals()).containsEntry(MealSession.LUNCH, 2).containsEntry(MealSession.AFTERNOON, 2);
+    }
+
+    @Test
     void markArrivedKeepsMealCountUnchanged() {
         CurrentUser teacher = new CurrentUser(1L, "kc", "t", "t", null, Set.of(CareNestRole.TEACHER), Set.of());
         when(rules.canRecordAttendanceDay(

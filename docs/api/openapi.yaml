@@ -8616,6 +8616,17 @@ paths:
           type: integer
           format: int32
           default: 1
+      - in: query
+        name: sessions
+        required: false
+        schema:
+          type: array
+          items:
+            type: string
+            enum:
+            - MORNING
+            - LUNCH
+            - AFTERNOON
       requestBody:
         content:
           application/json:
@@ -12090,6 +12101,10 @@ components:
           type: number
           maximum: 100
           minimum: 0
+        afternoonPrice:
+          type: number
+          maximum: 10000000
+          minimum: 0
         ageGroupId:
           type: integer
           format: int64
@@ -12168,6 +12183,10 @@ components:
           type: number
           maximum: 100
           minimum: 0
+        lunchPrice:
+          type: number
+          maximum: 10000000
+          minimum: 0
         mealPrice:
           type: number
           minimum: 0
@@ -12178,6 +12197,10 @@ components:
         morningKcalPctMin:
           type: number
           maximum: 100
+          minimum: 0
+        morningPrice:
+          type: number
+          maximum: 10000000
           minimum: 0
         normBasis:
           type: string
@@ -12269,6 +12292,8 @@ components:
           type: number
         afternoonKcalPctMin:
           type: number
+        afternoonPrice:
+          type: number
         ageGroupId:
           type: integer
           format: int64
@@ -12330,11 +12355,15 @@ components:
           type: number
         lunchKcalPctMin:
           type: number
+        lunchPrice:
+          type: number
         mealPrice:
           type: number
         morningKcalPctMax:
           type: number
         morningKcalPctMin:
+          type: number
+        morningPrice:
           type: number
         normBasis:
           type: string
@@ -12356,6 +12385,10 @@ components:
           type: number
         serviceFee:
           type: number
+        sessionKcalDefaults:
+          type: array
+          items:
+            $ref: "#/components/schemas/SessionKcalDefault"
         vitaminAMax:
           type: number
         vitaminAMin:
@@ -21799,6 +21832,16 @@ components:
             $ref: "#/components/schemas/MenuStatisticsItem"
           maxItems: 60
           minItems: 0
+        sessions:
+          type: array
+          items:
+            type: string
+            enum:
+            - MORNING
+            - LUNCH
+            - AFTERNOON
+          maxItems: 3
+          minItems: 0
         useBalance:
           type: boolean
       required:
@@ -29538,6 +29581,19 @@ components:
           type: boolean
         semester2Locked:
           type: boolean
+    SessionKcalDefault:
+      type: object
+      properties:
+        max:
+          type: number
+        min:
+          type: number
+        session:
+          type: string
+          enum:
+          - MORNING
+          - LUNCH
+          - AFTERNOON
     SessionMenu:
       type: object
       properties:

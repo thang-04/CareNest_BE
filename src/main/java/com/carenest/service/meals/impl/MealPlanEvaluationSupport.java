@@ -93,10 +93,13 @@ class MealPlanEvaluationSupport {
         EnergyFactors factors = new EnergyFactors(
                 conversion.proteinKcalPerG(), conversion.lipidKcalPerG(), conversion.glucidKcalPerG());
         NutritionConversion converter = new NutritionConversion(conversion);
+        Map<Long, MenuBlock> blocks = ageGroupService.getAgeGroups().stream()
+                .collect(Collectors.toMap(
+                        AgeGroupDetailResponse::id, g -> MenuBlock.ofAgeGroup(g.ageToMonths()), (a, b) -> a));
         return (ageGroupId, date) -> configs.getOrDefault(ageGroupId, List.of()).stream()
                 .filter(c -> !c.getEffectiveFrom().isAfter(date))
                 .findFirst()
-                .map(c -> toNorm(c, converter).withFactors(factors))
+                .map(c -> toNorm(c, converter, blocks.get(ageGroupId)).withFactors(factors))
                 .orElse(null);
     }
 
@@ -177,6 +180,11 @@ class MealPlanEvaluationSupport {
     }
 
     static Norm toNorm(AgeGroupMealConfig c, NutritionConversion converter) {
+        return toNorm(c, converter, null);
+    }
+
+    /** {@code block} null ⇒ không có % bữa mặc định (chỉ dùng số đã lưu). */
+    static Norm toNorm(AgeGroupMealConfig c, NutritionConversion converter, MenuBlock block) {
         // NUT-34: đã chọn cơ cấu áp dụng thì định mức gam/trẻ/ngày là hàm lượng quy đổi tại hai mốc kcal của trường
         ConvertedGrams low = converter.convert(
                 c.getKcalMin(), c.getAppliedProteinPct(), c.getAppliedLipidPct(), c.getAppliedGlucidPct());
@@ -188,9 +196,19 @@ class MealPlanEvaluationSupport {
             micro.put(nutrient, new Range(MicronutrientValues.min(c, nutrient), MicronutrientValues.max(c, nutrient)));
         }
         Map<MealSession, Range> sessionKcalPct = new EnumMap<>(MealSession.class);
-        sessionKcalPct.put(MealSession.MORNING, new Range(c.getMorningKcalPctMin(), c.getMorningKcalPctMax()));
-        sessionKcalPct.put(MealSession.LUNCH, new Range(c.getLunchKcalPctMin(), c.getLunchKcalPctMax()));
-        sessionKcalPct.put(MealSession.AFTERNOON, new Range(c.getAfternoonKcalPctMin(), c.getAfternoonKcalPctMax()));
+        sessionKcalPct.put(
+                MealSession.MORNING,
+                sessionPct(block, MealSession.MORNING, c.getMorningKcalPctMin(), c.getMorningKcalPctMax()));
+        sessionKcalPct.put(
+                MealSession.LUNCH,
+                sessionPct(block, MealSession.LUNCH, c.getLunchKcalPctMin(), c.getLunchKcalPctMax()));
+        sessionKcalPct.put(
+                MealSession.AFTERNOON,
+                sessionPct(block, MealSession.AFTERNOON, c.getAfternoonKcalPctMin(), c.getAfternoonKcalPctMax()));
+        Map<MealSession, BigDecimal> sessionPrice = new EnumMap<>(MealSession.class);
+        putIfSet(sessionPrice, MealSession.MORNING, c.getMorningPrice());
+        putIfSet(sessionPrice, MealSession.LUNCH, c.getLunchPrice());
+        putIfSet(sessionPrice, MealSession.AFTERNOON, c.getAfternoonPrice());
         return new Norm(
                 c.getMealPrice(),
                 new Range(c.getKcalMin(), c.getKcalMax()),
@@ -217,6 +235,19 @@ class MealPlanEvaluationSupport {
                 c.getBudgetTolerancePct(),
                 EnergyFactors.DEFAULT,
                 new MealPlanEvaluator.Applied(
-                        c.getAppliedProteinPct(), c.getAppliedLipidPct(), c.getAppliedGlucidPct()));
+                        c.getAppliedProteinPct(), c.getAppliedLipidPct(), c.getAppliedGlucidPct()),
+                Map.copyOf(sessionPrice));
+    }
+
+    // NUT-37: bữa chưa nhập khoảng % thì dùng mặc định theo khối
+    private static Range sessionPct(MenuBlock block, MealSession session, BigDecimal min, BigDecimal max) {
+        Range saved = new Range(min, max);
+        return saved.set() || block == null ? saved : NutritionStandards.defaultSessionKcalPct(block, session);
+    }
+
+    private static void putIfSet(Map<MealSession, BigDecimal> prices, MealSession session, BigDecimal price) {
+        if (price != null) {
+            prices.put(session, price);
+        }
     }
 }
