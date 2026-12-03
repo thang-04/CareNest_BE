@@ -1,9 +1,11 @@
 package com.carenest.entity.meals;
 
+import com.carenest.entity.audit.JsonObjectConverter;
 import com.carenest.utils.enums.MealSession;
 import com.carenest.utils.enums.MenuBlock;
 import jakarta.persistence.Column;
 import jakarta.persistence.Convert;
+import jakarta.persistence.Converter;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
@@ -16,14 +18,21 @@ import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.annotations.SQLRestriction;
 import org.hibernate.type.SqlTypes;
 
-/** Một lần sửa ngoại lệ một ngày của thực đơn tuần đã công bố (NUT-08, P-39); chỉ thêm, không sửa, không xóa. */
+/**
+ * Một lần sửa ngoại lệ một ngày của thực đơn tuần đã công bố (NUT-08, P-39); chỉ thêm, không sửa, không xóa. Lưu ở
+ * {@code audit_events} loại {@code MEAL_PLAN_DAY}: tuần ở {@code entity_id}, nội dung trước–sau trong {@code changes}.
+ */
 @Getter
 @Entity
-@Table(name = "meal_plan_day_revisions")
+@Table(name = "audit_events")
+@SQLRestriction("entity_type = 'MEAL_PLAN_DAY'")
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class MealPlanDayRevision {
+
+    private static final String AMENDED = "AMENDED";
 
     /** Món lúc sửa; giữ tên để lịch sử đọc được cả khi món đổi tên sau này. */
     public record Item(MealSession session, MenuBlock block, Long dishId, String dishName) {}
@@ -31,44 +40,50 @@ public class MealPlanDayRevision {
     /** Cảnh báo kiểm cân đối của ngày lúc sửa (không chặn lưu). */
     public record Issue(String severity, String code, String message) {}
 
+    /** Nội dung ngày trước và sau khi sửa. */
+    public record Change(
+            LocalDate menuDate,
+            String beforeNote,
+            List<Item> beforeItems,
+            String afterNote,
+            List<Item> afterItems,
+            List<Issue> issues) {}
+
+    @Converter
+    public static class ChangeConverter extends JsonObjectConverter<Change> {
+        public ChangeConverter() {
+            super(Change.class);
+        }
+    }
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(name = "week_id", nullable = false)
+    @Getter(AccessLevel.NONE)
+    @Column(name = "entity_type", nullable = false, updatable = false, length = 30)
+    private String entityType = "MEAL_PLAN_DAY";
+
+    @Getter(AccessLevel.NONE)
+    @Column(nullable = false, updatable = false, length = 64)
+    private String action = AMENDED;
+
+    @Column(name = "entity_id", nullable = false)
     private Long weekId;
 
-    @Column(name = "menu_date", nullable = false)
-    private LocalDate menuDate;
-
-    @Column(name = "before_note", nullable = false, length = 300)
-    private String beforeNote;
-
-    @Convert(converter = JsonListConverter.RevisionItems.class)
+    @Getter(AccessLevel.NONE)
+    @Convert(converter = ChangeConverter.class)
     @JdbcTypeCode(SqlTypes.JSON)
-    @Column(name = "before_items", nullable = false, columnDefinition = "jsonb")
-    private List<Item> beforeItems;
-
-    @Column(name = "after_note", nullable = false, length = 300)
-    private String afterNote;
-
-    @Convert(converter = JsonListConverter.RevisionItems.class)
-    @JdbcTypeCode(SqlTypes.JSON)
-    @Column(name = "after_items", nullable = false, columnDefinition = "jsonb")
-    private List<Item> afterItems;
+    @Column(nullable = false, columnDefinition = "jsonb")
+    private Change changes;
 
     @Column(nullable = false, length = 500)
     private String reason;
 
-    @Convert(converter = JsonListConverter.RevisionIssues.class)
-    @JdbcTypeCode(SqlTypes.JSON)
-    @Column(nullable = false, columnDefinition = "jsonb")
-    private List<Issue> issues;
-
-    @Column(name = "changed_by", nullable = false)
+    @Column(name = "actor_id", nullable = false)
     private Long changedBy;
 
-    @Column(name = "changed_at", nullable = false)
+    @Column(name = "at", nullable = false)
     private Instant changedAt;
 
     public static MealPlanDayRevision of(
@@ -84,15 +99,44 @@ public class MealPlanDayRevision {
             Instant changedAt) {
         MealPlanDayRevision revision = new MealPlanDayRevision();
         revision.weekId = weekId;
-        revision.menuDate = menuDate;
-        revision.beforeNote = beforeNote == null ? "" : beforeNote;
-        revision.beforeItems = List.copyOf(beforeItems);
-        revision.afterNote = afterNote == null ? "" : afterNote;
-        revision.afterItems = List.copyOf(afterItems);
+        revision.changes = new Change(
+                menuDate,
+                beforeNote == null ? "" : beforeNote,
+                List.copyOf(beforeItems),
+                afterNote == null ? "" : afterNote,
+                List.copyOf(afterItems),
+                List.copyOf(issues));
         revision.reason = reason;
-        revision.issues = List.copyOf(issues);
         revision.changedBy = changedBy;
         revision.changedAt = changedAt;
         return revision;
+    }
+
+    public LocalDate getMenuDate() {
+        return changes.menuDate();
+    }
+
+    public String getBeforeNote() {
+        return changes.beforeNote();
+    }
+
+    public List<Item> getBeforeItems() {
+        return listOrEmpty(changes.beforeItems());
+    }
+
+    public String getAfterNote() {
+        return changes.afterNote();
+    }
+
+    public List<Item> getAfterItems() {
+        return listOrEmpty(changes.afterItems());
+    }
+
+    public List<Issue> getIssues() {
+        return listOrEmpty(changes.issues());
+    }
+
+    private static <T> List<T> listOrEmpty(List<T> values) {
+        return values == null ? List.of() : values;
     }
 }

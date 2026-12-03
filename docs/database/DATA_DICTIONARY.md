@@ -900,7 +900,6 @@ Dùng chung hai điểm trường (SCH-06). Xóa = `status` `INACTIVE` (thực �
 | dish_ingredients | dish_id, food_id, age_group_id, grams_per_child (>0) | UK (dish, food, age_group) | NUT-18 |
 | age_group_meal_configs | age_group_id, effective_from, meal_price, service_fee (V159, phí dịch vụ/trẻ/ngày trong giá suất, mặc định 0; ngân sách thực phẩm = meal_price − service_fee), kcal min–max, protein/lipid/glucid_pct min–max (cơ cấu P:L:G, % năng lượng), animal/plant_protein_g, animal/plant_lipid_g, glucid_g min–max (V58, gam/trẻ/ngày), morning/lunch/afternoon_kcal_pct min–max (V58, % nhu cầu năng lượng cả ngày của bữa), applied_protein_pct/applied_lipid_pct/applied_glucid_pct (V169, cơ cấu áp dụng P:L:G, % năng lượng 0–100, null = chưa chọn), daily_kcal_min/daily_kcal_max (V62 đổi tên, V205 thêm min; nhu cầu năng lượng cả ngày kcal/trẻ/ngày, > 0, min ≤ max; kcal_min/kcal_max là năng lượng khuyến nghị tại trường do hệ thống tính từ khoảng này, protein/lipid/glucid_pct_min/max là khoảng Thông tư nạp sẵn, NUT-33), calcium/phosphorus/iron/zinc/vitamin_a/vitamin_b1/vitamin_b2/vitamin_pp/vitamin_c `_min`/`_max` (V73, V172, mg hoặc µg/trẻ/ngày trên các bữa trường phục vụ, max null = chỉ cần đạt min) — null = chưa chốt, norm_basis. V58 đổi animal_protein_pct/animal_lipid_pct (V55) sang gam rồi bỏ; V198: budget_tolerance_pct (biên % quanh ngân sách thực phẩm để đạt tiền khi cân đối, 0–100, mặc định 5) | UK (age_group, effective_from); 0 ≤ service_fee ≤ meal_price; min ≤ max (cả vi chất); vi chất ≥ 0; daily_kcal_need > 0 | NUT-17, NUT-19, NUT-24, NUT-25, NUT-26, NUT-28 |
 | suppliers | name, phone, address, id_card (dữ liệu cá nhân), delivery_person, status, contract_no, contract_start, contract_end (V155, hợp đồng hiện hành; gia hạn = sửa ngày) | CHECK start ≤ end | NUT-12, NUT-27 |
-| food_history (V183) | food_id, user_id, changed_at, action (`CREATED`/`UPDATED`/`STATUS_CHANGED`), field (nhãn hiển thị), old_value, new_value | chỉ thêm; mỗi dòng một trường đổi khi sửa thực phẩm; đổi giá/NCC không ghi ở đây mà lấy từ food_prices khi đọc lịch sử | NUT-27, G94-460 |
 | food_prices (V155) | food_id, supplier_id (null = chưa gán NCC), price (theo đơn vị mua), effective_from, reason | UK (food, effective_from); price ≥ 0; giá và NCC tại ngày D = dòng có effective_from gần nhất ≤ D (trước dòng đầu dùng dòng đầu); dòng effective_from ≤ hôm nay không sửa/xóa (service); backfill 1 dòng/thực phẩm từ `unit_price` | NUT-27 |
 
 Bữa trong ngày theo nhóm tuổi vẫn ở `age_groups.meal_sessions` (V16), không lặp ở `age_group_meal_configs`.
@@ -1027,21 +1026,20 @@ Mục đích: một bảng cho cả ma trận quyền theo role do Hiệu trư�
 | created_at, updated_at | TIMESTAMPTZ | không | Thời điểm tạo/sửa | — |
 Index: `idx_permission_grants_school_year_id` (school_year_id) WHERE school_year_id IS NOT NULL; `uk_permission_grants_role_permission` (role, permission_code) WHERE role IS NOT NULL; `uk_permission_grants_user_permission` (user_id, permission_code) WHERE user_id IS NOT NULL.
 
-## permission_change_log  (module: identity-access, scope: SYSTEM)
-Mục đích: lịch sử mọi thay đổi ma trận/ngoại lệ, chỉ thêm (AUTH-14). Migration: V7, V40 (`before_scope`, `after_scope`), V167 (`before_campus_id`, `after_campus_id`).
+## audit_events  (module: dùng chung, scope: theo `entity_type`)
+Mục đích: nhật ký thao tác chỉ thêm, dùng chung (V229). **Chỉ nhận** lịch sử thỏa đủ: chỉ ghi thêm, chỉ để hiển thị, không bị FK nào trỏ vào, không được logic nghiệp vụ đọc lại. V229 gộp `permission_change_log` (V7, V40, V167), `food_history` (V183), `meal_plan_day_revisions` (V145). Mỗi loại map một entity riêng lọc bằng `@SQLRestriction` (`PermissionChangeLog`, `FoodHistory`, `MealPlanDayRevision`). `parent_sms_logs` chưa gộp vì `ChildGuardianRepository` đọc trạng thái SMS gần nhất.
 | Column | Type | Null | Ý nghĩa | Rule ID |
 | --- | --- | --- | --- | --- |
 | id | BIGINT identity | không | Khóa chính | — |
-| batch_id | UUID | không | Các dòng của cùng một lần lưu | AUTH-14 |
-| actor_user_id | BIGINT | không | FK `user_accounts`, người đổi | AUTH-14 |
-| target_role / target_user_id | VARCHAR(20) / BIGINT | có | Đúng một trong hai (CHECK): ô ma trận của role hoặc ngoại lệ của người | AUTH-14 |
-| permission_code | VARCHAR(64) | không | Mã quyền đã đổi | — |
-| before_state, after_state | VARCHAR(10) | không | `ON`/`OFF` (ma trận), `GRANT`/`REVOKE`/`INHERIT` (ngoại lệ) | AUTH-14 |
-| before_scope, after_scope | VARCHAR(10) | có | Phạm vi GRANT trước/sau (`CAMPUS`/`SCHOOL`); NULL với ma trận, REVOKE, INHERIT | AUTH-14, AUTH-20 |
-| before_campus_id, after_campus_id | BIGINT | có | Điểm trường giao cụ thể trước/sau (NULL = điểm trường đang phân công); đổi nơi giao cũng ghi một dòng | AUTH-14, AUTH-20 |
-| reason | VARCHAR(500) | không | Lý do bắt buộc | AUTH-14 |
-| changed_at | TIMESTAMPTZ | không | Thời điểm đổi | — |
-Index: `idx_permission_change_log_changed_at`, `idx_permission_change_log_target_role`, `idx_permission_change_log_target_user` (kèm `changed_at DESC`).
+| entity_type | VARCHAR(30) | không | `PERMISSION` / `FOOD` / `MEAL_PLAN_DAY` (CHECK) | — |
+| entity_id | BIGINT | có | PERMISSION: tài khoản đích (ngoại lệ người); FOOD: thực phẩm; MEAL_PLAN_DAY: tuần (`meal_plans`). Không FK (đa hình) | AUTH-14, NUT-04, NUT-08 |
+| entity_key | VARCHAR(64) | có | PERMISSION: vai trò đích (ô ma trận). Đúng một trong entity_key/entity_id (CHECK) | AUTH-14 |
+| action | VARCHAR(64) | không | PERMISSION: mã quyền; FOOD: `CREATED`/`UPDATED`/`STATUS_CHANGED`/`PRICE_ADJUSTED`; MEAL_PLAN_DAY: `AMENDED` | — |
+| reason | VARCHAR(500) | có | Bắt buộc ở PERMISSION và MEAL_PLAN_DAY (≥ 10 ký tự, CHECK) | AUTH-14, P-39 |
+| changes | JSONB object | không | PERMISSION `{batchId, beforeState, afterState, beforeScope, afterScope, beforeCampusId, afterCampusId}`; FOOD `{field, oldValue, newValue}`; MEAL_PLAN_DAY `{menuDate, beforeNote, beforeItems, afterNote, afterItems, issues}` (items `[{session, block, dishId, dishName}]`) | AUTH-14, AUTH-20 |
+| actor_id | BIGINT | có | FK `user_accounts`, người làm; bắt buộc ở PERMISSION và MEAL_PLAN_DAY | — |
+| at | TIMESTAMPTZ | không | Thời điểm | — |
+Index: `idx_audit_events_entity` (entity_type, entity_id, at), `idx_audit_events_key` (entity_type, entity_key, at) WHERE entity_key IS NOT NULL, `idx_audit_events_at` (entity_type, at DESC).
 
 ### theme_evaluations
 

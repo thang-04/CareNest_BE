@@ -182,7 +182,7 @@ erDiagram
 ```mermaid
 erDiagram
     user_accounts |o--o{ permission_grants : "ngoại lệ (user_id) / granted_by"
-    user_accounts ||--o{ permission_change_log : "actor / target_user"
+    user_accounts ||--o{ audit_events : "actor (PERMISSION: entity_id = target_user)"
 
     permission_grants {
         BIGINT id PK
@@ -193,14 +193,14 @@ erDiagram
         VARCHAR scope "CAMPUS|SCHOOL, chỉ GRANT"
         BIGINT granted_by FK "khác user_id"
     }
-    permission_change_log {
+    audit_events {
         BIGINT id PK
-        UUID batch_id
-        VARCHAR target_role "hoặc target_user_id"
-        VARCHAR before_state
-        VARCHAR after_state
-        VARCHAR before_scope
-        VARCHAR after_scope
+        VARCHAR entity_type "PERMISSION|FOOD|MEAL_PLAN_DAY"
+        BIGINT entity_id "user đích / thực phẩm / tuần"
+        VARCHAR entity_key "role đích"
+        VARCHAR action "mã quyền"
+        JSONB changes "trước/sau"
+        BIGINT actor_id FK
     }
 ```
 

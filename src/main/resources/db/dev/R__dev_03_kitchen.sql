@@ -606,7 +606,7 @@ WITH target AS (
     JOIN meal_plans w ON w.week_start = x.this_monday - 7 AND w.status = 'PUBLISHED'
     JOIN meal_plan_items i ON i.week_id = w.id AND i.menu_block = 'KINDERGARTEN' AND i.session = 'LUNCH'
     JOIN dishes d ON d.id = i.dish_id AND d.dish_type = 'MAIN'
-    WHERE NOT EXISTS (SELECT 1 FROM meal_plan_day_revisions r WHERE r.week_id = w.id)
+    WHERE NOT EXISTS (SELECT 1 FROM audit_events r WHERE r.entity_type = 'MEAL_PLAN_DAY' AND r.entity_id = w.id)
     ORDER BY i.menu_date, i.sort_order
     LIMIT 1),
 old_dish AS (
@@ -621,18 +621,22 @@ day_items AS (
     FROM target t
     JOIN meal_plan_items i ON i.week_id = t.week_id AND i.menu_date = t.menu_date
     JOIN dishes d ON d.id = i.dish_id)
-INSERT INTO meal_plan_day_revisions (week_id, menu_date, before_items, after_items, reason, changed_by, changed_at)
-SELECT t.week_id, t.menu_date,
+INSERT INTO audit_events (entity_type, entity_id, action, reason, changes, actor_id, at)
+SELECT 'MEAL_PLAN_DAY', t.week_id, 'AMENDED',
+       'Nhà cung cấp báo hết nguyên liệu món mặn, đổi sang món mặn khác cùng nhóm',
+       jsonb_build_object(
+           'menuDate', t.menu_date, 'beforeNote', '', 'afterNote', '', 'issues', '[]'::jsonb,
+           'beforeItems',
        (SELECT jsonb_agg(jsonb_build_object('session', di.session, 'block', di.menu_block,
                                             'dishId', CASE WHEN di.swapped THEN o.id ELSE di.dish_id END,
                                             'dishName', CASE WHEN di.swapped THEN o.name ELSE di.name END)
                          ORDER BY di.menu_block, di.session, di.sort_order)
         FROM day_items di),
+           'afterItems',
        (SELECT jsonb_agg(jsonb_build_object('session', di.session, 'block', di.menu_block,
                                             'dishId', di.dish_id, 'dishName', di.name)
                          ORDER BY di.menu_block, di.session, di.sort_order)
-        FROM day_items di),
-       'Nhà cung cấp báo hết nguyên liệu món mặn, đổi sang món mặn khác cùng nhóm',
+        FROM day_items di)),
        coalesce(x.pht_main, x.principal_id),
        ((t.menu_date - 1) + TIME '14:00') AT TIME ZONE 'Asia/Ho_Chi_Minh'
 FROM target t

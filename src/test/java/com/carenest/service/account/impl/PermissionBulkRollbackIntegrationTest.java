@@ -61,7 +61,7 @@ class PermissionBulkRollbackIntegrationTest {
         permissionService.migrateEduRoleMatrix(java.time.Instant.now());
         assertThat(permissionService.getEduWorkflowIssues().issues()).isEmpty();
         long grantsBefore = count("SELECT count(*) FROM permission_grants WHERE role IS NOT NULL");
-        long logsBefore = count("SELECT count(*) FROM permission_change_log");
+        long logsBefore = count("SELECT count(*) FROM audit_events WHERE entity_type = 'PERMISSION'");
         long revisionBefore = workflowService.getPolicyRevision();
 
         // Đảo ô HT duyệt chủ đề: nếu đang có thì bỏ (TT/PHT vẫn duyệt), nếu chưa thì thêm ⇒ policy chủ đề đổi
@@ -80,7 +80,8 @@ class PermissionBulkRollbackIntegrationTest {
                 .isInstanceOf(IllegalStateException.class);
         assertThat(count("SELECT count(*) FROM permission_grants WHERE role IS NOT NULL"))
                 .isEqualTo(grantsBefore);
-        assertThat(count("SELECT count(*) FROM permission_change_log")).isEqualTo(logsBefore);
+        assertThat(count("SELECT count(*) FROM audit_events WHERE entity_type = 'PERMISSION'"))
+                .isEqualTo(logsBefore);
         assertThat(workflowService.getPolicyRevision()).isEqualTo(revisionBefore);
 
         // Bỏ hết người duyệt ⇒ NO_REVIEWER, không ghi gì
