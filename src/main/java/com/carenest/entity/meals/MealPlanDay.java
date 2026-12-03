@@ -6,7 +6,7 @@ import lombok.Getter;
 
 /**
  * Một ngày của kế hoạch tuần; {@code off} = không phục vụ bữa, không kiểm cân đối, không trừ kho. Không phải bảng
- * riêng: ngày nghỉ/ghi chú lưu ở {@code meal_plan_weeks.days}, món lưu ở {@code meal_plan_items} theo
+ * riêng: ngày nghỉ/ghi chú lưu ở {@code meal_plans.days}, món lưu ở {@code meal_plan_items} theo
  * {@code menu_date}; {@link MealPlanWeek#day(LocalDate)} ghép lại thành đối tượng này.
  */
 @Getter

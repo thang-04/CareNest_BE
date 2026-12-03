@@ -123,7 +123,7 @@ erDiagram
     children ||--o{ child_health_declaration_history : "lịch sử khai báo"
     children ||--o{ child_history : "lịch sử hồ sơ"
     user_accounts ||--o{ parent_sms_logs : "SMS tài khoản"
-    user_accounts ||--o| parent_activation_codes : "mã kích hoạt"
+    user_accounts ||--o{ auth_tokens : "token mật khẩu, mã kích hoạt"
 
     child_profiles {
         BIGINT child_id PK "FK children"
@@ -167,12 +167,14 @@ erDiagram
         VARCHAR purpose
         VARCHAR status "SENT|FAILED"
     }
-    parent_activation_codes {
-        BIGINT user_id PK,FK
-        VARCHAR code_hash
+    auth_tokens {
+        VARCHAR token_key PK
+        VARCHAR kind "PASSWORD|ACTIVATION|OTP_LIMIT|REVOKED_SESSION"
+        BIGINT user_id FK
+        VARCHAR secret_hash
+        INTEGER attempts
         TIMESTAMPTZ expires_at
-        SMALLINT failed_attempts
-        TIMESTAMPTZ activated_at
+        TIMESTAMPTZ consumed_at
     }
 ```
 `child_code_sequences` (số thứ tự mã trẻ theo năm) không có quan hệ.
@@ -182,7 +184,7 @@ erDiagram
 ```mermaid
 erDiagram
     user_accounts |o--o{ permission_grants : "ngoại lệ (user_id) / granted_by"
-    user_accounts ||--o{ permission_change_log : "actor / target_user"
+    user_accounts ||--o{ audit_events : "actor (PERMISSION: entity_id = target_user)"
 
     permission_grants {
         BIGINT id PK
@@ -193,14 +195,14 @@ erDiagram
         VARCHAR scope "CAMPUS|SCHOOL, chỉ GRANT"
         BIGINT granted_by FK "khác user_id"
     }
-    permission_change_log {
+    audit_events {
         BIGINT id PK
-        UUID batch_id
-        VARCHAR target_role "hoặc target_user_id"
-        VARCHAR before_state
-        VARCHAR after_state
-        VARCHAR before_scope
-        VARCHAR after_scope
+        VARCHAR entity_type "PERMISSION|FOOD|MEAL_PLAN_DAY"
+        BIGINT entity_id "user đích / thực phẩm / tuần"
+        VARCHAR entity_key "role đích"
+        VARCHAR action "mã quyền"
+        JSONB changes "trước/sau"
+        BIGINT actor_id FK
     }
 ```
 

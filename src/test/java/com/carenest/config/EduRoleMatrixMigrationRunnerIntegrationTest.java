@@ -50,7 +50,7 @@ class EduRoleMatrixMigrationRunnerIntegrationTest {
     @Test
     @DisplayName("EDU-110 WF2: không có HT hiệu lực ⇒ bỏ qua, không ghi gì")
     void skipsWithoutPrincipal() {
-        jdbc.update("DELETE FROM permission_change_log WHERE reason=?", REASON);
+        jdbc.update("DELETE FROM audit_events WHERE entity_type = 'PERMISSION' AND reason=?", REASON);
         jdbc.update("UPDATE staff_assignments SET valid_to='2000-01-01' WHERE staff_role='PRINCIPAL'");
         assertThat(permissionService.migrateEduRoleMatrix(now)).isEqualTo("SKIPPED_NO_PRINCIPAL");
         assertThat(migrationLogs()).isZero();
@@ -69,7 +69,9 @@ class EduRoleMatrixMigrationRunnerIntegrationTest {
         assertThat(workflowService.getPolicyRevision()).isEqualTo(revisionBefore);
         assertThat(migrationLogs()).isPositive();
         assertThat(jdbc.queryForList(
-                        "SELECT DISTINCT actor_user_id FROM permission_change_log WHERE reason=?", Long.class, REASON))
+                        "SELECT DISTINCT actor_id FROM audit_events WHERE entity_type = 'PERMISSION' AND reason=?",
+                        Long.class,
+                        REASON))
                 .containsExactly(principalId);
         Map<String, Set<String>> ticks = eduTicks();
         for (var entry : Map.of(
@@ -116,7 +118,7 @@ class EduRoleMatrixMigrationRunnerIntegrationTest {
 
     /** Xóa dấu chuyển và ô EDU (khởi động test có thể đã chuyển), rồi tạo HT hiệu lực duy nhất. */
     private long resetAndGivenPrincipal() {
-        jdbc.update("DELETE FROM permission_change_log WHERE reason=?", REASON);
+        jdbc.update("DELETE FROM audit_events WHERE entity_type = 'PERMISSION' AND reason=?", REASON);
         jdbc.update("DELETE FROM permission_grants WHERE " + EDU_CODES);
         long id = jdbc.queryForObject(
                 "INSERT INTO user_accounts(keycloak_user_id,username,full_name,status) VALUES (?,?,?,?) RETURNING id",
@@ -132,7 +134,8 @@ class EduRoleMatrixMigrationRunnerIntegrationTest {
     }
 
     private long migrationLogs() {
-        return jdbc.queryForObject("SELECT count(*) FROM permission_change_log WHERE reason=?", Long.class, REASON);
+        return jdbc.queryForObject(
+                "SELECT count(*) FROM audit_events WHERE entity_type = 'PERMISSION' AND reason=?", Long.class, REASON);
     }
 
     private Map<String, Set<String>> eduTicks() {

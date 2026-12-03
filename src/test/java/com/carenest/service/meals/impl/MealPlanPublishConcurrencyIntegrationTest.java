@@ -132,8 +132,8 @@ class MealPlanPublishConcurrencyIntegrationTest {
             editor.get(30, TimeUnit.SECONDS);
             Throwable outcome = publisher.get(30, TimeUnit.SECONDS);
 
-            String status = jdbc.queryForObject(
-                    "SELECT status FROM meal_plan_weeks WHERE week_start = ?", String.class, MONDAY);
+            String status =
+                    jdbc.queryForObject("SELECT status FROM meal_plans WHERE week_start = ?", String.class, MONDAY);
             Long afternoonDish = jdbc.queryForObject(
                     "SELECT i.dish_id FROM meal_plan_items i WHERE i.menu_date = ? AND i.session = 'AFTERNOON'",
                     Long.class,

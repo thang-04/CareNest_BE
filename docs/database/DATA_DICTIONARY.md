@@ -31,6 +31,7 @@ Mục đích: hồ sơ nghiệp vụ của người dùng; nối với danh tín
 | date_of_birth, gender, address | DATE, VARCHAR(10), VARCHAR(255) | có | Thông tin cá nhân người dùng tự cập nhật ở Hồ sơ cá nhân (V213); `gender` CHECK `MALE`/`FEMALE`. Null = chưa cập nhật | AUTH-29 |
 | created_at, updated_at | TIMESTAMPTZ | không | Thời điểm tạo/sửa | — |
 Không có cột mật khẩu: Keycloak quản lý. Role gốc ở Keycloak (`primary_role` chỉ là bản sao).
+V230: `signatures` jsonb `[{id, storageKey, contentType, sizeBytes, defaultSignature, createdAt}]` thay bảng `user_signatures` (SIG-01): tối đa 5 ảnh, đúng một ảnh mặc định khi còn ảnh, `id` duy nhất trong tài khoản (giữ id cũ); `content_type` PNG/JPEG và kích thước do `FileStorage` kiểm; entity `UserSignatureBook` chỉ map `id` + `signatures`.
 Index: `uk_user_accounts_keycloak_user_id`, `uk_user_accounts_username`, `uk_user_accounts_citizen_id`, `idx_user_accounts_primary_role`.
 AUTH-21 đổi tên đăng nhập phụ huynh khi đổi SĐT: làm 2026-11-10 qua yêu cầu được duyệt — `docs/modules/identity-access.md`, plan `2026-11-10-child-edit-withdraw`.
 
@@ -877,19 +878,6 @@ Mục đích: lần gửi SMS tài khoản phụ huynh; FE hiện lần gửi g�
 | sent_at | TIMESTAMPTZ | không | | — |
 Index: `idx_parent_sms_logs_user_id` (`user_id`, `sent_at DESC`).
 
-## parent_activation_codes  (module: identity-access, scope: ACCOUNT)
-Mục đích: mã kích hoạt hiện hành của tài khoản phụ huynh tạo khi bật nhà cung cấp SMS thật (AUTH-18, ADR-0026); một dòng mỗi tài khoản, gửi lại thay mã cũ. Chỉ lưu hash. Migration: V129.
-| Column | Type | Null | Ý nghĩa | Rule ID |
-| --- | --- | --- | --- | --- |
-| user_id | BIGINT PK, FK user_accounts | không | Tài khoản phụ huynh | AUTH-18 |
-| code_hash | VARCHAR(64) | không | SHA-256 hex của `userId:mã`, không lưu mã gốc | AUTH-18 |
-| expires_at | TIMESTAMPTZ | không | `sent_at` + 72 giờ | AUTH-18 |
-| failed_attempts | SMALLINT | không | Số lần nhập sai, 0–5; 5 ⇒ mã hủy | AUTH-18 |
-| sent_at | TIMESTAMPTZ | không | Lần cấp mã gần nhất; gửi lại cách 60 giây | AUTH-18 |
-| activated_at | TIMESTAMPTZ | có | Đã kích hoạt (mã đã dùng); khác NULL ⇒ không gửi lại | AUTH-18 |
-| created_at | TIMESTAMPTZ | không | | — |
-Ràng buộc: `ck_parent_activation_codes_attempts` (0–5), `ck_parent_activation_codes_expiry` (`expires_at > sent_at`).
-
 ## Danh mục bán trú (module: nutrition, feature `meals`, scope: SCHOOL) — V54, V55, V83
 Dùng chung hai điểm trường (SCH-06). Xóa = `status` `INACTIVE` (thực đơn, kho tham chiếu). Mọi bảng có `created_at`, `updated_at`; bảng sửa được có `created_by`, `updated_by` (FK `user_accounts`).
 
@@ -900,7 +888,6 @@ Dùng chung hai điểm trường (SCH-06). Xóa = `status` `INACTIVE` (thực �
 | dish_ingredients | dish_id, food_id, age_group_id, grams_per_child (>0) | UK (dish, food, age_group) | NUT-18 |
 | age_group_meal_configs | age_group_id, effective_from, meal_price, service_fee (V159, phí dịch vụ/trẻ/ngày trong giá suất, mặc định 0; ngân sách thực phẩm = meal_price − service_fee), kcal min–max, protein/lipid/glucid_pct min–max (cơ cấu P:L:G, % năng lượng), animal/plant_protein_g, animal/plant_lipid_g, glucid_g min–max (V58, gam/trẻ/ngày), morning/lunch/afternoon_kcal_pct min–max (V58, % nhu cầu năng lượng cả ngày của bữa), applied_protein_pct/applied_lipid_pct/applied_glucid_pct (V169, cơ cấu áp dụng P:L:G, % năng lượng 0–100, null = chưa chọn), daily_kcal_min/daily_kcal_max (V62 đổi tên, V205 thêm min; nhu cầu năng lượng cả ngày kcal/trẻ/ngày, > 0, min ≤ max; kcal_min/kcal_max là năng lượng khuyến nghị tại trường do hệ thống tính từ khoảng này, protein/lipid/glucid_pct_min/max là khoảng Thông tư nạp sẵn, NUT-33), calcium/phosphorus/iron/zinc/vitamin_a/vitamin_b1/vitamin_b2/vitamin_pp/vitamin_c `_min`/`_max` (V73, V172, mg hoặc µg/trẻ/ngày trên các bữa trường phục vụ, max null = chỉ cần đạt min) — null = chưa chốt, norm_basis. V58 đổi animal_protein_pct/animal_lipid_pct (V55) sang gam rồi bỏ; V198: budget_tolerance_pct (biên % quanh ngân sách thực phẩm để đạt tiền khi cân đối, 0–100, mặc định 5); V225: morning_price/lunch_price/afternoon_price (giá suất theo bữa, null = không nhập; có ít nhất một giá thì meal_price = tổng các giá đã nhập) | UK (age_group, effective_from); 0 ≤ service_fee ≤ meal_price; giá theo bữa ≥ 0; min ≤ max (cả vi chất); vi chất ≥ 0; daily_kcal_need > 0 | NUT-17, NUT-19, NUT-24, NUT-25, NUT-26, NUT-28, NUT-38 |
 | suppliers | name, phone, address, id_card (dữ liệu cá nhân), delivery_person, status, contract_no, contract_start, contract_end (V155, hợp đồng hiện hành; gia hạn = sửa ngày) | CHECK start ≤ end | NUT-12, NUT-27 |
-| food_history (V183) | food_id, user_id, changed_at, action (`CREATED`/`UPDATED`/`STATUS_CHANGED`), field (nhãn hiển thị), old_value, new_value | chỉ thêm; mỗi dòng một trường đổi khi sửa thực phẩm; đổi giá/NCC không ghi ở đây mà lấy từ food_prices khi đọc lịch sử | NUT-27, G94-460 |
 | food_prices (V155) | food_id, supplier_id (null = chưa gán NCC), price (theo đơn vị mua), effective_from, reason | UK (food, effective_from); price ≥ 0; giá và NCC tại ngày D = dòng có effective_from gần nhất ≤ D (trước dòng đầu dùng dòng đầu); dòng effective_from ≤ hôm nay không sửa/xóa (service); backfill 1 dòng/thực phẩm từ `unit_price` | NUT-27 |
 
 Bữa trong ngày theo nhóm tuổi vẫn ở `age_groups.meal_sessions` (V16), không lặp ở `age_group_meal_configs`.
@@ -910,19 +897,15 @@ Kho khô từng điểm trường theo lô (NUT-11). Tồn lô = Σ `stock_movem
 
 | Bảng | Cột chính | Ràng buộc | Rule ID |
 | --- | --- | --- | --- |
-| stock_receipts | campus_id, supplier_id, received_date, status `DRAFT`/`CONFIRMED`/`CANCELLED`, note, confirmed_by/at, cancelled_by/at, cancel_reason; V156: forecast_id (FK `fresh_forecasts`, `ON DELETE SET NULL`), from_intake (phiếu sinh từ kiểm nhận hàng khô trong ngày), rejected_lines (jsonb `[{foodId, lotNo, expiryDate, quantity, note}]`: dòng không đạt, không thành lô) | Nháp sửa/xóa được; hủy chỉ khi lô chưa bị trừ; phiếu kiểm nhận lập thẳng `CONFIRMED` | NUT-11 |
+| stock_documents | V227 (đổi tên từ `stock_receipts`, gộp `stock_disposals`): doc_type `RECEIPT`/`SUPPLIER_RETURN`/`WRITE_OFF`, campus_id, supplier_id (null chỉ ở `WRITE_OFF`), doc_date (ngày nhập/ngày xuất), code + reason (chỉ phiếu xuất; code unique `XT-`/`XH-<yyyymmdd>-<điểm trường>-<nn>`), status `DRAFT`/`CONFIRMED`/`CANCELLED`, note, confirmed_by/at, cancelled_by/at, cancel_reason; V156: forecast_id (FK `fresh_forecasts`, `ON DELETE SET NULL`), from_intake (phiếu sinh từ kiểm nhận hàng khô trong ngày), rejected_lines (jsonb `[{foodId, lotNo, expiryDate, quantity, note}]`: dòng không đạt, không thành lô) | Phiếu nhập: nháp sửa/xóa được; hủy chỉ khi lô chưa bị trừ; phiếu kiểm nhận lập thẳng `CONFIRMED`. Phiếu xuất: lập thẳng `CONFIRMED`, chỉ thêm, không sửa; số lượng từng lô ở `stock_movements.disposal_id` | NUT-11, NUT-29, NUT-30 |
 | stock_receipt_lines | receipt_id (CASCADE), food_id (chỉ `DRY` — kiểm ở service), lot_no, expiry_date (≥ ngày nhận — service), quantity > 0, unit_price ≥ 0 | Phiếu đã xác nhận ⇒ mỗi dòng là một **lô** (V83 bỏ bảng `stock_lots`); index FIFO (food, expiry, id) | NUT-10, NUT-11 |
-| stock_movements | lot_id (FK `stock_receipt_lines` = lô), campus_id, food_id, movement_type `RECEIPT`/`DEDUCT`/`ADJUST`/`SHORTFALL_DEDUCT`/`RECEIPT_CANCEL`/`SUPPLIER_RETURN`/`WRITE_OFF` (V182), quantity ≠ 0 (dương vào, âm ra), meal_date (ngày ăn của bút toán trừ), receipt_id, V182: disposal_id (FK `stock_disposals`), reason, created_by (null = hệ thống) | V182: `disposal_id` có giá trị ⇔ loại `SUPPLIER_RETURN`/`WRITE_OFF` | NUT-11, NUT-29, NUT-30, P-38 |
-| stock_disposals | V182: code (unique, `XT-`/`XH-<yyyymmdd>-<điểm trường>-<nn>`), campus_id, kind `SUPPLIER_RETURN`/`WRITE_OFF`, supplier_id (chỉ phiếu trả NCC), disposal_date, reason (≤ 500), created_by, created_at | `supplier_id` có giá trị ⇔ `kind = SUPPLIER_RETURN`; chỉ thêm, không sửa; số lượng từng lô nằm ở `stock_movements.disposal_id` | NUT-29, NUT-30 |
+| stock_movements | lot_id (FK `stock_receipt_lines` = lô), campus_id, food_id, movement_type `RECEIPT`/`DEDUCT`/`ADJUST`/`SHORTFALL_DEDUCT`/`RECEIPT_CANCEL`/`SUPPLIER_RETURN`/`WRITE_OFF` (V182), quantity ≠ 0 (dương vào, âm ra), meal_date (ngày ăn của bút toán trừ), receipt_id, V182: disposal_id (V227: FK `stock_documents` loại phiếu xuất), reason, created_by (null = hệ thống) | V182: `disposal_id` có giá trị ⇔ loại `SUPPLIER_RETURN`/`WRITE_OFF` | NUT-11, NUT-29, NUT-30, P-38 |
 
 ## Kế hoạch tuần và nhu cầu kho (module: nutrition, feature `meals`) — V57, V83
 | Bảng | Cột chính | Ràng buộc | Rule ID |
 | --- | --- | --- | --- |
-| meal_plan_weeks | week_start (thứ Hai, UK), status `DRAFT`/`PUBLISHED`, published_by/at, days (V83, jsonb `[{date, off, note}]`: off = ngày không phục vụ; luôn 5 ngày thứ 2–6) | Công bố cả tuần một lần cho cả trường; đã công bố chỉ sửa ngoại lệ từng ngày (P-39) | NUT-08, NUT-13 |
-| meal_plan_items | week_id (CASCADE), menu_date (V83 thay day_id), session `MORNING`/`LUNCH`/`AFTERNOON`, menu_block `NURSERY`/`KINDERGARTEN`, dish_id, sort_order | UK (week, date, session, block, dish); khối suy từ `age_groups.age_to_months` ≤ 36 | NUT-13, NUT-18 |
-| meal_plan_day_revisions | week_id, menu_date, before_note/before_items, after_note/after_items (jsonb `[{session, block, dishId, dishName}]`), reason (≥10 ký tự), issues (jsonb cảnh báo cân đối lúc sửa), changed_by, changed_at (V145) | Chỉ thêm, không sửa/xóa; mỗi lần sửa ngoại lệ một ngày đã công bố | NUT-08, P-39 |
-| menu_template_sets (V59) | name, season_label (nhãn mùa), menu_block `NURSERY`/`KINDERGARTEN`, status `ACTIVE`/`INACTIVE` | Bộ 4 tuần thứ 2–6 theo khối | NUT-13 |
-| menu_template_items (V59) | set_id (CASCADE), week_no 1–4, weekday 1–5, session, dish_id, sort_order | UK (set, week, weekday, session, dish) | NUT-13 |
+| meal_plans | V228 (đổi tên từ `meal_plan_weeks`, gộp `menu_template_sets`): kind `WEEK`/`TEMPLATE`. WEEK: week_start (thứ Hai, UK), status `DRAFT`/`PUBLISHED`, published_by/at, days (V83, jsonb `[{date, off, note}]`: off = ngày không phục vụ; luôn 5 ngày thứ 2–6). TEMPLATE: name, season_label (nhãn mùa), menu_block `NURSERY`/`KINDERGARTEN`, status `ACTIVE`/`INACTIVE` | CHECK cột bắt buộc theo kind. Tuần: công bố cả tuần một lần cho cả trường; đã công bố chỉ sửa ngoại lệ từng ngày (P-39). Mẫu: bộ 4 tuần thứ 2–6 theo khối | NUT-08, NUT-13 |
+| meal_plan_items | week_id (FK `meal_plans`, CASCADE), session `MORNING`/`LUNCH`/`AFTERNOON`, dish_id, sort_order. Món của tuần: menu_date (V83 thay day_id), menu_block `NURSERY`/`KINDERGARTEN`. Món của mẫu (V228, thay `menu_template_items`): week_no 1–4, weekday 1–5, menu_block null (lấy theo mẫu) | CHECK đúng một kiểu ô; UK (week, date, session, block, dish) và UK (week, week_no, weekday, session, dish); khối suy từ `age_groups.age_to_months` ≤ 36 | NUT-13, NUT-18 |
 | stock_daily_demands | campus_id, meal_date, food_id, required_qty (nhu cầu theo suất đã chốt), shortfall_qty (phần thiếu chưa trừ) | UK (campus, date, food); 0 ≤ shortfall ≤ required | NUT-07, NUT-11, P-38 |
 | menu_ai_drafts (V160, V161 `edited_cells` = số ô người duyệt sửa lúc dùng; **drop ở V206**) | kind `MENU_WEEKLY`/`MENU_DAILY`/`MENU_DAY_FIX`, menu_block, week_start, target_date/session, from_dish_id, status `PENDING_REVIEW`/`APPLIED`/`DISMISSED`/`NO_FEASIBLE`, source `AI`/`RULE_BASED`, fallback_reason, provider, model, prompt_version, repair_rounds, latency_ms, request_json (mùa, mong muốn), output_json (ngày → ô → dish_id, lý do đã làm sạch), score_json, issues_json, input_fingerprint (SHA-256), created_by/at, decided_by/at, version | `NO_FEASIBLE` ⇔ source null; `PENDING_REVIEW` mà issues_json còn `BLOCKING` = phương án theo quy tắc chưa đạt định mức (response `feasible=false`); source `AI` ⇒ không fallback_reason; tuần/thay món cần week_start thứ Hai; không FK tới trẻ; không lưu prompt/response thô; không xóa (đo giá trị AI) | AI-01, AI-05, AI-07, NUT-08 |
 | dish_embeddings (V162, cần extension `vector`; **drop ở V206**) | dish_id (PK, FK `dishes` ON DELETE CASCADE), model, content_hash (SHA-256 văn bản embed: tên, loại, thực phẩm chính, nhãn mùa), embedding (`vector` không cố định số chiều), updated_at | Một dòng mỗi món; vector chỉ xếp lại thứ tự món ứng viên theo mong muốn của PHT sau lọc cứng; model hoặc content_hash lệch ⇒ embed lại lười ở lần gợi ý kế tiếp; không index ANN (danh mục vài trăm món); không chứa dữ liệu trẻ; thiếu vector không chặn gợi ý | AI-03, AI-04, AI-06 |
@@ -935,22 +918,33 @@ Hàng tươi (`foods.storage = FRESH`) không vào kho (NUT-12): chỉ có bản
 | --- | --- | --- | --- |
 | fresh_forecasts | campus_id, period_from, period_to, note, counts (V83, jsonb `[{ageGroupId, enrolledCount, expectedCount}]`: số đang học lúc lập, số PHT chốt), dry_order (V156, jsonb `[{foodId, quantity}]`: lượng hàng khô đặt cho kỳ, chụp lúc lưu, đơn vị gốc), created_by, created_at, updated_at | CHECK from ≤ to và ≤ 31 ngày; lưu xong không sửa (đổi = lập bản mới), xóa được | NUT-07 |
 | fresh_forecast_lines | forecast_id (CASCADE), menu_date, food_id (chỉ `FRESH` — do service tính), quantity | UK (forecast, date, food); quantity ≥ 0 | NUT-07, NUT-10 |
-| day_balances | V199: balance_date, round 1\|2, rounding_step (null = chưa làm tròn), row_version, saved_by, saved_at | UK (date, round); round ∈ {1, 2}; step > 0 | NUT-31 |
-| day_balance_counts | day_balance_id (CASCADE), campus_id, age_group_id, children | PK (balance, campus, age group); children ≥ 0 | NUT-31 |
+| day_balances | V199: balance_date, round 1\|2, rounding_step (null = chưa làm tròn), row_version, saved_by, saved_at; V226: counts jsonb `[{campusId, ageGroupId, children}]` (số trẻ chụp lúc lưu, thay bảng `day_balance_counts`; service kiểm điểm trường/nhóm tuổi) | UK (date, round); round ∈ {1, 2}; step > 0; counts là mảng | NUT-31 |
 | day_balance_lines | day_balance_id (CASCADE), age_group_id, session, dish_id, food_id, base_grams (trước làm tròn), grams, waste_pct, unit_price, purchase_unit, purchase_unit_size (chụp lúc lưu) | PK (balance, age group, session, dish, food); gam ≥ 0 | NUT-31, NUT-27 |
 | fresh_checks | campus_id, check_date, round 1\|2, forecast_id (null ở lần 2; `ON DELETE SET NULL` — xóa bản dự trù giữ lịch sử), checked_by, checked_at, note | UK (campus, date, round) | NUT-12 |
 | fresh_check_lines | check_id (CASCADE), food_id, supplier_id (V155, NCC theo dòng; backfill từ `fresh_checks.supplier_id`), expected_qty (chụp lúc ghi), received_qty (không bắt buộc), result `ENOUGH`/`SHORT`/`OVER`, note; V200: handling_action `ORDER_MORE`/`RETURN`/`KEEP`, handling_qty (cách xử lý chênh lệch ở kiểm nhận lần 2 theo cân đối, đơn vị gốc) | UK (check, food) | NUT-12, NUT-27 |
 | food_samples | campus_id, sample_date, session, sampled_at, recorded_by, status `RECORDED`/`APPROVED`, approved_by/at, disposed_at, disposal_recorded_by, disposal_status `NONE`/`RECORDED`/`APPROVED`, disposal_approved_by/at, note, dish_ids (V83, bigint[] món đã lưu mẫu; service kiểm món tồn tại), created_at, updated_at | CHECK `disposal_status = NONE` ⇔ `disposed_at` null; không UK (một bữa có thể lưu nhiều lần); hủy ≥ 24 giờ sau `sampled_at` do service kiểm | NUT-21 |
 | meal_photos | campus_id, photo_date, session, storage_key (key tệp trong kho S3: UUID cũ hoặc `meals/meal_...`, VARCHAR(255) từ V123), content_type, size_bytes, uploaded_by, uploaded_at | UK (campus, date, session) — đăng lại thì thay dòng và tệp; size > 0 | NUT-16 |
 
-## password_tokens (module: identity-access, scope: ACCOUNT)
-Token dùng 1 lần cho luồng mật khẩu (OTP quên mật khẩu, đổi mật khẩu lần đầu, reset). Tạo ở V4 tên `web_auth_challenges`, V6 đổi tên. PK token_hash VARCHAR(64), purpose OTP/FIRST_LOGIN/RESET; user_id FK và keycloak_user_id nullable chỉ cho OTP decoy; lookup_hash/otp_hmac VARCHAR(64) là HMAC, provider_cipher TEXT mã hóa capability provider. created_at/expires_at/resend_available_at/consumed_at TIMESTAMPTZ; attempts 0–5; processing_owner VARCHAR(43). CHECK ngăn password capability thiếu account/provider proof. Không lưu OTP/email plaintext. Index `idx_password_tokens_user`/`idx_password_tokens_expiry` (V5 xóa index lookup_hash). Bảng `web_auth_sessions` (V4) đã xóa ở V5 theo ADR-0015.
-
-## revoked_web_sessions (module: identity-access, scope: SYSTEM) — V143, V196
-AUTH-28: phiên Web Keycloak bị đăng nhập mới hơn thay thế, hoặc đã đăng xuất, để chặn ngay access token còn hạn của phiên đó. PK session_id VARCHAR(64) (claim `sid`); keycloak_user_id VARCHAR(36) NOT NULL; revoked_at, expires_at TIMESTAMPTZ NOT NULL, CHECK expires_at > revoked_at; reason VARCHAR(16) NOT NULL DEFAULT 'REPLACED', CHECK IN ('REPLACED','ENDED') (V196: REPLACED ⇒ 401 1016, ENDED = đăng xuất ⇒ 401 1002); index `expires_at` cho dọn. Giữ 10 phút (> tuổi access token 5 phút) rồi xóa. Không lưu token.
-
-## otp_send_limits (module: identity-access, scope: SYSTEM)
-Giới hạn số lần gửi email OTP (forgot + resend). Tạo ở V4 tên `web_auth_rate_limits`, V6 đổi tên. PK bucket_hash VARCHAR(64) là HMAC của loại quota + lookup + cửa sổ; used INTEGER ≥0, expires_at TIMESTAMPTZ có index cleanup `idx_otp_send_limits_expiry`. Atomic PostgreSQL upsert không vượt budget. Không lưu IP/email plaintext.
+## auth_tokens (module: identity-access, scope: ACCOUNT/SYSTEM) — V231
+Gộp 4 bảng khóa bảo mật sống ngắn (V231 chép dữ liệu rồi xóa `password_tokens` (V4 `web_auth_challenges`, V6 đổi tên), `parent_activation_codes` (V129), `otp_send_limits` (V4 `web_auth_rate_limits`), `revoked_web_sessions` (V143, V196)). Không FK nào trỏ vào; không lưu mã/OTP/email/token gốc.
+| Column | Type | Null | Ý nghĩa | Rule ID |
+| --- | --- | --- | --- | --- |
+| token_key | VARCHAR(64) PK | không | `PASSWORD`: hash token; `ACTIVATION`: id tài khoản dạng chữ (mỗi tài khoản một dòng, gửi lại thay mã cũ); `OTP_LIMIT`: HMAC loại quota + lookup + cửa sổ; `REVOKED_SESSION`: claim `sid` Keycloak | AUTH-07, AUTH-18, AUTH-28 |
+| kind | VARCHAR(20) | không | `PASSWORD`/`ACTIVATION`/`OTP_LIMIT`/`REVOKED_SESSION` | — |
+| purpose | VARCHAR(20) | có | `PASSWORD`: `OTP`/`FIRST_LOGIN`/`RESET`; `REVOKED_SESSION`: `REPLACED` (401 1016) / `ENDED` (đăng xuất, 401 1002) | AUTH-07, AUTH-28 |
+| user_id | BIGINT FK user_accounts, `ON DELETE CASCADE` | có | Tài khoản (null ở OTP decoy và bộ đếm) | AUTH-07, AUTH-18 |
+| keycloak_user_id | VARCHAR(36) | có | Subject Keycloak (token mật khẩu, phiên thu hồi) | AUTH-28 |
+| lookup_hash | VARCHAR(64) | có | HMAC tra cứu (OTP), dùng tính bucket khi gửi lại | AUTH-07 |
+| provider_cipher | TEXT | có | Capability provider mã hóa (FIRST_LOGIN/RESET) | AUTH-07 |
+| secret_hash | VARCHAR(64) | có | `otp_hmac` của OTP; SHA-256 hex `userId:mã` của mã kích hoạt | AUTH-07, AUTH-18 |
+| attempts | INTEGER | không | Lần nhập sai 0–5 (token mật khẩu, mã kích hoạt: 5 ⇒ mã hủy); số lần đã gửi (bộ đếm OTP, ≥ 0) | AUTH-07, AUTH-18 |
+| created_at | TIMESTAMPTZ | không | Lúc tạo; lúc thu hồi (phiên) | — |
+| sent_at | TIMESTAMPTZ | có | Lần cấp mã kích hoạt gần nhất; gửi lại cách 60 giây | AUTH-18 |
+| expires_at | TIMESTAMPTZ | không | Hạn dùng (OTP 5 phút, mã kích hoạt 72 giờ, phiên thu hồi 10 phút > tuổi access token); job dọn theo hạn | AUTH-18, AUTH-28 |
+| resend_available_at | TIMESTAMPTZ | có | Lần gửi lại OTP sớm nhất | AUTH-07 |
+| consumed_at | TIMESTAMPTZ | có | Token đã dùng; mã kích hoạt đã kích hoạt (khác NULL ⇒ không gửi lại) | AUTH-07, AUTH-18 |
+| processing_owner | VARCHAR(43) | có | Khóa xử lý token mật khẩu | AUTH-07 |
+Ràng buộc: `ck_auth_tokens_kind`; `ck_auth_tokens_attempts` (≥ 0, ≤ 5 trừ `OTP_LIMIT`); `ck_auth_tokens_password` (`expires_at > created_at`; OTP cần secret_hash + lookup_hash, không provider_cipher; FIRST_LOGIN/RESET cần user, keycloak user, provider_cipher, không secret_hash); `ck_auth_tokens_activation` (`token_key = user_id::text`, có secret_hash, sent_at, `expires_at > sent_at`); `ck_auth_tokens_otp_limit`; `ck_auth_tokens_revoked_session` (có keycloak user, lý do hợp lệ, `expires_at > created_at`). Index `idx_auth_tokens_user`, `idx_auth_tokens_kind_expiry`. Bộ đếm OTP dùng upsert PostgreSQL nguyên tử theo `token_key`, không vượt budget. Bảng `web_auth_sessions` (V4) đã xóa ở V5 theo ADR-0015.
 
 ## Kế hoạch giáo dục năm học và tổ  (module: education-plan, scope: SCHOOL theo nhóm tuổi)
 Migration: `V11__create_edu_year_plans.sql`, `V12__relax_edu_theme_draft_constraints.sql`, `V23__drop_unused_edu_plan_tables.sql`, `V24__add_edu_year_plan_editing_lock.sql`, `V27__create_edu_settings.sql`, `V28__create_edu_class_docs.sql`, `V30__add_edu_year_plan_edit_sessions.sql`, `V31__add_edu_learning_resources.sql`, `V32__add_edu_plan_versions.sql`, `V41__edu_class_doc_sign_chain.sql`, `V80__expand_edu_workflow_policy.sql`, `V81__contract_edu_workflow_policy.sql` (EDU-54), `V89__separate_team_plans.sql` (expand), `V90__cutover_separate_education_plans.sql` (candidate contract spec015), `V95__create_edu_class_doc_releases.sql` (EDU-73), `V96__edu_semester_packages_and_day_plans.sql` (EDU-74), `V99__edu_drop_class_doc_adjustments.sql` (spec 005 DB-F), `V126__edu_resource_library.sql`, `V127__edu_resource_order_and_notices.sql` (spec 900 kho học liệu), `V128__edu_resource_personal_library.sql` (spec 901 kho cá nhân; xóa `edu_learning_resources`).
@@ -1032,21 +1026,20 @@ Mục đích: một bảng cho cả ma trận quyền theo role do Hiệu trư�
 | created_at, updated_at | TIMESTAMPTZ | không | Thời điểm tạo/sửa | — |
 Index: `idx_permission_grants_school_year_id` (school_year_id) WHERE school_year_id IS NOT NULL; `uk_permission_grants_role_permission` (role, permission_code) WHERE role IS NOT NULL; `uk_permission_grants_user_permission` (user_id, permission_code) WHERE user_id IS NOT NULL.
 
-## permission_change_log  (module: identity-access, scope: SYSTEM)
-Mục đích: lịch sử mọi thay đổi ma trận/ngoại lệ, chỉ thêm (AUTH-14). Migration: V7, V40 (`before_scope`, `after_scope`), V167 (`before_campus_id`, `after_campus_id`).
+## audit_events  (module: dùng chung, scope: theo `entity_type`)
+Mục đích: nhật ký thao tác chỉ thêm, dùng chung (V229). **Chỉ nhận** lịch sử thỏa đủ: chỉ ghi thêm, chỉ để hiển thị, không bị FK nào trỏ vào, không được logic nghiệp vụ đọc lại. V229 gộp `permission_change_log` (V7, V40, V167), `food_history` (V183), `meal_plan_day_revisions` (V145). Mỗi loại map một entity riêng lọc bằng `@SQLRestriction` (`PermissionChangeLog`, `FoodHistory`, `MealPlanDayRevision`). `parent_sms_logs` chưa gộp vì `ChildGuardianRepository` đọc trạng thái SMS gần nhất.
 | Column | Type | Null | Ý nghĩa | Rule ID |
 | --- | --- | --- | --- | --- |
 | id | BIGINT identity | không | Khóa chính | — |
-| batch_id | UUID | không | Các dòng của cùng một lần lưu | AUTH-14 |
-| actor_user_id | BIGINT | không | FK `user_accounts`, người đổi | AUTH-14 |
-| target_role / target_user_id | VARCHAR(20) / BIGINT | có | Đúng một trong hai (CHECK): ô ma trận của role hoặc ngoại lệ của người | AUTH-14 |
-| permission_code | VARCHAR(64) | không | Mã quyền đã đổi | — |
-| before_state, after_state | VARCHAR(10) | không | `ON`/`OFF` (ma trận), `GRANT`/`REVOKE`/`INHERIT` (ngoại lệ) | AUTH-14 |
-| before_scope, after_scope | VARCHAR(10) | có | Phạm vi GRANT trước/sau (`CAMPUS`/`SCHOOL`); NULL với ma trận, REVOKE, INHERIT | AUTH-14, AUTH-20 |
-| before_campus_id, after_campus_id | BIGINT | có | Điểm trường giao cụ thể trước/sau (NULL = điểm trường đang phân công); đổi nơi giao cũng ghi một dòng | AUTH-14, AUTH-20 |
-| reason | VARCHAR(500) | không | Lý do bắt buộc | AUTH-14 |
-| changed_at | TIMESTAMPTZ | không | Thời điểm đổi | — |
-Index: `idx_permission_change_log_changed_at`, `idx_permission_change_log_target_role`, `idx_permission_change_log_target_user` (kèm `changed_at DESC`).
+| entity_type | VARCHAR(30) | không | `PERMISSION` / `FOOD` / `MEAL_PLAN_DAY` (CHECK) | — |
+| entity_id | BIGINT | có | PERMISSION: tài khoản đích (ngoại lệ người); FOOD: thực phẩm; MEAL_PLAN_DAY: tuần (`meal_plans`). Không FK (đa hình) | AUTH-14, NUT-04, NUT-08 |
+| entity_key | VARCHAR(64) | có | PERMISSION: vai trò đích (ô ma trận). Đúng một trong entity_key/entity_id (CHECK) | AUTH-14 |
+| action | VARCHAR(64) | không | PERMISSION: mã quyền; FOOD: `CREATED`/`UPDATED`/`STATUS_CHANGED`/`PRICE_ADJUSTED`; MEAL_PLAN_DAY: `AMENDED` | — |
+| reason | VARCHAR(500) | có | Bắt buộc ở PERMISSION và MEAL_PLAN_DAY (≥ 10 ký tự, CHECK) | AUTH-14, P-39 |
+| changes | JSONB object | không | PERMISSION `{batchId, beforeState, afterState, beforeScope, afterScope, beforeCampusId, afterCampusId}`; FOOD `{field, oldValue, newValue}`; MEAL_PLAN_DAY `{menuDate, beforeNote, beforeItems, afterNote, afterItems, issues}` (items `[{session, block, dishId, dishName}]`) | AUTH-14, AUTH-20 |
+| actor_id | BIGINT | có | FK `user_accounts`, người làm; bắt buộc ở PERMISSION và MEAL_PLAN_DAY | — |
+| at | TIMESTAMPTZ | không | Thời điểm | — |
+Index: `idx_audit_events_entity` (entity_type, entity_id, at), `idx_audit_events_key` (entity_type, entity_key, at) WHERE entity_key IS NOT NULL, `idx_audit_events_at` (entity_type, at DESC).
 
 ### theme_evaluations
 

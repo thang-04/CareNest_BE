@@ -124,10 +124,11 @@ class InspectionIntegrationTest {
         approver = withPermissions(vp, Set.of(Permission.FOOD_SAFETY_APPROVE));
         kitchen = user("kitchen-i", CareNestRole.KITCHEN_STAFF, campus);
         jdbc.update(
-                "INSERT INTO user_signatures (user_id, storage_key, content_type, size_bytes, is_default)"
-                        + " VALUES (?, ?, 'image/png', 12, TRUE)",
-                approver.userId(),
-                SIGNATURE_KEY);
+                "UPDATE user_accounts SET signatures = jsonb_build_array(jsonb_build_object('id', 1, 'storageKey', CAST(? AS text),"
+                        + " 'contentType', 'image/png', 'sizeBytes', 12, 'defaultSignature', TRUE,"
+                        + " 'createdAt', '2026-11-01T00:00:00Z')) WHERE id = ?",
+                SIGNATURE_KEY,
+                approver.userId());
         org.mockito.Mockito.doReturn(PNG).when(fileStorage).loadBytes(FileCategory.USER_SIGNATURE, SIGNATURE_KEY);
         org.mockito.Mockito.doReturn(new FileStorage.StoredFile(COPY_KEY, "image/png", PNG.length))
                 .when(fileStorage)
@@ -235,8 +236,8 @@ class InspectionIntegrationTest {
     @Test
     @DisplayName("M1 khô: dựng từ lô đã trừ kho cho bữa ăn của ngày kèm nhà cung cấp, ngày nhập, hạn dùng")
     void drySkeletonFromIssuedLots() {
-        long receipt = insertId("INSERT INTO stock_receipts (campus_id, supplier_id, received_date, status)"
-                + " VALUES (" + campus + ", " + supplier() + ", '2026-11-02', 'CONFIRMED') RETURNING id");
+        long receipt = insertId("INSERT INTO stock_documents (doc_type, campus_id, supplier_id, doc_date, status)"
+                + " VALUES ('RECEIPT', " + campus + ", " + supplier() + ", '2026-11-02', 'CONFIRMED') RETURNING id");
         long lot = insertId("INSERT INTO stock_receipt_lines (receipt_id, food_id, lot_no, expiry_date, quantity,"
                 + " unit_price) VALUES (" + receipt + ", " + rice + ", 'L1', '2027-03-01', 50000, 20) RETURNING id");
         jdbc.update(
@@ -488,10 +489,10 @@ class InspectionIntegrationTest {
 
     /** Thứ Hai công bố: bữa trưa khối mẫu giáo đủ hai món, khối nhà trẻ chỉ món đầu. */
     private void week(long first, long second) {
-        long week = insertId("INSERT INTO meal_plan_weeks (week_start, status, published_at)" + " VALUES ('" + MONDAY
+        long week = insertId("INSERT INTO meal_plans (week_start, status, published_at)" + " VALUES ('" + MONDAY
                 + "', 'PUBLISHED', now()) RETURNING id");
         jdbc.update(
-                "UPDATE meal_plan_weeks SET days = jsonb_build_array("
+                "UPDATE meal_plans SET days = jsonb_build_array("
                         + "jsonb_build_object('date', ?::date, 'off', false, 'note', '')) WHERE id = ?",
                 MONDAY,
                 week);

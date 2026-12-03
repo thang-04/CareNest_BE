@@ -73,7 +73,7 @@ WHERE s.id = 1
   AND s.meal_photo_windows = '[]'::jsonb;
 
 -- 2. Thực đơn tuần. Bản nháp do seed tạo mà chưa ai sửa (updated_at = created_at) tới lượt tuần sau thì công bố
-UPDATE meal_plan_weeks w
+UPDATE meal_plans w
 SET status = 'PUBLISHED', published_by = w.created_by, updated_by = w.created_by,
     published_at = LEAST((w.week_start - 3 + TIME '15:30') AT TIME ZONE 'Asia/Ho_Chi_Minh', now() - INTERVAL '1 hour'),
     updated_at = LEAST((w.week_start - 3 + TIME '15:30') AT TIME ZONE 'Asia/Ho_Chi_Minh', now() - INTERVAL '1 hour')
@@ -84,7 +84,7 @@ WHERE w.status = 'DRAFT'
   AND w.updated_at = w.created_at;
 
 -- PHT dinh dưỡng (cơ sở chính) lập thứ Năm tuần trước nữa, công bố chiều thứ Sáu trước tuần ăn
-INSERT INTO meal_plan_weeks (week_start, status, published_by, published_at, created_by, updated_by, created_at,
+INSERT INTO meal_plans (week_start, status, published_by, published_at, created_by, updated_by, created_at,
                              updated_at, days)
 SELECT k.week_start, k.status,
        CASE WHEN k.status = 'PUBLISHED' THEN x.pht_main END,
@@ -102,12 +102,12 @@ ON CONFLICT (week_start) DO NOTHING;
 -- Món của tuần: sao từ bộ mẫu theo khối; chỉ điền tuần chưa có món nào (không đè tuần người dùng đã sửa)
 INSERT INTO meal_plan_items (week_id, menu_date, session, menu_block, dish_id, sort_order)
 SELECT w.id, d.day, t.session, s.menu_block, t.dish_id, t.sort_order
-FROM meal_plan_weeks w
+FROM meal_plans w
 JOIN k3_weeks k ON k.week_start = w.week_start
 JOIN k3_days d ON d.week_start = w.week_start AND d.off_note IS NULL
-JOIN menu_template_sets s ON s.name IN ('Thực đơn 4 tuần năm học 2026-2027 - Nhà trẻ',
-                                        'Thực đơn 4 tuần năm học 2026-2027 - Mẫu giáo')
-JOIN menu_template_items t ON t.set_id = s.id AND t.week_no = k.week_no
+JOIN meal_plans s ON s.kind = 'TEMPLATE'
+    AND s.name IN ('Thực đơn 4 tuần năm học 2026-2027 - Nhà trẻ', 'Thực đơn 4 tuần năm học 2026-2027 - Mẫu giáo')
+JOIN meal_plan_items t ON t.week_id = s.id AND t.week_no = k.week_no
     AND t.weekday = EXTRACT(ISODOW FROM d.day)::int
 WHERE NOT EXISTS (SELECT 1 FROM meal_plan_items i WHERE i.week_id = w.id)
 ON CONFLICT (week_id, menu_date, session, menu_block, dish_id) DO NOTHING;
@@ -234,7 +234,7 @@ SELECT s.kind, s.campus_id, s.day, f.id AS food_id, f.code AS food_code, f.stora
        END AS qty
 FROM k3_srv s
 JOIN age_groups g ON g.id = s.age_group_id
-JOIN meal_plan_weeks w ON w.week_start = s.day - (EXTRACT(ISODOW FROM s.day)::int - 1)
+JOIN meal_plans w ON w.week_start = s.day - (EXTRACT(ISODOW FROM s.day)::int - 1)
     AND (s.kind <> 'ACT' OR w.status = 'PUBLISHED')
     AND EXISTS (SELECT 1 FROM jsonb_array_elements(w.days) e
                 WHERE (e ->> 'date')::date = s.day AND NOT (e ->> 'off')::boolean)
@@ -274,11 +274,12 @@ BEGIN
     FOR c IN SELECT * FROM k3_staff ORDER BY campus_id LOOP
         FOR d IN SELECT * FROM k3_stock_days ORDER BY day LOOP
             IF d.is_receipt AND sup IS NOT NULL AND NOT EXISTS (
-                    SELECT 1 FROM stock_receipts r
-                    WHERE r.campus_id = c.campus_id AND r.received_date = d.day AND r.supplier_id = sup) THEN
-                INSERT INTO stock_receipts (campus_id, supplier_id, received_date, status, note, confirmed_by, confirmed_at,
-                                            created_by, updated_by, created_at, updated_at)
-                VALUES (c.campus_id, sup, d.day, 'CONFIRMED',
+                    SELECT 1 FROM stock_documents r
+                    WHERE r.doc_type = 'RECEIPT' AND r.campus_id = c.campus_id AND r.doc_date = d.day
+                      AND r.supplier_id = sup) THEN
+                INSERT INTO stock_documents (doc_type, campus_id, supplier_id, doc_date, status, note, confirmed_by,
+                                             confirmed_at, created_by, updated_by, created_at, updated_at)
+                VALUES ('RECEIPT', c.campus_id, sup, d.day, 'CONFIRMED',
                         CASE WHEN d.day = DATE '2026-08-31' THEN 'Nhập kho khô đầu năm học'
                              ELSE 'Nhập gạo, dầu ăn, gia vị định kỳ 2 tuần' END,
                         c.vp_id, (d.day + TIME '07:20') AT TIME ZONE 'Asia/Ho_Chi_Minh', c.vp_id, c.vp_id,
@@ -295,16 +296,16 @@ BEGIN
                 FROM (SELECT n.food_id, n.food_code, n.unit_size, n.unit_price,
                              sum(n.qty) * 1.1 - coalesce((
                                  SELECT sum(m.quantity) FROM stock_movements m
-                                 LEFT JOIN stock_receipts mr ON mr.id = m.receipt_id
+                                 LEFT JOIN stock_documents mr ON mr.id = m.receipt_id
                                  WHERE m.campus_id = c.campus_id AND m.food_id = n.food_id
-                                   AND coalesce(m.meal_date, mr.received_date) < d.day), 0) AS need
+                                   AND coalesce(m.meal_date, mr.doc_date) < d.day), 0) AS need
                       FROM k3_need n
                       WHERE n.kind = 'EXP' AND n.storage = 'DRY' AND n.campus_id = c.campus_id
                         AND n.day > LEAST(d.day + 28, plan_end) - 28 AND n.day <= LEAST(d.day + 28, plan_end)
                       GROUP BY n.food_id, n.food_code, n.unit_size, n.unit_price) t
                 WHERE t.need > 0;
                 IF NOT EXISTS (SELECT 1 FROM stock_receipt_lines l WHERE l.receipt_id = rid) THEN
-                    DELETE FROM stock_receipts WHERE id = rid;
+                    DELETE FROM stock_documents WHERE id = rid;
                 ELSE
                     INSERT INTO stock_movements (lot_id, campus_id, food_id, movement_type, quantity, receipt_id, reason,
                                                  created_by, created_at)
@@ -326,7 +327,7 @@ BEGIN
                         remaining := f.qty;
                         FOR lot IN SELECT l.id, l.expiry_date, coalesce(sum(m.quantity), 0) AS bal
                                    FROM stock_receipt_lines l
-                                   JOIN stock_receipts r ON r.id = l.receipt_id AND r.status = 'CONFIRMED'
+                                   JOIN stock_documents r ON r.id = l.receipt_id AND r.status = 'CONFIRMED'
                                        AND r.campus_id = c.campus_id
                                    LEFT JOIN stock_movements m ON m.lot_id = l.id
                                    WHERE l.food_id = f.food_id AND l.expiry_date >= d.day
@@ -362,10 +363,10 @@ DECLARE
 BEGIN
     FOR c IN SELECT * FROM k3_staff ORDER BY campus_id LOOP
         v_code := 'XT-' || to_char(today, 'YYYYMMDD') || '-' || c.campus_id || '-01';
-        IF NOT EXISTS (SELECT 1 FROM stock_disposals sd WHERE sd.code = v_code) THEN
+        IF NOT EXISTS (SELECT 1 FROM stock_documents sd WHERE sd.code = v_code) THEN
             SELECT l.id, l.food_id, r.supplier_id, coalesce(sum(m.quantity), 0) AS bal INTO lot
             FROM stock_receipt_lines l
-            JOIN stock_receipts r ON r.id = l.receipt_id AND r.status = 'CONFIRMED' AND r.campus_id = c.campus_id
+            JOIN stock_documents r ON r.id = l.receipt_id AND r.status = 'CONFIRMED' AND r.campus_id = c.campus_id
             LEFT JOIN stock_movements m ON m.lot_id = l.id
             WHERE l.expiry_date >= today
             GROUP BY l.id, l.food_id, r.supplier_id
@@ -374,8 +375,9 @@ BEGIN
             LIMIT 1;
             IF FOUND THEN
                 qty := LEAST(lot.bal, GREATEST(round(lot.bal * 0.1, 2), 0.01));
-                INSERT INTO stock_disposals (code, campus_id, kind, supplier_id, disposal_date, reason, created_by, created_at)
-                VALUES (v_code, c.campus_id, 'SUPPLIER_RETURN', lot.supplier_id, today, 'Giao thừa so với đơn đặt',
+                INSERT INTO stock_documents (code, campus_id, doc_type, supplier_id, doc_date, status, reason, created_by,
+                                             created_at)
+                VALUES (v_code, c.campus_id, 'SUPPLIER_RETURN', lot.supplier_id, today, 'CONFIRMED', 'Giao thừa so với đơn đặt',
                         c.vp_id, now())
                 RETURNING id INTO did;
                 INSERT INTO stock_movements (lot_id, campus_id, food_id, movement_type, quantity, disposal_id, reason,
@@ -386,10 +388,10 @@ BEGIN
         END IF;
 
         v_code := 'XH-' || to_char(today, 'YYYYMMDD') || '-' || c.campus_id || '-01';
-        IF NOT EXISTS (SELECT 1 FROM stock_disposals sd WHERE sd.code = v_code) THEN
+        IF NOT EXISTS (SELECT 1 FROM stock_documents sd WHERE sd.code = v_code) THEN
             SELECT l.id, l.food_id, coalesce(sum(m.quantity), 0) AS bal INTO lot
             FROM stock_receipt_lines l
-            JOIN stock_receipts r ON r.id = l.receipt_id AND r.status = 'CONFIRMED' AND r.campus_id = c.campus_id
+            JOIN stock_documents r ON r.id = l.receipt_id AND r.status = 'CONFIRMED' AND r.campus_id = c.campus_id
             LEFT JOIN stock_movements m ON m.lot_id = l.id
             WHERE l.expiry_date < today
             GROUP BY l.id, l.food_id
@@ -397,8 +399,9 @@ BEGIN
             ORDER BY l.expiry_date, l.id
             LIMIT 1;
             IF FOUND THEN
-                INSERT INTO stock_disposals (code, campus_id, kind, supplier_id, disposal_date, reason, created_by, created_at)
-                VALUES (v_code, c.campus_id, 'WRITE_OFF', NULL, today, 'Hết hạn sử dụng', c.vp_id, now())
+                INSERT INTO stock_documents (code, campus_id, doc_type, supplier_id, doc_date, status, reason, created_by,
+                                             created_at)
+                VALUES (v_code, c.campus_id, 'WRITE_OFF', NULL, today, 'CONFIRMED', 'Hết hạn sử dụng', c.vp_id, now())
                 RETURNING id INTO did;
                 INSERT INTO stock_movements (lot_id, campus_id, food_id, movement_type, quantity, disposal_id, reason,
                                              created_by, created_at)
@@ -409,8 +412,9 @@ BEGIN
 END $$;
 
 -- Phiếu nháp kỳ nhập tới của cơ sở chính (PHT lập trước, chờ hàng về mới xác nhận)
-INSERT INTO stock_receipts (campus_id, supplier_id, received_date, status, note, created_by, updated_by, created_at, updated_at)
-SELECT st.campus_id, s.id, nx.day, 'DRAFT', 'Hàng khô kỳ tới, chờ nhà cung cấp báo giá và giao hàng', st.vp_id, st.vp_id,
+INSERT INTO stock_documents (doc_type, campus_id, supplier_id, doc_date, status, note, created_by, updated_by, created_at,
+                             updated_at)
+SELECT 'RECEIPT', st.campus_id, s.id, nx.day, 'DRAFT', 'Hàng khô kỳ tới, chờ nhà cung cấp báo giá và giao hàng', st.vp_id, st.vp_id,
        LEAST((x.today + TIME '14:30') AT TIME ZONE 'Asia/Ho_Chi_Minh', now()),
        LEAST((x.today + TIME '14:30') AT TIME ZONE 'Asia/Ho_Chi_Minh', now())
 FROM k3_ctx x
@@ -419,26 +423,27 @@ JOIN suppliers s ON s.name = 'Công ty TNHH Lương thực Bình Giang'
 CROSS JOIN LATERAL (SELECT min(g::date) AS day
                     FROM generate_series(DATE '2026-09-18', x.today + 14, INTERVAL '14 days') AS g
                     WHERE g::date > x.today) nx
-WHERE NOT EXISTS (SELECT 1 FROM stock_receipts r
-                  WHERE r.campus_id = st.campus_id AND r.received_date = nx.day AND r.supplier_id = s.id);
+WHERE NOT EXISTS (SELECT 1 FROM stock_documents r
+                  WHERE r.doc_type = 'RECEIPT' AND r.campus_id = st.campus_id AND r.doc_date = nx.day
+                    AND r.supplier_id = s.id);
 
 INSERT INTO stock_receipt_lines (receipt_id, food_id, lot_no, expiry_date, quantity, unit_price)
 SELECT r.id, n.food_id,
-       'L' || to_char(r.received_date, 'YYMMDD') || '-' || right(st.code, 1) || '-' || substr(n.food_code, 4),
-       r.received_date + CASE WHEN n.food_code = 'VDD6010' THEN 365
+       'L' || to_char(r.doc_date, 'YYMMDD') || '-' || right(st.code, 1) || '-' || substr(n.food_code, 4),
+       r.doc_date + CASE WHEN n.food_code = 'VDD6010' THEN 365
                               WHEN n.food_code IN ('VDD12014', 'VDD13005', 'VDD13017') THEN 540
                               ELSE 180 END,
        ceil(sum(n.qty) * 1.1 / n.unit_size) * n.unit_size, n.unit_price
-FROM stock_receipts r
+FROM stock_documents r
 JOIN k3_staff st ON st.campus_id = r.campus_id AND st.is_main
 JOIN suppliers s ON s.id = r.supplier_id AND s.name = 'Công ty TNHH Lương thực Bình Giang'
 CROSS JOIN k3_ctx x
 JOIN k3_need n ON n.kind = 'EXP' AND n.storage = 'DRY' AND n.campus_id = r.campus_id
     AND n.day > x.today AND n.day <= x.today + 14
 WHERE r.status = 'DRAFT'
-  AND r.received_date > x.today
+  AND r.doc_date > x.today
   AND NOT EXISTS (SELECT 1 FROM stock_receipt_lines l WHERE l.receipt_id = r.id)
-GROUP BY r.id, r.received_date, st.code, n.food_id, n.food_code, n.unit_size, n.unit_price
+GROUP BY r.id, r.doc_date, st.code, n.food_id, n.food_code, n.unit_size, n.unit_price
 HAVING sum(n.qty) > 0;
 
 -- 6. Dự trù hàng tươi theo tuần (NUT-07): PHT cơ sở lập chiều thứ Năm tuần trước, có cả tuần sau
@@ -535,7 +540,7 @@ SELECT cd.campus_id, cd.day, i.session, st.code, st.is_main, st.vp_id, st.kitche
             + (abs(hashtext('sp:' || st.code || cd.day::text || i.session)) % 10) * INTERVAL '1 minute') AS sampled_local
 FROM k3_count_days cd
 JOIN k3_staff st ON st.campus_id = cd.campus_id
-JOIN meal_plan_weeks w ON w.week_start = cd.day - (EXTRACT(ISODOW FROM cd.day)::int - 1) AND w.status = 'PUBLISHED'
+JOIN meal_plans w ON w.week_start = cd.day - (EXTRACT(ISODOW FROM cd.day)::int - 1) AND w.status = 'PUBLISHED'
 JOIN meal_plan_items i ON i.week_id = w.id AND i.menu_date = cd.day
 -- Bữa sáng chỉ nhà trẻ ăn; cơ sở có lớp ăn bữa đó mới lưu mẫu
 WHERE EXISTS (SELECT 1 FROM k3_class_day c WHERE c.campus_id = cd.campus_id AND c.day = cd.day
@@ -598,10 +603,10 @@ WHERE s.sampled_at <= now()
 WITH target AS (
     SELECT w.id AS week_id, i.menu_date, i.dish_id AS new_dish
     FROM k3_ctx x
-    JOIN meal_plan_weeks w ON w.week_start = x.this_monday - 7 AND w.status = 'PUBLISHED'
+    JOIN meal_plans w ON w.week_start = x.this_monday - 7 AND w.status = 'PUBLISHED'
     JOIN meal_plan_items i ON i.week_id = w.id AND i.menu_block = 'KINDERGARTEN' AND i.session = 'LUNCH'
     JOIN dishes d ON d.id = i.dish_id AND d.dish_type = 'MAIN'
-    WHERE NOT EXISTS (SELECT 1 FROM meal_plan_day_revisions r WHERE r.week_id = w.id)
+    WHERE NOT EXISTS (SELECT 1 FROM audit_events r WHERE r.entity_type = 'MEAL_PLAN_DAY' AND r.entity_id = w.id)
     ORDER BY i.menu_date, i.sort_order
     LIMIT 1),
 old_dish AS (
@@ -616,18 +621,22 @@ day_items AS (
     FROM target t
     JOIN meal_plan_items i ON i.week_id = t.week_id AND i.menu_date = t.menu_date
     JOIN dishes d ON d.id = i.dish_id)
-INSERT INTO meal_plan_day_revisions (week_id, menu_date, before_items, after_items, reason, changed_by, changed_at)
-SELECT t.week_id, t.menu_date,
+INSERT INTO audit_events (entity_type, entity_id, action, reason, changes, actor_id, at)
+SELECT 'MEAL_PLAN_DAY', t.week_id, 'AMENDED',
+       'Nhà cung cấp báo hết nguyên liệu món mặn, đổi sang món mặn khác cùng nhóm',
+       jsonb_build_object(
+           'menuDate', t.menu_date, 'beforeNote', '', 'afterNote', '', 'issues', '[]'::jsonb,
+           'beforeItems',
        (SELECT jsonb_agg(jsonb_build_object('session', di.session, 'block', di.menu_block,
                                             'dishId', CASE WHEN di.swapped THEN o.id ELSE di.dish_id END,
                                             'dishName', CASE WHEN di.swapped THEN o.name ELSE di.name END)
                          ORDER BY di.menu_block, di.session, di.sort_order)
         FROM day_items di),
+           'afterItems',
        (SELECT jsonb_agg(jsonb_build_object('session', di.session, 'block', di.menu_block,
                                             'dishId', di.dish_id, 'dishName', di.name)
                          ORDER BY di.menu_block, di.session, di.sort_order)
-        FROM day_items di),
-       'Nhà cung cấp báo hết nguyên liệu món mặn, đổi sang món mặn khác cùng nhóm',
+        FROM day_items di)),
        coalesce(x.pht_main, x.principal_id),
        ((t.menu_date - 1) + TIME '14:00') AT TIME ZONE 'Asia/Ho_Chi_Minh'
 FROM target t
@@ -641,25 +650,29 @@ DROP TABLE k3_sample_state;
 INSERT INTO day_balances (balance_date, round, rounding_step, row_version, saved_by, saved_at)
 SELECT DISTINCT i.menu_date, 1, NULL::numeric, 0, x.pht_main, now() - INTERVAL '1 hour'
 FROM meal_plan_items i
-JOIN meal_plan_weeks w ON w.id = i.week_id
+JOIN meal_plans w ON w.id = i.week_id
 CROSS JOIN k3_ctx x
 WHERE i.menu_date > x.today
 ON CONFLICT (balance_date, round) DO NOTHING;
 
-INSERT INTO day_balance_counts (day_balance_id, campus_id, age_group_id, children)
-SELECT b.id, c.campus_id, c.age_group_id, c.enrolled
-FROM day_balances b
-JOIN k3_fc_counts c ON c.week_start = b.balance_date - (EXTRACT(ISODOW FROM b.balance_date)::int - 1)
-WHERE b.round = 1
-  AND NOT EXISTS (SELECT 1 FROM day_balance_counts x WHERE x.day_balance_id = b.id)
-ON CONFLICT DO NOTHING;
+UPDATE day_balances b
+SET counts = x.counts
+FROM (SELECT b2.id,
+             jsonb_agg(jsonb_build_object('campusId', c.campus_id, 'ageGroupId', c.age_group_id, 'children', c.enrolled)
+                       ORDER BY c.campus_id, c.age_group_id) AS counts
+      FROM day_balances b2
+      JOIN k3_fc_counts c ON c.week_start = b2.balance_date - (EXTRACT(ISODOW FROM b2.balance_date)::int - 1)
+      WHERE b2.round = 1
+      GROUP BY b2.id) x
+WHERE b.id = x.id
+  AND b.counts = '[]'::jsonb;
 
 INSERT INTO day_balance_lines (day_balance_id, age_group_id, session, dish_id, food_id, base_grams, grams, waste_pct,
                                unit_price, purchase_unit, purchase_unit_size)
 SELECT b.id, di.age_group_id, i.session, i.dish_id, di.food_id, di.grams_per_child, di.grams_per_child, f.waste_pct,
        f.unit_price, f.purchase_unit, f.purchase_unit_size
 FROM day_balances b
-JOIN meal_plan_weeks w ON w.week_start = b.balance_date - (EXTRACT(ISODOW FROM b.balance_date)::int - 1)
+JOIN meal_plans w ON w.week_start = b.balance_date - (EXTRACT(ISODOW FROM b.balance_date)::int - 1)
 JOIN meal_plan_items i ON i.week_id = w.id AND i.menu_date = b.balance_date
 JOIN age_groups g ON i.menu_block = CASE WHEN g.age_to_months <= 36 THEN 'NURSERY' ELSE 'KINDERGARTEN' END
 JOIN dish_ingredients di ON di.dish_id = i.dish_id AND di.age_group_id = g.id

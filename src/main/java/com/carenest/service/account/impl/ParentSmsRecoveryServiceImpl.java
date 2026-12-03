@@ -35,7 +35,7 @@ public class ParentSmsRecoveryServiceImpl implements ParentSmsRecoveryService {
         accounts.findByUsername(phone)
                 .filter(account -> account.isActive() && account.getPrimaryRole() == CareNestRole.PARENT)
                 .filter(account -> activationCodes
-                        .findById(account.getId())
+                        .findByUserId(account.getId())
                         .filter(code -> code.getActivatedAt() == null)
                         .isEmpty())
                 .ifPresent(account -> {

@@ -399,17 +399,20 @@ WHERE NOT EXISTS (SELECT 1 FROM permission_grants p WHERE p.user_id = u.id AND p
 -- AUTH-20: chỉ mã sửa theo mảng mới có phạm vi cả trường; sửa dòng seed cũ đã ghi SCHOOL cho mã khác
 UPDATE permission_grants SET scope = 'CAMPUS'
 WHERE effect = 'GRANT' AND scope = 'SCHOOL' AND permission_code IN ('NUTRITION_MANAGE', 'MENU_MANAGE');
-UPDATE permission_change_log SET after_scope = 'CAMPUS'
-WHERE after_state = 'GRANT' AND after_scope = 'SCHOOL' AND permission_code IN ('NUTRITION_MANAGE', 'MENU_MANAGE');
+UPDATE audit_events SET changes = jsonb_set(changes, '{afterScope}', '"CAMPUS"')
+WHERE entity_type = 'PERMISSION' AND changes ->> 'afterState' = 'GRANT' AND changes ->> 'afterScope' = 'SCHOOL'
+  AND action IN ('NUTRITION_MANAGE', 'MENU_MANAGE');
 
 -- Lịch sử đổi quyền tương ứng (màn lịch sử phân quyền): trước đó kế thừa vai trò
-INSERT INTO permission_change_log (batch_id, actor_user_id, target_user_id, permission_code, before_state, after_state,
-                                   after_scope, reason, changed_at)
-SELECT md5('perm:' || p.user_id || ':' || p.permission_code)::uuid, p.granted_by, p.user_id, p.permission_code, 'INHERIT',
-       p.effect, p.scope, p.reason, TIMESTAMPTZ '2026-09-10 14:00+07'
+INSERT INTO audit_events (entity_type, entity_id, action, reason, changes, actor_id, at)
+SELECT 'PERMISSION', p.user_id, p.permission_code, p.reason,
+       jsonb_build_object('batchId', md5('perm:' || p.user_id || ':' || p.permission_code)::uuid,
+                          'beforeState', 'INHERIT', 'afterState', p.effect, 'afterScope', p.scope),
+       p.granted_by, TIMESTAMPTZ '2026-09-10 14:00+07'
 FROM permission_grants p
 WHERE p.user_id IS NOT NULL
-  AND NOT EXISTS (SELECT 1 FROM permission_change_log l WHERE l.target_user_id = p.user_id AND l.permission_code = p.permission_code);
+  AND NOT EXISTS (SELECT 1 FROM audit_events l
+                  WHERE l.entity_type = 'PERMISSION' AND l.entity_id = p.user_id AND l.action = p.permission_code);
 
 INSERT INTO children (code, full_name, date_of_birth, gender, status, intake_campus_id, enrolled_on, left_on, left_reason)
 SELECT v.code, v.full_name, v.dob::date, v.gender, v.status, c.id, v.enrolled_on::date, v.left_on::date, v.left_reason

@@ -127,9 +127,11 @@ class DevBoardingFileSeeder implements ApplicationRunner {
 
     /** Chữ ký mặc định của PHT; chưa có thì vẽ một chữ ký mẫu rồi lưu. Trả nội dung ảnh để ký biên bản. */
     private byte[] ensureSignature(Staff staff) {
-        // Bảng chữ ký thuộc module tài khoản: đọc/ghi bằng SQL để không phụ thuộc repository của module khác
+        // Chữ ký thuộc module tài khoản (jsonb user_accounts.signatures): đọc/ghi bằng SQL để không phụ thuộc
+        // repository của module khác
         List<String> keys = jdbc.queryForList(
-                "SELECT storage_key FROM user_signatures WHERE user_id = ? ORDER BY is_default DESC, id LIMIT 1",
+                "SELECT s ->> 'storageKey' FROM user_accounts u, jsonb_array_elements(u.signatures) s WHERE u.id = ?"
+                        + " ORDER BY (s ->> 'defaultSignature')::boolean DESC, (s ->> 'id')::bigint LIMIT 1",
                 String.class,
                 staff.vpId());
         if (!keys.isEmpty()) {
@@ -138,12 +140,14 @@ class DevBoardingFileSeeder implements ApplicationRunner {
         byte[] content = drawSignature(staff.vpName());
         FileStorage.StoredFile stored = storage.store(FileCategory.USER_SIGNATURE, staff.vpId(), content);
         jdbc.update(
-                "INSERT INTO user_signatures (user_id, storage_key, content_type, size_bytes, is_default) "
-                        + "VALUES (?, ?, ?, ?, TRUE)",
-                staff.vpId(),
+                "UPDATE user_accounts SET signatures = jsonb_build_array(jsonb_build_object('id', 1,"
+                        + " 'storageKey', CAST(? AS text), 'contentType', CAST(? AS text), 'sizeBytes', CAST(? AS int),"
+                        + " 'defaultSignature', TRUE, 'createdAt',"
+                        + " to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"'))) WHERE id = ?",
                 stored.key(),
                 stored.contentType(),
-                content.length);
+                content.length,
+                staff.vpId());
         return content;
     }
 

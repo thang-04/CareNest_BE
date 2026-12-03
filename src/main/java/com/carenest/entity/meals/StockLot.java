@@ -22,20 +22,20 @@ import org.hibernate.annotations.SQLRestriction;
 @Entity
 @Immutable
 @Table(name = "stock_receipt_lines")
-@SQLRestriction("receipt_id IN (SELECT r.id FROM stock_receipts r WHERE r.status <> 'DRAFT')")
+@SQLRestriction("receipt_id IN (SELECT r.id FROM stock_documents r WHERE r.status <> 'DRAFT')")
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class StockLot {
 
     @Id
     private Long id;
 
-    @Formula("(SELECT r.campus_id FROM stock_receipts r WHERE r.id = receipt_id)")
+    @Formula("(SELECT r.campus_id FROM stock_documents r WHERE r.id = receipt_id)")
     private Long campusId;
 
     @Column(name = "food_id", nullable = false)
     private Long foodId;
 
-    @Formula("(SELECT r.supplier_id FROM stock_receipts r WHERE r.id = receipt_id)")
+    @Formula("(SELECT r.supplier_id FROM stock_documents r WHERE r.id = receipt_id)")
     private Long supplierId;
 
     @Column(name = "lot_no", nullable = false, length = 50)
@@ -50,6 +50,6 @@ public class StockLot {
     @Column(name = "unit_price", nullable = false, precision = 12, scale = 2)
     private BigDecimal unitPrice;
 
-    @Formula("(SELECT r.received_date FROM stock_receipts r WHERE r.id = receipt_id)")
+    @Formula("(SELECT r.doc_date FROM stock_documents r WHERE r.id = receipt_id)")
     private LocalDate receivedDate;
 }

@@ -58,15 +58,16 @@ SET supplier_id = (SELECT p.supplier_id FROM food_prices p
 WHERE l.supplier_id IS NULL;
 
 -- 5. Lịch sử thực phẩm: mỗi thực phẩm có dòng tạo ban đầu (giá, nhà cung cấp lấy từ food_prices khi đọc lịch sử)
-INSERT INTO food_history (food_id, user_id, changed_at, action)
-SELECT f.id,
+INSERT INTO audit_events (entity_type, entity_id, actor_id, at, action)
+SELECT 'FOOD', f.id,
        (SELECT a.user_id FROM staff_assignments a JOIN campuses c ON c.id = a.campus_id
         WHERE a.staff_role = 'VICE_PRINCIPAL' AND c.is_main AND (a.valid_to IS NULL OR a.valid_to >= CURRENT_DATE)
         ORDER BY a.id LIMIT 1),
        TIMESTAMPTZ '2026-08-20 14:00+07', 'CREATED'
 FROM foods f
 WHERE f.code LIKE 'VDD%'
-  AND NOT EXISTS (SELECT 1 FROM food_history h WHERE h.food_id = f.id AND h.action = 'CREATED');
+  AND NOT EXISTS (SELECT 1 FROM audit_events h
+                  WHERE h.entity_type = 'FOOD' AND h.entity_id = f.id AND h.action = 'CREATED');
 
 DROP TABLE k14_food_supplier;
 

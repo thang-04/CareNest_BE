@@ -45,7 +45,7 @@ class UserPermissionOverrideYearIntegrationTest {
 
     @BeforeEach
     void setUp() {
-        jdbc.update("DELETE FROM permission_change_log");
+        jdbc.update("DELETE FROM audit_events WHERE entity_type = 'PERMISSION'");
         jdbc.update("DELETE FROM permission_grants WHERE user_id IS NOT NULL");
         jdbc.update("DELETE FROM school_years");
         userId = insert("INSERT INTO user_accounts (keycloak_user_id, username, full_name) " + "VALUES ('yr-"
@@ -83,8 +83,9 @@ class UserPermissionOverrideYearIntegrationTest {
                 .extracting(UserPermissionOverride::getPermissionCode)
                 .containsExactly("STOCK_MANAGE");
         Integer logs = jdbc.queryForObject(
-                "SELECT count(*) FROM permission_change_log WHERE target_user_id = ? AND permission_code = 'MENU_MANAGE' "
-                        + "AND before_state = 'GRANT' AND after_state = 'INHERIT' AND actor_user_id = ? "
+                "SELECT count(*) FROM audit_events WHERE entity_type = 'PERMISSION' AND entity_id = ? "
+                        + "AND action = 'MENU_MANAGE' AND changes ->> 'beforeState' = 'GRANT' "
+                        + "AND changes ->> 'afterState' = 'INHERIT' AND actor_id = ? "
                         + "AND reason = 'Hết hạn cùng năm học T-25'",
                 Integer.class,
                 userId,

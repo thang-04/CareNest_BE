@@ -948,7 +948,7 @@ class FreshGoodsIntegrationTest {
     private BigDecimal stockBalance(long foodId) {
         return jdbc.queryForObject(
                 "SELECT COALESCE(SUM(m.quantity), 0) FROM stock_movements m JOIN stock_receipt_lines l ON l.id = m.lot_id"
-                        + " JOIN stock_receipts r ON r.id = l.receipt_id WHERE r.campus_id = ? AND l.food_id = ?",
+                        + " JOIN stock_documents r ON r.id = l.receipt_id WHERE r.campus_id = ? AND l.food_id = ?",
                 BigDecimal.class,
                 campus,
                 foodId);
@@ -1147,7 +1147,7 @@ class FreshGoodsIntegrationTest {
 
     private void setOff(LocalDate date) {
         jdbc.update(
-                "UPDATE meal_plan_weeks w SET days = (SELECT jsonb_agg(CASE WHEN (e ->> 'date')::date = ?"
+                "UPDATE meal_plans w SET days = (SELECT jsonb_agg(CASE WHEN (e ->> 'date')::date = ?"
                         + " THEN jsonb_set(e, '{off}', 'true') ELSE e END) FROM jsonb_array_elements(w.days) e)"
                         + " WHERE w.days @> jsonb_build_array(jsonb_build_object('date', ?::text))",
                 date,
@@ -1172,12 +1172,12 @@ class FreshGoodsIntegrationTest {
 
     /** Thứ Hai–Sáu: bữa trưa khối mẫu giáo gồm cơm, thịt rim, rau xào. */
     private void week(LocalDate start, String status, long... dishes) {
-        long week = insertId("INSERT INTO meal_plan_weeks (week_start, status, published_at) VALUES ('" + start + "', '"
+        long week = insertId("INSERT INTO meal_plans (week_start, status, published_at) VALUES ('" + start + "', '"
                 + status + "', " + ("PUBLISHED".equals(status) ? "now()" : "NULL") + ") RETURNING id");
         for (int i = 0; i < 5; i++) {
             LocalDate day = start.plusDays(i);
             jdbc.update(
-                    "UPDATE meal_plan_weeks SET days = days || jsonb_build_array("
+                    "UPDATE meal_plans SET days = days || jsonb_build_array("
                             + "jsonb_build_object('date', ?::date, 'off', false, 'note', '')) WHERE id = ?",
                     day,
                     week);

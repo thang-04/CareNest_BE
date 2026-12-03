@@ -23,12 +23,17 @@ class AuthSchemaIntegrationTest {
     JdbcTemplate jdbc;
 
     @Test
-    @DisplayName("AUTH-07: schema hiện tại chỉ còn password_tokens và otp_send_limits, không còn tên web_auth")
-    void keepsOnlyRenamedRecoveryStateTables() {
-        assertThat(table("password_tokens")).isTrue();
-        assertThat(table("otp_send_limits")).isTrue();
-        for (String old : java.util.List.of("web_auth_sessions", "web_auth_challenges", "web_auth_rate_limits"))
-            assertThat(table(old)).isFalse();
+    @DisplayName("AUTH-07: trạng thái xác thực chỉ còn ở auth_tokens, không còn bảng cũ hay tên web_auth")
+    void keepsOnlyAuthTokensTable() {
+        assertThat(table("auth_tokens")).isTrue();
+        for (String old : java.util.List.of(
+                "web_auth_sessions",
+                "web_auth_challenges",
+                "web_auth_rate_limits",
+                "password_tokens",
+                "otp_send_limits",
+                "parent_activation_codes",
+                "revoked_web_sessions")) assertThat(table(old)).isFalse();
         assertThat(jdbc.queryForObject(
                         "select count(*) from pg_indexes where schemaname='public' and indexname like '%web_auth%'",
                         Long.class))
@@ -42,7 +47,7 @@ class AuthSchemaIntegrationTest {
 
     @Test
     @DisplayName(
-            "AUTH-07: V5 xóa bảng phiên, V6 đổi tên bảng; dữ liệu tài khoản, token mật khẩu, giới hạn OTP giữ nguyên")
+            "AUTH-07: V5 xóa bảng phiên, V6 đổi tên, auth_tokens gộp lại; tài khoản, token mật khẩu, giới hạn OTP giữ nguyên")
     void upgradeFromV4PreservesRecoveryStateAndAccounts() {
         String schema = "v5_upgrade_check";
         var flyway = org.flywaydb.core.Flyway.configure()
@@ -85,9 +90,15 @@ class AuthSchemaIntegrationTest {
                 .isZero();
         assertThat(jdbc.queryForObject("select count(*) from " + schema + ".user_accounts", Long.class))
                 .isEqualTo(1);
-        assertThat(jdbc.queryForObject("select lookup_hash from " + schema + ".password_tokens", String.class))
+        assertThat(jdbc.queryForObject(
+                        "select lookup_hash from " + schema + ".auth_tokens where kind='PASSWORD' and token_key=?",
+                        String.class,
+                        "b".repeat(64)))
                 .isEqualTo("c".repeat(64));
-        assertThat(jdbc.queryForObject("select used from " + schema + ".otp_send_limits", Integer.class))
+        assertThat(jdbc.queryForObject(
+                        "select attempts from " + schema + ".auth_tokens where kind='OTP_LIMIT' and token_key=?",
+                        Integer.class,
+                        "e".repeat(64)))
                 .isEqualTo(2);
         jdbc.execute("drop schema " + schema + " cascade");
     }
@@ -103,28 +114,57 @@ class AuthSchemaIntegrationTest {
     @Test
     void recoveryDecoyCanExistWithoutAccountButPasswordCapabilityCannot() {
         assertThatNoException().isThrownBy(() -> jdbc.update("""
-            insert into password_tokens(token_hash,purpose,lookup_hash,otp_hmac,created_at,expires_at,resend_available_at,attempts)
-            values (?, 'OTP', ?, ?, now(), now()+interval '5 minutes', now()+interval '60 seconds', 0)
+            insert into auth_tokens(token_key,kind,purpose,lookup_hash,secret_hash,created_at,expires_at,resend_available_at,attempts)
+            values (?, 'PASSWORD', 'OTP', ?, ?, now(), now()+interval '5 minutes', now()+interval '60 seconds', 0)
             """, "a".repeat(64), "b".repeat(64), "c".repeat(64)));
         assertThatThrownBy(() -> jdbc.update("""
-            insert into password_tokens(token_hash,purpose,created_at,expires_at,attempts)
-            values (?, 'RESET', now(), now()+interval '10 minutes', 0)
+            insert into auth_tokens(token_key,kind,purpose,created_at,expires_at,attempts)
+            values (?, 'PASSWORD', 'RESET', now(), now()+interval '10 minutes', 0)
             """, "d".repeat(64)))
                 .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
-        jdbc.update("delete from password_tokens");
+        jdbc.update("delete from auth_tokens where kind='PASSWORD'");
     }
 
     @Test
     void rateLimitClaimIsAtomicAndNeverExceedsItsBudget() {
         assertThatNoException().isThrownBy(() -> {
             for (int index = 0; index < 8; index++) jdbc.update("""
-                insert into otp_send_limits(bucket_hash,used,expires_at) values (?,1,now()+interval '1 minute')
-                on conflict(bucket_hash) do update set used=otp_send_limits.used+1 where otp_send_limits.used<5
+                insert into auth_tokens(token_key,kind,attempts,expires_at) values (?,'OTP_LIMIT',1,now()+interval '1 minute')
+                on conflict(token_key) do update set attempts=auth_tokens.attempts+1
+                where auth_tokens.kind='OTP_LIMIT' and auth_tokens.attempts<5
                 """, "e".repeat(64));
             assertThat(jdbc.queryForObject(
-                            "select used from otp_send_limits where bucket_hash=?", Integer.class, "e".repeat(64)))
+                            "select attempts from auth_tokens where kind='OTP_LIMIT' and token_key=?",
+                            Integer.class,
+                            "e".repeat(64)))
                     .isEqualTo(5);
         });
-        jdbc.update("delete from otp_send_limits");
+        jdbc.update("delete from auth_tokens where kind='OTP_LIMIT'");
+    }
+
+    @Test
+    @DisplayName("AUTH-18/AUTH-28: mã kích hoạt khóa theo id tài khoản; phiên thu hồi phải có lý do hợp lệ")
+    void activationAndRevokedSessionRowsAreConstrained() {
+        Long userId = jdbc.queryForObject(
+                "insert into user_accounts(keycloak_user_id,username,full_name) values ('kc-act','act.user','Demo')"
+                        + " returning id",
+                Long.class);
+        assertThatNoException().isThrownBy(() -> jdbc.update("""
+            insert into auth_tokens(token_key,kind,user_id,secret_hash,sent_at,expires_at)
+            values (?, 'ACTIVATION', ?, ?, now(), now()+interval '72 hours')
+            """, userId.toString(), userId, "a".repeat(64)));
+        assertThatThrownBy(() -> jdbc.update("""
+            insert into auth_tokens(token_key,kind,user_id,secret_hash,sent_at,expires_at)
+            values ('other', 'ACTIVATION', ?, ?, now(), now()+interval '72 hours')
+            """, userId, "a".repeat(64)))
+                .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> jdbc.update("""
+            insert into auth_tokens(token_key,kind,purpose,keycloak_user_id,expires_at)
+            values ('sid-1', 'REVOKED_SESSION', 'OTHER', 'kc-act', now()+interval '5 minutes')
+            """))
+                .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
+        jdbc.update("delete from user_accounts where id=?", userId);
+        assertThat(jdbc.queryForObject("select count(*) from auth_tokens where user_id=?", Long.class, userId))
+                .isZero();
     }
 }

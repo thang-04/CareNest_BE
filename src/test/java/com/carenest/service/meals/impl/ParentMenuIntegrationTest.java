@@ -315,8 +315,7 @@ class ParentMenuIntegrationTest {
                 year,
                 MONDAY.plusDays(2),
                 MONDAY.plusDays(2));
-        jdbc.update(
-                "UPDATE meal_plan_weeks SET days = jsonb_set(days, '{3,off}', 'true') WHERE week_start = ?", MONDAY);
+        jdbc.update("UPDATE meal_plans SET days = jsonb_set(days, '{3,off}', 'true') WHERE week_start = ?", MONDAY);
         photo(campusA, MONDAY.plusDays(2), "LUNCH");
 
         List<ParentMenuDay> days =
@@ -424,8 +423,7 @@ class ParentMenuIntegrationTest {
                 year,
                 MONDAY.plusDays(2),
                 MONDAY.plusDays(2));
-        jdbc.update(
-                "UPDATE meal_plan_weeks SET days = jsonb_set(days, '{3,off}', 'true') WHERE week_start = ?", MONDAY);
+        jdbc.update("UPDATE meal_plans SET days = jsonb_set(days, '{3,off}', 'true') WHERE week_start = ?", MONDAY);
         jdbc.update("UPDATE enrollments SET valid_from = ? WHERE child_id = ?", MONDAY, child);
 
         assertPhotoNotFound(storedPhoto(campusB, MONDAY, "LUNCH"));
@@ -563,11 +561,11 @@ class ParentMenuIntegrationTest {
     }
 
     private long week(LocalDate monday, String status) {
-        long week = insertId("INSERT INTO meal_plan_weeks (week_start, status, published_at) VALUES ('" + monday
-                + "', '" + status + "', " + ("PUBLISHED".equals(status) ? "now()" : "NULL") + ") RETURNING id");
+        long week = insertId("INSERT INTO meal_plans (week_start, status, published_at) VALUES ('" + monday + "', '"
+                + status + "', " + ("PUBLISHED".equals(status) ? "now()" : "NULL") + ") RETURNING id");
         for (int i = 0; i < 5; i++) {
             jdbc.update(
-                    "UPDATE meal_plan_weeks SET days = days || jsonb_build_array("
+                    "UPDATE meal_plans SET days = days || jsonb_build_array("
                             + "jsonb_build_object('date', ?::date, 'off', false, 'note', '')) WHERE id = ?",
                     monday.plusDays(i),
                     week);

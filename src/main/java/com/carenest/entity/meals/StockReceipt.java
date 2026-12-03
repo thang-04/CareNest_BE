@@ -22,13 +22,18 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.annotations.SQLRestriction;
 import org.hibernate.annotations.UpdateTimestamp;
 import org.hibernate.type.SqlTypes;
 
-/** Phiếu nhập kho khô của một điểm trường (NUT-11): nháp sửa được, xác nhận tạo lô, hủy bằng bút toán đảo. */
+/**
+ * Phiếu nhập kho khô của một điểm trường (NUT-11): nháp sửa được, xác nhận tạo lô, hủy bằng bút toán đảo. Lưu ở
+ * {@code stock_documents} loại {@code RECEIPT}.
+ */
 @Getter
 @Entity
-@Table(name = "stock_receipts")
+@Table(name = "stock_documents")
+@SQLRestriction("doc_type = 'RECEIPT'")
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class StockReceipt {
 
@@ -42,7 +47,11 @@ public class StockReceipt {
     @Column(name = "supplier_id", nullable = false)
     private Long supplierId;
 
-    @Column(name = "received_date", nullable = false)
+    /** Chứng từ nhập dùng chung bảng với phiếu xuất ({@link StockDisposal}). */
+    @Column(name = "doc_type", nullable = false, updatable = false, length = 20)
+    private String docType = "RECEIPT";
+
+    @Column(name = "doc_date", nullable = false)
     private LocalDate receivedDate;
 
     @Enumerated(EnumType.STRING)
