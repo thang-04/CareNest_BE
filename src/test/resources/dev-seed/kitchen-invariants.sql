@@ -19,7 +19,7 @@ recomputed AS (
           JOIN classrooms cl ON cl.id = l.classroom_id
           WHERE mc.status = 'CONFIRMED' GROUP BY 1, 2, 3, 4) p
     JOIN age_groups g ON g.id = p.age_group_id
-    JOIN meal_plan_weeks w ON w.week_start = p.date - (EXTRACT(ISODOW FROM p.date)::int - 1) AND w.status = 'PUBLISHED'
+    JOIN meal_plans w ON w.week_start = p.date - (EXTRACT(ISODOW FROM p.date)::int - 1) AND w.status = 'PUBLISHED'
     JOIN meal_plan_items i ON i.week_id = w.id AND i.menu_date = p.date AND i.session = p.session
         AND i.menu_block = CASE WHEN g.age_to_months <= 36 THEN 'NURSERY' ELSE 'KINDERGARTEN' END
     JOIN dish_ingredients di ON di.dish_id = i.dish_id AND di.age_group_id = p.age_group_id
@@ -49,16 +49,17 @@ WHERE m.movement_type = 'DEDUCT' AND (r.status <> 'CONFIRMED' OR l.expiry_date <
 UNION ALL
 SELECT 'week_not_published_until_next_week', count(*) FROM ctx
 CROSS JOIN LATERAL generate_series(DATE '2026-09-07', ctx.monday + 7, INTERVAL '7 days') g
-WHERE NOT EXISTS (SELECT 1 FROM meal_plan_weeks w WHERE w.week_start = g::date AND w.status = 'PUBLISHED'
+WHERE NOT EXISTS (SELECT 1 FROM meal_plans w WHERE w.week_start = g::date AND w.status = 'PUBLISHED'
                     AND EXISTS (SELECT 1 FROM meal_plan_items i WHERE i.week_id = w.id))
 UNION ALL
-SELECT 'week_days_json_invalid', count(*) FROM meal_plan_weeks w
-WHERE jsonb_array_length(w.days) <> 5
+SELECT 'week_days_json_invalid', count(*) FROM meal_plans w
+WHERE w.kind = 'WEEK'
+  AND (jsonb_array_length(w.days) <> 5
    OR EXISTS (SELECT 1 FROM jsonb_array_elements(w.days) e
               WHERE (e ->> 'date')::date NOT BETWEEN w.week_start AND w.week_start + 4
-                 OR NOT (e ? 'off') OR NOT (e ? 'note'))
+                 OR NOT (e ? 'off') OR NOT (e ? 'note')))
 UNION ALL
-SELECT 'published_day_session_without_dish', count(*) FROM meal_plan_weeks w
+SELECT 'published_day_session_without_dish', count(*) FROM meal_plans w
 CROSS JOIN LATERAL jsonb_array_elements(w.days) e
 CROSS JOIN (VALUES ('NURSERY', 'MORNING'), ('NURSERY', 'LUNCH'), ('NURSERY', 'AFTERNOON'),
                    ('KINDERGARTEN', 'LUNCH'), ('KINDERGARTEN', 'AFTERNOON')) b (block, session)

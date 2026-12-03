@@ -73,7 +73,7 @@ WHERE s.id = 1
   AND s.meal_photo_windows = '[]'::jsonb;
 
 -- 2. Thực đơn tuần. Bản nháp do seed tạo mà chưa ai sửa (updated_at = created_at) tới lượt tuần sau thì công bố
-UPDATE meal_plan_weeks w
+UPDATE meal_plans w
 SET status = 'PUBLISHED', published_by = w.created_by, updated_by = w.created_by,
     published_at = LEAST((w.week_start - 3 + TIME '15:30') AT TIME ZONE 'Asia/Ho_Chi_Minh', now() - INTERVAL '1 hour'),
     updated_at = LEAST((w.week_start - 3 + TIME '15:30') AT TIME ZONE 'Asia/Ho_Chi_Minh', now() - INTERVAL '1 hour')
@@ -84,7 +84,7 @@ WHERE w.status = 'DRAFT'
   AND w.updated_at = w.created_at;
 
 -- PHT dinh dưỡng (cơ sở chính) lập thứ Năm tuần trước nữa, công bố chiều thứ Sáu trước tuần ăn
-INSERT INTO meal_plan_weeks (week_start, status, published_by, published_at, created_by, updated_by, created_at,
+INSERT INTO meal_plans (week_start, status, published_by, published_at, created_by, updated_by, created_at,
                              updated_at, days)
 SELECT k.week_start, k.status,
        CASE WHEN k.status = 'PUBLISHED' THEN x.pht_main END,
@@ -102,12 +102,12 @@ ON CONFLICT (week_start) DO NOTHING;
 -- Món của tuần: sao từ bộ mẫu theo khối; chỉ điền tuần chưa có món nào (không đè tuần người dùng đã sửa)
 INSERT INTO meal_plan_items (week_id, menu_date, session, menu_block, dish_id, sort_order)
 SELECT w.id, d.day, t.session, s.menu_block, t.dish_id, t.sort_order
-FROM meal_plan_weeks w
+FROM meal_plans w
 JOIN k3_weeks k ON k.week_start = w.week_start
 JOIN k3_days d ON d.week_start = w.week_start AND d.off_note IS NULL
-JOIN menu_template_sets s ON s.name IN ('Thực đơn 4 tuần năm học 2026-2027 - Nhà trẻ',
-                                        'Thực đơn 4 tuần năm học 2026-2027 - Mẫu giáo')
-JOIN menu_template_items t ON t.set_id = s.id AND t.week_no = k.week_no
+JOIN meal_plans s ON s.kind = 'TEMPLATE'
+    AND s.name IN ('Thực đơn 4 tuần năm học 2026-2027 - Nhà trẻ', 'Thực đơn 4 tuần năm học 2026-2027 - Mẫu giáo')
+JOIN meal_plan_items t ON t.week_id = s.id AND t.week_no = k.week_no
     AND t.weekday = EXTRACT(ISODOW FROM d.day)::int
 WHERE NOT EXISTS (SELECT 1 FROM meal_plan_items i WHERE i.week_id = w.id)
 ON CONFLICT (week_id, menu_date, session, menu_block, dish_id) DO NOTHING;
@@ -234,7 +234,7 @@ SELECT s.kind, s.campus_id, s.day, f.id AS food_id, f.code AS food_code, f.stora
        END AS qty
 FROM k3_srv s
 JOIN age_groups g ON g.id = s.age_group_id
-JOIN meal_plan_weeks w ON w.week_start = s.day - (EXTRACT(ISODOW FROM s.day)::int - 1)
+JOIN meal_plans w ON w.week_start = s.day - (EXTRACT(ISODOW FROM s.day)::int - 1)
     AND (s.kind <> 'ACT' OR w.status = 'PUBLISHED')
     AND EXISTS (SELECT 1 FROM jsonb_array_elements(w.days) e
                 WHERE (e ->> 'date')::date = s.day AND NOT (e ->> 'off')::boolean)
@@ -540,7 +540,7 @@ SELECT cd.campus_id, cd.day, i.session, st.code, st.is_main, st.vp_id, st.kitche
             + (abs(hashtext('sp:' || st.code || cd.day::text || i.session)) % 10) * INTERVAL '1 minute') AS sampled_local
 FROM k3_count_days cd
 JOIN k3_staff st ON st.campus_id = cd.campus_id
-JOIN meal_plan_weeks w ON w.week_start = cd.day - (EXTRACT(ISODOW FROM cd.day)::int - 1) AND w.status = 'PUBLISHED'
+JOIN meal_plans w ON w.week_start = cd.day - (EXTRACT(ISODOW FROM cd.day)::int - 1) AND w.status = 'PUBLISHED'
 JOIN meal_plan_items i ON i.week_id = w.id AND i.menu_date = cd.day
 -- Bữa sáng chỉ nhà trẻ ăn; cơ sở có lớp ăn bữa đó mới lưu mẫu
 WHERE EXISTS (SELECT 1 FROM k3_class_day c WHERE c.campus_id = cd.campus_id AND c.day = cd.day
@@ -603,7 +603,7 @@ WHERE s.sampled_at <= now()
 WITH target AS (
     SELECT w.id AS week_id, i.menu_date, i.dish_id AS new_dish
     FROM k3_ctx x
-    JOIN meal_plan_weeks w ON w.week_start = x.this_monday - 7 AND w.status = 'PUBLISHED'
+    JOIN meal_plans w ON w.week_start = x.this_monday - 7 AND w.status = 'PUBLISHED'
     JOIN meal_plan_items i ON i.week_id = w.id AND i.menu_block = 'KINDERGARTEN' AND i.session = 'LUNCH'
     JOIN dishes d ON d.id = i.dish_id AND d.dish_type = 'MAIN'
     WHERE NOT EXISTS (SELECT 1 FROM meal_plan_day_revisions r WHERE r.week_id = w.id)
@@ -646,7 +646,7 @@ DROP TABLE k3_sample_state;
 INSERT INTO day_balances (balance_date, round, rounding_step, row_version, saved_by, saved_at)
 SELECT DISTINCT i.menu_date, 1, NULL::numeric, 0, x.pht_main, now() - INTERVAL '1 hour'
 FROM meal_plan_items i
-JOIN meal_plan_weeks w ON w.id = i.week_id
+JOIN meal_plans w ON w.id = i.week_id
 CROSS JOIN k3_ctx x
 WHERE i.menu_date > x.today
 ON CONFLICT (balance_date, round) DO NOTHING;
@@ -668,7 +668,7 @@ INSERT INTO day_balance_lines (day_balance_id, age_group_id, session, dish_id, f
 SELECT b.id, di.age_group_id, i.session, i.dish_id, di.food_id, di.grams_per_child, di.grams_per_child, f.waste_pct,
        f.unit_price, f.purchase_unit, f.purchase_unit_size
 FROM day_balances b
-JOIN meal_plan_weeks w ON w.week_start = b.balance_date - (EXTRACT(ISODOW FROM b.balance_date)::int - 1)
+JOIN meal_plans w ON w.week_start = b.balance_date - (EXTRACT(ISODOW FROM b.balance_date)::int - 1)
 JOIN meal_plan_items i ON i.week_id = w.id AND i.menu_date = b.balance_date
 JOIN age_groups g ON i.menu_block = CASE WHEN g.age_to_months <= 36 THEN 'NURSERY' ELSE 'KINDERGARTEN' END
 JOIN dish_ingredients di ON di.dish_id = i.dish_id AND di.age_group_id = g.id

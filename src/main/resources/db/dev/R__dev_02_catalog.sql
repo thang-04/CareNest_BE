@@ -846,15 +846,16 @@ FROM foods f
 WHERE f.code LIKE 'VDD%' AND NOT EXISTS (SELECT 1 FROM food_prices p WHERE p.food_id = f.id);
 
 -- 5. Bộ thực đơn mẫu 4 tuần (nhà trẻ 3 bữa, mẫu giáo 2 bữa theo age_groups.meal_sessions)
-INSERT INTO menu_template_sets (name, season_label, menu_block, created_at, updated_at)
-SELECT v.name, 'Năm học 2026-2027', v.block, TIMESTAMPTZ '2026-08-25 10:00+07', TIMESTAMPTZ '2026-08-25 10:00+07'
+INSERT INTO meal_plans (kind, name, season_label, menu_block, status, created_at, updated_at)
+SELECT 'TEMPLATE', v.name, 'Năm học 2026-2027', v.block, 'ACTIVE', TIMESTAMPTZ '2026-08-25 10:00+07',
+       TIMESTAMPTZ '2026-08-25 10:00+07'
 FROM (VALUES
     ('Thực đơn 4 tuần năm học 2026-2027 - Nhà trẻ', 'NURSERY'),
     ('Thực đơn 4 tuần năm học 2026-2027 - Mẫu giáo', 'KINDERGARTEN')
 ) AS v (name, block)
-WHERE NOT EXISTS (SELECT 1 FROM menu_template_sets s WHERE s.name = v.name);
+WHERE NOT EXISTS (SELECT 1 FROM meal_plans s WHERE s.kind = 'TEMPLATE' AND s.name = v.name);
 
-INSERT INTO menu_template_items (set_id, week_no, weekday, session, dish_id, sort_order)
+INSERT INTO meal_plan_items (week_id, week_no, weekday, session, dish_id, sort_order)
 SELECT s.id, v.week_no, v.weekday, v.session, d.id, v.sort_order
 FROM (VALUES
     (1, 1, 'MORNING', 'M601', 0),
@@ -998,11 +999,11 @@ FROM (VALUES
     (4, 5, 'AFTERNOON', 'M410', 0),
     (4, 5, 'AFTERNOON', 'M502', 1)
 ) AS v (week_no, weekday, session, dish_code, sort_order)
-JOIN menu_template_sets s ON s.name = 'Thực đơn 4 tuần năm học 2026-2027 - Nhà trẻ'
+JOIN meal_plans s ON s.kind = 'TEMPLATE' AND s.name = 'Thực đơn 4 tuần năm học 2026-2027 - Nhà trẻ'
 JOIN dishes d ON d.code = v.dish_code
-ON CONFLICT (set_id, week_no, weekday, session, dish_id) DO NOTHING;
+ON CONFLICT (week_id, week_no, weekday, session, dish_id) DO NOTHING;
 
-INSERT INTO menu_template_items (set_id, week_no, weekday, session, dish_id, sort_order)
+INSERT INTO meal_plan_items (week_id, week_no, weekday, session, dish_id, sort_order)
 SELECT s.id, v.week_no, v.weekday, v.session, d.id, v.sort_order
 FROM (VALUES
     (1, 1, 'LUNCH', 'M001', 0),
@@ -1126,7 +1127,7 @@ FROM (VALUES
     (4, 5, 'AFTERNOON', 'M402', 0),
     (4, 5, 'AFTERNOON', 'M505', 1)
 ) AS v (week_no, weekday, session, dish_code, sort_order)
-JOIN menu_template_sets s ON s.name = 'Thực đơn 4 tuần năm học 2026-2027 - Mẫu giáo'
+JOIN meal_plans s ON s.kind = 'TEMPLATE' AND s.name = 'Thực đơn 4 tuần năm học 2026-2027 - Mẫu giáo'
 JOIN dishes d ON d.code = v.dish_code
-ON CONFLICT (set_id, week_no, weekday, session, dish_id) DO NOTHING;
+ON CONFLICT (week_id, week_no, weekday, session, dish_id) DO NOTHING;
 
