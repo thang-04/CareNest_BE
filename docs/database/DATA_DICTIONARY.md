@@ -878,19 +878,6 @@ Mục đích: lần gửi SMS tài khoản phụ huynh; FE hiện lần gửi g�
 | sent_at | TIMESTAMPTZ | không | | — |
 Index: `idx_parent_sms_logs_user_id` (`user_id`, `sent_at DESC`).
 
-## parent_activation_codes  (module: identity-access, scope: ACCOUNT)
-Mục đích: mã kích hoạt hiện hành của tài khoản phụ huynh tạo khi bật nhà cung cấp SMS thật (AUTH-18, ADR-0026); một dòng mỗi tài khoản, gửi lại thay mã cũ. Chỉ lưu hash. Migration: V129.
-| Column | Type | Null | Ý nghĩa | Rule ID |
-| --- | --- | --- | --- | --- |
-| user_id | BIGINT PK, FK user_accounts | không | Tài khoản phụ huynh | AUTH-18 |
-| code_hash | VARCHAR(64) | không | SHA-256 hex của `userId:mã`, không lưu mã gốc | AUTH-18 |
-| expires_at | TIMESTAMPTZ | không | `sent_at` + 72 giờ | AUTH-18 |
-| failed_attempts | SMALLINT | không | Số lần nhập sai, 0–5; 5 ⇒ mã hủy | AUTH-18 |
-| sent_at | TIMESTAMPTZ | không | Lần cấp mã gần nhất; gửi lại cách 60 giây | AUTH-18 |
-| activated_at | TIMESTAMPTZ | có | Đã kích hoạt (mã đã dùng); khác NULL ⇒ không gửi lại | AUTH-18 |
-| created_at | TIMESTAMPTZ | không | | — |
-Ràng buộc: `ck_parent_activation_codes_attempts` (0–5), `ck_parent_activation_codes_expiry` (`expires_at > sent_at`).
-
 ## Danh mục bán trú (module: nutrition, feature `meals`, scope: SCHOOL) — V54, V55, V83
 Dùng chung hai điểm trường (SCH-06). Xóa = `status` `INACTIVE` (thực đơn, kho tham chiếu). Mọi bảng có `created_at`, `updated_at`; bảng sửa được có `created_by`, `updated_by` (FK `user_accounts`).
 
@@ -938,14 +925,26 @@ Hàng tươi (`foods.storage = FRESH`) không vào kho (NUT-12): chỉ có bản
 | food_samples | campus_id, sample_date, session, sampled_at, recorded_by, status `RECORDED`/`APPROVED`, approved_by/at, disposed_at, disposal_recorded_by, disposal_status `NONE`/`RECORDED`/`APPROVED`, disposal_approved_by/at, note, dish_ids (V83, bigint[] món đã lưu mẫu; service kiểm món tồn tại), created_at, updated_at | CHECK `disposal_status = NONE` ⇔ `disposed_at` null; không UK (một bữa có thể lưu nhiều lần); hủy ≥ 24 giờ sau `sampled_at` do service kiểm | NUT-21 |
 | meal_photos | campus_id, photo_date, session, storage_key (key tệp trong kho S3: UUID cũ hoặc `meals/meal_...`, VARCHAR(255) từ V123), content_type, size_bytes, uploaded_by, uploaded_at | UK (campus, date, session) — đăng lại thì thay dòng và tệp; size > 0 | NUT-16 |
 
-## password_tokens (module: identity-access, scope: ACCOUNT)
-Token dùng 1 lần cho luồng mật khẩu (OTP quên mật khẩu, đổi mật khẩu lần đầu, reset). Tạo ở V4 tên `web_auth_challenges`, V6 đổi tên. PK token_hash VARCHAR(64), purpose OTP/FIRST_LOGIN/RESET; user_id FK và keycloak_user_id nullable chỉ cho OTP decoy; lookup_hash/otp_hmac VARCHAR(64) là HMAC, provider_cipher TEXT mã hóa capability provider. created_at/expires_at/resend_available_at/consumed_at TIMESTAMPTZ; attempts 0–5; processing_owner VARCHAR(43). CHECK ngăn password capability thiếu account/provider proof. Không lưu OTP/email plaintext. Index `idx_password_tokens_user`/`idx_password_tokens_expiry` (V5 xóa index lookup_hash). Bảng `web_auth_sessions` (V4) đã xóa ở V5 theo ADR-0015.
-
-## revoked_web_sessions (module: identity-access, scope: SYSTEM) — V143, V196
-AUTH-28: phiên Web Keycloak bị đăng nhập mới hơn thay thế, hoặc đã đăng xuất, để chặn ngay access token còn hạn của phiên đó. PK session_id VARCHAR(64) (claim `sid`); keycloak_user_id VARCHAR(36) NOT NULL; revoked_at, expires_at TIMESTAMPTZ NOT NULL, CHECK expires_at > revoked_at; reason VARCHAR(16) NOT NULL DEFAULT 'REPLACED', CHECK IN ('REPLACED','ENDED') (V196: REPLACED ⇒ 401 1016, ENDED = đăng xuất ⇒ 401 1002); index `expires_at` cho dọn. Giữ 10 phút (> tuổi access token 5 phút) rồi xóa. Không lưu token.
-
-## otp_send_limits (module: identity-access, scope: SYSTEM)
-Giới hạn số lần gửi email OTP (forgot + resend). Tạo ở V4 tên `web_auth_rate_limits`, V6 đổi tên. PK bucket_hash VARCHAR(64) là HMAC của loại quota + lookup + cửa sổ; used INTEGER ≥0, expires_at TIMESTAMPTZ có index cleanup `idx_otp_send_limits_expiry`. Atomic PostgreSQL upsert không vượt budget. Không lưu IP/email plaintext.
+## auth_tokens (module: identity-access, scope: ACCOUNT/SYSTEM) — V231
+Gộp 4 bảng khóa bảo mật sống ngắn (V231 chép dữ liệu rồi xóa `password_tokens` (V4 `web_auth_challenges`, V6 đổi tên), `parent_activation_codes` (V129), `otp_send_limits` (V4 `web_auth_rate_limits`), `revoked_web_sessions` (V143, V196)). Không FK nào trỏ vào; không lưu mã/OTP/email/token gốc.
+| Column | Type | Null | Ý nghĩa | Rule ID |
+| --- | --- | --- | --- | --- |
+| token_key | VARCHAR(64) PK | không | `PASSWORD`: hash token; `ACTIVATION`: id tài khoản dạng chữ (mỗi tài khoản một dòng, gửi lại thay mã cũ); `OTP_LIMIT`: HMAC loại quota + lookup + cửa sổ; `REVOKED_SESSION`: claim `sid` Keycloak | AUTH-07, AUTH-18, AUTH-28 |
+| kind | VARCHAR(20) | không | `PASSWORD`/`ACTIVATION`/`OTP_LIMIT`/`REVOKED_SESSION` | — |
+| purpose | VARCHAR(20) | có | `PASSWORD`: `OTP`/`FIRST_LOGIN`/`RESET`; `REVOKED_SESSION`: `REPLACED` (401 1016) / `ENDED` (đăng xuất, 401 1002) | AUTH-07, AUTH-28 |
+| user_id | BIGINT FK user_accounts, `ON DELETE CASCADE` | có | Tài khoản (null ở OTP decoy và bộ đếm) | AUTH-07, AUTH-18 |
+| keycloak_user_id | VARCHAR(36) | có | Subject Keycloak (token mật khẩu, phiên thu hồi) | AUTH-28 |
+| lookup_hash | VARCHAR(64) | có | HMAC tra cứu (OTP), dùng tính bucket khi gửi lại | AUTH-07 |
+| provider_cipher | TEXT | có | Capability provider mã hóa (FIRST_LOGIN/RESET) | AUTH-07 |
+| secret_hash | VARCHAR(64) | có | `otp_hmac` của OTP; SHA-256 hex `userId:mã` của mã kích hoạt | AUTH-07, AUTH-18 |
+| attempts | INTEGER | không | Lần nhập sai 0–5 (token mật khẩu, mã kích hoạt: 5 ⇒ mã hủy); số lần đã gửi (bộ đếm OTP, ≥ 0) | AUTH-07, AUTH-18 |
+| created_at | TIMESTAMPTZ | không | Lúc tạo; lúc thu hồi (phiên) | — |
+| sent_at | TIMESTAMPTZ | có | Lần cấp mã kích hoạt gần nhất; gửi lại cách 60 giây | AUTH-18 |
+| expires_at | TIMESTAMPTZ | không | Hạn dùng (OTP 5 phút, mã kích hoạt 72 giờ, phiên thu hồi 10 phút > tuổi access token); job dọn theo hạn | AUTH-18, AUTH-28 |
+| resend_available_at | TIMESTAMPTZ | có | Lần gửi lại OTP sớm nhất | AUTH-07 |
+| consumed_at | TIMESTAMPTZ | có | Token đã dùng; mã kích hoạt đã kích hoạt (khác NULL ⇒ không gửi lại) | AUTH-07, AUTH-18 |
+| processing_owner | VARCHAR(43) | có | Khóa xử lý token mật khẩu | AUTH-07 |
+Ràng buộc: `ck_auth_tokens_kind`; `ck_auth_tokens_attempts` (≥ 0, ≤ 5 trừ `OTP_LIMIT`); `ck_auth_tokens_password` (`expires_at > created_at`; OTP cần secret_hash + lookup_hash, không provider_cipher; FIRST_LOGIN/RESET cần user, keycloak user, provider_cipher, không secret_hash); `ck_auth_tokens_activation` (`token_key = user_id::text`, có secret_hash, sent_at, `expires_at > sent_at`); `ck_auth_tokens_otp_limit`; `ck_auth_tokens_revoked_session` (có keycloak user, lý do hợp lệ, `expires_at > created_at`). Index `idx_auth_tokens_user`, `idx_auth_tokens_kind_expiry`. Bộ đếm OTP dùng upsert PostgreSQL nguyên tử theo `token_key`, không vượt budget. Bảng `web_auth_sessions` (V4) đã xóa ở V5 theo ADR-0015.
 
 ## Kế hoạch giáo dục năm học và tổ  (module: education-plan, scope: SCHOOL theo nhóm tuổi)
 Migration: `V11__create_edu_year_plans.sql`, `V12__relax_edu_theme_draft_constraints.sql`, `V23__drop_unused_edu_plan_tables.sql`, `V24__add_edu_year_plan_editing_lock.sql`, `V27__create_edu_settings.sql`, `V28__create_edu_class_docs.sql`, `V30__add_edu_year_plan_edit_sessions.sql`, `V31__add_edu_learning_resources.sql`, `V32__add_edu_plan_versions.sql`, `V41__edu_class_doc_sign_chain.sql`, `V80__expand_edu_workflow_policy.sql`, `V81__contract_edu_workflow_policy.sql` (EDU-54), `V89__separate_team_plans.sql` (expand), `V90__cutover_separate_education_plans.sql` (candidate contract spec015), `V95__create_edu_class_doc_releases.sql` (EDU-73), `V96__edu_semester_packages_and_day_plans.sql` (EDU-74), `V99__edu_drop_class_doc_adjustments.sql` (spec 005 DB-F), `V126__edu_resource_library.sql`, `V127__edu_resource_order_and_notices.sql` (spec 900 kho học liệu), `V128__edu_resource_personal_library.sql` (spec 901 kho cá nhân; xóa `edu_learning_resources`).

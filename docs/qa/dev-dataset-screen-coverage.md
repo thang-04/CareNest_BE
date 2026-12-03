@@ -32,7 +32,7 @@ Lưu ý quan trọng:
 | Route | Màn hình | Vai trò | API chính | Bảng DB | Điều kiện để có dữ liệu | Thao tác |
 | --- | --- | --- | --- | --- | --- | --- |
 | `/login` | Đăng nhập | mọi TK nhân sự | `POST /auth/login`, `GET /auth/csrf`, `GET /accounts/me` | `user_accounts`, [NỀN], Keycloak | TK có trong realm + `user_accounts.status=ACTIVE`; 1 TK INACTIVE (bị chặn), 1 TK phải đổi MK lần đầu | đăng nhập |
-| `/forgot-password` → `/verify-otp` → `/reset-password` | Quên MK / OTP / Đặt MK | khách | `POST /auth/password/forgot`, `GET/POST /auth/password/otp/{id}(/verify,/resend)`, `POST /auth/password/reset` | `password_tokens`, `otp_send_limits`, `user_accounts` | TK có email; cần dịch vụ gửi email OTP (bản demo hiện mã nếu `IS_OTP_DEMO`) | gửi OTP, đặt MK |
+| `/forgot-password` → `/verify-otp` → `/reset-password` | Quên MK / OTP / Đặt MK | khách | `POST /auth/password/forgot`, `GET/POST /auth/password/otp/{id}(/verify,/resend)`, `POST /auth/password/reset` | `auth_tokens`, `user_accounts` | TK có email; cần dịch vụ gửi email OTP (bản demo hiện mã nếu `IS_OTP_DEMO`) | gửi OTP, đặt MK |
 | `/` (HT) | Trang chủ HT | HT | `GET /assessment/reward-lists`, `GET /meal-counts?date=T`, `GET /attendance/summary` (T và T-7), `GET /daily-health/overview?date=T`, `GET /school-years/{id}/cutoff`, `GET /assessment/overview?period=DAY&date=T` | `reward_lists`, `meal_counts`(+`meal_count_lines`), `attendance_records`, `daily_health_entries`, `attendance_cutoffs`, `daily_observations` | T là ngày học; điểm danh T đã ghi một phần lớp (thấy lớp chưa điểm danh); T-7 có điểm danh để so sánh; có trẻ `NOTED`; sau giờ chốt có `meal_counts` PENDING_CONFIRMATION; đánh giá ngày một phần lớp | mở nhanh tới màn nguồn |
 | `/` (PHT) | Trang chủ PHT | PHT | như HT (phạm vi điểm trường) + `GET /children`, `GET /children/parent-accounts`; báo thiếu thực phẩm (demo) | + `children`, `child_guardians` | như HT + trẻ trong điểm trường có PH chưa kích hoạt TK | — |
 | `/` (TT) | Trang chủ TT | TT | pending LESSON_REVIEW (rỗng ở API) + widget lớp | — | xem lưu ý 3 | — |
@@ -168,7 +168,7 @@ Hiện trạng: toàn bộ dữ liệu giả (lưu ý 5). Cột "Endpoint khi n�
 
 | Route | Màn | Endpoint khi nối | Bảng | Điều kiện để có dữ liệu |
 | --- | --- | --- | --- | --- |
-| `/login`, `/forgot-password(/otp,/new-password)` | Đăng nhập, quên MK | `/auth/*` | `user_accounts`, `password_tokens` | TK PH đăng nhập bằng SĐT; PH lần đầu phải tải ảnh chân dung (S3) |
+| `/login`, `/forgot-password(/otp,/new-password)` | Đăng nhập, quên MK | `/auth/*` | `user_accounts`, `auth_tokens` | TK PH đăng nhập bằng SĐT; PH lần đầu phải tải ảnh chân dung (S3) |
 | `/{role}/notifications` (+ chi tiết) | Thông báo | `GET /me/notifications`, read, read-all; `PUT/DELETE /me/devices` | `notifications`, `device_tokens` | mỗi TK PH/GV/bếp ≥5 thông báo, có chưa đọc |
 | `/{role}/account`, `.../profile`, `.../password` | Tài khoản, thông tin cá nhân | `GET /accounts/me`, `/accounts/me/photo`, `PUT /me/password` | `user_accounts` | — |
 

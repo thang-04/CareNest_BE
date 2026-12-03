@@ -123,7 +123,7 @@ erDiagram
     children ||--o{ child_health_declaration_history : "lịch sử khai báo"
     children ||--o{ child_history : "lịch sử hồ sơ"
     user_accounts ||--o{ parent_sms_logs : "SMS tài khoản"
-    user_accounts ||--o| parent_activation_codes : "mã kích hoạt"
+    user_accounts ||--o{ auth_tokens : "token mật khẩu, mã kích hoạt"
 
     child_profiles {
         BIGINT child_id PK "FK children"
@@ -167,12 +167,14 @@ erDiagram
         VARCHAR purpose
         VARCHAR status "SENT|FAILED"
     }
-    parent_activation_codes {
-        BIGINT user_id PK,FK
-        VARCHAR code_hash
+    auth_tokens {
+        VARCHAR token_key PK
+        VARCHAR kind "PASSWORD|ACTIVATION|OTP_LIMIT|REVOKED_SESSION"
+        BIGINT user_id FK
+        VARCHAR secret_hash
+        INTEGER attempts
         TIMESTAMPTZ expires_at
-        SMALLINT failed_attempts
-        TIMESTAMPTZ activated_at
+        TIMESTAMPTZ consumed_at
     }
 ```
 `child_code_sequences` (số thứ tự mã trẻ theo năm) không có quan hệ.

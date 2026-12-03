@@ -54,7 +54,7 @@ class ParentSmsRecoveryTest {
         account(CareNestRole.PARENT).changeStatus(UserStatus.INACTIVE);
         service.request(PHONE, "::1");
         account(CareNestRole.PARENT);
-        when(codes.findById(1L)).thenReturn(Optional.of(mock(ParentActivationCode.class)));
+        when(codes.findByUserId(1L)).thenReturn(Optional.of(mock(ParentActivationCode.class)));
         service.request(PHONE, "::1");
         verifyNoInteractions(lifecycle, sms);
     }

@@ -10,17 +10,18 @@ public interface OtpSendLimitRepository extends JpaRepository<OtpSendLimit, Stri
     @org.springframework.transaction.annotation.Transactional
     @Modifying
     @Query(value = """
-        insert into otp_send_limits(bucket_hash,used,expires_at)
-        values (:hash,1,statement_timestamp() + :seconds * interval '1 second')
-        on conflict(bucket_hash) do update set used=1, expires_at=excluded.expires_at
-        where otp_send_limits.expires_at <= statement_timestamp()
+        insert into auth_tokens(token_key,kind,attempts,expires_at)
+        values (:hash,'OTP_LIMIT',1,statement_timestamp() + :seconds * interval '1 second')
+        on conflict(token_key) do update set attempts=1, expires_at=excluded.expires_at
+        where auth_tokens.kind='OTP_LIMIT' and auth_tokens.expires_at <= statement_timestamp()
         """, nativeQuery = true)
     int claimRecoverySlot(@Param("hash") String hash, @Param("seconds") int seconds);
 
     @Modifying
     @Query(value = """
-        insert into otp_send_limits(bucket_hash,used,expires_at) values (:hash,1,:expiry)
-        on conflict(bucket_hash) do update set used=otp_send_limits.used+1 where otp_send_limits.used<:budget
+        insert into auth_tokens(token_key,kind,attempts,expires_at) values (:hash,'OTP_LIMIT',1,:expiry)
+        on conflict(token_key) do update set attempts=auth_tokens.attempts+1
+        where auth_tokens.kind='OTP_LIMIT' and auth_tokens.attempts<:budget
         """, nativeQuery = true)
     int take(@Param("hash") String hash, @Param("expiry") Instant expiry, @Param("budget") int budget);
 

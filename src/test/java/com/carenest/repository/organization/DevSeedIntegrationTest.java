@@ -39,10 +39,7 @@ class DevSeedIntegrationTest {
     // sinh lúc chạy, hoặc nghiệp vụ đã bỏ (phiếu theo dõi sau khám, HLT-16)
     private static final Set<String> EMPTY_BY_DESIGN = Set.of(
             "flyway_schema_history",
-            "password_tokens",
-            "otp_send_limits",
-            "revoked_web_sessions",
-            "parent_activation_codes",
+            "auth_tokens",
             "device_tokens",
             // Không tạo tệp S3 hoặc lịch sử giao tới thiết bị khi chưa có token thật.
             "announcement_attachments",
