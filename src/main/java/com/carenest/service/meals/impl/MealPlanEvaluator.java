@@ -16,6 +16,7 @@ import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.LinkedHashMap;
@@ -50,16 +51,19 @@ final class MealPlanEvaluator {
             Arrays.stream(Micronutrient.values()).collect(Collectors.toMap(Micronutrient::key, Function.identity()));
     private static final Set<String> ENERGY_KEYS = Set.of("protein", "lipid", "glucid");
     private static final BigDecimal DEFAULT_TOLERANCE_PCT = BigDecimal.valueOf(5);
-    private static final Map<String, String> ROW_LABELS = Map.of(
-            "kcal", "Năng lượng",
-            "protein", "Tỷ lệ năng lượng từ đạm",
-            "lipid", "Tỷ lệ năng lượng từ béo",
-            "glucid", "Tỷ lệ năng lượng từ bột đường",
-            "animalProteinG", "Đạm động vật",
-            "plantProteinG", "Đạm thực vật",
-            "animalLipidG", "Béo động vật",
-            "plantLipidG", "Béo thực vật",
-            "glucidG", "Bột đường");
+    private static final Set<String> ORIGIN_KEYS = Set.of("animalProteinShare", "animalLipidShare");
+    private static final Map<String, String> ROW_LABELS = Map.ofEntries(
+            Map.entry("kcal", "Năng lượng"),
+            Map.entry("protein", "Tỷ lệ năng lượng từ đạm"),
+            Map.entry("lipid", "Tỷ lệ năng lượng từ béo"),
+            Map.entry("glucid", "Tỷ lệ năng lượng từ bột đường"),
+            Map.entry("animalProteinG", "Đạm động vật"),
+            Map.entry("plantProteinG", "Đạm thực vật"),
+            Map.entry("animalLipidG", "Béo động vật"),
+            Map.entry("plantLipidG", "Béo thực vật"),
+            Map.entry("glucidG", "Bột đường"),
+            Map.entry("animalProteinShare", "Tỷ lệ đạm động vật"),
+            Map.entry("animalLipidShare", "Tỷ lệ béo động vật"));
     private static final Map<MealSession, String> SESSION_LABELS =
             Map.of(MealSession.MORNING, "sáng", MealSession.LUNCH, "trưa", MealSession.AFTERNOON, "chiều");
     private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("dd/MM");
@@ -113,6 +117,10 @@ final class MealPlanEvaluator {
     record Range(BigDecimal min, BigDecimal max) {
         static final Range NONE = new Range(null, null);
 
+        Range scaled(BigDecimal factor) {
+            return new Range(scale(min, factor, 2), scale(max, factor, 2));
+        }
+
         boolean set() {
             return min != null && max != null;
         }
@@ -140,7 +148,8 @@ final class MealPlanEvaluator {
             BigDecimal serviceFee,
             BigDecimal budgetTolerancePct,
             EnergyFactors factors,
-            Applied applied) {
+            Applied applied,
+            Map<MealSession, BigDecimal> sessionPrice) {
 
         /** Biên tiền, hệ số P:L:G mặc định, chưa có cơ cấu áp dụng. */
         Norm(
@@ -175,7 +184,8 @@ final class MealPlanEvaluator {
                     serviceFee,
                     DEFAULT_TOLERANCE_PCT,
                     EnergyFactors.DEFAULT,
-                    null);
+                    null,
+                    Map.of());
         }
 
         Norm(
@@ -212,7 +222,8 @@ final class MealPlanEvaluator {
                     serviceFee,
                     budgetTolerancePct,
                     factors,
-                    null);
+                    null,
+                    Map.of());
         }
 
         Norm withBudgetTolerance(BigDecimal tolerancePct) {
@@ -233,7 +244,8 @@ final class MealPlanEvaluator {
                     serviceFee,
                     tolerancePct,
                     factors,
-                    applied);
+                    applied,
+                    sessionPrice);
         }
 
         Norm withFactors(EnergyFactors energyFactors) {
@@ -254,7 +266,8 @@ final class MealPlanEvaluator {
                     serviceFee,
                     budgetTolerancePct,
                     energyFactors,
-                    applied);
+                    applied,
+                    sessionPrice);
         }
 
         Norm withApplied(Applied appliedStructure) {
@@ -275,7 +288,8 @@ final class MealPlanEvaluator {
                     serviceFee,
                     budgetTolerancePct,
                     factors,
-                    appliedStructure);
+                    appliedStructure,
+                    sessionPrice);
         }
 
         /** Chưa có phí dịch vụ (= 0). */
@@ -316,6 +330,100 @@ final class MealPlanEvaluator {
                 return null;
             }
             return serviceFee == null ? mealPrice : mealPrice.subtract(serviceFee);
+        }
+
+        Norm withSessionPrices(Map<MealSession, BigDecimal> prices) {
+            return new Norm(
+                    mealPrice,
+                    kcal,
+                    proteinPct,
+                    lipidPct,
+                    glucidPct,
+                    animalProteinG,
+                    plantProteinG,
+                    animalLipidG,
+                    plantLipidG,
+                    glucidG,
+                    sessionKcalPct,
+                    dailyKcalNeed,
+                    micro,
+                    serviceFee,
+                    budgetTolerancePct,
+                    factors,
+                    applied,
+                    prices);
+        }
+
+        /**
+         * NUT-38: chỉ chấm các bữa đã chọn trong số bữa được phục vụ. Định mức lượng (kcal, gam, vi chất) nhân tỷ lệ
+         * năng lượng các bữa đã chọn trên các bữa phục vụ (giữa khoảng % bữa); giá suất = tổng giá bữa đã chọn, phí
+         * dịch vụ chia theo giá bữa. Chưa có giá bữa thì giá suất, phí cùng nhân tỷ lệ năng lượng. Thiếu % bữa ⇒ giữ
+         * nguyên định mức cả ngày.
+         */
+        Norm forSessions(Collection<MealSession> served, Collection<MealSession> selected) {
+            List<MealSession> chosen =
+                    served.stream().filter(selected::contains).toList();
+            BigDecimal all = pctMid(served);
+            BigDecimal part = pctMid(chosen);
+            if (chosen.size() == served.size() || all == null || part == null || all.signum() == 0) {
+                return this;
+            }
+            BigDecimal factor = part.divide(all, 6, RoundingMode.HALF_UP);
+            BigDecimal price = mealPrice;
+            BigDecimal fee = serviceFee;
+            BigDecimal allPrice = priceOf(served);
+            if (allPrice != null && mealPrice != null) {
+                price = priceOf(chosen);
+                fee = serviceFee == null || allPrice.signum() == 0
+                        ? serviceFee
+                        : serviceFee.multiply(price).divide(allPrice, 0, RoundingMode.HALF_UP);
+            } else {
+                price = scale(mealPrice, factor, 0);
+                fee = scale(serviceFee, factor, 0);
+            }
+            Map<Micronutrient, Range> scaledMicro = new EnumMap<>(Micronutrient.class);
+            micro.forEach((nutrient, range) -> scaledMicro.put(nutrient, range.scaled(factor)));
+            return new Norm(
+                    price,
+                    kcal.scaled(factor),
+                    proteinPct,
+                    lipidPct,
+                    glucidPct,
+                    animalProteinG.scaled(factor),
+                    plantProteinG.scaled(factor),
+                    animalLipidG.scaled(factor),
+                    plantLipidG.scaled(factor),
+                    glucidG.scaled(factor),
+                    sessionKcalPct,
+                    dailyKcalNeed,
+                    scaledMicro,
+                    fee,
+                    budgetTolerancePct,
+                    factors,
+                    applied,
+                    sessionPrice);
+        }
+
+        private BigDecimal pctMid(Collection<MealSession> sessions) {
+            BigDecimal sum = BigDecimal.ZERO;
+            for (MealSession session : sessions) {
+                Range range = sessionKcalPct == null ? Range.NONE : sessionKcalPct.getOrDefault(session, Range.NONE);
+                if (!range.set()) {
+                    return null;
+                }
+                sum = sum.add(mid(range.min(), range.max()));
+            }
+            return sum;
+        }
+
+        /** Tổng giá các bữa; chưa nhập giá bữa nào ⇒ null (dùng giá suất cả ngày). */
+        private BigDecimal priceOf(Collection<MealSession> sessions) {
+            if (sessionPrice == null || sessionPrice.isEmpty()) {
+                return null;
+            }
+            return sessions.stream()
+                    .map(s -> sessionPrice.getOrDefault(s, BigDecimal.ZERO))
+                    .reduce(BigDecimal.ZERO, BigDecimal::add);
         }
 
         /** Chưa đặt định mức vi chất nào. */
@@ -444,6 +552,36 @@ final class MealPlanEvaluator {
      * {@code priceOf}: giá đơn vị mua của thực phẩm tại ngày thực đơn (NUT-27); trả null ⇒ dùng
      * {@link FoodInfo#unitPrice()}.
      */
+    /**
+     * NUT-38: {@code only} = bữa được chọn để chấm (null/trống = mọi bữa nhóm tuổi được phục vụ); định mức thu theo các
+     * bữa đã chọn ({@link Norm#forSessions}).
+     */
+    static Result evaluate(
+            List<DayPlan> days,
+            List<AgeGroupInfo> groups,
+            Map<Long, DishInfo> dishes,
+            BiFunction<Long, LocalDate, Norm> normOf,
+            BiFunction<Long, LocalDate, BigDecimal> priceOf,
+            Collection<MealSession> only) {
+        if (only == null || only.isEmpty()) {
+            return evaluate(days, groups, dishes, normOf, priceOf);
+        }
+        Map<Long, List<MealSession>> served =
+                groups.stream().collect(Collectors.toMap(AgeGroupInfo::id, AgeGroupInfo::sessions));
+        List<AgeGroupInfo> chosen = groups.stream()
+                .map(g -> new AgeGroupInfo(
+                        g.id(),
+                        g.name(),
+                        g.block(),
+                        g.sessions().stream().filter(only::contains).toList()))
+                .toList();
+        BiFunction<Long, LocalDate, Norm> chosenNorm = (groupId, date) -> {
+            Norm norm = normOf.apply(groupId, date);
+            return norm == null ? null : norm.forSessions(served.get(groupId), only);
+        };
+        return evaluate(days, chosen, dishes, chosenNorm, priceOf);
+    }
+
     static Result evaluate(
             List<DayPlan> days,
             List<AgeGroupInfo> groups,
@@ -747,6 +885,19 @@ final class MealPlanEvaluator {
                 incomplete,
                 norm == null ? Range.NONE : norm.plantLipidG()));
         rows.add(gramRow("glucidG", totals.glucid, null, kcal, incomplete, norm == null ? Range.NONE : norm.glucidG()));
+        // NUT-37: nguồn gốc đạm, béo chấm theo chuẩn cố định, chỉ cảnh báo
+        rows.add(originRow(
+                "animalProteinShare",
+                share(totals.animalProtein, totals.protein),
+                kcal,
+                incomplete,
+                NutritionStandards.ANIMAL_PROTEIN_SHARE));
+        rows.add(originRow(
+                "animalLipidShare",
+                share(totals.animalLipid, totals.lipid),
+                kcal,
+                incomplete,
+                NutritionStandards.ANIMAL_LIPID_SHARE));
         for (Micronutrient nutrient : Micronutrient.values()) {
             rows.add(microRow(
                     nutrient,
@@ -806,6 +957,20 @@ final class MealPlanEvaluator {
                 target,
                 noAttainment(target, incomplete, kcal) ? null : percentInt(value, target),
                 status(configured, incomplete, value, kcal, range.min(), range.max()),
+                true);
+    }
+
+    /** Dòng nguồn gốc: {@code value} = {@code percent} = % động vật trên tổng chất. */
+    private static NormRow originRow(String key, BigDecimal share, BigDecimal kcal, boolean incomplete, Range range) {
+        return new NormRow(
+                key,
+                share,
+                share,
+                range.min(),
+                range.max(),
+                null,
+                null,
+                status(true, incomplete, share, kcal, range.min(), range.max()),
                 true);
     }
 
@@ -1051,7 +1216,7 @@ final class MealPlanEvaluator {
         }
         boolean energyShare = ENERGY_KEYS.contains(row.key());
         BigDecimal measured = energyShare ? row.percent() : row.value();
-        String unit = energyShare ? "%" : "kcal".equals(row.key()) ? " kcal" : " g";
+        String unit = energyShare || ORIGIN_KEYS.contains(row.key()) ? "%" : "kcal".equals(row.key()) ? " kcal" : " g";
         return ROW_LABELS.get(row.key()) + " " + direction + " định mức (" + plain(measured) + unit + " so với "
                 + plain(row.min()) + "–" + plain(row.max()) + unit + ")";
     }
@@ -1121,6 +1286,10 @@ final class MealPlanEvaluator {
 
     private static boolean range(BigDecimal min, BigDecimal max) {
         return min != null && max != null;
+    }
+
+    private static BigDecimal scale(BigDecimal value, BigDecimal factor, int digits) {
+        return value == null ? null : value.multiply(factor).setScale(digits, RoundingMode.HALF_UP);
     }
 
     private static BigDecimal mid(BigDecimal min, BigDecimal max) {
