@@ -646,13 +646,17 @@ CROSS JOIN k3_ctx x
 WHERE i.menu_date > x.today
 ON CONFLICT (balance_date, round) DO NOTHING;
 
-INSERT INTO day_balance_counts (day_balance_id, campus_id, age_group_id, children)
-SELECT b.id, c.campus_id, c.age_group_id, c.enrolled
-FROM day_balances b
-JOIN k3_fc_counts c ON c.week_start = b.balance_date - (EXTRACT(ISODOW FROM b.balance_date)::int - 1)
-WHERE b.round = 1
-  AND NOT EXISTS (SELECT 1 FROM day_balance_counts x WHERE x.day_balance_id = b.id)
-ON CONFLICT DO NOTHING;
+UPDATE day_balances b
+SET counts = x.counts
+FROM (SELECT b2.id,
+             jsonb_agg(jsonb_build_object('campusId', c.campus_id, 'ageGroupId', c.age_group_id, 'children', c.enrolled)
+                       ORDER BY c.campus_id, c.age_group_id) AS counts
+      FROM day_balances b2
+      JOIN k3_fc_counts c ON c.week_start = b2.balance_date - (EXTRACT(ISODOW FROM b2.balance_date)::int - 1)
+      WHERE b2.round = 1
+      GROUP BY b2.id) x
+WHERE b.id = x.id
+  AND b.counts = '[]'::jsonb;
 
 INSERT INTO day_balance_lines (day_balance_id, age_group_id, session, dish_id, food_id, base_grams, grams, waste_pct,
                                unit_price, purchase_unit, purchase_unit_size)
