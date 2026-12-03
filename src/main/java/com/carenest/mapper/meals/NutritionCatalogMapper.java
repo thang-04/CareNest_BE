@@ -64,6 +64,14 @@ public class NutritionCatalogMapper {
 
     public AgeGroupMealConfigResponse toResponse(
             AgeGroupMealConfig config, LocalDate today, NutritionConversion conversion) {
+        return toResponse(config, today, conversion, List.of());
+    }
+
+    public AgeGroupMealConfigResponse toResponse(
+            AgeGroupMealConfig config,
+            LocalDate today,
+            NutritionConversion conversion,
+            List<AgeGroupMealConfigResponse.SessionKcalDefault> sessionKcalDefaults) {
         return new AgeGroupMealConfigResponse(
                 config.getId(),
                 config.getAgeGroupId(),
@@ -125,7 +133,11 @@ public class NutritionCatalogMapper {
                         config.getAppliedGlucidPct()),
                 config.getNormBasis(),
                 config.getEffectiveFrom().isAfter(today),
-                config.getBudgetTolerancePct());
+                config.getBudgetTolerancePct(),
+                config.getMorningPrice(),
+                config.getLunchPrice(),
+                config.getAfternoonPrice(),
+                sessionKcalDefaults);
     }
 
     public SupplierResponse toResponse(Supplier supplier, boolean showIdCard, LocalDate today) {

@@ -6,6 +6,8 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.Objects;
+import java.util.stream.Stream;
 
 /**
  * Giá suất, phí dịch vụ (để trống = 0, không vượt giá suất — NUT-19) + chuẩn dinh dưỡng của một nhóm tuổi từ ngày hiệu lực; chuẩn để trống được khi trường chưa chốt. P:L:G là %
@@ -69,7 +71,120 @@ public record AgeGroupMealConfigRequest(
         @Size(max = 300) String normBasis,
 
         // NUT-19: biên % quanh ngân sách thực phẩm để tính đạt tiền; để trống = 5
-        @DecimalMin("0") @DecimalMax("100") BigDecimal budgetTolerancePct) {
+        @DecimalMin("0") @DecimalMax("100") BigDecimal budgetTolerancePct,
+
+        // NUT-38: giá suất từng bữa; nhập bữa nào thì giá suất ngày = tổng các bữa đã nhập
+        @DecimalMin("0") @DecimalMax("10000000") BigDecimal morningPrice,
+        @DecimalMin("0") @DecimalMax("10000000") BigDecimal lunchPrice,
+        @DecimalMin("0") @DecimalMax("10000000") BigDecimal afternoonPrice) {
+
+    /** Client chưa gửi giá theo bữa: chỉ có giá suất cả ngày. */
+    public AgeGroupMealConfigRequest(
+            Long ageGroupId,
+            LocalDate effectiveFrom,
+            BigDecimal mealPrice,
+            BigDecimal serviceFee,
+            BigDecimal animalProteinGMin,
+            BigDecimal animalProteinGMax,
+            BigDecimal plantProteinGMin,
+            BigDecimal plantProteinGMax,
+            BigDecimal animalLipidGMin,
+            BigDecimal animalLipidGMax,
+            BigDecimal plantLipidGMin,
+            BigDecimal plantLipidGMax,
+            BigDecimal glucidGMin,
+            BigDecimal glucidGMax,
+            BigDecimal morningKcalPctMin,
+            BigDecimal morningKcalPctMax,
+            BigDecimal lunchKcalPctMin,
+            BigDecimal lunchKcalPctMax,
+            BigDecimal afternoonKcalPctMin,
+            BigDecimal afternoonKcalPctMax,
+            BigDecimal dailyKcalMin,
+            BigDecimal dailyKcalMax,
+            BigDecimal calciumMin,
+            BigDecimal calciumMax,
+            BigDecimal phosphorusMin,
+            BigDecimal phosphorusMax,
+            BigDecimal ironMin,
+            BigDecimal ironMax,
+            BigDecimal vitaminAMin,
+            BigDecimal vitaminAMax,
+            BigDecimal vitaminB1Min,
+            BigDecimal vitaminB1Max,
+            BigDecimal vitaminB2Min,
+            BigDecimal vitaminB2Max,
+            BigDecimal vitaminPpMin,
+            BigDecimal vitaminPpMax,
+            BigDecimal vitaminCMin,
+            BigDecimal vitaminCMax,
+            BigDecimal zincMin,
+            BigDecimal zincMax,
+            BigDecimal appliedProteinPct,
+            BigDecimal appliedLipidPct,
+            BigDecimal appliedGlucidPct,
+            String normBasis,
+            BigDecimal budgetTolerancePct) {
+        this(
+                ageGroupId,
+                effectiveFrom,
+                mealPrice,
+                serviceFee,
+                animalProteinGMin,
+                animalProteinGMax,
+                plantProteinGMin,
+                plantProteinGMax,
+                animalLipidGMin,
+                animalLipidGMax,
+                plantLipidGMin,
+                plantLipidGMax,
+                glucidGMin,
+                glucidGMax,
+                morningKcalPctMin,
+                morningKcalPctMax,
+                lunchKcalPctMin,
+                lunchKcalPctMax,
+                afternoonKcalPctMin,
+                afternoonKcalPctMax,
+                dailyKcalMin,
+                dailyKcalMax,
+                calciumMin,
+                calciumMax,
+                phosphorusMin,
+                phosphorusMax,
+                ironMin,
+                ironMax,
+                vitaminAMin,
+                vitaminAMax,
+                vitaminB1Min,
+                vitaminB1Max,
+                vitaminB2Min,
+                vitaminB2Max,
+                vitaminPpMin,
+                vitaminPpMax,
+                vitaminCMin,
+                vitaminCMax,
+                zincMin,
+                zincMax,
+                appliedProteinPct,
+                appliedLipidPct,
+                appliedGlucidPct,
+                normBasis,
+                budgetTolerancePct,
+                null,
+                null,
+                null);
+    }
+
+    /** NUT-38: có giá bữa nào thì giá suất ngày là tổng giá các bữa, không thì giữ giá suất cả ngày client gửi. */
+    public BigDecimal effectiveMealPrice() {
+        if (morningPrice == null && lunchPrice == null && afternoonPrice == null) {
+            return mealPrice;
+        }
+        return Stream.of(morningPrice, lunchPrice, afternoonPrice)
+                .filter(Objects::nonNull)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+    }
 
     /** Chưa nêu biên tiền (BE dùng mặc định). */
     public AgeGroupMealConfigRequest(

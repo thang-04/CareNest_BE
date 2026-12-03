@@ -1,7 +1,9 @@
 package com.carenest.dto.meals;
 
+import com.carenest.utils.enums.MealSession;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.List;
 
 /** {@code editable} = chưa tới ngày hiệu lực; bản đã hiệu lực chỉ đọc. */
 public record AgeGroupMealConfigResponse(
@@ -60,4 +62,12 @@ public record AgeGroupMealConfigResponse(
         NutritionConversionResponse conversion,
         String normBasis,
         boolean editable,
-        BigDecimal budgetTolerancePct) {}
+        BigDecimal budgetTolerancePct,
+        BigDecimal morningPrice,
+        BigDecimal lunchPrice,
+        BigDecimal afternoonPrice,
+        List<SessionKcalDefault> sessionKcalDefaults) {
+
+    /** NUT-37: khoảng % năng lượng mặc định của bữa theo khối, dùng khi định mức để trống bữa đó. */
+    public record SessionKcalDefault(MealSession session, BigDecimal min, BigDecimal max) {}
+}

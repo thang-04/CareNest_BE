@@ -945,6 +945,8 @@ public class AttendanceServiceImpl implements AttendanceService {
                 .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
         int present = 0;
         int absent = 0;
+        int presentMorning = 0;
+        int presentAfternoon = 0;
         Map<MealSession, Integer> meals = new EnumMap<>(MealSession.class);
         cls.mealSessions().forEach(s -> meals.put(s, 0));
         // Bữa đã ghi là lịch sử thực tế, không loại khi cấu hình nhóm tuổi thay đổi.
@@ -954,6 +956,9 @@ public class AttendanceServiceImpl implements AttendanceService {
                 absent++;
             } else {
                 present++;
+                // NUT-39: đơn nghỉ nửa buổi ⇒ trẻ chỉ có mặt buổi còn lại
+                presentMorning += r.getAbsentPart() == DayPart.MORNING ? 0 : 1;
+                presentAfternoon += r.getAbsentPart() == DayPart.AFTERNOON ? 0 : 1;
             }
             // ATT-13: trẻ nghỉ sáng vẫn có bữa xế theo công tắc ăn dù chưa đến; trẻ vắng cả ngày không có bữa
             r.getMeals().stream().filter(meals::containsKey).forEach(s -> meals.merge(s, 1, Integer::sum));
@@ -966,7 +971,9 @@ public class AttendanceServiceImpl implements AttendanceService {
                 present,
                 absent,
                 childIds.size() - present - absent,
-                meals);
+                meals,
+                presentMorning,
+                presentAfternoon);
     }
 
     // ATT-04: đơn nghỉ còn hiệu lực của trẻ trong ngày (đơn đã hủy từ ngày này trở đi thì không tính);

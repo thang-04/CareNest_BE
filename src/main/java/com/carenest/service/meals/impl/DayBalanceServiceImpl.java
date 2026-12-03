@@ -21,6 +21,7 @@ import com.carenest.service.meals.impl.DayBalanceReader.Source;
 import com.carenest.service.organization.CampusService;
 import com.carenest.utils.ApiCode;
 import com.carenest.utils.enums.InspectionTab;
+import com.carenest.utils.enums.MealSession;
 import com.carenest.utils.enums.Permission;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -119,12 +120,19 @@ public class DayBalanceServiceImpl implements DayBalanceService {
     @Transactional(readOnly = true)
     public DayBalanceResponse previewBalance(
             CurrentUser currentUser, LocalDate date, int round, DayBalanceRequest request) {
+        return previewBalance(currentUser, date, round, request, List.of());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public DayBalanceResponse previewBalance(
+            CurrentUser currentUser, LocalDate date, int round, DayBalanceRequest request, List<MealSession> sessions) {
         String logPrefix = LOG_PREFIX + "|previewBalance|userId=" + currentUser.userId() + "|date=" + date;
         log.info("{}|START", logPrefix);
         try {
             checkCanManage(currentUser);
             Source source = reader.load(date, checkRound(round));
-            DayBalanceResponse response = toResponse(currentUser, source, apply(source, request), round);
+            DayBalanceResponse response = toResponse(currentUser, source, apply(source, request), round, sessions);
             log.info("{}|END", logPrefix);
             return response;
         } catch (RuntimeException ex) {
@@ -354,7 +362,12 @@ public class DayBalanceServiceImpl implements DayBalanceService {
     }
 
     private DayBalanceResponse toResponse(CurrentUser currentUser, Source source, Draft draft, int round) {
-        MealPlanEvaluator.Result result = reader.evaluate(source, draft);
+        return toResponse(currentUser, source, draft, round, List.of());
+    }
+
+    private DayBalanceResponse toResponse(
+            CurrentUser currentUser, Source source, Draft draft, int round, List<MealSession> sessions) {
+        MealPlanEvaluator.Result result = reader.evaluate(source, draft, sessions == null ? List.of() : sessions);
         boolean stale = reader.stale(source);
         Map<Long, Map<Long, Integer>> enrolledByCampus = new HashMap<>();
         Map<Long, String> campusNames = campusService.getCampuses(currentUser, null).stream()

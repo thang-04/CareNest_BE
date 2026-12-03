@@ -11,6 +11,7 @@ import com.carenest.dto.meals.FreshCheckRequest;
 import com.carenest.dto.meals.FreshCheckResponse;
 import com.carenest.dto.meals.FreshForecastRequest;
 import com.carenest.dto.meals.MealPlanRequest;
+import com.carenest.dto.meals.MealPlanResponse;
 import com.carenest.exception.GlobalException;
 import com.carenest.security.CurrentUser;
 import com.carenest.security.TestPermissions;
@@ -180,6 +181,14 @@ class DayBalanceIntegrationTest {
                         .reduce(BigDecimal.ZERO, BigDecimal::add))
                 .isEqualByComparingTo("2100");
         assertThat(summary(preview, rice).purchaseTotal()).isEqualByComparingTo("3180");
+        // NUT-38: tick một bữa thì chỉ chấm dinh dưỡng bữa đó, phần khẩu phần và mua hàng giữ nguyên
+        DayBalanceResponse lunchOnly =
+                dayBalanceService.previewBalance(principal, MONDAY, 1, request(null, true), List.of(MealSession.LUNCH));
+        assertThat(summary(lunchOnly, pork).purchaseTotal()).isEqualByComparingTo("2100");
+        assertThat(lunchOnly.groups())
+                .allSatisfy(g -> assertThat(g.evaluation().sessions())
+                        .extracting(MealPlanResponse.SessionRow::session)
+                        .containsOnly(MealSession.LUNCH));
         assertThat(dayBalanceService.getBalance(principal, MONDAY, 1).saved()).isFalse();
 
         DayBalanceResponse saved = dayBalanceService.saveBalance(principal, MONDAY, 1, request(null, true));

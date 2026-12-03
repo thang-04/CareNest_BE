@@ -483,7 +483,8 @@ public class MealPlanServiceImpl implements MealPlanService {
                                             request.campusId(),
                                             null,
                                             groupItems,
-                                            request.useBalance()));
+                                            request.useBalance(),
+                                            request.sessions()));
                         })
                         .filter(Objects::nonNull)
                         .filter(group -> !group.dishes().isEmpty())
@@ -537,6 +538,8 @@ public class MealPlanServiceImpl implements MealPlanService {
             List<MealSession> sessions = group.mealSessions() == null ? List.of() : List.copyOf(group.mealSessions());
             AgeGroupInfo info =
                     new AgeGroupInfo(group.id(), group.name(), MenuBlock.ofAgeGroup(group.ageToMonths()), sessions);
+            // NUT-38: chỉ tính các bữa được chọn (trống = mọi bữa)
+            List<MealSession> chosen = request.sessions() == null ? List.of() : request.sessions();
             Map<Long, Dish> dishes = dishRepository
                     .findByIdIn(request.items().stream()
                             .map(MenuStatisticsRequest.Item::dishId)
@@ -547,6 +550,7 @@ public class MealPlanServiceImpl implements MealPlanService {
             List<ItemPlan> items = request.items().stream()
                     .filter(i -> dishes.containsKey(i.dishId())
                             && sessions.contains(i.session())
+                            && (chosen.isEmpty() || chosen.contains(i.session()))
                             && (i.block() == null || i.block() == info.block()))
                     .map(i -> new ItemPlan(i.session(), info.block(), i.dishId()))
                     .distinct()
@@ -558,7 +562,8 @@ public class MealPlanServiceImpl implements MealPlanService {
                             List.of(info),
                             MealPlanEvaluationSupport.dishInfos(dishes.values()),
                             (ageGroupId, day) -> norm,
-                            book::price)
+                            book::price,
+                            chosen)
                     .evaluations()
                     .getFirst();
             DayDemand.Balanced balanced = Boolean.TRUE.equals(request.useBalance())
@@ -568,7 +573,7 @@ public class MealPlanServiceImpl implements MealPlanService {
             Function<ItemPlan, List<Gram>> portions = portionsOf(dishes, group.id(), balanced);
             if (balanced != null) {
                 // Dinh dưỡng và tiền theo đúng bản cân đối của ngày
-                evaluation = balanceReader.evaluate(balanced.source(), balanced.draft()).evaluations().stream()
+                evaluation = balanceReader.evaluate(balanced.source(), balanced.draft(), chosen).evaluations().stream()
                         .filter(e -> e.ageGroupId().equals(group.id()))
                         .findFirst()
                         .orElse(evaluation);

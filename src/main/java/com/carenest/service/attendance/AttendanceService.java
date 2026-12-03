@@ -22,7 +22,10 @@ public interface AttendanceService {
     /** ADR-0004: điểm danh/bữa ăn của lớp trong ngày đổi; module suất ăn nghe để đánh dấu cần xác nhận lại (ATT-07). */
     record AttendanceChangedEvent(LocalDate date, Long campusId, Long classroomId) {}
 
-    /** Số liệu một lớp trong ngày cho sổ báo ăn: sĩ số theo điểm danh và số trẻ có mặt ăn từng bữa (NUT-01). */
+    /**
+     * Số liệu một lớp trong ngày cho sổ báo ăn: sĩ số theo điểm danh và số trẻ có mặt ăn từng bữa (NUT-01);
+     * {@code presentMorning}/{@code presentAfternoon}: trẻ có mặt từng buổi, trừ buổi nghỉ theo đơn nửa buổi (NUT-39).
+     */
     record ClassMealTally(
             Long classroomId,
             String className,
@@ -31,7 +34,22 @@ public interface AttendanceService {
             int present,
             int absent,
             int missing,
-            Map<MealSession, Integer> meals) {}
+            Map<MealSession, Integer> meals,
+            int presentMorning,
+            int presentAfternoon) {
+
+        public ClassMealTally(
+                Long classroomId,
+                String className,
+                Long campusId,
+                List<MealSession> sessions,
+                int present,
+                int absent,
+                int missing,
+                Map<MealSession, Integer> meals) {
+            this(classroomId, className, campusId, sessions, present, absent, missing, meals, present, present);
+        }
+    }
 
     /** schoolYearId = năm chọn ở header; null = năm đang hoạt động. */
     List<AttendanceClassResponse> getClasses(CurrentUser currentUser, Long schoolYearId);
