@@ -42,7 +42,7 @@ Lưu ý quan trọng:
 | `/notifications`, `/notifications/:id` | Thông báo | mọi vai trò Web | `GET /me/notifications`, `POST /me/notifications/{id}/read`, `POST /me/notifications/read-all` (`GET /notifications/{x}` BE chưa có) | `notifications` | mỗi TK ≥5 dòng, có `read_at IS NULL` (badge chuông) và đã đọc; `type` đúng vai trò (mục 3) | đánh dấu đã đọc |
 | `/account/profile` | Hồ sơ cá nhân | mọi vai trò | `GET /accounts/me`, `GET/PUT /accounts/me/photo(/url)` | `user_accounts` (photo_* → S3) | ảnh tùy chọn | sửa hồ sơ, ảnh |
 | `/account/password` | Đổi MK | mọi vai trò | `PUT /me/password` | Keycloak | — | đổi MK |
-| `/account/signatures` | Chữ ký của tôi | mọi vai trò (HT/PHT dùng ký biên bản) | `GET/POST /signatures/me`, `PATCH /{id}/default`, `DELETE`, `GET /{id}/content|url` | `user_signatures` (+S3) | HT, mỗi PHT có ≥1 chữ ký `default` (ảnh trên S3) | tải, đặt mặc định, xóa |
+| `/account/signatures` | Chữ ký của tôi | mọi vai trò (HT/PHT dùng ký biên bản) | `GET/POST /signatures/me`, `PATCH /{id}/default`, `DELETE`, `GET /{id}/content|url` | `user_accounts.signatures` (+S3) | HT, mỗi PHT có ≥1 chữ ký `default` (ảnh trên S3) | tải, đặt mặc định, xóa |
 | `/settings/appearance` | Giao diện | mọi vai trò | (demo) | — | — | — |
 
 ### 1.2 Cấu hình trường, phân quyền
@@ -245,7 +245,7 @@ Hiện trạng: toàn bộ dữ liệu giả (lưu ý 5). Cột "Endpoint khi n�
 | `food_samples` | T RECORDED; ≥24h `disposal RECORDED`; cũ APPROVED/APPROVED | lưu mẫu, kiểm thực |
 | `inspection_sheets` | T: một số tab SIGNED, một tab DRAFT; ngày trước đủ SIGNED | kiểm thực |
 | `meal_photos`, `edu_settings.meal_photo_windows` | ảnh T và vài ngày trước (S3); khung giờ có | ảnh bữa, PH thực đơn |
-| `user_signatures` | HT, PHT có chữ ký default (S3) | ký biên bản / chữ ký |
+| `user_accounts.signatures` | HT, PHT có chữ ký default (S3) | ký biên bản / chữ ký |
 | `health_check_campaigns` (+history, absences) | UPCOMING, IN_PROGRESS (chứa T), CLOSED, CANCELLED × EXAM/MEASUREMENT × cơ sở | đợt khám |
 | `health_measurements` (+edits) | số đo đã công bố nhiều kỳ; phiếu khám DRAFT + CONCLUDED; có sửa sau công bố | sổ SK, tổng hợp cân đo, PH |
 | `health_interpretations` | DRAFT + APPROVED | xu hướng, PH |
@@ -269,7 +269,7 @@ Hiện trạng: toàn bộ dữ liệu giả (lưu ý 5). Cột "Endpoint khi n�
 | --- | --- | --- | --- |
 | S3 — ảnh trẻ / PH / TK | hồ sơ trẻ, TK phụ huynh, xác minh đón trẻ (App), hồ sơ cá nhân | `photo_key` + object thật (JPG/PNG/WEBP ≤2 MiB) | ảnh tùy chọn: avatar chữ cái; key trỏ object thiếu ⇒ URL presign lỗi ảnh vỡ — chỉ gán key khi đã upload |
 | S3 — ảnh bữa ăn | `/kitchen/meal-photos`, bếp hôm nay, App PH thực đơn | `meal_photos.storage_key` `meals/...` + object | danh sách có dòng nhưng ảnh vỡ; không dòng ⇒ "chưa có ảnh" |
-| S3 — chữ ký | `/account/signatures`, ký `/kitchen/inspections` | `user_signatures` + object | không ký được biên bản (bắt buộc chữ ký) |
+| S3 — chữ ký | `/account/signatures`, ký `/kitchen/inspections` | `user_accounts.signatures` + object | không ký được biên bản (bắt buộc chữ ký) |
 | S3 — học liệu FILE | `/education/resources`, trình chiếu, giáo án ngày | `edu_resource_items.kind=FILE` + object `hoclieu/` (`docs/system/EDUCATION_MEDIA_S3.md`) | mở/tải lỗi; dùng LINK để không phụ thuộc S3 |
 | Upload xử lý tại chỗ | nhập trẻ Excel, nhập thực phẩm, xem trước file mục tiêu/chủ đề nhánh | file mẫu xlsx/docx do người test chọn | không cần dữ liệu DB |
 | SMS (`integration/sms`) | kích hoạt TK PH, MK tạm, duyệt đổi SĐT | provider SMS; log `parent_sms_logs` | gửi FAILED (lưu log); phiếu in dự phòng vẫn dùng được |

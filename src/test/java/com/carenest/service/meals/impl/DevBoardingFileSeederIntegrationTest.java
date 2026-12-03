@@ -65,7 +65,7 @@ class DevBoardingFileSeederIntegrationTest {
         seeder.run(null);
 
         long photos = count("meal_photos");
-        long signatures = count("user_signatures");
+        long signatures = signatureCount();
         long signed = jdbc.queryForObject("SELECT count(*) FROM inspection_sheets WHERE status = 'SIGNED'", Long.class);
         assertThat(photos).isPositive();
         assertThat(signatures).isEqualTo(2);
@@ -88,8 +88,13 @@ class DevBoardingFileSeederIntegrationTest {
         seeder.run(null);
 
         assertThat(count("meal_photos")).isEqualTo(photos);
-        assertThat(count("user_signatures")).isEqualTo(signatures);
+        assertThat(signatureCount()).isEqualTo(signatures);
         assertThat(count("inspection_sheets")).isEqualTo(sheets);
+    }
+
+    private long signatureCount() {
+        return jdbc.queryForObject(
+                "SELECT coalesce(sum(jsonb_array_length(signatures)), 0) FROM user_accounts", Long.class);
     }
 
     private long count(String table) {

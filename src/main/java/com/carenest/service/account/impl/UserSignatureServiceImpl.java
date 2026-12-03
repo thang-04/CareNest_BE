@@ -4,9 +4,10 @@ import com.carenest.dto.account.UserSignatureResponse;
 import com.carenest.dto.common.FileUrlResponse;
 import com.carenest.dto.common.ImageContent;
 import com.carenest.entity.account.UserSignature;
+import com.carenest.entity.account.UserSignatureBook;
 import com.carenest.exception.GlobalException;
 import com.carenest.integration.storage.FileStorage;
-import com.carenest.repository.account.UserSignatureRepository;
+import com.carenest.repository.account.UserSignatureBookRepository;
 import com.carenest.security.CurrentUser;
 import com.carenest.service.account.UserSignatureService;
 import com.carenest.utils.ApiCode;
@@ -32,7 +33,7 @@ public class UserSignatureServiceImpl implements UserSignatureService {
     static final int MAX_SIGNATURES = 5;
     // Ảnh chữ ký nền trong suốt: PNG hoặc JPG
 
-    private final UserSignatureRepository repository;
+    private final UserSignatureBookRepository repository;
     private final FileStorage storage;
     private final Clock clock;
 
@@ -42,9 +43,10 @@ public class UserSignatureServiceImpl implements UserSignatureService {
         String logPrefix = LOG_PREFIX + "|listMine|userId=" + currentUser.userId();
         log.info("{}|START", logPrefix);
         try {
-            List<UserSignatureResponse> response = repository.findMine(currentUser.userId()).stream()
-                    .map(UserSignatureServiceImpl::toResponse)
-                    .toList();
+            List<UserSignatureResponse> response =
+                    repository.findById(currentUser.userId()).map(UserSignatureBook::mine).orElse(List.of()).stream()
+                            .map(UserSignatureServiceImpl::toResponse)
+                            .toList();
             log.info("{}|END", logPrefix);
             return response;
         } catch (RuntimeException ex) {
@@ -64,23 +66,18 @@ public class UserSignatureServiceImpl implements UserSignatureService {
             storage.checkSize(FileCategory.USER_SIGNATURE, null, file.getSize());
             byte[] content = readBytes(file);
             Long userId = currentUser.userId();
-            repository.lockUser(userId);
-            long count = repository.countByUserId(userId);
-            if (count >= MAX_SIGNATURES) {
+            UserSignatureBook book = lockBook(userId);
+            if (book.count() >= MAX_SIGNATURES) {
                 throw GlobalException.of(ApiCode.SIGNATURE_LIMIT_REACHED, MAX_SIGNATURES);
             }
-            boolean isDefault = makeDefault || count == 0;
             // Loại tệp theo chữ ký đầu tệp (PNG/JPG theo cấu hình), không tin loại khai báo
             FileStorage.StoredFile stored = storage.store(FileCategory.USER_SIGNATURE, userId, content);
             String key = stored.key();
             String contentType = stored.contentType();
             try {
-                if (isDefault) {
-                    repository.clearDefault(userId);
-                }
-                UserSignature saved = repository.saveAndFlush(
-                        UserSignature.of(userId, key, contentType, content.length, isDefault, clock.instant()));
-                log.info("{}|signatureId={}|END", logPrefix, saved.getId());
+                UserSignature saved = book.add(key, contentType, content.length, makeDefault, clock.instant());
+                repository.saveAndFlush(book);
+                log.info("{}|signatureId={}|END", logPrefix, saved.id());
                 return toResponse(saved);
             } catch (RuntimeException ex) {
                 storage.removeQuietly(FileCategory.USER_SIGNATURE, key);
@@ -98,15 +95,9 @@ public class UserSignatureServiceImpl implements UserSignatureService {
         log.info("{}|START", logPrefix);
         try {
             Long userId = currentUser.userId();
-            repository.lockUser(userId);
-            UserSignature signature = mine(userId, signatureId);
-            if (!signature.isDefaultSignature()) {
-                repository.clearDefault(userId);
-                // clearDefault làm sạch persistence context: nạp lại trước khi đổi
-                signature = mine(userId, signatureId);
-                signature.changeDefault(true);
-                repository.saveAndFlush(signature);
-            }
+            UserSignatureBook book = lockBook(userId);
+            UserSignature signature = book.makeDefault(signatureId).orElseThrow(UserSignatureServiceImpl::notFound);
+            repository.saveAndFlush(book);
             log.info("{}|END", logPrefix);
             return toResponse(signature);
         } catch (RuntimeException ex) {
@@ -121,19 +112,11 @@ public class UserSignatureServiceImpl implements UserSignatureService {
         log.info("{}|START", logPrefix);
         try {
             Long userId = currentUser.userId();
-            repository.lockUser(userId);
-            UserSignature signature = mine(userId, signatureId);
-            boolean wasDefault = signature.isDefaultSignature();
-            String key = signature.getStorageKey();
-            repository.delete(signature);
-            repository.flush();
-            if (wasDefault) {
-                // Xóa ảnh mặc định: ảnh mới nhất còn lại thành mặc định để luôn có sẵn một ảnh để ký
-                repository.findMine(userId).stream().findFirst().ifPresent(next -> {
-                    next.changeDefault(true);
-                    repository.saveAndFlush(next);
-                });
-            }
+            UserSignatureBook book = lockBook(userId);
+            String key = book.remove(signatureId)
+                    .orElseThrow(UserSignatureServiceImpl::notFound)
+                    .storageKey();
+            repository.saveAndFlush(book);
             // Tệp chỉ xóa khi giao dịch đã commit
             afterCommit(() -> storage.removeQuietly(FileCategory.USER_SIGNATURE, key));
             log.info("{}|END", logPrefix);
@@ -151,8 +134,7 @@ public class UserSignatureServiceImpl implements UserSignatureService {
         try {
             UserSignature signature = mine(currentUser.userId(), signatureId);
             ImageContent image = new ImageContent(
-                    storage.loadBytes(FileCategory.USER_SIGNATURE, signature.getStorageKey()),
-                    signature.getContentType());
+                    storage.loadBytes(FileCategory.USER_SIGNATURE, signature.storageKey()), signature.contentType());
             log.info("{}|END", logPrefix);
             return image;
         } catch (RuntimeException ex) {
@@ -169,7 +151,7 @@ public class UserSignatureServiceImpl implements UserSignatureService {
         try {
             UserSignature signature = mine(currentUser.userId(), signatureId);
             var url = storage.presignGet(
-                    FileCategory.USER_SIGNATURE, signature.getStorageKey(), signature.getContentType(), null);
+                    FileCategory.USER_SIGNATURE, signature.storageKey(), signature.contentType(), null);
             FileUrlResponse result = new FileUrlResponse(url.url(), url.expiresAt());
             log.info("{}|END", logPrefix);
             return result;
@@ -186,13 +168,13 @@ public class UserSignatureServiceImpl implements UserSignatureService {
         log.info("{}|START", logPrefix);
         try {
             UserSignature signature = signatureId == null
-                    ? repository.findMine(currentUser.userId()).stream()
+                    ? repository.findById(currentUser.userId()).map(UserSignatureBook::mine).orElse(List.of()).stream()
                             .findFirst()
                             .orElse(null)
                     : mine(currentUser.userId(), signatureId);
             Optional<ImageContent> image = Optional.ofNullable(signature)
                     .map(s -> new ImageContent(
-                            storage.loadBytes(FileCategory.USER_SIGNATURE, s.getStorageKey()), s.getContentType()));
+                            storage.loadBytes(FileCategory.USER_SIGNATURE, s.storageKey()), s.contentType()));
             log.info("{}|found={}|END", logPrefix, image.isPresent());
             return image;
         } catch (RuntimeException ex) {
@@ -203,18 +185,27 @@ public class UserSignatureServiceImpl implements UserSignatureService {
 
     private static UserSignatureResponse toResponse(UserSignature signature) {
         return new UserSignatureResponse(
-                signature.getId(),
-                signature.isDefaultSignature(),
-                signature.getContentType(),
-                signature.getSizeBytes(),
-                signature.getCreatedAt());
+                signature.id(),
+                signature.defaultSignature(),
+                signature.contentType(),
+                signature.sizeBytes(),
+                signature.createdAt());
     }
 
     // Ảnh của người khác và ảnh không tồn tại đều báo như nhau
     private UserSignature mine(Long userId, Long signatureId) {
         return repository
-                .findByIdAndUserId(signatureId, userId)
-                .orElseThrow(() -> GlobalException.of(ApiCode.SIGNATURE_NOT_FOUND));
+                .findById(userId)
+                .flatMap(book -> book.find(signatureId))
+                .orElseThrow(UserSignatureServiceImpl::notFound);
+    }
+
+    private UserSignatureBook lockBook(Long userId) {
+        return repository.lockById(userId).orElseThrow(UserSignatureServiceImpl::notFound);
+    }
+
+    private static GlobalException notFound() {
+        return GlobalException.of(ApiCode.SIGNATURE_NOT_FOUND);
     }
 
     private static byte[] readBytes(MultipartFile file) {

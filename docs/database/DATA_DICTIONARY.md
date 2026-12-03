@@ -31,6 +31,7 @@ Mục đích: hồ sơ nghiệp vụ của người dùng; nối với danh tín
 | date_of_birth, gender, address | DATE, VARCHAR(10), VARCHAR(255) | có | Thông tin cá nhân người dùng tự cập nhật ở Hồ sơ cá nhân (V213); `gender` CHECK `MALE`/`FEMALE`. Null = chưa cập nhật | AUTH-29 |
 | created_at, updated_at | TIMESTAMPTZ | không | Thời điểm tạo/sửa | — |
 Không có cột mật khẩu: Keycloak quản lý. Role gốc ở Keycloak (`primary_role` chỉ là bản sao).
+V230: `signatures` jsonb `[{id, storageKey, contentType, sizeBytes, defaultSignature, createdAt}]` thay bảng `user_signatures` (SIG-01): tối đa 5 ảnh, đúng một ảnh mặc định khi còn ảnh, `id` duy nhất trong tài khoản (giữ id cũ); `content_type` PNG/JPEG và kích thước do `FileStorage` kiểm; entity `UserSignatureBook` chỉ map `id` + `signatures`.
 Index: `uk_user_accounts_keycloak_user_id`, `uk_user_accounts_username`, `uk_user_accounts_citizen_id`, `idx_user_accounts_primary_role`.
 AUTH-21 đổi tên đăng nhập phụ huynh khi đổi SĐT: làm 2026-11-10 qua yêu cầu được duyệt — `docs/modules/identity-access.md`, plan `2026-11-10-child-edit-withdraw`.
 

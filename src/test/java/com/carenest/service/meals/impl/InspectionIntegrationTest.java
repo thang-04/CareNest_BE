@@ -124,10 +124,11 @@ class InspectionIntegrationTest {
         approver = withPermissions(vp, Set.of(Permission.FOOD_SAFETY_APPROVE));
         kitchen = user("kitchen-i", CareNestRole.KITCHEN_STAFF, campus);
         jdbc.update(
-                "INSERT INTO user_signatures (user_id, storage_key, content_type, size_bytes, is_default)"
-                        + " VALUES (?, ?, 'image/png', 12, TRUE)",
-                approver.userId(),
-                SIGNATURE_KEY);
+                "UPDATE user_accounts SET signatures = jsonb_build_array(jsonb_build_object('id', 1, 'storageKey', CAST(? AS text),"
+                        + " 'contentType', 'image/png', 'sizeBytes', 12, 'defaultSignature', TRUE,"
+                        + " 'createdAt', '2026-11-01T00:00:00Z')) WHERE id = ?",
+                SIGNATURE_KEY,
+                approver.userId());
         org.mockito.Mockito.doReturn(PNG).when(fileStorage).loadBytes(FileCategory.USER_SIGNATURE, SIGNATURE_KEY);
         org.mockito.Mockito.doReturn(new FileStorage.StoredFile(COPY_KEY, "image/png", PNG.length))
                 .when(fileStorage)

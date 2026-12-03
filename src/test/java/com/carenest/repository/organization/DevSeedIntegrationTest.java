@@ -53,7 +53,6 @@ class DevSeedIntegrationTest {
             "edu_plan_defaults",
             // EduRagSeedLoader nạp kho RAG từ classpath lúc khởi động, ngoài Flyway.
             "edu_rag_chunks",
-            "user_signatures",
             "meal_photos",
             "inspection_sheets",
             "health_follow_ups",
