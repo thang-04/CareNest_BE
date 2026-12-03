@@ -235,8 +235,8 @@ class InspectionIntegrationTest {
     @Test
     @DisplayName("M1 khô: dựng từ lô đã trừ kho cho bữa ăn của ngày kèm nhà cung cấp, ngày nhập, hạn dùng")
     void drySkeletonFromIssuedLots() {
-        long receipt = insertId("INSERT INTO stock_receipts (campus_id, supplier_id, received_date, status)"
-                + " VALUES (" + campus + ", " + supplier() + ", '2026-11-02', 'CONFIRMED') RETURNING id");
+        long receipt = insertId("INSERT INTO stock_documents (doc_type, campus_id, supplier_id, doc_date, status)"
+                + " VALUES ('RECEIPT', " + campus + ", " + supplier() + ", '2026-11-02', 'CONFIRMED') RETURNING id");
         long lot = insertId("INSERT INTO stock_receipt_lines (receipt_id, food_id, lot_no, expiry_date, quantity,"
                 + " unit_price) VALUES (" + receipt + ", " + rice + ", 'L1', '2027-03-01', 50000, 20) RETURNING id");
         jdbc.update(

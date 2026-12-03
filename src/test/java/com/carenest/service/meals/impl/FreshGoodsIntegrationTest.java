@@ -948,7 +948,7 @@ class FreshGoodsIntegrationTest {
     private BigDecimal stockBalance(long foodId) {
         return jdbc.queryForObject(
                 "SELECT COALESCE(SUM(m.quantity), 0) FROM stock_movements m JOIN stock_receipt_lines l ON l.id = m.lot_id"
-                        + " JOIN stock_receipts r ON r.id = l.receipt_id WHERE r.campus_id = ? AND l.food_id = ?",
+                        + " JOIN stock_documents r ON r.id = l.receipt_id WHERE r.campus_id = ? AND l.food_id = ?",
                 BigDecimal.class,
                 campus,
                 foodId);

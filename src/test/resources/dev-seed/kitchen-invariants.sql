@@ -40,11 +40,11 @@ FULL JOIN stock_daily_demands d ON d.campus_id = r.campus_id AND d.meal_date = r
 WHERE r.qty IS DISTINCT FROM d.required_qty
 UNION ALL
 SELECT 'receipt_line_without_receipt_movement', count(*) FROM stock_receipt_lines l
-JOIN stock_receipts r ON r.id = l.receipt_id AND r.status = 'CONFIRMED'
+JOIN stock_documents r ON r.id = l.receipt_id AND r.status = 'CONFIRMED'
 WHERE NOT EXISTS (SELECT 1 FROM stock_movements m WHERE m.lot_id = l.id AND m.movement_type = 'RECEIPT' AND m.quantity = l.quantity)
 UNION ALL
 SELECT 'deduct_from_draft_or_expired_lot', count(*) FROM stock_movements m
-JOIN stock_receipt_lines l ON l.id = m.lot_id JOIN stock_receipts r ON r.id = l.receipt_id
+JOIN stock_receipt_lines l ON l.id = m.lot_id JOIN stock_documents r ON r.id = l.receipt_id
 WHERE m.movement_type = 'DEDUCT' AND (r.status <> 'CONFIRMED' OR l.expiry_date < m.meal_date OR r.campus_id <> m.campus_id)
 UNION ALL
 SELECT 'week_not_published_until_next_week', count(*) FROM ctx

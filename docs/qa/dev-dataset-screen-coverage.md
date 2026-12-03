@@ -240,7 +240,7 @@ Hiện trạng: toàn bộ dữ liệu giả (lưu ý 5). Cột "Endpoint khi n�
 | `meal_plan_weeks`, `meal_plan_items` | tuần đã qua PUBLISHED, **W PUBLISHED**, **W+1 DRAFT**, có ngày `off` | KH tuần, bếp, PH thực đơn, dự trù |
 | `menu_template_sets/items` | ACTIVE mỗi khối đủ 4 tuần; 1 INACTIVE | mẫu thực đơn |
 | `foods`, `dishes`, `dish_ingredients`, `age_group_meal_configs`, `suppliers` | danh mục đủ loại, có INACTIVE; định lượng mọi nhóm tuổi; config hiệu lực + version cũ | danh mục, định lượng, cân đối |
-| `stock_receipts/lines/movements`, `stock_daily_demands` | CONFIRMED / DRAFT / CANCELLED; lô sắp hết hạn; DEDUCT theo ngày đã chốt; shortfall > 0 | kho khô |
+| `stock_documents` (RECEIPT + phiếu xuất), `stock_receipt_lines`, `stock_movements`, `stock_daily_demands` | CONFIRMED / DRAFT / CANCELLED; lô sắp hết hạn; DEDUCT theo ngày đã chốt; shortfall > 0 | kho khô |
 | `fresh_forecasts/lines`, `fresh_checks/lines` | bản dự trù kỳ chứa T + kỳ trước; T lần 1 đã ghi (SHORT), lần 2 chưa | hàng tươi, bán trú hôm nay |
 | `food_samples` | T RECORDED; ≥24h `disposal RECORDED`; cũ APPROVED/APPROVED | lưu mẫu, kiểm thực |
 | `inspection_sheets` | T: một số tab SIGNED, một tab DRAFT; ngày trước đủ SIGNED | kiểm thực |

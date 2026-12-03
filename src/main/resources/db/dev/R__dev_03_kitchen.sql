@@ -274,11 +274,12 @@ BEGIN
     FOR c IN SELECT * FROM k3_staff ORDER BY campus_id LOOP
         FOR d IN SELECT * FROM k3_stock_days ORDER BY day LOOP
             IF d.is_receipt AND sup IS NOT NULL AND NOT EXISTS (
-                    SELECT 1 FROM stock_receipts r
-                    WHERE r.campus_id = c.campus_id AND r.received_date = d.day AND r.supplier_id = sup) THEN
-                INSERT INTO stock_receipts (campus_id, supplier_id, received_date, status, note, confirmed_by, confirmed_at,
-                                            created_by, updated_by, created_at, updated_at)
-                VALUES (c.campus_id, sup, d.day, 'CONFIRMED',
+                    SELECT 1 FROM stock_documents r
+                    WHERE r.doc_type = 'RECEIPT' AND r.campus_id = c.campus_id AND r.doc_date = d.day
+                      AND r.supplier_id = sup) THEN
+                INSERT INTO stock_documents (doc_type, campus_id, supplier_id, doc_date, status, note, confirmed_by,
+                                             confirmed_at, created_by, updated_by, created_at, updated_at)
+                VALUES ('RECEIPT', c.campus_id, sup, d.day, 'CONFIRMED',
                         CASE WHEN d.day = DATE '2026-08-31' THEN 'Nhập kho khô đầu năm học'
                              ELSE 'Nhập gạo, dầu ăn, gia vị định kỳ 2 tuần' END,
                         c.vp_id, (d.day + TIME '07:20') AT TIME ZONE 'Asia/Ho_Chi_Minh', c.vp_id, c.vp_id,
@@ -295,16 +296,16 @@ BEGIN
                 FROM (SELECT n.food_id, n.food_code, n.unit_size, n.unit_price,
                              sum(n.qty) * 1.1 - coalesce((
                                  SELECT sum(m.quantity) FROM stock_movements m
-                                 LEFT JOIN stock_receipts mr ON mr.id = m.receipt_id
+                                 LEFT JOIN stock_documents mr ON mr.id = m.receipt_id
                                  WHERE m.campus_id = c.campus_id AND m.food_id = n.food_id
-                                   AND coalesce(m.meal_date, mr.received_date) < d.day), 0) AS need
+                                   AND coalesce(m.meal_date, mr.doc_date) < d.day), 0) AS need
                       FROM k3_need n
                       WHERE n.kind = 'EXP' AND n.storage = 'DRY' AND n.campus_id = c.campus_id
                         AND n.day > LEAST(d.day + 28, plan_end) - 28 AND n.day <= LEAST(d.day + 28, plan_end)
                       GROUP BY n.food_id, n.food_code, n.unit_size, n.unit_price) t
                 WHERE t.need > 0;
                 IF NOT EXISTS (SELECT 1 FROM stock_receipt_lines l WHERE l.receipt_id = rid) THEN
-                    DELETE FROM stock_receipts WHERE id = rid;
+                    DELETE FROM stock_documents WHERE id = rid;
                 ELSE
                     INSERT INTO stock_movements (lot_id, campus_id, food_id, movement_type, quantity, receipt_id, reason,
                                                  created_by, created_at)
@@ -326,7 +327,7 @@ BEGIN
                         remaining := f.qty;
                         FOR lot IN SELECT l.id, l.expiry_date, coalesce(sum(m.quantity), 0) AS bal
                                    FROM stock_receipt_lines l
-                                   JOIN stock_receipts r ON r.id = l.receipt_id AND r.status = 'CONFIRMED'
+                                   JOIN stock_documents r ON r.id = l.receipt_id AND r.status = 'CONFIRMED'
                                        AND r.campus_id = c.campus_id
                                    LEFT JOIN stock_movements m ON m.lot_id = l.id
                                    WHERE l.food_id = f.food_id AND l.expiry_date >= d.day
@@ -362,10 +363,10 @@ DECLARE
 BEGIN
     FOR c IN SELECT * FROM k3_staff ORDER BY campus_id LOOP
         v_code := 'XT-' || to_char(today, 'YYYYMMDD') || '-' || c.campus_id || '-01';
-        IF NOT EXISTS (SELECT 1 FROM stock_disposals sd WHERE sd.code = v_code) THEN
+        IF NOT EXISTS (SELECT 1 FROM stock_documents sd WHERE sd.code = v_code) THEN
             SELECT l.id, l.food_id, r.supplier_id, coalesce(sum(m.quantity), 0) AS bal INTO lot
             FROM stock_receipt_lines l
-            JOIN stock_receipts r ON r.id = l.receipt_id AND r.status = 'CONFIRMED' AND r.campus_id = c.campus_id
+            JOIN stock_documents r ON r.id = l.receipt_id AND r.status = 'CONFIRMED' AND r.campus_id = c.campus_id
             LEFT JOIN stock_movements m ON m.lot_id = l.id
             WHERE l.expiry_date >= today
             GROUP BY l.id, l.food_id, r.supplier_id
@@ -374,8 +375,9 @@ BEGIN
             LIMIT 1;
             IF FOUND THEN
                 qty := LEAST(lot.bal, GREATEST(round(lot.bal * 0.1, 2), 0.01));
-                INSERT INTO stock_disposals (code, campus_id, kind, supplier_id, disposal_date, reason, created_by, created_at)
-                VALUES (v_code, c.campus_id, 'SUPPLIER_RETURN', lot.supplier_id, today, 'Giao thừa so với đơn đặt',
+                INSERT INTO stock_documents (code, campus_id, doc_type, supplier_id, doc_date, status, reason, created_by,
+                                             created_at)
+                VALUES (v_code, c.campus_id, 'SUPPLIER_RETURN', lot.supplier_id, today, 'CONFIRMED', 'Giao thừa so với đơn đặt',
                         c.vp_id, now())
                 RETURNING id INTO did;
                 INSERT INTO stock_movements (lot_id, campus_id, food_id, movement_type, quantity, disposal_id, reason,
@@ -386,10 +388,10 @@ BEGIN
         END IF;
 
         v_code := 'XH-' || to_char(today, 'YYYYMMDD') || '-' || c.campus_id || '-01';
-        IF NOT EXISTS (SELECT 1 FROM stock_disposals sd WHERE sd.code = v_code) THEN
+        IF NOT EXISTS (SELECT 1 FROM stock_documents sd WHERE sd.code = v_code) THEN
             SELECT l.id, l.food_id, coalesce(sum(m.quantity), 0) AS bal INTO lot
             FROM stock_receipt_lines l
-            JOIN stock_receipts r ON r.id = l.receipt_id AND r.status = 'CONFIRMED' AND r.campus_id = c.campus_id
+            JOIN stock_documents r ON r.id = l.receipt_id AND r.status = 'CONFIRMED' AND r.campus_id = c.campus_id
             LEFT JOIN stock_movements m ON m.lot_id = l.id
             WHERE l.expiry_date < today
             GROUP BY l.id, l.food_id
@@ -397,8 +399,9 @@ BEGIN
             ORDER BY l.expiry_date, l.id
             LIMIT 1;
             IF FOUND THEN
-                INSERT INTO stock_disposals (code, campus_id, kind, supplier_id, disposal_date, reason, created_by, created_at)
-                VALUES (v_code, c.campus_id, 'WRITE_OFF', NULL, today, 'Hết hạn sử dụng', c.vp_id, now())
+                INSERT INTO stock_documents (code, campus_id, doc_type, supplier_id, doc_date, status, reason, created_by,
+                                             created_at)
+                VALUES (v_code, c.campus_id, 'WRITE_OFF', NULL, today, 'CONFIRMED', 'Hết hạn sử dụng', c.vp_id, now())
                 RETURNING id INTO did;
                 INSERT INTO stock_movements (lot_id, campus_id, food_id, movement_type, quantity, disposal_id, reason,
                                              created_by, created_at)
@@ -409,8 +412,9 @@ BEGIN
 END $$;
 
 -- Phiếu nháp kỳ nhập tới của cơ sở chính (PHT lập trước, chờ hàng về mới xác nhận)
-INSERT INTO stock_receipts (campus_id, supplier_id, received_date, status, note, created_by, updated_by, created_at, updated_at)
-SELECT st.campus_id, s.id, nx.day, 'DRAFT', 'Hàng khô kỳ tới, chờ nhà cung cấp báo giá và giao hàng', st.vp_id, st.vp_id,
+INSERT INTO stock_documents (doc_type, campus_id, supplier_id, doc_date, status, note, created_by, updated_by, created_at,
+                             updated_at)
+SELECT 'RECEIPT', st.campus_id, s.id, nx.day, 'DRAFT', 'Hàng khô kỳ tới, chờ nhà cung cấp báo giá và giao hàng', st.vp_id, st.vp_id,
        LEAST((x.today + TIME '14:30') AT TIME ZONE 'Asia/Ho_Chi_Minh', now()),
        LEAST((x.today + TIME '14:30') AT TIME ZONE 'Asia/Ho_Chi_Minh', now())
 FROM k3_ctx x
@@ -419,26 +423,27 @@ JOIN suppliers s ON s.name = 'Công ty TNHH Lương thực Bình Giang'
 CROSS JOIN LATERAL (SELECT min(g::date) AS day
                     FROM generate_series(DATE '2026-09-18', x.today + 14, INTERVAL '14 days') AS g
                     WHERE g::date > x.today) nx
-WHERE NOT EXISTS (SELECT 1 FROM stock_receipts r
-                  WHERE r.campus_id = st.campus_id AND r.received_date = nx.day AND r.supplier_id = s.id);
+WHERE NOT EXISTS (SELECT 1 FROM stock_documents r
+                  WHERE r.doc_type = 'RECEIPT' AND r.campus_id = st.campus_id AND r.doc_date = nx.day
+                    AND r.supplier_id = s.id);
 
 INSERT INTO stock_receipt_lines (receipt_id, food_id, lot_no, expiry_date, quantity, unit_price)
 SELECT r.id, n.food_id,
-       'L' || to_char(r.received_date, 'YYMMDD') || '-' || right(st.code, 1) || '-' || substr(n.food_code, 4),
-       r.received_date + CASE WHEN n.food_code = 'VDD6010' THEN 365
+       'L' || to_char(r.doc_date, 'YYMMDD') || '-' || right(st.code, 1) || '-' || substr(n.food_code, 4),
+       r.doc_date + CASE WHEN n.food_code = 'VDD6010' THEN 365
                               WHEN n.food_code IN ('VDD12014', 'VDD13005', 'VDD13017') THEN 540
                               ELSE 180 END,
        ceil(sum(n.qty) * 1.1 / n.unit_size) * n.unit_size, n.unit_price
-FROM stock_receipts r
+FROM stock_documents r
 JOIN k3_staff st ON st.campus_id = r.campus_id AND st.is_main
 JOIN suppliers s ON s.id = r.supplier_id AND s.name = 'Công ty TNHH Lương thực Bình Giang'
 CROSS JOIN k3_ctx x
 JOIN k3_need n ON n.kind = 'EXP' AND n.storage = 'DRY' AND n.campus_id = r.campus_id
     AND n.day > x.today AND n.day <= x.today + 14
 WHERE r.status = 'DRAFT'
-  AND r.received_date > x.today
+  AND r.doc_date > x.today
   AND NOT EXISTS (SELECT 1 FROM stock_receipt_lines l WHERE l.receipt_id = r.id)
-GROUP BY r.id, r.received_date, st.code, n.food_id, n.food_code, n.unit_size, n.unit_price
+GROUP BY r.id, r.doc_date, st.code, n.food_id, n.food_code, n.unit_size, n.unit_price
 HAVING sum(n.qty) > 0;
 
 -- 6. Dự trù hàng tươi theo tuần (NUT-07): PHT cơ sở lập chiều thứ Năm tuần trước, có cả tuần sau
