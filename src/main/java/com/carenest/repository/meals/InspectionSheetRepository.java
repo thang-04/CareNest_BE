@@ -27,15 +27,4 @@ public interface InspectionSheetRepository extends JpaRepository<InspectionSheet
      */
     @Query(value = "select id from campuses where id = :campusId for update", nativeQuery = true)
     Long lockCampus(@Param("campusId") Long campusId);
-
-    /** Biên bản chứa ảnh chữ ký: để người được xem biên bản tải ảnh (INS-03). */
-    @Query(
-            value = "select count(*) > 0 from inspection_sheets s where s.campus_id = :campusId"
-                    + " and (s.signature ->> 'imageKey' = :imageKey"
-                    + " or s.history @> cast(:historyProbe as jsonb))",
-            nativeQuery = true)
-    boolean existsWithImage(
-            @Param("campusId") Long campusId,
-            @Param("imageKey") String imageKey,
-            @Param("historyProbe") String historyProbe);
 }

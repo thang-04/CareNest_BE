@@ -7666,55 +7666,6 @@ paths:
           description: OK
       tags:
       - inspection-controller
-  /api/inspections/signatures/{imageKey}:
-    get:
-      operationId: getSignatureImage
-      parameters:
-      - in: path
-        name: imageKey
-        required: true
-        schema:
-          type: string
-      - in: query
-        name: campusId
-        required: true
-        schema:
-          type: integer
-          format: int64
-      responses:
-        "200":
-          content:
-            '*/*':
-              schema:
-                type: string
-                format: byte
-          description: OK
-      tags:
-      - inspection-controller
-  /api/inspections/signatures/{imageKey}/url:
-    get:
-      operationId: getSignatureImageUrl
-      parameters:
-      - in: path
-        name: imageKey
-        required: true
-        schema:
-          type: string
-      - in: query
-        name: campusId
-        required: true
-        schema:
-          type: integer
-          format: int64
-      responses:
-        "200":
-          content:
-            '*/*':
-              schema:
-                $ref: "#/components/schemas/ResponseJsonFileUrlResponse"
-          description: OK
-      tags:
-      - inspection-controller
   /api/leave-requests:
     get:
       operationId: searchLeaveRequests
@@ -11418,124 +11369,6 @@ paths:
           description: OK
       tags:
       - school-appearance-controller
-  /api/signatures/me:
-    get:
-      operationId: listSignatures
-      responses:
-        "200":
-          content:
-            '*/*':
-              schema:
-                $ref: "#/components/schemas/ResponseJsonListUserSignatureResponse"
-          description: OK
-      tags:
-      - user-signature-controller
-    post:
-      operationId: uploadSignature
-      parameters:
-      - in: query
-        name: isDefault
-        required: false
-        schema:
-          type: boolean
-          default: false
-      requestBody:
-        content:
-          multipart/form-data:
-            schema:
-              type: object
-              properties:
-                file:
-                  type: string
-                  format: binary
-              required:
-              - file
-      responses:
-        "200":
-          content:
-            '*/*':
-              schema:
-                $ref: "#/components/schemas/ResponseJsonUserSignatureResponse"
-          description: OK
-      tags:
-      - user-signature-controller
-  /api/signatures/me/{signatureId}:
-    delete:
-      operationId: deleteSignature
-      parameters:
-      - in: path
-        name: signatureId
-        required: true
-        schema:
-          type: integer
-          format: int64
-      responses:
-        "200":
-          content:
-            '*/*':
-              schema:
-                $ref: "#/components/schemas/ResponseJsonVoid"
-          description: OK
-      tags:
-      - user-signature-controller
-  /api/signatures/me/{signatureId}/content:
-    get:
-      operationId: getSignatureContent
-      parameters:
-      - in: path
-        name: signatureId
-        required: true
-        schema:
-          type: integer
-          format: int64
-      responses:
-        "200":
-          content:
-            '*/*':
-              schema:
-                type: string
-                format: byte
-          description: OK
-      tags:
-      - user-signature-controller
-  /api/signatures/me/{signatureId}/default:
-    patch:
-      operationId: setDefaultSignature
-      parameters:
-      - in: path
-        name: signatureId
-        required: true
-        schema:
-          type: integer
-          format: int64
-      responses:
-        "200":
-          content:
-            '*/*':
-              schema:
-                $ref: "#/components/schemas/ResponseJsonUserSignatureResponse"
-          description: OK
-      tags:
-      - user-signature-controller
-  /api/signatures/me/{signatureId}/url:
-    get:
-      operationId: getSignatureUrl
-      parameters:
-      - in: path
-        name: signatureId
-        required: true
-        schema:
-          type: integer
-          format: int64
-      responses:
-        "200":
-          content:
-            '*/*':
-              schema:
-                $ref: "#/components/schemas/ResponseJsonFileUrlResponse"
-          description: OK
-      tags:
-      - user-signature-controller
   /api/staff-assignments:
     post:
       operationId: assignStaff
@@ -17767,8 +17600,6 @@ components:
         at:
           type: string
           format: date-time
-        imageKey:
-          type: string
         note:
           type: string
     EventRow:
@@ -20749,9 +20580,8 @@ components:
     InspectionSignRequest:
       type: object
       properties:
-        signatureId:
-          type: integer
-          format: int64
+        signerName:
+          type: string
     Issue:
       type: object
       properties:
@@ -27443,21 +27273,6 @@ components:
         errorCode:
           type: integer
           format: int32
-    ResponseJsonListUserSignatureResponse:
-      type: object
-      properties:
-        code:
-          type: integer
-          format: int32
-        data:
-          type: array
-          items:
-            $ref: "#/components/schemas/UserSignatureResponse"
-        desc:
-          type: string
-        errorCode:
-          type: integer
-          format: int32
     ResponseJsonListWeeklyCommentClassSummary:
       type: object
       properties:
@@ -28463,19 +28278,6 @@ components:
           format: int32
         data:
           $ref: "#/components/schemas/UserPermissionOverridesResponse"
-        desc:
-          type: string
-        errorCode:
-          type: integer
-          format: int32
-    ResponseJsonUserSignatureResponse:
-      type: object
-      properties:
-        code:
-          type: integer
-          format: int32
-        data:
-          $ref: "#/components/schemas/UserSignatureResponse"
         desc:
           type: string
         errorCode:
@@ -29771,8 +29573,6 @@ components:
         documentVersion:
           type: integer
           format: int32
-        imageKey:
-          type: string
         signedAt:
           type: string
           format: date-time
@@ -29780,6 +29580,8 @@ components:
           type: integer
           format: int64
         signedByName:
+          type: string
+        signerName:
           type: string
     SignerNames:
       type: object
@@ -31356,22 +31158,6 @@ components:
         userId:
           type: integer
           format: int64
-    UserSignatureResponse:
-      type: object
-      properties:
-        contentType:
-          type: string
-        createdAt:
-          type: string
-          format: date-time
-        id:
-          type: integer
-          format: int64
-        isDefault:
-          type: boolean
-        sizeBytes:
-          type: integer
-          format: int32
     VerifyOtp:
       type: object
       properties:

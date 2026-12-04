@@ -129,8 +129,8 @@ class FileStorageTest {
     void resolvesLegacyUuidAndBlocksOtherFolders() {
         String uuid = "0f8fad5b-d9cb-469f-a165-70867728950e";
         assertThat(storage.resolve(FileCategory.USER_AVATAR, uuid)).isEqualTo("accounts/photos/" + uuid);
-        assertThat(storage.resolve(FileCategory.INSPECTION_SIGNATURE, "inspsig_1_20261105-143012_ab12.png"))
-                .isEqualTo("signatures/inspections/inspsig_1_20261105-143012_ab12.png");
+        assertThat(storage.resolve(FileCategory.FOOD_SAMPLE, "foodsample_1_20261105-143012_ab12.png"))
+                .isEqualTo("food-samples/foodsample_1_20261105-143012_ab12.png");
         assertCode(
                 catchThrowable(() ->
                         storage.resolve(FileCategory.USER_AVATAR, "avatars/children/child_1_20261105-143012_ab12.png")),

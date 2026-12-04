@@ -8,8 +8,8 @@ import java.util.Map;
 
 /**
  * Một biên bản kiểm thực của điểm trường–ngày (INS-01). {@code saved=false}: chưa lưu lần nào, dòng là khung dựng từ dữ
- * liệu nguồn. Đã ký ({@code SIGNED}) thì {@code rows} là bản chụp lúc ký (INS-03). Ảnh chữ ký tải riêng qua
- * {@code GET /inspections/signatures/{imageKey}}.
+ * liệu nguồn. Đã chốt ({@code SIGNED}) thì {@code rows} là bản chụp lúc chốt (INS-03); {@code signerName} null ⇒ bản in
+ * chừa chỗ ký tay.
  */
 public record InspectionSheetResponse(
         InspectionTab tab,
@@ -23,7 +23,7 @@ public record InspectionSheetResponse(
         Instant updatedAt) {
 
     public record Signature(
-            Long signedBy, String signedByName, Instant signedAt, int documentVersion, String imageKey) {}
+            Long signedBy, String signedByName, String signerName, Instant signedAt, int documentVersion) {}
 
-    public record Event(String action, String actorName, Instant at, String note, String imageKey) {}
+    public record Event(String action, String actorName, Instant at, String note) {}
 }

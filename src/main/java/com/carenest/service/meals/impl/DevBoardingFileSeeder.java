@@ -10,12 +10,10 @@ import com.carenest.repository.meals.MealPhotoRepository;
 import com.carenest.utils.enums.FileCategory;
 import com.carenest.utils.enums.InspectionTab;
 import com.carenest.utils.enums.MealSession;
-import java.awt.BasicStroke;
 import java.awt.Color;
 import java.awt.Font;
 import java.awt.Graphics2D;
 import java.awt.RenderingHints;
-import java.awt.geom.CubicCurve2D;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -38,7 +36,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
 /**
- * Dữ liệu dev có tệp: chữ ký PHT, ảnh bữa ăn, biên bản kiểm thực đã ký. Flyway không nạp được vì tệp nằm ở kho S3, nên
+ * Dữ liệu dev có tệp: ảnh bữa ăn, kèm biên bản kiểm thực đã chốt. Flyway không nạp được vì tệp nằm ở kho S3, nên
  * nạp sau khi seed SQL xong. Chạy lại không nhân đôi; kho tệp chưa cấu hình thì bỏ qua, không làm hỏng khởi động.
  */
 @Slf4j
@@ -70,13 +68,12 @@ class DevBoardingFileSeeder implements ApplicationRunner {
                 if (staff.vpId() == null) {
                     continue;
                 }
-                byte[] signature = ensureSignature(staff);
                 for (var day : recentDays(staff.campusId())) {
                     for (MealSession session : day.getValue()) {
                         photos += seedMealPhoto(staff, day.getKey(), session) ? 1 : 0;
                     }
                     for (InspectionTab tab : InspectionTab.values()) {
-                        sheets += seedSheet(staff, day.getKey(), tab, signature) ? 1 : 0;
+                        sheets += seedSheet(staff, day.getKey(), tab) ? 1 : 0;
                     }
                 }
             }
@@ -121,53 +118,6 @@ class DevBoardingFileSeeder implements ApplicationRunner {
                 },
                 campusId);
         return days.entrySet().stream().limit(SEEDED_DAYS).toList();
-    }
-
-    // ---------- chữ ký ----------
-
-    /** Chữ ký mặc định của PHT; chưa có thì vẽ một chữ ký mẫu rồi lưu. Trả nội dung ảnh để ký biên bản. */
-    private byte[] ensureSignature(Staff staff) {
-        // Chữ ký thuộc module tài khoản (jsonb user_accounts.signatures): đọc/ghi bằng SQL để không phụ thuộc
-        // repository của module khác
-        List<String> keys = jdbc.queryForList(
-                "SELECT s ->> 'storageKey' FROM user_accounts u, jsonb_array_elements(u.signatures) s WHERE u.id = ?"
-                        + " ORDER BY (s ->> 'defaultSignature')::boolean DESC, (s ->> 'id')::bigint LIMIT 1",
-                String.class,
-                staff.vpId());
-        if (!keys.isEmpty()) {
-            return storage.loadBytes(FileCategory.USER_SIGNATURE, keys.get(0));
-        }
-        byte[] content = drawSignature(staff.vpName());
-        FileStorage.StoredFile stored = storage.store(FileCategory.USER_SIGNATURE, staff.vpId(), content);
-        jdbc.update(
-                "UPDATE user_accounts SET signatures = jsonb_build_array(jsonb_build_object('id', 1,"
-                        + " 'storageKey', CAST(? AS text), 'contentType', CAST(? AS text), 'sizeBytes', CAST(? AS int),"
-                        + " 'defaultSignature', TRUE, 'createdAt',"
-                        + " to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"'))) WHERE id = ?",
-                stored.key(),
-                stored.contentType(),
-                content.length,
-                staff.vpId());
-        return content;
-    }
-
-    private static byte[] drawSignature(String name) {
-        BufferedImage image = new BufferedImage(360, 140, BufferedImage.TYPE_INT_ARGB);
-        Graphics2D g = image.createGraphics();
-        g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-        g.setColor(new Color(20, 40, 120));
-        g.setStroke(new BasicStroke(3f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
-        // Nét ký: đường cong và gạch chân, lệch theo tên để mỗi người một chữ ký
-        int seed = Math.abs(name == null ? 0 : name.hashCode());
-        int lift = 20 + seed % 25;
-        g.draw(new CubicCurve2D.Double(20, 95, 80, lift, 130, 130, 190, 60));
-        g.draw(new CubicCurve2D.Double(190, 60, 230, 10 + seed % 20, 280, 120, 340, 70));
-        g.drawLine(40, 118, 330, 104);
-        g.setFont(new Font(Font.SERIF, Font.ITALIC, 22));
-        String last = name == null || name.isBlank() ? "" : name.substring(name.lastIndexOf(' ') + 1);
-        g.drawString(last, 30, 40);
-        g.dispose();
-        return encode(image, "png");
     }
 
     // ---------- ảnh bữa ăn ----------
@@ -264,8 +214,8 @@ class DevBoardingFileSeeder implements ApplicationRunner {
 
     // ---------- biên bản kiểm thực ----------
 
-    /** Biên bản đã ký của PHT: ô hệ thống từ nguồn, mọi dòng cảm quan Đạt, ảnh chữ ký chép sang kho riêng của biên bản. */
-    private boolean seedSheet(Staff staff, LocalDate day, InspectionTab tab, byte[] signature) {
+    /** Biên bản đã chốt của PHT: ô hệ thống từ nguồn, mọi dòng cảm quan Đạt, tên người ký là PHT. */
+    private boolean seedSheet(Staff staff, LocalDate day, InspectionTab tab) {
         if (sheetRepository
                 .findByCampusIdAndSheetDateAndTab(staff.campusId(), day, tab)
                 .isPresent()) {
@@ -291,20 +241,10 @@ class DevBoardingFileSeeder implements ApplicationRunner {
         java.time.Instant now = day.atTime(11, 30).atZone(ZONE).toInstant();
         InspectionSheet sheet = InspectionSheet.draft(staff.campusId(), day, tab, now);
         sheet.saveDraft(Map.of(), saved, staff.vpId(), now);
-        String imageKey =
-                FileStorage.fileName(storage.store(FileCategory.INSPECTION_SIGNATURE, staff.campusId(), signature)
-                        .key());
         java.time.Instant signedAt = day.atTime(11, 45).atZone(ZONE).toInstant();
         sheet.sign(
-                new InspectionSignature(
-                        staff.vpId(),
-                        staff.vpName(),
-                        signedAt,
-                        sheet.getDocVersion(),
-                        imageKey,
-                        "image/png",
-                        signature.length),
-                new InspectionEvent(InspectionEvent.SIGNED, staff.vpId(), staff.vpName(), signedAt, null, imageKey),
+                new InspectionSignature(staff.vpId(), staff.vpName(), staff.vpName(), signedAt, sheet.getDocVersion()),
+                new InspectionEvent(InspectionEvent.SIGNED, staff.vpId(), staff.vpName(), signedAt, null),
                 snapshot,
                 signedAt);
         sheetRepository.saveAndFlush(sheet);

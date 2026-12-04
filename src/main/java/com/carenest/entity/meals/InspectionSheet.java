@@ -23,8 +23,8 @@ import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
 /**
- * Biên bản kiểm thực của một điểm trường–ngày–mẫu (INS-01). Nháp sửa được; ký chép ảnh chữ ký và chụp dòng rồi khóa
- * (INS-03); sửa lại đưa về nháp, chữ ký cũ nằm trong lịch sử (INS-04).
+ * Biên bản kiểm thực của một điểm trường–ngày–mẫu (INS-01). Nháp sửa được; chốt ghi tên người ký, chụp dòng rồi khóa
+ * (INS-03); sửa lại đưa về nháp, lần chốt cũ nằm trong lịch sử (INS-04).
  */
 @Getter
 @Entity
@@ -118,7 +118,7 @@ public class InspectionSheet {
         this.updatedAt = at;
     }
 
-    /** Sửa lại: về nháp, bỏ chữ ký và bản chụp (ảnh cũ giữ trong lịch sử), tăng phiên bản. */
+    /** Sửa lại: về nháp, bỏ thông tin chốt và bản chụp (lần chốt cũ giữ trong lịch sử), tăng phiên bản. */
     public void reopen(InspectionEvent event, Long userId, Instant at) {
         this.status = InspectionStatus.DRAFT;
         this.signature = null;

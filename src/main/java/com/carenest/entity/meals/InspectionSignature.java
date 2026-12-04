@@ -3,14 +3,8 @@ package com.carenest.entity.meals;
 import java.time.Instant;
 
 /**
- * Chữ ký trên biên bản (INS-03): bản sao ảnh chữ ký lúc ký ({@code imageKey} là tệp riêng của biên bản, không phải tệp
- * của chữ ký tài khoản) cùng người ký và phiên bản biên bản được ký.
+ * Chốt biên bản (INS-03): tài khoản bấm chốt ({@code signedBy}, {@code signedByName}), tên in ở ô người ký
+ * ({@code signerName}, null ⇒ để trống cho trường ký tay trên bản in) và phiên bản biên bản được chốt.
  */
 public record InspectionSignature(
-        Long signedBy,
-        String signedByName,
-        Instant signedAt,
-        int documentVersion,
-        String imageKey,
-        String contentType,
-        int sizeBytes) {}
+        Long signedBy, String signedByName, String signerName, Instant signedAt, int documentVersion) {}

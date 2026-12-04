@@ -42,7 +42,6 @@ Lưu ý quan trọng:
 | `/notifications`, `/notifications/:id` | Thông báo | mọi vai trò Web | `GET /me/notifications`, `POST /me/notifications/{id}/read`, `POST /me/notifications/read-all` (`GET /notifications/{x}` BE chưa có) | `notifications` | mỗi TK ≥5 dòng, có `read_at IS NULL` (badge chuông) và đã đọc; `type` đúng vai trò (mục 3) | đánh dấu đã đọc |
 | `/account/profile` | Hồ sơ cá nhân | mọi vai trò | `GET /accounts/me`, `GET/PUT /accounts/me/photo(/url)` | `user_accounts` (photo_* → S3) | ảnh tùy chọn | sửa hồ sơ, ảnh |
 | `/account/password` | Đổi MK | mọi vai trò | `PUT /me/password` | Keycloak | — | đổi MK |
-| `/account/signatures` | Chữ ký của tôi | mọi vai trò (HT/PHT dùng ký biên bản) | `GET/POST /signatures/me`, `PATCH /{id}/default`, `DELETE`, `GET /{id}/content|url` | `user_accounts.signatures` (+S3) | HT, mỗi PHT có ≥1 chữ ký `default` (ảnh trên S3) | tải, đặt mặc định, xóa |
 | `/settings/appearance` | Giao diện | mọi vai trò | (demo) | — | — | — |
 
 ### 1.2 Cấu hình trường, phân quyền
