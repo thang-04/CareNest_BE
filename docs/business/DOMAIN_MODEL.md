@@ -37,7 +37,7 @@ Scope cột: dữ liệu thuộc cấp nào để áp access scope.
 | nutrition | Food, NutrientValue (source) | SCHOOL | Không do AI tạo; nguồn Viện Dinh dưỡng (NUT-18) |
 | nutrition | Dish, Recipe (gam/trẻ theo nhóm tuổi), ingredient type Fresh/Stored | SCHOOL | NUT-18 |
 | nutrition | MealPlan (tuần trong bộ 4 tuần, ageGroup nhà trẻ/mẫu giáo, status, source) | SCHOOL | Chung hai cơ sở (NUT-13); DRAFT → PUBLISHED, công bố cả tuần, công bố là duyệt (NUT-08) |
-| nutrition | MealCount (campus, date, meal, classroom lines, status, confirmedBy) | CAMPUS | chờ xác nhận → CONFIRMED (không sửa ngầm; đổi ⇒ xác nhận lại) |
+| nutrition | MealCount (campus, date, meal, classroom lines, status, confirmedBy) | CAMPUS | chờ xác nhận → CONFIRMED (khóa cứng, ATT-07) |
 | nutrition | MealConfirmation (lịch sử xác nhận/thay đổi số suất) | CAMPUS | NUT-02..04 |
 | nutrition | FoodQuantityPlan (date, campus, lines) | CAMPUS | Dẫn xuất; sĩ số dự kiến (bản dự trù) hoặc suất đã xác nhận (thực đơn chuẩn ngày) (NUT-07) |
 | nutrition | Bản dự trù (kỳ, campus, thực đơn dự kiến, sĩ số dự kiến theo nhóm tuổi) | CAMPUS | Lưu; sĩ số điền sẵn, PHT sửa; dùng đặt hàng tươi, kiểm nhận lần 1 (NUT-07, NUT-12) |

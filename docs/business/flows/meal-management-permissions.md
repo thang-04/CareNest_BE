@@ -113,7 +113,7 @@ Cột actor ghi phạm vi được làm; "—" = không. Admin không có quyề
 | Ngoại lệ | Cách xử lý | TT |
 | --- | --- | --- |
 | Sửa thực đơn đã công bố | Chỉ bất khả kháng, người có `MENU_MANAGE`, không cần duyệt, điều kiện ở bảng trên | C (NUT-08, P-39) |
-| Điều chỉnh suất sau giờ chốt | Mở lại điểm danh (ATT-08) → GV sửa → xác nhận lại (NUT-03, NUT-04); kho ghi chênh lệch | C |
+| Điều chỉnh suất sau giờ chốt | Không điều chỉnh được (ATT-07); mở lại điểm danh (ATT-08) chỉ sửa chuyên cần, suất giữ nguyên | C |
 | Thay đổi dữ liệu kho | Không sửa bút toán; phiếu nhập sai ⇒ bút toán đảo có lý do; không kiểm kê, không chuyển cơ sở | C (không kiểm kê); bút toán đảo P |
 | Thiếu kho khi xác nhận suất | Không chặn xác nhận; ghi phần thiếu; PHT mua thêm (B), nhập phiếu bổ sung ⇒ trừ tiếp | C (NUT-11, P-38) |
 | Sai lệch hàng tươi | Ghi ở kiểm nhận (đủ/thiếu/thừa); báo NCC ngoài hệ thống | C (NUT-12) |

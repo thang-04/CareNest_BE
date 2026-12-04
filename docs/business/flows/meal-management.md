@@ -60,12 +60,12 @@ Module: nutrition (+ ai-assistance, child cho dị ứng, attendance cho suất)
 [B] Thiếu nguyên liệu, thiếu/thừa suất: báo PHT qua Zalo, điện thoại                  (NUT-22)
 ```
 
-## Số suất xác nhận lại (ATT-07, NUT-03, NUT-11)
+## Sau khi số suất đã xác nhận (ATT-07, NUT-03)
 
 ```text
-[S] Số suất được xác nhận lại → ghi một lần điều chỉnh kho theo chênh lệch, báo bếp; thực đơn giữ nguyên
-      └─ suất tăng mà kho không đủ: không chặn xác nhận lại
-         [B] PHT đặt NCC mua thêm → [S] nhập phiếu bổ sung → trừ phần còn thiếu
+[S] Số suất khóa cứng: không xác nhận lại, không điều chỉnh kho theo chênh lệch
+[B] Mở lại điểm danh: GV sửa Có mặt / Vắng; bữa đã xác nhận giữ nguyên
+[B] Thiếu, thừa suất thực tế: báo PHT qua Zalo, điện thoại                          (NUT-22)
 ```
 
 ## Kho khô (ADR-0009)
@@ -73,7 +73,7 @@ Module: nutrition (+ ai-assistance, child cho dị ứng, attendance cho suất)
 ```text
 [S] PHT quản lý danh mục NCC dùng chung hai cơ sở                                     (NUT-12)
 [S] PHT nhập phiếu nhận trên Web: cơ sở, NCC, lô, hạn dùng, giá; xác nhận ⇒ tạo lô    (NUT-11)
-[S] Trừ theo ngày khi suất cơ sở được xác nhận; điều chỉnh khi xác nhận lại suất     (NUT-11, P-38)
+[S] Trừ theo ngày khi suất cơ sở được xác nhận                                        (NUT-11, P-38)
 [S] Xem tồn theo cơ sở, theo lô, lịch sử nhập/trừ. Không chuyển liên cơ sở, không kiểm kê; bếp không dùng Web
 ```
 

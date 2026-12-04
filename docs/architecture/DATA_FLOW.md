@@ -16,7 +16,7 @@ HTTP → controller/<feature>: @Valid request DTO, lấy user hiện tại
 
 ```text
 Đọc:  MealCountService ──gọi──► AttendanceService (đếm trẻ có mặt + đăng ký ăn)
-Phản ứng: AttendanceService (commit) ──event──► meals listener: đánh dấu số suất đã thay đổi, cần xác nhận lại
+Phản ứng: AttendanceService (commit) ──event──► meals listener: tính lại số của sổ chưa xác nhận (sổ đã xác nhận giữ nguyên)
                                     └─event──► notification: báo vai trò cần xử lý
 AI:   HealthService → build input tối thiểu → AiClient (integration/) → bản nháp lưu ở health
 ```
@@ -26,7 +26,7 @@ AI:   HealthService → build input tối thiểu → AiClient (integration/) �
 ```text
 Đơn nghỉ ─► Điểm danh + đăng ký ăn ─► Số suất (BGH xác nhận) ─► Định lượng ─► Bếp xem
                   │                          ▲
-                  └── đổi sau xác nhận ──────┘ (lịch sử + xác nhận lại)
+                  └── đổi sau xác nhận ──────┘ (chỉ chuyên cần; số suất giữ nguyên, ATT-07)
 Thực phẩm/dinh dưỡng ─► Món ─► Thực đơn (duyệt) ─┘
 Ngữ cảnh hoạt động + Quan sát + Sức khỏe + Điểm danh + Bữa ăn ─► Hồ sơ phát triển ─► Nhận xét (GV duyệt)
 Mọi feature ─► Báo cáo (chỉ đọc, trong scope)
