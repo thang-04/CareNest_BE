@@ -854,6 +854,43 @@ class LeaveRequestIntegrationTest {
         assertThat(jdbc.queryForObject(sent, Long.class)).isEqualTo(first);
     }
 
+    @Test
+    void childOnLeaveKeepingLockedServingCanBeResentUnchanged() {
+        // ATT-07: có đơn cả ngày nhưng đã đến, suất bị khóa, rồi sửa lại thành Vắng có phép
+        service.createLeaveRequest(parent, new CreateLeaveRequest(child1, TODAY, TODAY, "Ốm"));
+        Map<MealSession, Boolean> lunch = Map.of(MealSession.LUNCH, true);
+        attendanceService.saveClassAttendance(
+                teacherA,
+                classA,
+                new SaveAttendanceRequest(
+                        TODAY, List.of(new SaveAttendanceRequest.Entry(child1, AttendanceStatus.PRESENT, lunch))));
+        clock.now = AFTER_CUTOFF;
+        jdbc.update(
+                "INSERT INTO inspection_sheets (campus_id, sheet_date, tab, status, signature) VALUES (?, ?, 'SERVE',"
+                        + " 'SIGNED', '{\"signedBy\":1,\"signedByName\":\"PHT\",\"signerName\":\"PHT\",\"signedAt\":"
+                        + "\"2026-10-21T03:00:00Z\",\"documentVersion\":1}'::jsonb)",
+                campusA,
+                TODAY);
+        reopenToday();
+        attendanceService.saveClassAttendance(
+                teacherA,
+                classA,
+                new SaveAttendanceRequest(
+                        TODAY, List.of(new SaveAttendanceRequest.Entry(child1, AttendanceStatus.EXCUSED, Map.of()))));
+
+        attendanceService.saveClassAttendance(
+                teacherA,
+                classA,
+                new SaveAttendanceRequest(
+                        TODAY, List.of(new SaveAttendanceRequest.Entry(child1, AttendanceStatus.EXCUSED, lunch))));
+
+        ClassAttendanceResponse.RecordView kept = rowOf(
+                        attendanceService.getClassAttendance(teacherA, classA, TODAY), child1)
+                .record();
+        assertThat(kept.status()).isEqualTo(AttendanceStatus.EXCUSED);
+        assertThat(kept.meals().get(MealSession.LUNCH)).isTrue();
+    }
+
     private void reopenToday() {
         CurrentUser unlocker = new CurrentUser(
                 principal.userId(),

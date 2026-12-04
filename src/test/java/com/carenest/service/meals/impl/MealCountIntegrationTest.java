@@ -374,17 +374,50 @@ class MealCountIntegrationTest {
         long lunchId = lunch(service.getMealCounts(vpA, TODAY, null)).id();
         service.confirm(vpA, lunchId);
 
-        // ATT-07: sổ đã xác nhận khóa cứng; PHT mở lại điểm danh nhưng GV không lưu đổi được
+        // ATT-07: GV sửa được chuyên cần Vắng → Có mặt, nhưng không thêm suất vào bữa đã xác nhận
         reopenDay();
-        expectCode(
-                () -> attendanceService.saveClassAttendance(
-                        teacherA, classA, request(present(child1), present(child2))),
-                ApiCode.MEAL_COUNT_ALREADY_CONFIRMED);
+        attendanceService.saveClassAttendance(teacherA, classA, request(present(child1), present(child2)));
+        assertThat(attendance(child2)).isEqualTo("PRESENT|");
 
         MealCountResponse review = lunch(service.getMealCounts(vpA, TODAY, null));
         assertThat(review.status()).isEqualTo("CONFIRMED");
         assertThat(review.needsReconfirmation()).isFalse();
         assertThat(review.totals().normal()).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("ATT-07: ghi nhầm Có mặt sau khi xác nhận vẫn sửa được thành Vắng, suất đã xác nhận giữ nguyên")
+    void presentToAbsentAfterConfirmKeepsConfirmedServing() {
+        attendanceService.saveClassAttendance(teacherA, classA, request(present(child1), present(child2)));
+        String before = attendance(child2).substring("PRESENT|".length());
+        clock.now = AFTER_CUTOFF;
+        long lunchId = lunch(service.getMealCounts(vpA, TODAY, null)).id();
+        service.confirm(vpA, lunchId);
+        reopenDay();
+
+        attendanceService.saveClassAttendance(teacherA, classA, request(present(child1), absent(child2)));
+
+        assertThat(attendance(child2)).isEqualTo("UNEXCUSED|" + before);
+        // Client gửi lại đúng suất đang giữ thì không bị coi là chọn bữa cho trẻ vắng
+        Entry echoed = new Entry(
+                child2, AttendanceStatus.UNEXCUSED, Map.of(MealSession.LUNCH, true, MealSession.AFTERNOON, true));
+        attendanceService.saveClassAttendance(teacherA, classA, request(present(child1), echoed));
+        attendanceService.saveClassAttendance(teacherA, classA, request(present(child1), absent(child2)));
+        assertThat(attendance(child2)).isEqualTo("UNEXCUSED|" + before);
+        assertThat(lunch(service.getMealCounts(vpA, TODAY, null))).satisfies(c -> {
+            assertThat(c.status()).isEqualTo("CONFIRMED");
+            assertThat(c.needsReconfirmation()).isFalse();
+            assertThat(c.totals().normal()).isEqualTo(2);
+        });
+    }
+
+    private String attendance(long childId) {
+        entityManager.flush();
+        return jdbc.queryForObject(
+                "SELECT status || '|' || meals FROM attendance_records WHERE child_id = ? AND date = ?",
+                String.class,
+                childId,
+                TODAY);
     }
 
     @Test
@@ -398,12 +431,9 @@ class MealCountIntegrationTest {
         assertThat(confirmed.confirmedByName()).isEqualTo("principal");
         assertThat(confirmed.confirmedByRole()).isEqualTo(StaffRole.PRINCIPAL);
 
-        // ATT-07: đổi điểm danh sau xác nhận bị từ chối, bếp vẫn nhận số đã xác nhận
+        // ATT-07: sửa chuyên cần sau xác nhận không đổi số, bếp vẫn nhận số đã xác nhận
         reopenDay();
-        expectCode(
-                () -> attendanceService.saveClassAttendance(
-                        teacherA, classA, request(present(child1), present(child2))),
-                ApiCode.MEAL_COUNT_ALREADY_CONFIRMED);
+        attendanceService.saveClassAttendance(teacherA, classA, request(present(child1), present(child2)));
         assertThat(lunch(service.getMealCounts(principal, TODAY, null)))
                 .extracting(MealCountResponse::needsReconfirmation, MealCountResponse::canConfirm)
                 .containsExactly(false, false);
@@ -433,17 +463,18 @@ class MealCountIntegrationTest {
     }
 
     @Test
-    @DisplayName("ATT-07: đổi điểm danh sau khi xác nhận bị từ chối, sổ suất ăn giữ nguyên, không có lịch sử đổi")
-    void attendanceChangeAfterConfirmIsRejected() {
+    @DisplayName("ATT-07: đổi riêng bữa ăn sau khi xác nhận bị từ chối, sổ suất ăn giữ nguyên, không có lịch sử đổi")
+    void mealChangeAfterConfirmIsRejected() {
         attendanceService.saveClassAttendance(teacherA, classA, request(present(child1), absent(child2)));
         clock.now = AFTER_CUTOFF;
         long lunchId = lunch(service.getMealCounts(vpA, TODAY, null)).id();
         service.confirm(vpA, lunchId);
 
         reopenDay();
+        Entry noLunch = new Entry(
+                child1, AttendanceStatus.PRESENT, Map.of(MealSession.LUNCH, false, MealSession.AFTERNOON, true));
         expectCode(
-                () -> attendanceService.saveClassAttendance(
-                        teacherA, classA, request(present(child1), present(child2))),
+                () -> attendanceService.saveClassAttendance(teacherA, classA, request(noLunch, absent(child2))),
                 ApiCode.MEAL_COUNT_ALREADY_CONFIRMED);
 
         MealCountResponse review = lunch(service.getMealCounts(vpA, TODAY, null));

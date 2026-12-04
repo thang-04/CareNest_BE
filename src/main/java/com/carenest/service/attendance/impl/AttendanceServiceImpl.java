@@ -417,6 +417,11 @@ public class AttendanceServiceImpl implements AttendanceService {
                     mealsByChild.put(entry.childId(), current == null ? List.of() : current.getMeals());
                     continue;
                 }
+                // ATT-07: trẻ vắng đang giữ suất đã khóa, client gửi lại đúng suất đó không phải chọn bữa mới
+                if (resendsKeptMeals(entry, current)) {
+                    mealsByChild.put(entry.childId(), current.getMeals());
+                    continue;
+                }
                 mealsByChild.put(
                         entry.childId(),
                         mealsOf(
@@ -426,6 +431,7 @@ public class AttendanceServiceImpl implements AttendanceService {
                                 absentParts.get(entry.childId()),
                                 tag == null || !Boolean.FALSE.equals(tag.eats())));
             }
+            keepLockedMeals(cls, date, request.entries(), existing, mealsByChild);
             // Một lần mở lại vẫn có thể sửa hồ sơ chuyên cần, nhưng tuyệt đối không
             // được làm tăng/giảm suất của bữa đã xác nhận hoặc đã khóa ở bếp.
             // So cả bữa cũ lẫn bữa mới để chặn đúng trường hợp bỏ một suất đã chốt.
@@ -937,6 +943,65 @@ public class AttendanceServiceImpl implements AttendanceService {
     }
 
     // NUT-01, ATT-02: suất = trẻ có mặt và có bật tham gia bữa đó; trẻ chưa điểm danh không tính suất.
+    private static boolean resendsKeptMeals(SaveAttendanceRequest.Entry entry, AttendanceRecord current) {
+        if (current == null
+                || !current.getStatus().isAbsent()
+                || !entry.status().isAbsent()
+                || current.getMeals().isEmpty()
+                || entry.meals() == null) {
+            return false;
+        }
+        return entry.meals().entrySet().stream()
+                .filter(e -> Boolean.TRUE.equals(e.getValue()))
+                .map(Map.Entry::getKey)
+                .sorted()
+                .toList()
+                .equals(current.getMeals());
+    }
+
+    /**
+     * ATT-07: sửa chuyên cần (Có mặt / Vắng) trên ngày có suất đã khóa vẫn lưu được; bữa đã khóa giữ như bản ghi cũ,
+     * không thêm không bớt. Đổi riêng bữa ăn (trạng thái giữ nguyên Có mặt) vẫn bị từ chối.
+     */
+    private void keepLockedMeals(
+            ClassroomInfoResponse cls,
+            LocalDate date,
+            List<SaveAttendanceRequest.Entry> entries,
+            Map<Long, AttendanceRecord> existing,
+            Map<Long, List<MealSession>> mealsByChild) {
+        Map<Long, List<MealSession>> previous = new HashMap<>();
+        Set<MealSession> affected = new LinkedHashSet<>();
+        for (SaveAttendanceRequest.Entry entry : entries) {
+            AttendanceRecord record = existing.get(entry.childId());
+            boolean attendanceChanged = record == null
+                    || record.getStatus() != entry.status()
+                    || entry.status() != AttendanceStatus.PRESENT;
+            List<MealSession> before = record == null ? List.of() : record.getMeals();
+            if (!attendanceChanged || before.equals(mealsByChild.get(entry.childId()))) {
+                continue;
+            }
+            previous.put(entry.childId(), before);
+            affected.addAll(before);
+            affected.addAll(mealsByChild.get(entry.childId()));
+        }
+        if (affected.isEmpty()) {
+            return;
+        }
+        Set<MealSession> locked = mealChangeGuard.lockedSessions(cls.campusId(), cls.schoolYearId(), date, affected);
+        if (locked.isEmpty()) {
+            return;
+        }
+        previous.forEach((childId, before) -> {
+            List<MealSession> after = mealsByChild.get(childId);
+            mealsByChild.put(
+                    childId,
+                    affected.stream()
+                            .filter(s -> locked.contains(s) ? before.contains(s) : after.contains(s))
+                            .sorted()
+                            .toList());
+        });
+    }
+
     private ClassMealTally tally(
             ClassroomInfoResponse cls, Set<Long> childIds, Map<Long, AttendanceRecord> recordsByChild) {
         // Trẻ của lớp ngày đó: bản ghi đơn nghỉ gửi trước khi chuyển lớp tính cho lớp mới (một trẻ một bản ghi / ngày)
