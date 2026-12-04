@@ -55,26 +55,24 @@ class DevBoardingFileSeederIntegrationTest {
             String key = "files/f_" + seq.incrementAndGet() + ".png";
             return new FileStorage.StoredFile(key, "image/png", content.length);
         });
-        when(storage.loadBytes(any(FileCategory.class), any())).thenReturn(new byte[] {1, 2, 3});
         seeder = new DevBoardingFileSeeder(jdbc, storage, photoRepository, sheetRepository, skeleton);
     }
 
     @Test
-    @DisplayName("Nạp chữ ký, ảnh bữa ăn, biên bản đã ký cho các ngày gần nhất; chạy lại không nhân đôi")
+    @DisplayName("Nạp ảnh bữa ăn, biên bản đã chốt (tên người ký) cho các ngày gần nhất; chạy lại không nhân đôi")
     void seedsFilesOnceAndIsIdempotent() {
         seeder.run(null);
 
         long photos = count("meal_photos");
-        long signatures = signatureCount();
         long signed = jdbc.queryForObject("SELECT count(*) FROM inspection_sheets WHERE status = 'SIGNED'", Long.class);
         assertThat(photos).isPositive();
-        assertThat(signatures).isEqualTo(2);
         assertThat(signed).isPositive();
         assertThat(jdbc.queryForObject(
                         "SELECT count(DISTINCT tab) FROM inspection_sheets WHERE status = 'SIGNED'", Long.class))
                 .isGreaterThanOrEqualTo(3);
         assertThat(jdbc.queryForObject(
-                        "SELECT count(*) FROM inspection_sheets WHERE status = 'SIGNED' AND signature IS NULL",
+                        "SELECT count(*) FROM inspection_sheets WHERE status = 'SIGNED'"
+                                + " AND (signature IS NULL OR signature ->> 'signerName' IS NULL)",
                         Long.class))
                 .isZero();
         // Ngày dành cho yêu cầu mở ghi bù không được ký sẵn
@@ -88,13 +86,7 @@ class DevBoardingFileSeederIntegrationTest {
         seeder.run(null);
 
         assertThat(count("meal_photos")).isEqualTo(photos);
-        assertThat(signatureCount()).isEqualTo(signatures);
         assertThat(count("inspection_sheets")).isEqualTo(sheets);
-    }
-
-    private long signatureCount() {
-        return jdbc.queryForObject(
-                "SELECT coalesce(sum(jsonb_array_length(signatures)), 0) FROM user_accounts", Long.class);
     }
 
     private long count(String table) {

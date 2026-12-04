@@ -8,7 +8,7 @@ File sinh tự động từ `BE:docs/api/openapi.yaml`, không sửa tay. Sinh l
 
 Nguồn: repo CareNest_BE (bản đang làm việc)
 
-Tổng: 473 endpoint.
+Tổng: 465 endpoint.
 
 ```text
 GET /accounts · src/main/java/com/carenest/controller/account/AccountController.java#searchAccounts
@@ -308,8 +308,6 @@ PUT /inspections/day/{tab} · src/main/java/com/carenest/controller/meals/Inspec
 POST /inspections/day/{tab}/approvals · src/main/java/com/carenest/controller/meals/InspectionController.java#requestApproval
 POST /inspections/day/{tab}/reopen · src/main/java/com/carenest/controller/meals/InspectionController.java#reopenSheet
 POST /inspections/day/{tab}/sign · src/main/java/com/carenest/controller/meals/InspectionController.java#signSheet
-GET /inspections/signatures/{imageKey} · src/main/java/com/carenest/controller/meals/InspectionController.java#getSignatureImage
-GET /inspections/signatures/{imageKey}/url · src/main/java/com/carenest/controller/meals/InspectionController.java#getSignatureImageUrl
 GET /leave-requests · src/main/java/com/carenest/controller/attendance/LeaveRequestController.java#searchLeaveRequests
 POST /leave-requests · src/main/java/com/carenest/controller/attendance/LeaveRequestController.java#createLeaveRequest
 PATCH /leave-requests/{leaveRequestId}/cancel · src/main/java/com/carenest/controller/attendance/LeaveRequestController.java#cancelLeaveRequest
@@ -473,12 +471,6 @@ GET /school-years/{schoolYearId}/vice-principal-assignments · src/main/java/com
 PUT /school-years/{schoolYearId}/vice-principal-assignments/{userId} · src/main/java/com/carenest/controller/organization/VicePrincipalAssignmentController.java#assign
 GET /school/appearance · src/main/java/com/carenest/controller/organization/SchoolAppearanceController.java#getAppearance
 PUT /school/appearance · src/main/java/com/carenest/controller/organization/SchoolAppearanceController.java#saveAppearance
-GET /signatures/me · src/main/java/com/carenest/controller/account/UserSignatureController.java#listSignatures
-POST /signatures/me · src/main/java/com/carenest/controller/account/UserSignatureController.java#uploadSignature
-DELETE /signatures/me/{signatureId} · src/main/java/com/carenest/controller/account/UserSignatureController.java#deleteSignature
-GET /signatures/me/{signatureId}/content · src/main/java/com/carenest/controller/account/UserSignatureController.java#getSignatureContent
-PATCH /signatures/me/{signatureId}/default · src/main/java/com/carenest/controller/account/UserSignatureController.java#setDefaultSignature
-GET /signatures/me/{signatureId}/url · src/main/java/com/carenest/controller/account/UserSignatureController.java#getSignatureUrl
 POST /staff-assignments · src/main/java/com/carenest/controller/organization/StaffAssignmentController.java#assignStaff
 PATCH /staff-assignments/{assignmentId}/end · src/main/java/com/carenest/controller/organization/StaffAssignmentController.java#endAssignment
 GET /teacher-assignments · src/main/java/com/carenest/controller/organization/TeacherAssignmentController.java#getTeacherAssignments

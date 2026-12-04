@@ -93,18 +93,6 @@ carenest:
           video: ${CARENEST_STORAGE_MAX_LEARNING_VIDEO:100MB}
         types: [jpg, jpeg, png, gif, webp, mp4, webm, pdf, pptx, docx, xlsx, txt, csv]
         legacy-prefix: ${CARENEST_EDUCATION_MEDIA_PREFIX:education/learning-resources/}
-      user-signature:
-        folder: signatures/users/
-        code: sig
-        max-size: ${CARENEST_STORAGE_MAX_SIGNATURE:2MB}
-        types: [jpg, png]
-        legacy-prefix: ${CARENEST_SIGNATURE_MEDIA_PREFIX:accounts/signatures/}
-      inspection-signature:
-        folder: signatures/inspections/
-        code: inspsig
-        max-size: ${CARENEST_STORAGE_MAX_SIGNATURE:2MB}
-        types: [jpg, png]
-        legacy-prefix: ${CARENEST_INSPECTION_SIGNATURE_MEDIA_PREFIX:meals/inspection-signatures/}
       announcement:
         folder: announcements/
         code: announcement

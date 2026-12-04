@@ -1,7 +1,5 @@
 package com.carenest.controller.meals;
 
-import com.carenest.dto.common.FileUrlResponse;
-import com.carenest.dto.common.ImageContent;
 import com.carenest.dto.meals.InspectionApprovalDecisionRequest;
 import com.carenest.dto.meals.InspectionApprovalRequest;
 import com.carenest.dto.meals.InspectionApprovalResponse;
@@ -23,9 +21,7 @@ import java.util.List;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.format.annotation.DateTimeFormat;
-import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -183,33 +179,5 @@ public class InspectionController {
         InspectionApprovalResponse approval = grantService.revoke(currentUser, approvalId, request);
         log.info("{}|END", logPrefix);
         return ResponseJson.toJsonWithData(ApiCode.SUCCESSFUL, "Revoke inspection approval success", approval);
-    }
-
-    @GetMapping("/signatures/{imageKey}/url")
-    @PreAuthorize(MANAGERS)
-    public ResponseEntity<ResponseJson<FileUrlResponse>> getSignatureImageUrl(
-            @PathVariable String imageKey, @RequestParam Long campusId, CurrentUser currentUser) {
-        String logPrefix =
-                LOG_PREFIX + "|getSignatureImageUrl|userId=" + currentUser.userId() + "|campusId=" + campusId;
-        log.info("{}|START", logPrefix);
-        FileUrlResponse url = inspectionService.getSignatureImageUrl(currentUser, campusId, imageKey);
-        log.info("{}|END", logPrefix);
-        return ResponseJson.toJsonWithData(ApiCode.SUCCESSFUL, "Get signature image url success", url);
-    }
-
-    @GetMapping("/signatures/{imageKey}")
-    @PreAuthorize(MANAGERS)
-    public ResponseEntity<byte[]> getSignatureImage(
-            @PathVariable String imageKey, @RequestParam Long campusId, CurrentUser currentUser) {
-        String logPrefix = LOG_PREFIX + "|getSignatureImage|userId=" + currentUser.userId() + "|campusId=" + campusId;
-        log.info("{}|START", logPrefix);
-        ImageContent image = inspectionService.getSignatureImage(currentUser, campusId, imageKey);
-        log.info("{}|END", logPrefix);
-        // Ảnh riêng tư: không lưu cache ở trình duyệt hay proxy
-        return ResponseEntity.ok()
-                .contentType(MediaType.parseMediaType(image.contentType()))
-                .cacheControl(CacheControl.noStore().cachePrivate())
-                .header("X-Content-Type-Options", "nosniff")
-                .body(image.content());
     }
 }

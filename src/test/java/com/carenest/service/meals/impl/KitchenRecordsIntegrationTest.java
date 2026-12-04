@@ -824,9 +824,8 @@ class KitchenRecordsIntegrationTest {
     private void signSheet(LocalDate date, String tab) {
         jdbc.update(
                 "INSERT INTO inspection_sheets (campus_id, sheet_date, tab, status, signature) VALUES (?, ?, ?, 'SIGNED',"
-                        + " '{\"signedBy\":1,\"signedByName\":\"PHT\",\"signedAt\":\"2026-11-09T03:00:00Z\","
-                        + "\"documentVersion\":1,\"imageKey\":\"sig.png\",\"contentType\":\"image/png\","
-                        + "\"sizeBytes\":10}'::jsonb)",
+                        + " '{\"signedBy\":1,\"signedByName\":\"PHT\",\"signerName\":\"PHT\",\"signedAt\":\"2026-11-09T03:00:00Z\","
+                        + "\"documentVersion\":1}'::jsonb)",
                 campus,
                 date,
                 tab);

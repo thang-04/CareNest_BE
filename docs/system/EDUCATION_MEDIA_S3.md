@@ -20,8 +20,6 @@ Cấu hình ở `application.yml` › `carenest.storage.categories` (đổi gi�
 | FOOD_SAMPLE | `food-samples/` | `foodsample` | 5 MB | jpg, png, webp | — |
 | IMPORT | `imports/` | `import` | 5 MB | xlsx | — |
 | LEARNING_RESOURCE | `hoclieu/` | `hoclieu` | ảnh 5 MB, video 100 MB, khác 20 MB | jpg, jpeg, png, gif, webp, mp4, webm, pdf, pptx, docx, xlsx, txt, csv | `education/learning-resources/` |
-| USER_SIGNATURE | `signatures/users/` | `sig` | 2 MB | jpg, png | `accounts/signatures/` |
-| INSPECTION_SIGNATURE | `signatures/inspections/` | `inspsig` | 2 MB | jpg, png | `meals/inspection-signatures/` |
 
 `plans/*`, `pickups/`, `food-samples/`, `imports/` mới khai báo, chưa có màn hình dùng (PLAN_*: nghiệp vụ "in ký tay, không bắt buộc tải
 bản đã ký" — muốn tải bản scan cần chốt riêng).
@@ -72,7 +70,7 @@ Thêm loại mới: thêm giá trị vào `FileCategory` + một khối trong `c
 
 Mỗi endpoint đọc tệp có anh em `.../url` trả `{url, expiresAt}` cùng điều kiện quyền: `/accounts/me/photo/url`,
 `/children/{childId}/guardians/{userId}/photo/url`, `/children/{childId}/photo/url`, `/children/{childId}/guardian-photos/{guardianId}/url`,
-`/signatures/me/{signatureId}/url`, `/nutrition/meal-photos/{photoId}/url`, `/inspections/signatures/{imageKey}/url?campusId=`,
+`/nutrition/meal-photos/{photoId}/url`,
 `/education-plans/class-docs/day/{docKey}/learning-resources/{id}/url`. Endpoint stream cũ giữ nguyên.
 
 Học liệu (EDU-81: chỉ kế hoạch giáo dục ngày `dd_…`, gắn `activityKey` = `yyyy-MM-dd#hoc|ngoai_troi|goc|chieu`) tải trực tiếp: `POST .../learning-resources/upload-url` `{fileName, contentType, size}` → `{uploadId, url, method: PUT, headers,

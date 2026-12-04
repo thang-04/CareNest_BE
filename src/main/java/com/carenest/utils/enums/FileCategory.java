@@ -14,8 +14,6 @@ public enum FileCategory {
     FOOD_SAMPLE,
     IMPORT,
     LEARNING_RESOURCE,
-    USER_SIGNATURE,
-    INSPECTION_SIGNATURE,
     /** Tệp đính kèm thông báo của trường (spec 019). */
     ANNOUNCEMENT;
 

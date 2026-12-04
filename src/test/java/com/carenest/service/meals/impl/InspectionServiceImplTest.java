@@ -9,7 +9,6 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.carenest.dto.common.ImageContent;
 import com.carenest.dto.meals.InspectionDayResponse;
 import com.carenest.dto.meals.InspectionReopenRequest;
 import com.carenest.dto.meals.InspectionSaveRequest;
@@ -17,17 +16,14 @@ import com.carenest.dto.meals.InspectionSheetResponse;
 import com.carenest.dto.meals.InspectionSignRequest;
 import com.carenest.entity.meals.InspectionSheet;
 import com.carenest.exception.GlobalException;
-import com.carenest.integration.storage.FileStorage;
 import com.carenest.repository.meals.FoodSampleRepository;
 import com.carenest.repository.meals.InspectionSheetRepository;
 import com.carenest.security.CurrentUser;
 import com.carenest.security.TestPermissions;
 import com.carenest.security.authorization.CampusAccessPolicy;
-import com.carenest.service.account.UserSignatureService;
 import com.carenest.service.meals.InspectionGrantService;
 import com.carenest.utils.ApiCode;
 import com.carenest.utils.enums.CareNestRole;
-import com.carenest.utils.enums.FileCategory;
 import com.carenest.utils.enums.InspectionStatus;
 import com.carenest.utils.enums.InspectionTab;
 import com.carenest.utils.enums.Permission;
@@ -56,8 +52,6 @@ class InspectionServiceImplTest {
     private static final Instant NOW = Instant.parse("2026-11-10T01:00:00Z");
     private static final LocalDate DAY = LocalDate.of(2026, 11, 10);
     private static final Long CAMPUS = 1L;
-    private static final String IMAGE_KEY = "22222222-2222-2222-2222-222222222222";
-    private static final byte[] PNG = {(byte) 0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 0};
     private static final CurrentUser PHT = TestPermissions.userWithDefaults(7L, CareNestRole.VICE_PRINCIPAL);
 
     @Mock
@@ -73,12 +67,6 @@ class InspectionServiceImplTest {
     private CampusAccessPolicy campusAccessPolicy;
 
     @Mock
-    private UserSignatureService userSignatureService;
-
-    @Mock
-    private FileStorage imageStorage;
-
-    @Mock
     private InspectionGrantService grantService;
 
     private final AtomicReference<InspectionSheet> stored = new AtomicReference<>();
@@ -91,8 +79,6 @@ class InspectionServiceImplTest {
                 campusLookup,
                 skeleton,
                 campusAccessPolicy,
-                userSignatureService,
-                imageStorage,
                 grantService,
                 Clock.fixed(NOW, ZoneOffset.UTC));
         lenient().when(campusLookup.campusExists(CAMPUS)).thenReturn(true);
@@ -144,10 +130,6 @@ class InspectionServiceImplTest {
 
     private void savedAndSignable() {
         service.save(PHT, CAMPUS, DAY, InspectionTab.PROCESS, save(0, row("LUNCH:KINDERGARTEN:5", "PASS")));
-        when(userSignatureService.findForSigning(PHT, null))
-                .thenReturn(Optional.of(new ImageContent(PNG, "image/png")));
-        when(imageStorage.store(FileCategory.INSPECTION_SIGNATURE, CAMPUS, PNG))
-                .thenReturn(new FileStorage.StoredFile(IMAGE_KEY, "image/png", PNG.length));
     }
 
     @Test
@@ -307,36 +289,28 @@ class InspectionServiceImplTest {
             row.put("note", "Trả lại nhà cung cấp");
         }
         service.save(PHT, CAMPUS, DAY, InspectionTab.FRESH, save(1, failedSensory, failedRapid, blankNote));
-        when(userSignatureService.findForSigning(PHT, null))
-                .thenReturn(Optional.of(new ImageContent(PNG, "image/png")));
-        when(imageStorage.store(FileCategory.INSPECTION_SIGNATURE, CAMPUS, PNG))
-                .thenReturn(new FileStorage.StoredFile(IMAGE_KEY, "image/png", PNG.length));
 
         assertThat(service.sign(PHT, CAMPUS, DAY, InspectionTab.FRESH, null).status())
                 .isEqualTo(InspectionStatus.SIGNED);
     }
 
     @Test
-    @DisplayName("INS-02: chưa lưu hoặc chưa có chữ ký ảnh trong tài khoản thì không ký được")
-    void signNeedsSavedSheetAndSignatureImage() {
+    @DisplayName("INS-02: chưa lưu thì không chốt được; tên người ký quá 100 ký tự bị từ chối")
+    void signNeedsSavedSheetAndShortSignerName() {
         assertThatThrownBy(() -> service.sign(PHT, CAMPUS, DAY, InspectionTab.PROCESS, null))
                 .satisfies(ex -> assertApiCode(ex, ApiCode.INSPECTION_NOT_SAVED));
 
         service.save(PHT, CAMPUS, DAY, InspectionTab.PROCESS, save(0, row("a", "PASS")));
-        when(userSignatureService.findForSigning(PHT, null)).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> service.sign(PHT, CAMPUS, DAY, InspectionTab.PROCESS, null))
-                .satisfies(ex -> assertApiCode(ex, ApiCode.INSPECTION_SIGNATURE_REQUIRED));
+        assertThatThrownBy(() -> service.sign(
+                        PHT, CAMPUS, DAY, InspectionTab.PROCESS, new InspectionSignRequest("a".repeat(101))))
+                .satisfies(ex -> assertApiCode(ex, ApiCode.INSPECTION_SIGNER_NAME_INVALID));
     }
 
     @Test
     @DisplayName("M5 không bắt buộc cột Đạt / Không đạt khi ký")
     void sampleSheetSignsWithoutSensory() {
         service.save(PHT, CAMPUS, DAY, InspectionTab.SAMPLE, save(0, row("sample:1", null)));
-        when(userSignatureService.findForSigning(PHT, null))
-                .thenReturn(Optional.of(new ImageContent(PNG, "image/png")));
-        when(imageStorage.store(FileCategory.INSPECTION_SIGNATURE, CAMPUS, PNG))
-                .thenReturn(new FileStorage.StoredFile(IMAGE_KEY, "image/png", PNG.length));
 
         InspectionSheetResponse signed = service.sign(PHT, CAMPUS, DAY, InspectionTab.SAMPLE, null);
 
@@ -344,20 +318,21 @@ class InspectionServiceImplTest {
     }
 
     @Test
-    @DisplayName("AC-4, AC-7: ký chép ảnh sang kho riêng, khóa biên bản, bản chụp không đổi khi nguồn đổi")
+    @DisplayName(
+            "AC-4, AC-7: chốt ghi tên người ký (đã cắt khoảng trắng), khóa biên bản, bản chụp không đổi khi nguồn đổi")
     void signLocksAndSnapshots() {
         savedAndSignable();
 
         InspectionSheetResponse signed =
-                service.sign(PHT, CAMPUS, DAY, InspectionTab.PROCESS, new InspectionSignRequest(null));
+                service.sign(PHT, CAMPUS, DAY, InspectionTab.PROCESS, new InspectionSignRequest("  Nguyễn Thị Lan  "));
 
         assertThat(signed.status()).isEqualTo(InspectionStatus.SIGNED);
-        assertThat(signed.signature().imageKey()).isEqualTo(IMAGE_KEY);
+        assertThat(signed.signature().signerName()).isEqualTo("Nguyễn Thị Lan");
+        assertThat(signed.signature().signedBy()).isEqualTo(PHT.userId());
         assertThat(signed.signature().documentVersion()).isEqualTo(1);
         assertThat(signed.history())
                 .extracting(InspectionSheetResponse.Event::action)
                 .containsExactly("SIGNED");
-        verify(imageStorage).store(FileCategory.INSPECTION_SIGNATURE, CAMPUS, PNG);
 
         // Nguồn đổi sau khi ký: biên bản vẫn trả bản chụp lúc ký
         Map<String, Object> changed = row("LUNCH:KINDERGARTEN:5", null);
@@ -375,10 +350,12 @@ class InspectionServiceImplTest {
     }
 
     @Test
-    @DisplayName("AC-5, INS-04: sửa lại cần lý do; có lý do ⇒ về nháp, chữ ký cũ vào lịch sử, ký lại được")
+    @DisplayName("AC-5, INS-04: sửa lại cần lý do; có lý do ⇒ về nháp, lần chốt cũ vào lịch sử, chốt lại được")
     void reopenNeedsReasonAndKeepsHistory() {
         savedAndSignable();
-        service.sign(PHT, CAMPUS, DAY, InspectionTab.PROCESS, null);
+        InspectionSheetResponse signed = service.sign(PHT, CAMPUS, DAY, InspectionTab.PROCESS, null);
+        // Không nhập tên ⇒ để trống cho trường ký tay trên bản in
+        assertThat(signed.signature().signerName()).isNull();
 
         assertThatThrownBy(() ->
                         service.reopen(PHT, CAMPUS, DAY, InspectionTab.PROCESS, new InspectionReopenRequest("ab")))
@@ -394,7 +371,6 @@ class InspectionServiceImplTest {
                 .extracting(InspectionSheetResponse.Event::action)
                 .containsExactly("SIGNED", "REOPENED");
         assertThat(reopened.history().getLast().note()).isEqualTo("Nhập sai giờ");
-        assertThat(reopened.history().getLast().imageKey()).isEqualTo(IMAGE_KEY);
 
         // Lưu và ký lại sau khi sửa
         Map<String, Object> failed = row("LUNCH:KINDERGARTEN:5", "FAIL");
@@ -412,23 +388,5 @@ class InspectionServiceImplTest {
         assertThatThrownBy(() ->
                         service.reopen(PHT, CAMPUS, DAY, InspectionTab.PROCESS, new InspectionReopenRequest("lý do")))
                 .satisfies(ex -> assertApiCode(ex, ApiCode.INSPECTION_NOT_SIGNED));
-    }
-
-    @Test
-    @DisplayName("AC-8: chỉ tải được ảnh nằm trên biên bản của điểm trường đó")
-    void imageMustBelongToCampusSheet() {
-        when(sheetRepository.existsWithImage(eq(CAMPUS), eq(IMAGE_KEY), any())).thenReturn(false);
-
-        assertThatThrownBy(() -> service.getSignatureImage(PHT, CAMPUS, IMAGE_KEY))
-                .satisfies(ex -> assertApiCode(ex, ApiCode.SIGNATURE_NOT_FOUND));
-        assertThatThrownBy(() -> service.getSignatureImage(PHT, CAMPUS, "../x"))
-                .satisfies(ex -> assertApiCode(ex, ApiCode.SIGNATURE_NOT_FOUND));
-        verify(imageStorage, never()).loadBytes(any(), any());
-
-        when(sheetRepository.existsWithImage(eq(CAMPUS), eq(IMAGE_KEY), any())).thenReturn(true);
-        when(imageStorage.loadBytes(FileCategory.INSPECTION_SIGNATURE, IMAGE_KEY))
-                .thenReturn(PNG);
-        assertThat(service.getSignatureImage(PHT, CAMPUS, IMAGE_KEY).contentType())
-                .isEqualTo("image/png");
     }
 }

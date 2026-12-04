@@ -9,14 +9,11 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.carenest.config.SecurityConfig;
 import com.carenest.config.WebMvcConfig;
-import com.carenest.dto.common.ImageContent;
 import com.carenest.dto.meals.InspectionApprovalResponse;
 import com.carenest.dto.meals.InspectionDayResponse;
 import com.carenest.dto.meals.InspectionSheetResponse;
@@ -138,22 +135,6 @@ class InspectionControllerTest {
                         .content("{\"reason\":\"a\"}")
                         .with(jwt().authorities(new SimpleGrantedAuthority("ROLE_VICE_PRINCIPAL"))))
                 .andExpect(status().isUnprocessableEntity());
-    }
-
-    @Test
-    @DisplayName("INS-03: ảnh chữ ký trả byte với MIME, private/no-store và nosniff")
-    void returnsPrivateImage() throws Exception {
-        CurrentUser pht = asVicePrincipal();
-        String key = "33333333-3333-3333-3333-333333333333";
-        given(inspections.getSignatureImage(pht, 1L, key)).willReturn(new ImageContent(new byte[] {1, 2}, "image/png"));
-
-        mvc.perform(get("/api/inspections/signatures/" + key)
-                        .param("campusId", "1")
-                        .with(jwt().authorities(new SimpleGrantedAuthority("ROLE_VICE_PRINCIPAL"))))
-                .andExpect(status().isOk())
-                .andExpect(content().contentType("image/png"))
-                .andExpect(header().string("Cache-Control", "no-store, private"))
-                .andExpect(header().string("X-Content-Type-Options", "nosniff"));
     }
 
     private static InspectionApprovalResponse approval(InspectionGrantStatus status) {
