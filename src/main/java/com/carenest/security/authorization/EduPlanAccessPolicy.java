@@ -73,19 +73,11 @@ public class EduPlanAccessPolicy {
      * {@code fullAgeGroupIds} (mọi trạng thái) và {@code approvedAgeGroupIds} (chỉ đã ban hành).
      */
     public record ViewScope(
-            Set<EduPlanStatus> schoolWideStatuses,
-            Set<Long> fullAgeGroupIds,
-            Set<Long> approvedAgeGroupIds,
-            Set<Long> reviewAgeGroupIds) {
-        public ViewScope(Set<EduPlanStatus> statuses, Set<Long> full, Set<Long> approved) {
-            this(statuses, full, approved, Set.of());
-        }
-
+            Set<EduPlanStatus> schoolWideStatuses, Set<Long> fullAgeGroupIds, Set<Long> approvedAgeGroupIds) {
         public boolean allows(Long ageGroupId, EduPlanStatus status) {
             return schoolWideStatuses.contains(status)
                     || fullAgeGroupIds.contains(ageGroupId)
-                    || (status == EduPlanStatus.APPROVED && approvedAgeGroupIds.contains(ageGroupId))
-                    || (status == EduPlanStatus.REVIEW && reviewAgeGroupIds.contains(ageGroupId));
+                    || (status == EduPlanStatus.APPROVED && approvedAgeGroupIds.contains(ageGroupId));
         }
     }
 

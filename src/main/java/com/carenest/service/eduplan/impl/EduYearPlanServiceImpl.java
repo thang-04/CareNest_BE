@@ -165,7 +165,6 @@ public class EduYearPlanServiceImpl implements EduYearPlanService {
                             scope.schoolWideStatuses(),
                             scope.fullAgeGroupIds(),
                             scope.approvedAgeGroupIds(),
-                            Set.of(),
                             null,
                             false,
                             Pageable.unpaged())
@@ -178,7 +177,6 @@ public class EduYearPlanServiceImpl implements EduYearPlanService {
                             scope.schoolWideStatuses(),
                             scope.fullAgeGroupIds(),
                             scope.approvedAgeGroupIds(),
-                            Set.of(),
                             null,
                             true,
                             Pageable.unpaged())
@@ -223,7 +221,6 @@ public class EduYearPlanServiceImpl implements EduYearPlanService {
                     scope.schoolWideStatuses(),
                     scope.fullAgeGroupIds(),
                     scope.approvedAgeGroupIds(),
-                    Set.of(),
                     keywordPattern(keyword),
                     currentOnly,
                     pageable);
@@ -262,7 +259,6 @@ public class EduYearPlanServiceImpl implements EduYearPlanService {
                     schoolYearId,
                     ageGroupId,
                     Set.of(EduPlanStatus.DRAFT, EduPlanStatus.REVIEW),
-                    Set.of(),
                     Set.of(),
                     Set.of(),
                     keywordPattern(keyword),
@@ -323,7 +319,6 @@ public class EduYearPlanServiceImpl implements EduYearPlanService {
                                     schoolYearId,
                                     null,
                                     Set.of(EduPlanStatus.REVIEW),
-                                    Set.of(),
                                     Set.of(),
                                     Set.of(),
                                     null,

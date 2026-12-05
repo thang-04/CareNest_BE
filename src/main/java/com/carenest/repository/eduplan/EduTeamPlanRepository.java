@@ -22,8 +22,6 @@ public interface EduTeamPlanRepository extends EduHeaderRepository<EduTeamPlan> 
               and p.legacyTeamWithoutSource = false
               and (p.status in :schoolWideStatuses
                    or p.ageGroupId in :fullAgeGroupIds
-                   or (p.status = com.carenest.utils.enums.EduPlanStatus.REVIEW
-                       and p.ageGroupId in :reviewAgeGroupIds)
                    or (p.status = com.carenest.utils.enums.EduPlanStatus.APPROVED
                        and p.ageGroupId in :approvedAgeGroupIds))
               and (:keyword is null or lower(p.title) like :keyword or lower(p.code) like :keyword)
@@ -39,7 +37,6 @@ public interface EduTeamPlanRepository extends EduHeaderRepository<EduTeamPlan> 
             @Param("schoolWideStatuses") Collection<EduPlanStatus> schoolWideStatuses,
             @Param("fullAgeGroupIds") Collection<Long> fullAgeGroupIds,
             @Param("approvedAgeGroupIds") Collection<Long> approvedAgeGroupIds,
-            @Param("reviewAgeGroupIds") Collection<Long> reviewAgeGroupIds,
             @Param("keyword") String keyword,
             @Param("currentOnly") boolean currentOnly,
             Pageable pageable);
