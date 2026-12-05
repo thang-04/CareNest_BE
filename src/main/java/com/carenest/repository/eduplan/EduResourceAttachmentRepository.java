@@ -17,8 +17,6 @@ public interface EduResourceAttachmentRepository extends JpaRepository<EduResour
 
     long countByClassDocIdAndActivityKey(Long classDocId, String activityKey);
 
-    long countByItemId(Long itemId);
-
     List<EduResourceAttachment> findAllByItemIdOrderByIdAsc(Long itemId);
 
     void deleteAllByItemId(Long itemId);

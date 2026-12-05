@@ -94,7 +94,6 @@ public class EduYearPlanServiceImpl implements EduYearPlanService {
     private static final String ACTION_ISSUE = "ISSUE";
     private static final String ACTION_RETURN = "RETURN";
     private static final String ACTION_REOPEN_REVIEW_DEADLINE = "REOPEN_REVIEW_DEADLINE";
-    private static final String ACTION_VP_EDIT = "VP_EDIT";
     private static final String ACTION_CREATE_VERSION = "CREATE_VERSION";
     private static final String TONE_NONE = "";
     private static final String TONE_OK = "ok";
@@ -1480,11 +1479,6 @@ public class EduYearPlanServiceImpl implements EduYearPlanService {
                         ACTION_CREATE_VERSION.equals(e.getAction()) && Objects.equals(e.getActorId(), user.userId()));
     }
 
-    // Nháp / bị trả lại, kể cả khi đang có người sửa
-    private static boolean isDraftLike(EduPlan plan) {
-        return plan.publicStatus() == EduPlanStatus.DRAFT;
-    }
-
     private boolean canEdit(CurrentUser user, EduPlan plan, Instant now) {
         if (plan.publicStatus() != EduPlanStatus.DRAFT) {
             return false;
@@ -2096,26 +2090,6 @@ public class EduYearPlanServiceImpl implements EduYearPlanService {
                 .toList());
     }
 
-    // UI ghi 1 dòng "Phó hiệu trưởng chỉnh sửa" mỗi lượt sửa; lưu nhiều lần nên
-    // không ghi lặp khi dòng cuối đã là nó
-    private void recordVicePrincipalEdit(CurrentUser user, EduPlan plan, Instant now) {
-        boolean lastIsEdit = eventRepository
-                .findFirstByYearPlanIdOrderByOccurredAtDescIdDesc(plan.getId())
-                .map(event -> ACTION_VP_EDIT.equals(event.getAction()))
-                .orElse(false);
-        if (!lastIsEdit) {
-            recordEvent(
-                    plan,
-                    ACTION_VP_EDIT,
-                    "Phó hiệu trưởng chỉnh sửa",
-                    user,
-                    TITLE_VICE_PRINCIPAL,
-                    TONE_NONE,
-                    null,
-                    now);
-        }
-    }
-
     private EduPlanEvent recordEvent(
             EduPlan plan,
             String action,
@@ -2570,10 +2544,6 @@ public class EduYearPlanServiceImpl implements EduYearPlanService {
         LocalDate today = LocalDate.ofInstant(clock.instant(), clock.getZone());
         EduWorkflowPolicy.Evaluation eval = eduWorkflowService.evaluateYearPlan(plan, today);
         return eval.waitingRole() != null && isReviewerMatch(user, plan, eval.waitingRole());
-    }
-
-    private boolean isUserReviewer(CurrentUser user, EduPlan plan) {
-        return eduWorkflowService.hasReviewerPrecedence(user, plan.workflowKey(), plan.getAgeGroupId(), null);
     }
 
     private com.carenest.dto.eduplan.EduReviewStateResponse buildReviewState(EduPlan plan) {

@@ -43,8 +43,6 @@ import tools.jackson.databind.ObjectMapper;
 @Transactional(readOnly = true, isolation = org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
 public class EduConfigServiceImpl implements EduConfigService {
     private static final String LOG_PREFIX = "[EduConfigServiceImpl]";
-    private static final Set<String> SIGNER_ROLES = Set.of("TEAM_LEADER", "VICE_PRINCIPAL", "PRINCIPAL");
-    private static final String VICE_PRINCIPAL = "VICE_PRINCIPAL";
     // Kế hoạch ngày lấy môn, đề tài từ dòng này nên không bỏ được
     private static final String LESSON_ROW_KEY = "hoc";
     private static final TypeReference<List<EduConfigResponse.WeekRow>> WEEK_ROWS = new TypeReference<>() {};
@@ -211,21 +209,6 @@ public class EduConfigServiceImpl implements EduConfigService {
                 accountService.findActiveFullNamesByRole(CareNestRole.PRINCIPAL),
                 accountService.findActiveFullNamesByRole(CareNestRole.VICE_PRINCIPAL),
                 teamLeaders);
-    }
-
-    // EDU-11: kế hoạch năm luôn có Phó HT ký; chủ đề nhánh, kế hoạch giáo dục ngày cần ít nhất một người duyệt
-    private static void requireSigners(EduConfigRequest.Signers signers) {
-        for (List<String> chain : List.of(signers.year(), signers.branch(), signers.week())) {
-            if (!SIGNER_ROLES.containsAll(chain) || new HashSet<>(chain).size() != chain.size()) {
-                throw GlobalException.of(ApiCode.SIGNERS_INVALID);
-            }
-        }
-        if (!signers.year().contains(VICE_PRINCIPAL)) {
-            throw GlobalException.of(ApiCode.YEAR_PLAN_SIGNER_REQUIRED);
-        }
-        if (signers.branch().isEmpty() || signers.week().isEmpty()) {
-            throw GlobalException.of(ApiCode.CLASS_DOC_APPROVER_REQUIRED);
-        }
     }
 
     private static List<EduConfigResponse.WeekRow> normalizeWeekRows(List<EduConfigRequest.WeekRow> rows) {

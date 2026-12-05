@@ -97,19 +97,6 @@ public interface EduClassDocRepository extends JpaRepository<EduClassDoc, Long> 
     List<EduClassDoc> findAllByStatusInForUpdateOrderByIdAsc(
             @Param("statuses") Collection<com.carenest.utils.enums.EduClassDocStatus> statuses);
 
-    @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("select d from EduClassDoc d where d.yearPlanId = :yearPlanId order by d.id asc")
-    List<EduClassDoc> findAllByYearPlanIdForUpdateOrderByIdAsc(@Param("yearPlanId") Long yearPlanId);
-
-    @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("select d from EduClassDoc d where d.classroomId = :classroomId and d.yearPlanId = :yearPlanId"
-            + " and ((:themeId is null and d.kind in ('semester', 'branch')) or d.id in " + IDS_OF_THEME + ")"
-            + " order by d.id asc")
-    List<EduClassDoc> findAllByDossierForUpdateOrderByIdAsc(
-            @Param("classroomId") Long classroomId,
-            @Param("yearPlanId") Long yearPlanId,
-            @Param("themeId") Long themeId);
-
     // EDU-100: giáo án đã ghi kết quả hoạt động (đánh giá sau dạy) thì không xóa theo nhánh
     @Query(
             value = "select exists(select 1 from daily_activity_results r where r.class_doc_id in (:ids))",

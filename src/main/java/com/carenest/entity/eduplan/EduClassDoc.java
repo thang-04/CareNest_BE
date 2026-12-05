@@ -153,10 +153,6 @@ public abstract class EduClassDoc {
         throw new IllegalStateException("duration_policy_snapshot chỉ thuộc lịch nhánh: " + kind);
     }
 
-    public void assignDurationPolicySnapshot(String snapshot) {
-        if (getDurationPolicySnapshot() == null) setDurationPolicySnapshot(snapshot);
-    }
-
     /** Khóa riêng của loại ở bảng con (lớp + kế hoạch tổ chép xuống để FK ghép giữ đúng cây). */
     abstract void assignKeys(Long classroomId, Long yearPlanId, Long themeId, LocalDate weekStart);
 

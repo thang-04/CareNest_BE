@@ -317,10 +317,6 @@ public abstract class EduPlan {
         this.updatedAt = now;
     }
 
-    public void returnToOwner(Instant now) {
-        returnToDraft(now);
-    }
-
     public void projectLegacyIssuer(Long vicePrincipalId, Instant approvedAt) {
         this.issuedBy = vicePrincipalId;
         this.issuedAt = approvedAt;

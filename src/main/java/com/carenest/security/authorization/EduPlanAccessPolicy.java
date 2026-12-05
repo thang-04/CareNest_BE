@@ -182,32 +182,6 @@ public class EduPlanAccessPolicy {
         return new ViewScope(Set.copyOf(schoolWide), full, approved);
     }
 
-    public ViewScope annualViewScope(
-            CurrentUser user,
-            EduWorkflowPolicy.RolePolicy annualPolicy,
-            EduWorkflowPolicy.RolePolicy teamPolicy,
-            Set<Long> ageGroupIds) {
-        if (!canView(user)) return new ViewScope(Set.of(), Set.of(), Set.of());
-        boolean approver = canReviewDoc(user, annualPolicy.docType());
-        Set<Long> full = new java.util.HashSet<>();
-        Set<Long> review = new java.util.HashSet<>();
-        Set<Long> approved = new java.util.HashSet<>();
-        for (Long age : ageGroupIds) {
-            if (canAuthorYearPlan(user, annualPolicy, age)) full.add(age);
-            boolean reviewer =
-                    approver && annualPolicy.reviewers().stream().anyMatch(role -> canReviewYearPlan(user, role, age));
-            if (reviewer) {
-                review.add(age);
-                approved.add(age);
-                // PHT giữ quyền đọc bản nháp độc lập, không cấp quyền này từ tư cách lập tổ.
-                if (annualPolicy.reviewers().contains(EduWorkflowPolicy.Role.VICE_PRINCIPAL) && isVicePrincipal(user))
-                    full.add(age);
-            }
-            if (canAuthorYearPlan(user, teamPolicy, age)) approved.add(age);
-        }
-        return new ViewScope(Set.of(), Set.copyOf(full), Set.copyOf(approved), Set.copyOf(review));
-    }
-
     /** Phó HT còn phân công có quyền duyệt; không giới hạn campus vì kế hoạch năm áp dụng toàn trường. */
     public boolean isVicePrincipal(CurrentUser user) {
         return user.hasRole(CareNestRole.VICE_PRINCIPAL) && roleInEffect(user, CareNestRole.VICE_PRINCIPAL);
