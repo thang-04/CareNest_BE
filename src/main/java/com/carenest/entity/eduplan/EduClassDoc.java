@@ -2,12 +2,15 @@ package com.carenest.entity.eduplan;
 
 import com.carenest.utils.enums.EduClassDocStatus;
 import jakarta.persistence.Column;
+import jakarta.persistence.DiscriminatorColumn;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.Inheritance;
+import jakarta.persistence.InheritanceType;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
 import java.time.Instant;
@@ -23,12 +26,15 @@ import org.hibernate.type.SqlTypes;
 /**
  * Tài liệu kế hoạch của lớp (EDU-12): chủ đề nhánh, kế hoạch chủ đề, giáo án tuần (kế hoạch tuần + 5 kế hoạch ngày).
  * Nội dung soạn, người duyệt và lịch sử lưu JSONB (chuỗi JSON ở tầng Java).
+ * BE-FEAT-185 (V233): bảng định danh giữ cột chung; khóa riêng từng loại (chủ đề, tuần, học kỳ) ở bảng con cây cha–con.
  */
 @Getter
 @Entity
 @Table(name = "edu_class_docs")
+@Inheritance(strategy = InheritanceType.JOINED)
+@DiscriminatorColumn(name = "kind", length = 10)
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
-public class EduClassDoc {
+public abstract class EduClassDoc {
     public static final String BRANCH = "branch";
     public static final String THEME = "theme";
     public static final String WEEK = "week";
@@ -54,7 +60,8 @@ public class EduClassDoc {
     @Column(name = "doc_key", nullable = false, length = 80)
     private String docKey;
 
-    @Column(nullable = false, length = 10)
+    // Discriminator: Hibernate ghi theo lớp con, trường này chỉ đọc
+    @Column(nullable = false, length = 10, insertable = false, updatable = false)
     private String kind;
 
     @Column(name = "classroom_id", nullable = false)
@@ -62,16 +69,6 @@ public class EduClassDoc {
 
     @Column(name = "team_plan_id", nullable = false)
     private Long yearPlanId;
-
-    @Column(name = "theme_id")
-    private Long themeId;
-
-    @JdbcTypeCode(SqlTypes.SMALLINT)
-    @Column(name = "semester_no")
-    private Integer semesterNo;
-
-    @Column(name = "week_start")
-    private LocalDate weekStart;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
@@ -132,19 +129,36 @@ public class EduClassDoc {
     @Column(name = "completion_mode", length = 50)
     private String completionMode;
 
-    @JdbcTypeCode(SqlTypes.JSON)
-    @Column(name = "duration_policy_snapshot", columnDefinition = "jsonb")
-    private String durationPolicySnapshot;
+    /** Chủ đề của tài liệu; lịch nhánh và gói học kỳ không có. */
+    public Long getThemeId() {
+        return null;
+    }
 
-    public void assignDurationPolicySnapshot(String snapshot) {
-        if (this.durationPolicySnapshot == null) {
-            this.durationPolicySnapshot = snapshot;
-        }
+    /** Thứ Hai đầu tuần; chỉ kế hoạch tuần và giáo án ngày có. */
+    public LocalDate getWeekStart() {
+        return null;
+    }
+
+    /** Học kỳ; chỉ gói học kỳ có. */
+    public Integer getSemesterNo() {
+        return null;
+    }
+
+    /** Giới hạn thời lượng chụp lúc lập; chỉ lịch nhánh có. */
+    public String getDurationPolicySnapshot() {
+        return null;
     }
 
     public void setDurationPolicySnapshot(String snapshot) {
-        this.durationPolicySnapshot = snapshot;
+        throw new IllegalStateException("duration_policy_snapshot chỉ thuộc lịch nhánh: " + kind);
     }
+
+    public void assignDurationPolicySnapshot(String snapshot) {
+        if (getDurationPolicySnapshot() == null) setDurationPolicySnapshot(snapshot);
+    }
+
+    /** Khóa riêng của loại ở bảng con (lớp + kế hoạch tổ chép xuống để FK ghép giữ đúng cây). */
+    abstract void assignKeys(Long classroomId, Long yearPlanId, Long themeId, LocalDate weekStart);
 
     @Column(name = "completed_at")
     private Instant completedAt;
@@ -163,13 +177,21 @@ public class EduClassDoc {
             Long themeId,
             LocalDate weekStart,
             Long userId) {
-        EduClassDoc doc = new EduClassDoc();
+        EduClassDoc doc =
+                switch (kind) {
+                    case BRANCH -> new EduClassBranchCalendar();
+                    case SEMESTER -> new EduClassSemesterPlan();
+                    case THEME -> new EduClassThemePlan();
+                    case WEEK -> new EduClassWeekPlan();
+                    case DOSSIER -> new EduClassDayDossier();
+                    case DAY -> new EduClassDayPlan();
+                    default -> throw new IllegalArgumentException("Loại tài liệu lớp không hợp lệ: " + kind);
+                };
+        doc.assignKeys(classroomId, yearPlanId, themeId, weekStart);
         doc.docKey = docKey;
         doc.kind = kind;
         doc.classroomId = classroomId;
         doc.yearPlanId = yearPlanId;
-        doc.themeId = themeId;
-        doc.weekStart = weekStart;
         doc.status = EduClassDocStatus.DRAFT;
         doc.content = "{}";
         doc.approvals = "[]";
@@ -235,7 +257,7 @@ public class EduClassDoc {
                 null,
                 null,
                 userId);
-        doc.semesterNo = semesterNo;
+        ((EduClassSemesterPlan) doc).assignSemester(semesterNo);
         return doc;
     }
 

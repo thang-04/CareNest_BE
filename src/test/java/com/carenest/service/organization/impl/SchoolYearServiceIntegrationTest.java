@@ -8,6 +8,7 @@ import com.carenest.dto.organization.SchoolYearRequest;
 import com.carenest.exception.GlobalException;
 import com.carenest.security.CurrentUser;
 import com.carenest.service.organization.SchoolYearService;
+import com.carenest.support.EduClassDocRows;
 import com.carenest.utils.ApiCode;
 import com.carenest.utils.enums.CareNestRole;
 import com.carenest.utils.enums.SchoolYearStatus;
@@ -417,9 +418,10 @@ class SchoolYearServiceIntegrationTest {
                 "INSERT INTO edu_themes (team_plan_id, sort_order, name, start_date, end_date)"
                         + " VALUES (?, 1, 'Tết', '2028-01-17', '2028-01-28')",
                 plan);
-        long doc = insertId("INSERT INTO edu_class_docs (doc_key, kind, classroom_id, team_plan_id, semester_no,"
-                + " created_by, updated_by) VALUES ('sp-test', 'semester', " + classroom + ", " + plan + ", 2, "
+        long doc = insertId("INSERT INTO edu_class_docs (doc_key, kind, classroom_id, team_plan_id,"
+                + " created_by, updated_by) VALUES ('sp-test', 'semester', " + classroom + ", " + plan + ", "
                 + principal.userId() + ", " + principal.userId() + ") RETURNING id");
+        EduClassDocRows.keys(jdbc, doc, null, null, 2);
 
         // Hồ sơ còn nháp: đổi tự do
         service.updateSemester(principal, year, semesters("2027-09-06", "2028-01-14", "2028-01-18", "2028-05-31"));

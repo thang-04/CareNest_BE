@@ -16,6 +16,7 @@ import com.carenest.security.CurrentUser;
 import com.carenest.service.observation.ChildEvaluationService;
 import com.carenest.service.observation.ThemeEvaluationService;
 import com.carenest.service.observation.YearEndSheetService;
+import com.carenest.support.EduClassDocRows;
 import com.carenest.utils.ApiCode;
 import com.carenest.utils.enums.CareNestRole;
 import com.carenest.utils.enums.EvaluationPeriodType;
@@ -183,6 +184,7 @@ class ThemeEvaluationIntegrationTest {
         tick(9303, goal3, 9202);
         doc = insertId("INSERT INTO edu_class_docs (doc_key, kind, classroom_id, team_plan_id, created_by, updated_by)"
                 + " VALUES ('branch-t', 'branch', " + classA + ", 9001, " + owner + ", " + owner + ") RETURNING id");
+        EduClassDocRows.keys(jdbc, doc, null, null, null);
 
         kid1 = child("An");
         kid2 = child("Bình");
@@ -1161,12 +1163,13 @@ class ThemeEvaluationIntegrationTest {
                 "SELECT id FROM edu_plan_goals WHERE team_plan_id = 9002 AND goal_no = 4", Long.class);
         // Lớp bỏ MT 3, thêm MT 4; bản còn nháp thì chưa áp
         jdbc.update(
-                "INSERT INTO edu_class_docs (doc_key, kind, classroom_id, team_plan_id, theme_id, status, content,"
-                        + " created_by, updated_by) VALUES ('theme-t', 'theme', ?, 9002, 9201, 'DRAFT', ?::jsonb, ?, ?)",
+                "INSERT INTO edu_class_docs (doc_key, kind, classroom_id, team_plan_id, status, content,"
+                        + " created_by, updated_by) VALUES ('theme-t', 'theme', ?, 9002, 'DRAFT', ?::jsonb, ?, ?)",
                 classA,
                 "{\"customTicks\":{\"" + goal2 + "\":false,\"" + goal3 + "\":true}}",
                 teacher.userId(),
                 teacher.userId());
+        EduClassDocRows.keys(jdbc, "theme-t", 9201L, null, null);
         assertThat(service.get(teacher, classA, 9201L).goals())
                 .extracting(g -> g.goalNo())
                 .containsExactly((short) 1, (short) 3);

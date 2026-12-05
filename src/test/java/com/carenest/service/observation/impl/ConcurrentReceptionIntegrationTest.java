@@ -14,6 +14,7 @@ import com.carenest.service.attendance.DailyHealthService;
 import com.carenest.service.observation.AssessmentDayUnlockService;
 import com.carenest.service.observation.ClassAssessmentOverviewService;
 import com.carenest.service.observation.DailyAssessmentService;
+import com.carenest.support.EduClassDocRows;
 import com.carenest.utils.ApiCode;
 import com.carenest.utils.enums.CareNestRole;
 import com.carenest.utils.enums.Emotion;
@@ -183,10 +184,12 @@ class ConcurrentReceptionIntegrationTest {
                 + "\"hoc.1\":[{\"id\":\"p1\",\"goalId\":\"" + goal1 + "\"}],"
                 + "\"hoc.2\":[{\"id\":\"p2\",\"goalId\":\"" + goal1 + "\"},{\"id\":\"p3\",\"goalId\":\"" + goal2
                 + "\"}]}}";
-        weekDoc = insertId("INSERT INTO edu_class_docs (doc_key, kind, classroom_id, team_plan_id, theme_id, "
-                + "week_start, status, content, created_by, updated_by) VALUES ('w-a', 'week', " + classA + ", "
-                + plan + ", " + theme + ", '2026-10-26', 'APPROVED', '" + content + "'::jsonb, "
+        EduClassDocRows.ensureParent(jdbc, "week", classA, plan, theme, "APPROVED", principal.userId());
+        weekDoc = insertId("INSERT INTO edu_class_docs (doc_key, kind, classroom_id, team_plan_id, "
+                + "status, content, created_by, updated_by) VALUES ('w-a', 'week', " + classA + ", "
+                + plan + ", 'APPROVED', '" + content + "'::jsonb, "
                 + principal.userId() + ", " + principal.userId() + ") RETURNING id");
+        EduClassDocRows.keys(jdbc, weekDoc, theme, "2026-10-26", null);
     }
 
     @Autowired
