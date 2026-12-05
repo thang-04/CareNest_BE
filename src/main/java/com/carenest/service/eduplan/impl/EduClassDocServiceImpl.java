@@ -706,6 +706,13 @@ public class EduClassDocServiceImpl implements EduClassDocService {
                 List.of(EduClassDocStatus.DRAFT, EduClassDocStatus.REVIEW),
                 null,
                 null);
+        // EDU-109 (Tiền 06/12/2026, cùng EDU-26): bản tổ đã có phiên bản mới ⇒ hồ sơ Nháp/Trả lại không gửi được nữa,
+        // bỏ khỏi màn quá hạn; hồ sơ Chờ duyệt vẫn giữ để Hiệu trưởng mở hạn duyệt
+        Map<Long, Boolean> superseded = new HashMap<>();
+        roots = roots.stream()
+                .filter(r -> r.getStatus() == EduClassDocStatus.REVIEW
+                        || !superseded.computeIfAbsent(r.getYearPlanId(), this::isSuperseded))
+                .toList();
         return withMembers(roots, null);
     }
 

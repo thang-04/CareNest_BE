@@ -1734,6 +1734,39 @@ class EduClassDocServiceIntegrationTest {
     }
 
     @Test
+    @DisplayName("EDU-109 (Tiền 06/12/2026): màn quá hạn bỏ hồ sơ Nháp của bản tổ cũ, giữ hồ sơ Chờ duyệt")
+    void overdueListSkipsDraftsOfSupersededTeamPlan() {
+        String branchKey = "bp_" + classId + "_" + plan.id();
+        service.saveClassDoc(
+                teacher,
+                "branch",
+                branchKey,
+                branch(names("2026-09-07", "2026-09-21", "2026-09-28")),
+                versionOf(branchKey),
+                null);
+        enableDeadlines();
+        String semester = "sp_" + classId + "_" + plan.id() + "_1";
+        entityManager.flush();
+        entityManager.clear();
+        java.util.function.Supplier<List<String>> listed =
+                () -> service.getOverdueClassDocs(principal, schoolYear).semesterPackages().stream()
+                        .map(doc -> doc.path("id").asString())
+                        .toList();
+        assertThat(listed.get()).contains(semester);
+
+        jdbc.update(
+                "INSERT INTO edu_team_plans (code, school_year_id, age_group_id, version_no, source_plan_id, title, description, status, owner_id, content_revision, legacy_team_without_source, created_at, updated_at) SELECT code || '-V2', school_year_id, age_group_id, 2, id, title, description, 'APPROVED', owner_id, 0, true, now(), now() FROM edu_team_plans WHERE id = ?",
+                plan.id());
+        entityManager.clear();
+        assertThat(listed.get()).doesNotContain(semester);
+
+        // EDU-26: người duyệt vẫn xử lý hồ sơ đang chờ của bản cũ ⇒ Hiệu trưởng còn mở hạn duyệt được
+        jdbc.update("UPDATE edu_class_docs SET status='REVIEW', review_round=1 WHERE doc_key=?", semester);
+        entityManager.clear();
+        assertThat(listed.get()).contains(semester);
+    }
+
+    @Test
     void principalCanListAndReopenExpiredSemesterReviewOutsideApprovalChain() {
         semesterOneEndsAfterToday();
         String branchKey = "bp_" + classId + "_" + plan.id();

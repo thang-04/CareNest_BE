@@ -353,6 +353,8 @@ Tiền 28/11/2026 — EDU-109: chi tiết mở từ Kế hoạch quá hạn có 
 
 Tiền 30/11/2026 — EDU-76/98/109/112: kiểm hạn gửi/duyệt độc lập với quyền lưu nháp của kế hoạch năm, tổ, gói học kỳ và hồ sơ chủ đề. `permissions.canEdit` của tài liệu lớp dựa trên quyền soạn, năm học, phiên bản và trạng thái hồ sơ chứa. Hạn gửi không chặn `saveClassDoc` đối với hồ sơ Nháp/Trả lại, kể cả hồ sơ tạo sẵn. `canSubmit` vẫn tắt khi quá hạn, API gửi hoặc ban hành trực tiếp vẫn trả 7389 cho năm/tổ, 7385 cho hồ sơ lớp.
 
+Tiền 06/12/2026 — EDU-109 (cùng EDU-26): `GET /class-docs/overdue` và `/overdue-board` bỏ gói học kỳ, hồ sơ chủ đề Nháp/Trả lại của kế hoạch tổ đã có phiên bản mới ban hành (`isSuperseded`, lọc ở `unreleasedRootsWithMembers`); hồ sơ Chờ duyệt của bản cũ vẫn trả để Hiệu trưởng mở hạn duyệt. Thư tổng hợp quá hạn hằng ngày đã bỏ mọi hồ sơ của bản cũ từ trước. Test: `overdueListSkipsDraftsOfSupersededTeamPlan`.
+
 EDU-99 (Tiền, 20/11/2026): thông báo lỗi và kiểm tra dữ liệu dùng đỏ. Hướng dẫn, mục mới và kết quả đã xử lý dùng xanh lá. Lý do trả lại hiện chữ đỏ, không có nền hoặc khung đỏ.
 
 Lịch sử duyệt (EDU-73/99): dùng cùng thẻ đóng/mở với các phần nội dung. Các sự kiện hiển thị theo thứ tự thời gian, có nhãn tiếng Việt, người thực hiện và thời gian nếu có. Sự kiện tự động hiển thị tên hệ thống khi thiếu người thực hiện và không đưa dữ liệu cấu hình vào ghi chú.
