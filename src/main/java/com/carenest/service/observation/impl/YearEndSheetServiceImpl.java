@@ -165,7 +165,8 @@ public class YearEndSheetServiceImpl implements YearEndSheetService {
                 ev.saveDomainComments(objectMapper.writeValueAsString(comments));
             }
             evaluationRepository.saveAndFlush(ev);
-            YearEndSheetResponse response = view(currentUser, ev, cls);
+            // Bản chưa xác nhận: kết quả tổng hợp không đổi sau khi lưu, dùng lại thay vì tính lại cả lớp
+            YearEndSheetResponse response = view(currentUser, ev, cls, auto);
             log.info("{}|manual={}|END", logPrefix, stored.size());
             return response;
         } catch (RuntimeException ex) {
@@ -306,7 +307,11 @@ public class YearEndSheetServiceImpl implements YearEndSheetService {
     }
 
     private YearEndSheetResponse view(CurrentUser user, ChildEvaluation ev, ClassroomInfoResponse cls) {
-        Map<Long, ThemeGoalResult> auto = autoOf(ev, cls);
+        return view(user, ev, cls, autoOf(ev, cls));
+    }
+
+    private YearEndSheetResponse view(
+            CurrentUser user, ChildEvaluation ev, ClassroomInfoResponse cls, Map<Long, ThemeGoalResult> auto) {
         List<GoalMeta> goals = goalList(ev, cls, auto);
         Map<Long, Cell> cells = cells(ev, cls, goals.isEmpty() ? List.of() : yearGoalsIfLive(ev, cls), auto);
         Map<Long, SheetDomain> domains = new LinkedHashMap<>();
