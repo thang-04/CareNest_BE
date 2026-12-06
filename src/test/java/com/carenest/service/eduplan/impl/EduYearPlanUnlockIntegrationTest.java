@@ -191,9 +191,9 @@ class EduYearPlanUnlockIntegrationTest {
     private static YearPlanRequest request(long year, long ageGroup, long domain) {
         List<YearPlanRequest.Theme> themes = IntStream.rangeClosed(1, 9)
                 .mapToObj(no -> {
-                    LocalDate monday = LocalDate.of(2026, 9, 7).plusWeeks(no - 1);
+                    LocalDate monday = LocalDate.of(2026, 9, 7).plusWeeks(2L * (no - 1));
                     return new YearPlanRequest.Theme(
-                            "t-" + no, null, "Chủ đề " + no, "CĐ" + no, monday, monday.plusDays(4), "", "");
+                            "t-" + no, null, "Chủ đề " + no, "CĐ" + no, monday, monday.plusDays(11), "", "");
                 })
                 .toList();
         return new YearPlanRequest(

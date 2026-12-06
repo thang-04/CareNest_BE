@@ -1240,9 +1240,9 @@ class EduYearPlanServiceIntegrationTest {
                 .map(end -> end.with(java.time.temporal.TemporalAdjusters.next(java.time.DayOfWeek.MONDAY)))
                 .orElse(LocalDate.of(2026, 9, 7));
         for (int i = 0; all.size() < 9; i++) {
-            LocalDate monday = first.plusWeeks(i);
+            LocalDate monday = first.plusWeeks(2L * i);
             all.add(new YearPlanRequest.Theme(
-                    "px-" + i, null, "Chủ đề phụ " + i, "PX" + i, monday, monday.plusDays(4), "", ""));
+                    "px-" + i, null, "Chủ đề phụ " + i, "PX" + i, monday, monday.plusDays(11), "", ""));
         }
         return all;
     }

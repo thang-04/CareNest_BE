@@ -452,8 +452,8 @@ class EduWorkflowServiceIntegrationTest {
                         null,
                         "Chủ đề " + i,
                         "T" + i,
-                        LocalDate.of(2026, 9, 7).plusWeeks(i),
-                        LocalDate.of(2026, 9, 11).plusWeeks(i),
+                        LocalDate.of(2026, 9, 7).plusWeeks(2L * i),
+                        LocalDate.of(2026, 9, 18).plusWeeks(2L * i),
                         "",
                         ""))
                 .toList();
@@ -541,8 +541,8 @@ class EduWorkflowServiceIntegrationTest {
                         null,
                         "Chủ đề " + i,
                         "T" + i,
-                        LocalDate.of(2026, 9, 7).plusWeeks(i),
-                        LocalDate.of(2026, 9, 11).plusWeeks(i),
+                        LocalDate.of(2026, 9, 7).plusWeeks(2L * i),
+                        LocalDate.of(2026, 9, 18).plusWeeks(2L * i),
                         "",
                         ""))
                 .toList();

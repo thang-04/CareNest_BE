@@ -121,8 +121,8 @@ class EduClassDocServiceIntegrationTest {
                 + "VALUES ('2026-2027', '2026-09-01', '2027-05-31', 'ACTIVE') RETURNING id");
         // Spec 003: HK1 gồm chủ đề 1–2; lớp mở sau ngày bắt đầu nên hạn đã qua không tính quá hạn (C2)
         jdbc.update(
-                "UPDATE school_years SET semester1_start='2026-09-01', semester1_end='2026-10-04', "
-                        + "semester2_start='2026-10-05', semester2_end='2027-05-31' WHERE id=?",
+                "UPDATE school_years SET semester1_start='2026-09-01', semester1_end='2026-10-11', "
+                        + "semester2_start='2026-10-12', semester2_end='2027-05-31' WHERE id=?",
                 schoolYear);
         ageGroup3 = jdbc.queryForObject("SELECT id FROM age_groups WHERE code = 'ag-3'", Long.class);
         long domain = jdbc.queryForObject("SELECT id FROM edu_domains WHERE sort_order = 1", Long.class);
@@ -192,7 +192,7 @@ class EduClassDocServiceIntegrationTest {
                                 "Gia đình",
                                 "GĐ",
                                 LocalDate.of(2026, 9, 28),
-                                LocalDate.of(2026, 10, 2),
+                                LocalDate.of(2026, 10, 9),
                                 "",
                                 ""),
                         // Quy tắc hiện hành: kế hoạch năm cần tối thiểu 9 chủ đề (YearPlanPublicationValidator)
@@ -593,9 +593,9 @@ class EduClassDocServiceIntegrationTest {
         act(leader, "theme", themeKey, new ClassDocActionRequest("reject", "Sửa mục đích tuần"));
 
         ClassDocsResponse docs = service.getClassDocs(teacher, schoolYear);
-        // Spec 004: gói HK1 chứa kế hoạch tuần của cả hai chủ đề (3 tuần học), đang ở phiên bản điều chỉnh
+        // Spec 004: gói HK1 chứa kế hoạch tuần của cả hai chủ đề (4 tuần học), đang ở phiên bản điều chỉnh
         assertThat(docs.weekPlans())
-                .hasSize(3)
+                .hasSize(4)
                 .allMatch(w -> w.path("status").asString().equals("DRAFT"));
         assertThat(docs.dayPlans()).allMatch(d -> d.path("status").asString().equals("DRAFT"));
         assertThat(docs.dayPlans().getFirst().path("days")).hasSize(5);
@@ -2049,7 +2049,7 @@ class EduClassDocServiceIntegrationTest {
                 teacher,
                 "branch",
                 key,
-                branch(names("2026-09-07", "2026-09-21", "2026-09-28", "2026-10-05")),
+                branch(names("2026-09-07", "2026-09-21", "2026-09-28", "2026-10-12")),
                 versionOf(key),
                 null);
 
@@ -2071,7 +2071,7 @@ class EduClassDocServiceIntegrationTest {
             // hành),
             // chỉ xem
             assertThat(docs.branchPlans()).singleElement().satisfies(current -> {
-                assertThat(current.path("names").has("2026-10-05")).isTrue();
+                assertThat(current.path("names").has("2026-10-12")).isTrue();
                 assertThat(current.path("permissions").path("canEdit").asBoolean())
                         .isFalse();
             });
@@ -2081,7 +2081,7 @@ class EduClassDocServiceIntegrationTest {
                     .satisfies(published -> {
                         assertThat(published.path("branchNames").has("2026-09-07"))
                                 .isTrue();
-                        assertThat(published.path("branchNames").has("2026-10-05"))
+                        assertThat(published.path("branchNames").has("2026-10-12"))
                                 .isFalse();
                         assertThat(published.has("canExtend")).isFalse();
                     });
@@ -2090,7 +2090,7 @@ class EduClassDocServiceIntegrationTest {
                         .branchPlans()
                         .getFirst()
                         .path("names")
-                        .has("2026-10-05"))
+                        .has("2026-10-12"))
                 .isTrue();
     }
 
@@ -2422,7 +2422,7 @@ class EduClassDocServiceIntegrationTest {
     @Test
     @DisplayName("EDU-80 FR-031: hồ sơ của chủ đề cuối năm, bản tuần sửa bỏ MT duy nhất của năm ⇒ 7397")
     void lastThemeDossierChecksYearGoals() {
-        String lastWeek = "2026-11-16";
+        String lastWeek = "2027-01-04";
         Long lastThemeId = jdbc.queryForObject(
                 "SELECT id FROM edu_themes WHERE team_plan_id=? ORDER BY start_date DESC LIMIT 1",
                 Long.class,
@@ -2441,11 +2441,14 @@ class EduClassDocServiceIntegrationTest {
         String lastTheme = String.valueOf(lastThemeId);
         ObjectNode edited = objectMapper.createObjectNode();
         edited.set("picks", picksOf(null));
-        ObjectNode day = dayWith(lastWeek, edited);
-        day.put("themeId", lastTheme);
-        String dayKey = "dd_" + classId + "_" + lastWeek;
         String ds = "ds_" + classId + "_" + lastTheme;
-        service.saveClassDoc(teacher, "day", dayKey, day, versionOf(dayKey), versionOf(ds));
+        // Chủ đề cuối 2 tuần học (EDU-56): đủ giáo án ngày cả hai tuần, không tuần nào dạy MT duy nhất của năm
+        for (String week : List.of(lastWeek, "2027-01-11")) {
+            ObjectNode day = dayWith(week, edited);
+            day.put("themeId", lastTheme);
+            String dayKey = "dd_" + classId + "_" + week;
+            service.saveClassDoc(teacher, "day", dayKey, day, versionOf(dayKey), versionOf(ds));
+        }
         assertErrorCode(
                 () -> service.actOnClassDoc(teacher, "dossier", ds, submit(), versionOf(ds)),
                 ApiCode.YEAR_GOALS_NOT_COVERED);
@@ -2480,11 +2483,11 @@ class EduClassDocServiceIntegrationTest {
                 key);
     }
 
-    /** Chủ đề phụ 1 tuần, nối tiếp sau chủ đề 2 (từ 05/10/2026). */
+    /** Chủ đề phụ 2 tuần (EDU-56: chủ đề 2–4 tuần), nối tiếp sau chủ đề 2 (từ 12/10/2026). */
     private static YearPlanRequest.Theme extraTheme(int no) {
-        LocalDate monday = LocalDate.of(2026, 10, 5).plusWeeks(no - 3);
+        LocalDate monday = LocalDate.of(2026, 10, 12).plusWeeks(2L * (no - 3));
         return new YearPlanRequest.Theme(
-                "t-" + no, null, "Chủ đề " + no, "CĐ" + no, monday, monday.plusDays(4), "", "");
+                "t-" + no, null, "Chủ đề " + no, "CĐ" + no, monday, monday.plusDays(11), "", "");
     }
 
     /** EDU-55: kế hoạch năm chỉ nhận nhóm tuổi đã cấu hình cho năm học; dữ liệu test chèn thẳng nên gắn mọi nhóm tuổi vào năm. */

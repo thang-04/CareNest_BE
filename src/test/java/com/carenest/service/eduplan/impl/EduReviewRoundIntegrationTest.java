@@ -197,9 +197,9 @@ class EduReviewRoundIntegrationTest {
         themes.add(new YearPlanRequest.Theme(
                 "t-1", null, "Chủ đề 1", "CD1", LocalDate.of(2026, 9, 7), LocalDate.of(2026, 9, 25), "", ""));
         for (int i = 0; i < 8; i++) {
-            LocalDate monday = LocalDate.of(2026, 9, 28).plusWeeks(i);
+            LocalDate monday = LocalDate.of(2026, 9, 28).plusWeeks(2L * i);
             themes.add(new YearPlanRequest.Theme(
-                    "t-x" + i, null, "Chủ đề phụ " + i, "CDX" + i, monday, monday.plusDays(4), "", ""));
+                    "t-x" + i, null, "Chủ đề phụ " + i, "CDX" + i, monday, monday.plusDays(11), "", ""));
         }
         return new YearPlanRequest(
                 yearId,
