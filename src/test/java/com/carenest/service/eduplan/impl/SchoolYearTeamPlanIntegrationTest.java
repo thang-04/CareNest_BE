@@ -313,6 +313,86 @@ class SchoolYearTeamPlanIntegrationTest {
     }
 
     @Test
+    @DisplayName("EDU-62/72/102: đổi chữ mục tiêu ở bản năm mới ⇒ tổ có bản cập nhật mang chữ mới, cần rà soát;"
+            + " bản tổ đã ban hành giữ chữ cũ")
+    void renamedAnnualGoalReachesTeamUpdateButReleasedTeamKeepsOldText() {
+        var annual = issuedAnnual();
+        var team = teamFrom(annual);
+        // Bản tổ đã ban hành: lớp đang soạn kế hoạch chủ đề/tuần/ngày trên bản này
+        entityManager.flush();
+        jdbc.update("UPDATE edu_team_plans SET status = 'APPROVED' WHERE id = ?", team.id());
+        entityManager.clear();
+        var v2 = service.createVersion(vicePrincipal, annual.id(), edit(vicePrincipal, annual.id(), true));
+        updateYearPlanBeforeThemes(
+                vicePrincipal,
+                v2.id(),
+                renameGoal(labelRequest(v2, null), "Mục tiêu đã đổi chữ"),
+                edit(vicePrincipal, v2.id(), true));
+        // Năm còn nháp: tổ chưa nhận
+        assertThat(goal(service.getYearPlan(leader3, team.id())).text()).isEqualTo("Mục tiêu nguồn");
+
+        var reviewed = service.submitYearPlan(vicePrincipal, v2.id(), null, edit(vicePrincipal, v2.id(), true));
+        var issued = service.issueYearPlan(
+                principal, v2.id(), "Đạt", new YearPlanEditRequest(null, reviewed.revision(), UUID.randomUUID()));
+        entityManager.flush();
+        entityManager.clear();
+
+        Long updateId = jdbc.queryForObject(
+                "SELECT id FROM edu_team_plans WHERE school_year_id = ? AND age_group_id = ?"
+                        + " AND curriculum_source_plan_id = ?",
+                Long.class,
+                schoolYear,
+                ageGroup3,
+                issued.id());
+        assertThat(updateId).isNotEqualTo(team.id());
+        var update = service.getYearPlan(leader3, updateId);
+        assertThat(update.status()).isEqualTo(EduPlanStatus.DRAFT);
+        assertThat(goal(update).text()).isEqualTo("Mục tiêu đã đổi chữ");
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM edu_team_review_items WHERE team_plan_id = ? AND item_kind = 'CONTENT'"
+                                + " AND reason = 'SOURCE_CHANGED' AND NOT resolved",
+                        Long.class,
+                        updateId))
+                .isPositive();
+        // EDU-102: bản đã ban hành không đổi
+        assertThat(goal(service.getYearPlan(leader3, team.id())).text()).isEqualTo("Mục tiêu nguồn");
+        assertThat(goal(service.getYearPlan(vicePrincipal, annual.id())).text()).isEqualTo("Mục tiêu nguồn");
+    }
+
+    private static YearPlanRequest renameGoal(YearPlanRequest request, String text) {
+        var domains = request.domains().stream()
+                .map(d -> new YearPlanRequest.Domain(
+                        d.domainId(),
+                        d.rows().stream()
+                                .map(r -> "goal".equals(r.kind())
+                                        ? new YearPlanRequest.Row(
+                                                r.id(),
+                                                r.kind(),
+                                                text,
+                                                r.contents(),
+                                                r.curriculumGoalId(),
+                                                r.curriculumSubDomainId(),
+                                                r.curriculumExpectedResultId(),
+                                                r.displayLabel())
+                                        : r)
+                                .toList()))
+                .toList();
+        return new YearPlanRequest(
+                request.schoolYearId(),
+                request.ageGroupId(),
+                request.title(),
+                request.description(),
+                domains,
+                request.themes(),
+                request.breaks(),
+                request.planLevel(),
+                request.curriculumSourcePlanId(),
+                request.branchTemplates(),
+                request.planType(),
+                request.reviewedSourceItemIds());
+    }
+
+    @Test
     @DisplayName("FR014: không tạo mới TEAM thiếu nguồn; từ chối trước mutation")
     void newTeamRequiresIssuedAnnualSource() {
         Long before = jdbc.queryForObject("SELECT count(*) FROM edu_year_plans", Long.class);
