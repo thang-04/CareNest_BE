@@ -314,7 +314,8 @@ public class SemesterAssessmentServiceImpl implements SemesterAssessmentService 
                                 r == null ? null : r.met(),
                                 r == null ? 0 : r.metThemes(),
                                 r == null ? 0 : r.totalThemes(),
-                                r == null ? null : r.className()));
+                                r == null ? null : r.className(),
+                                g.getLabel()));
                     }
                 if (!cells.isEmpty()) domains.add(summarize(domain.domainId(), domain.name(), cells));
             }

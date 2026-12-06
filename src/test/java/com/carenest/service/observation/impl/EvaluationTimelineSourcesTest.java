@@ -63,7 +63,7 @@ class EvaluationTimelineSourcesTest {
         when(lessons.findApprovedDayLessons(2L, oldDay, newDay))
                 .thenReturn(Map.of(
                         oldDay, lesson(oldDay, 2001L, "Different new-class goal"),
-                        newDay, lesson(newDay, 2001L, "New goal")));
+                        newDay, lesson(newDay, 2001L, "New goal", "tc1.1")));
         when(lessons.findGoalLineages(anyCollection())).thenReturn(Map.of(1001L, 1001L, 2001L, 2001L));
         var sources = new EvaluationSources(
                 attendance, observations, activities, health, lessons, new ObjectMapper(), classes, accounts);
@@ -80,6 +80,9 @@ class EvaluationTimelineSourcesTest {
         assertThat(days.getFirst().recordedByName()).isEqualTo("Cô An");
         assertThat(days.getLast().className()).isEqualTo("Class B");
         assertThat(days.getLast().met()).extracting(g -> g.id()).containsExactly(2001L);
+        // Nhãn MT tổ tự đặt đi theo sang đánh giá; chưa đặt thì "MT" + số
+        assertThat(days.getFirst().met().getFirst().name()).isEqualTo("MT1");
+        assertThat(days.getLast().met().getFirst().name()).isEqualTo("tc1.1");
     }
 
     private ClassroomInfoResponse classroom(Long id, String name) {
@@ -97,6 +100,10 @@ class EvaluationTimelineSourcesTest {
     }
 
     private ApprovedDayLessonResponse lesson(LocalDate day, Long goal, String name) {
+        return lesson(day, goal, name, null);
+    }
+
+    private ApprovedDayLessonResponse lesson(LocalDate day, Long goal, String name, String label) {
         return new ApprovedDayLessonResponse(
                 1L,
                 day,
@@ -106,6 +113,6 @@ class EvaluationTimelineSourcesTest {
                         "hoc",
                         "Activity",
                         "Topic",
-                        List.of(new ApprovedDayLessonResponse.Goal(goal, (short) 1, name)))));
+                        List.of(new ApprovedDayLessonResponse.Goal(goal, (short) 1, name, label)))));
     }
 }
