@@ -384,15 +384,3 @@ Lịch sử duyệt (EDU-73/99): dùng cùng thẻ đóng/mở với các phần
 **Tiền 28/11/2026:** danh sách Kế hoạch giáo dục chủ đề và Kế hoạch giáo dục ngày bỏ cột Thao tác (nút Chỉnh sửa/Xem), bấm dòng để mở như kế hoạch tổ. Trang chi tiết chủ đề, tuần và giáo án ngày mở ở chế độ xem; đầu trang có nút **Chỉnh sửa** (chưa có tài liệu: **Soạn**), bấm một lần là sửa được mọi tab của phần đó (chủ đề gồm các tuần; ngày gồm các tuần/ngày) cho tới khi Hủy hoặc về danh sách; **Hủy** về chế độ xem, còn thay đổi chưa lưu thì hỏi. Thay phần "luôn ở chế độ sửa" (13/11) và cột Thao tác (14/11) ở hai danh sách này.
 
 - EDU-116 (28–29/11/2026): xóa phiên bản điều chỉnh. Năm/tổ: `DELETE /education-plans/goals/{id}` với `versionNo > 1` chỉ cho người có sự kiện `CREATE_VERSION` của chính bản đó, khi Nháp/Trả lại (xóa mềm; V212 cho tạo lại số phiên bản bản tổ). Bản tổ hệ thống tự mở hoặc đã nhận nguồn năm thay thế không xóa được. `permissions.canDelete` và API dùng cùng điều kiện. Chủ đề/ngày: action `discard_revision` trên gói/hồ sơ gốc, người mở `revise` lần cuối, khi gốc Nháp/Trả lại: nội dung tài liệu con về bản chụp ban hành gần nhất, trạng thái Đã ban hành, tài liệu lập mới trong lúc điều chỉnh bị xóa; cờ `canDiscardRevision`. Không hoàn tác lịch chủ đề nhánh và học liệu đính kèm.
-
-## Tách tài liệu lớp thành cây cha–con (BE-FEAT-185 — Tiền duyệt 05/12/2026, V233)
-
-- `edu_class_docs` là bảng định danh + cột chung (trạng thái, `content`, cột duyệt, tác giả); khóa riêng của từng loại ở 6
-  bảng con cùng ID: `edu_class_semester_plans` (sp_), `edu_class_branch_calendars` (bp_), `edu_class_theme_plans` (tp_)
-  → `edu_class_week_plans` (wp_), `edu_class_day_dossiers` (ds_) → `edu_class_day_plans` (dd_). Thiết kế:
-  `docs/plans/active/2026-12-05-split-class-docs.md`. Không đổi rule, API, FE.
-- Entity: `EduClassDoc` trừu tượng (JPA JOINED, discriminator `kind`), 6 lớp con; `EduClassDoc.create` chọn lớp con theo
-  `kind`. `getThemeId/getWeekStart/getSemesterNo/getDurationPolicySnapshot` trả `null` ở loại không có (như cột NULL cũ).
-- Known pitfalls: JPQL không lọc thẳng `d.themeId`/`d.semesterNo` trên `EduClassDoc` — dùng subquery theo bảng con
-  (`EduClassDocRepository.IDS_OF_THEME`). SQL thô/fixture chèn `edu_class_docs` phải thêm dòng con
-  (`support/EduClassDocRows.keys`); tuần/ngày cần dòng cha trước (`ensureParent`) vì FK cây kiểm ở cuối giao dịch.

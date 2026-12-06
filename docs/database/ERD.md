@@ -77,12 +77,6 @@ erDiagram
     edu_year_plans |o--o{ edu_team_plans : curriculum_source_plan_id
     edu_year_plans |o--o{ edu_team_plans : previous_source_plan_id
     edu_team_plans ||--o{ edu_class_docs : team_plan_id
-    edu_class_docs ||--o| edu_class_semester_plans : "V233 id"
-    edu_class_docs ||--o| edu_class_branch_calendars : "V233 id"
-    edu_class_docs ||--o| edu_class_theme_plans : "V233 id"
-    edu_class_docs ||--o| edu_class_day_dossiers : "V233 id"
-    edu_class_theme_plans ||--o{ edu_class_week_plans : "lớp, KH tổ, chủ đề"
-    edu_class_day_dossiers ||--o{ edu_class_day_plans : "lớp, KH tổ, chủ đề"
     edu_team_plans ||--o{ edu_team_review_items : team_plan_id
     edu_year_plans ||--o{ edu_team_review_items : source_plan_id
     edu_year_plans |o--o{ edu_themes : school_year_plan_id

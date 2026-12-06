@@ -9,7 +9,6 @@ import com.carenest.service.account.AccountService;
 import com.carenest.service.eduplan.EduWorkflowService;
 import com.carenest.service.eduplan.EduYearPlanService;
 import com.carenest.service.organization.StaffAssignmentService;
-import com.carenest.support.EduClassDocRows;
 import com.carenest.utils.enums.CareNestRole;
 import java.util.*;
 import java.util.concurrent.*;
@@ -110,29 +109,29 @@ class EduWorkflowConcurrencyIntegrationTest {
         String weekKey = "wp_" + classroom + "_2026-09-07";
         // Spec 003: kế hoạch giáo dục ngày là gốc duyệt; kế hoạch chủ đề là thành viên
         jdbc.update(
-                "INSERT INTO edu_class_docs(doc_key,kind,classroom_id,team_plan_id,status,created_by,updated_by,review_round) VALUES (?,'theme',?,?,'REVIEW',?,?,1)",
+                "INSERT INTO edu_class_docs(doc_key,kind,classroom_id,team_plan_id,theme_id,status,created_by,updated_by,review_round) VALUES (?,'theme',?,?,?,'REVIEW',?,?,1)",
                 "tp_" + classroom + "_" + theme,
                 classroom,
                 plan,
+                theme,
                 author.userId(),
                 author.userId());
-        EduClassDocRows.keys(jdbc, "tp_" + classroom + "_" + theme, theme, null, null);
         jdbc.update(
-                "INSERT INTO edu_class_docs(doc_key,kind,classroom_id,team_plan_id,status,created_by,updated_by,review_round) VALUES (?,'dossier',?,?,'REVIEW',?,?,1)",
+                "INSERT INTO edu_class_docs(doc_key,kind,classroom_id,team_plan_id,theme_id,status,created_by,updated_by,review_round) VALUES (?,'dossier',?,?,?,'REVIEW',?,?,1)",
                 rootKey,
                 classroom,
                 plan,
+                theme,
                 author.userId(),
                 author.userId());
-        EduClassDocRows.keys(jdbc, rootKey, theme, null, null);
         jdbc.update(
-                "INSERT INTO edu_class_docs(doc_key,kind,classroom_id,team_plan_id,status,created_by,updated_by,review_round) VALUES (?,'week',?,?,'REVIEW',?,?,1)",
+                "INSERT INTO edu_class_docs(doc_key,kind,classroom_id,team_plan_id,theme_id,week_start,status,created_by,updated_by,review_round) VALUES (?,'week',?,?,?,'2026-09-07','REVIEW',?,?,1)",
                 weekKey,
                 classroom,
                 plan,
+                theme,
                 author.userId(),
                 author.userId());
-        EduClassDocRows.keys(jdbc, weekKey, theme, "2026-09-07", null);
         var content = mapper.createObjectNode();
         content.put("classId", classroom);
         content.put("yearPlanId", plan);
@@ -205,7 +204,6 @@ class EduWorkflowConcurrencyIntegrationTest {
                     plan,
                     author.userId(),
                     author.userId());
-            EduClassDocRows.keys(jdbc, suffix + i, null, null, null);
         }
         clearInvocations(assignments, accounts);
         var statistics =

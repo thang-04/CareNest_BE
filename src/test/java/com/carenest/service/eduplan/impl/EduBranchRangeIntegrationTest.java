@@ -8,7 +8,6 @@ import com.carenest.dto.eduplan.YearPlanRequest;
 import com.carenest.security.CurrentUser;
 import com.carenest.service.eduplan.EduClassDocService;
 import com.carenest.service.eduplan.EduYearPlanService;
-import com.carenest.support.EduClassDocRows;
 import com.carenest.utils.enums.CareNestRole;
 import com.carenest.utils.enums.EduPlanLevel;
 import java.time.Clock;
@@ -286,18 +285,17 @@ class EduBranchRangeIntegrationTest {
                         branch(b, themeId, "2026-11-09", "2026-11-13", "Nhánh B")),
                 -1L,
                 null);
-        for (String prefix : List.of("wp_", "dd_")) {
+        for (String prefix : List.of("wp_", "dd_"))
             jdbc.update(
-                    "INSERT INTO edu_class_docs (doc_key, kind, classroom_id, created_by, updated_by, team_plan_id) "
-                            + "VALUES (?, ?, ?, ?, ?, ?)",
+                    "INSERT INTO edu_class_docs (doc_key, kind, classroom_id, theme_id, week_start, created_by, updated_by, team_plan_id) "
+                            + "VALUES (?, ?, ?, ?, '2026-11-09', ?, ?, ?)",
                     prefix + classroomId + "_2026-11-09",
                     prefix.equals("wp_") ? "week" : "day",
                     classroomId,
+                    themeId,
                     teacher.userId(),
                     teacher.userId(),
                     teamPlanId);
-            EduClassDocRows.keys(jdbc, prefix + classroomId + "_2026-11-09", themeId, "2026-11-09", null);
-        }
         entityManager.flush();
         entityManager.clear();
 
@@ -310,10 +308,8 @@ class EduBranchRangeIntegrationTest {
                 saved.path("version").asLong(),
                 null);
         assertThat(jdbc.queryForObject(
-                        "SELECT (SELECT count(*) FROM edu_class_week_plans WHERE classroom_id = ? AND week_start = '2026-11-09')"
-                                + " + (SELECT count(*) FROM edu_class_day_plans WHERE classroom_id = ? AND week_start = '2026-11-09')",
+                        "SELECT count(*) FROM edu_class_docs WHERE classroom_id = ? AND week_start = '2026-11-09'",
                         Long.class,
-                        classroomId,
                         classroomId))
                 .isZero();
 
@@ -367,20 +363,15 @@ class EduBranchRangeIntegrationTest {
 
         // (2a) kế hoạch giáo dục ngày của chủ đề đã ban hành ⇒ nhánh của chủ đề khóa
         jdbc.update(
-                "INSERT INTO edu_class_docs (doc_key, kind, classroom_id, status, created_by, updated_by, team_plan_id) "
-                        + "VALUES (?, 'dossier', ?, 'APPROVED', ?, ?, ?) "
+                "INSERT INTO edu_class_docs (doc_key, kind, classroom_id, theme_id, status, created_by, updated_by, team_plan_id) "
+                        + "VALUES (?, 'dossier', ?, ?, 'APPROVED', ?, ?, ?) "
                         + "ON CONFLICT (doc_key) DO UPDATE SET status = 'APPROVED'",
                 "ds_" + classroomId + "_" + themeId,
                 classroomId,
+                themeId,
                 teacher.userId(),
                 teacher.userId(),
                 teamPlanId);
-        jdbc.update(
-                "INSERT INTO edu_class_day_dossiers (id, classroom_id, team_plan_id, theme_id) "
-                        + "SELECT id, classroom_id, team_plan_id, ? FROM edu_class_docs WHERE doc_key = ? "
-                        + "ON CONFLICT (id) DO NOTHING",
-                themeId,
-                "ds_" + classroomId + "_" + themeId);
         entityManager.clear();
         long last = saved.path("version").asLong();
         assertCalendarInvalid(() -> classDocService.saveClassDoc(
@@ -393,8 +384,7 @@ class EduBranchRangeIntegrationTest {
 
         // (2b) phiên bản điều chỉnh của kế hoạch giáo dục ngày (về Nháp) ⇒ nhánh của chủ đề sửa lại được
         jdbc.update(
-                "UPDATE edu_class_docs SET status = 'DRAFT' WHERE id IN "
-                        + "(SELECT id FROM edu_class_day_dossiers WHERE classroom_id = ? AND theme_id = ?)",
+                "UPDATE edu_class_docs SET status = 'DRAFT' WHERE kind = 'dossier' AND classroom_id = ? AND theme_id = ?",
                 classroomId,
                 themeId);
         entityManager.clear();

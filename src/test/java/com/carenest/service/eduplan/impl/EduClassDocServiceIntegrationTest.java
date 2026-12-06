@@ -1044,16 +1044,7 @@ class EduClassDocServiceIntegrationTest {
                         .getResourceAsStream("/db/migration/V128__edu_resource_personal_library.sql")
                         .readAllBytes(),
                 java.nio.charset.StandardCharsets.UTF_8);
-        // V233: chủ đề của tài liệu lớp nằm ở bảng con ⇒ chạy lại đoạn V128 trên dạng cũ dựng từ cây
-        String data = script.substring(script.indexOf("-- 3."), script.indexOf("-- 4."))
-                .replace(
-                        "JOIN edu_class_docs d ON",
-                        "JOIN (SELECT x.id, x.classroom_id, COALESCE(t.theme_id, w.theme_id, s.theme_id, y.theme_id)"
-                                + " AS theme_id FROM edu_class_docs x"
-                                + " LEFT JOIN edu_class_theme_plans t ON t.id = x.id"
-                                + " LEFT JOIN edu_class_week_plans w ON w.id = x.id"
-                                + " LEFT JOIN edu_class_day_dossiers s ON s.id = x.id"
-                                + " LEFT JOIN edu_class_day_plans y ON y.id = x.id) d ON");
+        String data = script.substring(script.indexOf("-- 3."), script.indexOf("-- 4."));
         for (String sql : data.split(";\\s*\\n")) if (!sql.isBlank()) jdbc.execute(sql);
         var tags = jdbc.queryForList(
                 "SELECT t.name, t.school_year_id, t.attachment_id FROM edu_resource_item_tags t WHERE t.item_id=?",
@@ -1577,9 +1568,9 @@ class EduClassDocServiceIntegrationTest {
         if (!branch && "submit".equals(request.action())) {
             String[] parts = key.split("_");
             for (var row : jdbc.queryForList(
-                    "SELECT d.doc_key, w.week_start::text AS ws FROM edu_class_week_plans w JOIN edu_class_docs d ON d.id=w.id "
-                            + "WHERE w.classroom_id=? AND w.theme_id=? AND NOT EXISTS (SELECT 1 FROM edu_class_docs x "
-                            + "WHERE x.doc_key='dd_' || substring(d.doc_key FROM 4))",
+                    "SELECT doc_key, week_start::text AS ws FROM edu_class_docs w WHERE kind='week' AND classroom_id=? "
+                            + "AND theme_id=? AND NOT EXISTS (SELECT 1 FROM edu_class_docs d WHERE d.doc_key='dd_' || "
+                            + "substring(w.doc_key FROM 4))",
                     Long.valueOf(parts[1]),
                     Long.valueOf(parts[2]))) {
                 String weekKey = (String) row.get("doc_key");
@@ -2484,9 +2475,7 @@ class EduClassDocServiceIntegrationTest {
 
     private Long rootVersionOfWeek(String key) {
         return jdbc.queryForObject(
-                "SELECT r.version FROM edu_class_docs w JOIN edu_class_week_plans wp ON wp.id=w.id "
-                        + "JOIN edu_class_day_dossiers ds ON ds.classroom_id=wp.classroom_id AND ds.team_plan_id=wp.team_plan_id "
-                        + "AND ds.theme_id=wp.theme_id JOIN edu_class_docs r ON r.id=ds.id WHERE w.doc_key=?",
+                "SELECT r.version FROM edu_class_docs w JOIN edu_class_docs r ON r.classroom_id=w.classroom_id AND r.team_plan_id=w.team_plan_id AND r.theme_id=w.theme_id AND r.kind='dossier' WHERE w.doc_key=?",
                 Long.class,
                 key);
     }

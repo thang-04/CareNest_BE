@@ -23,17 +23,10 @@ public interface EduClassDocRepository extends JpaRepository<EduClassDoc, Long> 
     List<EduClassDoc> findAllByClassroomIdInAndYearPlanIdInAndKindIn(
             Collection<Long> classroomIds, Collection<Long> yearPlanIds, Collection<String> kinds);
 
-    // V233: chủ đề nằm ở bảng con (kế hoạch chủ đề, tuần, kế hoạch giáo dục ngày, giáo án ngày)
-    String IDS_OF_THEME = "(select t.id from EduClassThemePlan t where t.themeId = :themeId"
-            + " union select w.id from EduClassWeekPlan w where w.themeId = :themeId"
-            + " union select s.id from EduClassDayDossier s where s.themeId = :themeId"
-            + " union select y.id from EduClassDayPlan y where y.themeId = :themeId)";
-
     // Danh sách gọn (edu-list-paging, Tiền 25/11/2026): lọc + phân trang ngay ở truy vấn; cờ all* = không lọc trường đó
     String SUMMARY_WHERE = "d.classroomId in :classIds and (:allKinds = true or d.kind in :kinds)"
             + " and (:allStatuses = true or d.status in :statuses)"
-            + " and (:semesterNo is null or d.id in (select s.id from EduClassSemesterPlan s where s.semesterNo = :semesterNo))"
-            + " and (:themeId is null or d.id in " + IDS_OF_THEME + ")";
+            + " and (:semesterNo is null or d.semesterNo = :semesterNo) and (:themeId is null or d.themeId = :themeId)";
 
     // EDU-112 (4): "chỉ bản đang hiệu lực" loại hồ sơ thuộc kế hoạch tổ đã bị phiên bản mới thay thế
     String SUMMARY_PAGE_WHERE = SUMMARY_WHERE + " and (:allPlans = true or d.yearPlanId not in :excludedPlanIds)"
@@ -96,6 +89,18 @@ public interface EduClassDocRepository extends JpaRepository<EduClassDoc, Long> 
     @Query("select d from EduClassDoc d where d.status in :statuses order by d.id asc")
     List<EduClassDoc> findAllByStatusInForUpdateOrderByIdAsc(
             @Param("statuses") Collection<com.carenest.utils.enums.EduClassDocStatus> statuses);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select d from EduClassDoc d where d.yearPlanId = :yearPlanId order by d.id asc")
+    List<EduClassDoc> findAllByYearPlanIdForUpdateOrderByIdAsc(@Param("yearPlanId") Long yearPlanId);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query(
+            "select d from EduClassDoc d where d.classroomId = :classroomId and d.yearPlanId = :yearPlanId and (d.themeId = :themeId or (:themeId is null and d.themeId is null)) order by d.id asc")
+    List<EduClassDoc> findAllByDossierForUpdateOrderByIdAsc(
+            @Param("classroomId") Long classroomId,
+            @Param("yearPlanId") Long yearPlanId,
+            @Param("themeId") Long themeId);
 
     // EDU-100: giáo án đã ghi kết quả hoạt động (đánh giá sau dạy) thì không xóa theo nhánh
     @Query(
