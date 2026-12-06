@@ -134,7 +134,7 @@ class EduWorkflowCompatibilityIntegrationTest {
     /** Ban hành kế hoạch năm tự tạo bản nháp tổ cho nhóm tuổi (tổ trưởng là người soạn). */
     private YearPlanDetailResponse autoTeamPlan(CurrentUser leader, long ageGroupId) {
         Long id = jdbc.queryForObject(
-                "SELECT id FROM edu_team_plans WHERE school_year_id = ? AND age_group_id = ? ORDER BY version_no LIMIT 1",
+                "SELECT id FROM edu_plans WHERE school_year_id = ? AND age_group_id = ? ORDER BY version_no LIMIT 1",
                 Long.class,
                 schoolYear,
                 ageGroupId);
@@ -142,7 +142,7 @@ class EduWorkflowCompatibilityIntegrationTest {
         jdbc.update(
                 "INSERT INTO edu_content_theme_ticks (content_id, theme_id) "
                         + "SELECT c.id, t.id FROM edu_themes t CROSS JOIN edu_goal_contents c "
-                        + "WHERE t.team_plan_id = ? AND c.goal_id IN (SELECT id FROM edu_plan_goals WHERE team_plan_id = ?) "
+                        + "WHERE t.plan_id = ? AND c.goal_id IN (SELECT id FROM edu_plan_goals WHERE plan_id = ?) "
                         + "ON CONFLICT DO NOTHING",
                 id,
                 id);

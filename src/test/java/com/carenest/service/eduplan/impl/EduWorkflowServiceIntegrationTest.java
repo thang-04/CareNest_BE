@@ -77,7 +77,7 @@ class EduWorkflowServiceIntegrationTest {
                 ageId);
 
         Long themeId = jdbc.queryForObject(
-                "INSERT INTO edu_themes(team_plan_id,name,abbr,sort_order) VALUES (?,'Chủ đề 1','CD1',1) RETURNING id",
+                "INSERT INTO edu_themes(plan_id,name,abbr,sort_order) VALUES (?,'Chủ đề 1','CD1',1) RETURNING id",
                 Long.class,
                 yearPlan.getId());
 
@@ -405,7 +405,7 @@ class EduWorkflowServiceIntegrationTest {
     void teacherCannotReorderLargeThemesThroughSaveOrPreview() {
         var fixture = classFixture(false, true);
         var themes = jdbc.queryForList(
-                "SELECT id FROM edu_themes WHERE team_plan_id=? ORDER BY sort_order", Long.class, fixture.planId());
+                "SELECT id FROM edu_themes WHERE plan_id=? ORDER BY sort_order", Long.class, fixture.planId());
         var doc = mapper.createObjectNode().put("classId", fixture.classId()).put("yearPlanId", fixture.planId());
         doc.putArray("branches");
         var schedules = doc.putArray("themeSchedules");
@@ -443,8 +443,7 @@ class EduWorkflowServiceIntegrationTest {
         long year = jdbc.queryForObject(
                 "INSERT INTO school_years(name,start_date,end_date) VALUES ('PUB-2097-2098','2026-09-01','2027-05-31') RETURNING id",
                 Long.class);
-        long age =
-                jdbc.queryForObject("SELECT age_group_id FROM edu_team_plans WHERE id=?", Long.class, fixture.planId());
+        long age = jdbc.queryForObject("SELECT age_group_id FROM edu_plans WHERE id=?", Long.class, fixture.planId());
         long domain = jdbc.queryForObject("SELECT id FROM edu_domains ORDER BY sort_order LIMIT 1", Long.class);
         var themes = java.util.stream.IntStream.range(0, 9)
                 .mapToObj(i -> new com.carenest.dto.eduplan.YearPlanRequest.Theme(
@@ -532,8 +531,7 @@ class EduWorkflowServiceIntegrationTest {
         long year = jdbc.queryForObject(
                 "INSERT INTO school_years(name,start_date,end_date) VALUES ('AUTO-2098-2099','2026-09-01','2027-05-31') RETURNING id",
                 Long.class);
-        long age =
-                jdbc.queryForObject("SELECT age_group_id FROM edu_team_plans WHERE id=?", Long.class, fixture.planId());
+        long age = jdbc.queryForObject("SELECT age_group_id FROM edu_plans WHERE id=?", Long.class, fixture.planId());
         long domain = jdbc.queryForObject("SELECT id FROM edu_domains ORDER BY sort_order LIMIT 1", Long.class);
         var themes = java.util.stream.IntStream.range(0, 9)
                 .mapToObj(i -> new com.carenest.dto.eduplan.YearPlanRequest.Theme(
@@ -647,7 +645,7 @@ class EduWorkflowServiceIntegrationTest {
     void teamCannotBeDeletedOrHiddenInAnyRoleOrStatus(
             com.carenest.utils.enums.CareNestRole role, com.carenest.utils.enums.EduPlanStatus status) {
         var fixture = classFixture(true, true);
-        jdbc.update("UPDATE edu_team_plans SET status=? WHERE id=?", status.name(), fixture.planId());
+        jdbc.update("UPDATE edu_plans SET status=? WHERE id=?", status.name(), fixture.planId());
         entityManager.clear();
         var user =
                 new com.carenest.security.CurrentUser(fixture.teacher().userId(), "wf", "wf", "wf", "", Set.of(role));
@@ -656,14 +654,12 @@ class EduWorkflowServiceIntegrationTest {
                         fixture.planId(),
                         new com.carenest.dto.eduplan.YearPlanEditRequest(null, 0L, java.util.UUID.randomUUID())))
                 .isInstanceOf(GlobalException.class);
-        assertThat(jdbc.queryForObject(
-                        "SELECT disabled FROM edu_team_plans WHERE id=?", Boolean.class, fixture.planId()))
+        assertThat(jdbc.queryForObject("SELECT disabled FROM edu_plans WHERE id=?", Boolean.class, fixture.planId()))
                 .isFalse();
         assertThat(jdbc.queryForObject(
                         "SELECT count(*) FROM edu_class_docs WHERE team_plan_id=?", Long.class, fixture.planId()))
                 .isEqualTo(5L);
-        assertThat(jdbc.queryForObject(
-                        "SELECT count(*) FROM edu_themes WHERE team_plan_id=?", Long.class, fixture.planId()))
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM edu_themes WHERE plan_id=?", Long.class, fixture.planId()))
                 .isEqualTo(2L);
     }
 
@@ -682,7 +678,7 @@ class EduWorkflowServiceIntegrationTest {
         LocalDate future =
                 LocalDate.now(clock).with(java.time.temporal.TemporalAdjusters.next(java.time.DayOfWeek.MONDAY));
         var themes = jdbc.queryForList(
-                "SELECT id FROM edu_themes WHERE team_plan_id=? ORDER BY sort_order", Long.class, fixture.planId());
+                "SELECT id FROM edu_themes WHERE plan_id=? ORDER BY sort_order", Long.class, fixture.planId());
         jdbc.update(
                 "UPDATE edu_themes SET start_date=?,end_date=? WHERE id=?", future, future.plusDays(4), themes.get(0));
         jdbc.update(
@@ -850,7 +846,7 @@ class EduWorkflowServiceIntegrationTest {
         LocalDate start =
                 LocalDate.now(clock).with(java.time.temporal.TemporalAdjusters.next(java.time.DayOfWeek.MONDAY));
         var themes = jdbc.queryForList(
-                "SELECT id FROM edu_themes WHERE team_plan_id=? ORDER BY sort_order", Long.class, fixture.planId());
+                "SELECT id FROM edu_themes WHERE plan_id=? ORDER BY sort_order", Long.class, fixture.planId());
         for (int i = 0; i < themes.size(); i++)
             jdbc.update(
                     "UPDATE edu_themes SET start_date=?,end_date=? WHERE id=?",
@@ -958,7 +954,7 @@ class EduWorkflowServiceIntegrationTest {
         Long theme = null;
         for (int i = 0; i < 2; i++) {
             Long id = jdbc.queryForObject(
-                    "INSERT INTO edu_themes(team_plan_id,name,abbr,sort_order,start_date,end_date) VALUES (?,'Chủ đề',?,?,?,?) RETURNING id",
+                    "INSERT INTO edu_themes(plan_id,name,abbr,sort_order,start_date,end_date) VALUES (?,'Chủ đề',?,?,?,?) RETURNING id",
                     Long.class,
                     plan.getId(),
                     "T" + i,

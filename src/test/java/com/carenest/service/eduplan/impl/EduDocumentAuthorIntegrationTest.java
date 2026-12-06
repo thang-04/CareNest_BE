@@ -182,14 +182,14 @@ class EduDocumentAuthorIntegrationTest {
     /** Bản tổ nháp do hệ thống tạo khi ban hành năm; tick nội dung vào từng chủ đề để gửi duyệt được. */
     private YearPlanDetailResponse autoTeamPlan(CurrentUser owner) {
         Long teamId = jdbc.queryForObject(
-                "SELECT id FROM edu_team_plans WHERE school_year_id = ? AND age_group_id = ? ORDER BY version_no LIMIT 1",
+                "SELECT id FROM edu_plans WHERE school_year_id = ? AND age_group_id = ? ORDER BY version_no LIMIT 1",
                 Long.class,
                 schoolYear,
                 ageGroup3);
         jdbc.update(
                 "INSERT INTO edu_content_theme_ticks (content_id, theme_id) "
                         + "SELECT c.id, t.id FROM edu_themes t CROSS JOIN edu_goal_contents c "
-                        + "WHERE t.team_plan_id = ? AND c.goal_id IN (SELECT id FROM edu_plan_goals WHERE team_plan_id = ?) "
+                        + "WHERE t.plan_id = ? AND c.goal_id IN (SELECT id FROM edu_plan_goals WHERE plan_id = ?) "
                         + "ON CONFLICT DO NOTHING",
                 teamId,
                 teamId);
@@ -292,7 +292,7 @@ class EduDocumentAuthorIntegrationTest {
                 ",",
                 jdbc.queryForList(
                         "SELECT DISTINCT '\"' || goal_id || '\"' FROM edu_goal_contents WHERE goal_id IN "
-                                + "(SELECT id FROM edu_plan_goals WHERE team_plan_id = ?)",
+                                + "(SELECT id FROM edu_plan_goals WHERE plan_id = ?)",
                         String.class,
                         yearPlan.id()));
         for (int week = 0; week < 3; week++) {

@@ -4,7 +4,7 @@ import com.carenest.utils.enums.EduPlanLevel;
 import jakarta.persistence.*;
 
 @Entity
-@Table(name = "edu_team_plans")
+@DiscriminatorValue("TEAM")
 public class EduTeamPlan extends EduPlan {
     @Column(name = "previous_source_plan_id")
     private Long previousSourcePlanId;
