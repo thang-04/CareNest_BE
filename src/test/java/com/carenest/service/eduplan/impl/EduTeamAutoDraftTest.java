@@ -67,7 +67,7 @@ class EduTeamAutoDraftTest {
         Instant now = Instant.parse("2026-11-10T03:00:00Z");
         EduPlan annual = annual(now);
         EduPlan team = EduPlan.createDraft("TEAM", 1L, 2L, "Tổ", "", 7L, "TT", now);
-        team.initializePlanSource(EduPlanLevel.TEAM, annual.getId(), false, annual.getDurationPolicySnapshot());
+        team.initializePlanSource(EduPlanLevel.TEAM, annual.getId(), false);
         when(plans.findAllByPlanLevelAndSchoolYearIdAndAgeGroupIdOrderByVersionNoAsc(EduPlanLevel.SCHOOL_YEAR, 1L, 2L))
                 .thenReturn(List.of(annual));
         when(plans.findAllByPlanLevelAndSchoolYearIdAndAgeGroupIdOrderByVersionNoAsc(EduPlanLevel.TEAM, 1L, 2L))
@@ -96,7 +96,7 @@ class EduTeamAutoDraftTest {
         ReflectionTestUtils.setField(later, "versionNo", 2);
         EduPlan team = EduPlan.createDraft(EduPlanLevel.TEAM, "KHNH-2627-MGL", 1L, 2L, "Tổ", "", 7L, "TT", now);
         ReflectionTestUtils.setField(team, "id", 30L);
-        team.initializePlanSource(EduPlanLevel.TEAM, annual.getId(), false, annual.getDurationPolicySnapshot());
+        team.initializePlanSource(EduPlanLevel.TEAM, annual.getId(), false);
         team.issue(8L, now);
         when(plans.findAllByPlanLevelAndSchoolYearIdAndAgeGroupIdOrderByVersionNoAsc(EduPlanLevel.SCHOOL_YEAR, 1L, 2L))
                 .thenReturn(List.of(annual, later));
@@ -126,7 +126,7 @@ class EduTeamAutoDraftTest {
         ReflectionTestUtils.setField(newer, "versionNo", 2);
         EduPlan prior = EduPlan.createDraft(EduPlanLevel.TEAM, "TEAM", 1L, 2L, "Tổ", "", 7L, "TT", now);
         ReflectionTestUtils.setField(prior, "id", 30L);
-        prior.initializePlanSource(EduPlanLevel.TEAM, annual.getId(), false, annual.getDurationPolicySnapshot());
+        prior.initializePlanSource(EduPlanLevel.TEAM, annual.getId(), false);
         prior.issue(8L, now);
         EduTeamPlan open = (EduTeamPlan) EduPlan.createVersion(prior, "TEAM-V2", 7L, "TT", now);
         ReflectionTestUtils.setField(open, "id", 31L);
@@ -156,7 +156,7 @@ class EduTeamAutoDraftTest {
         var annual = EduPlan.createDraft(
                 EduPlanLevel.SCHOOL_YEAR, "KHN-KHNH-2627-MGL", 1L, 2L, "Kế hoạch năm học", "", 9L, "PHT", now);
         ReflectionTestUtils.setField(annual, "id", 10L);
-        annual.initializePlanSource(EduPlanLevel.SCHOOL_YEAR, null, false, "{\"mode\":\"LEGACY_UNBOUNDED\"}");
+        annual.initializePlanSource(EduPlanLevel.SCHOOL_YEAR, null, false);
         annual.issue(8L, now);
         return annual;
     }
@@ -167,7 +167,7 @@ class EduTeamAutoDraftTest {
         var annual = EduPlan.createDraft(
                 EduPlanLevel.SCHOOL_YEAR, "KHN-KHNH-2627-MGL", 1L, 2L, "Kế hoạch năm học", "Mô tả", 9L, "PHT", now);
         ReflectionTestUtils.setField(annual, "id", 10L);
-        annual.initializePlanSource(EduPlanLevel.SCHOOL_YEAR, null, false, "{\"mode\":\"LEGACY_UNBOUNDED\"}");
+        annual.initializePlanSource(EduPlanLevel.SCHOOL_YEAR, null, false);
         annual.issue(8L, now);
         when(plans.findAllByPlanLevelAndSchoolYearIdAndAgeGroupIdOrderByVersionNoAsc(EduPlanLevel.SCHOOL_YEAR, 1L, 2L))
                 .thenReturn(List.of(annual));

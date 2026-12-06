@@ -19,6 +19,7 @@ import com.carenest.repository.eduplan.EduPlanSubDomainRepository;
 import com.carenest.repository.eduplan.EduThemeRepository;
 import com.carenest.service.organization.SchoolStructureService;
 import com.carenest.utils.ApiCode;
+import com.carenest.utils.enums.EduDuration;
 import com.carenest.utils.enums.EduGoalRowKind;
 import com.carenest.utils.enums.EduPlanLevel;
 import java.time.DayOfWeek;
@@ -53,7 +54,6 @@ public class YearPlanPublicationValidator {
     private final EduGoalContentRepository goalContentRepository;
     private final EduContentThemeTickRepository tickRepository;
     private final com.carenest.repository.eduplan.EduPlanBranchTemplateRepository templateRepository;
-    private final tools.jackson.databind.ObjectMapper objectMapper;
 
     public void validateForPublication(EduPlan plan) {
         if (plan.getTitle() == null || plan.getTitle().isBlank()) {
@@ -109,35 +109,32 @@ public class YearPlanPublicationValidator {
         requireDatesInSchoolYear(year, themes, breaks);
         List<EduPlanBranchTemplate> templates = validateBranchDates(plan.getId());
 
-        var limits = objectMapper.readTree(plan.getDurationPolicySnapshot());
-        if ("BOUNDED".equals(limits.path("mode").asText())) {
-            List<EduTeachingCalendar.BreakRange> calendarBreaks = breaks.stream()
-                    .map(b -> new EduTeachingCalendar.BreakRange(b.getStartDate(), b.getEndDate()))
-                    .toList();
-            for (EduTheme theme : themes)
+        List<EduTeachingCalendar.BreakRange> calendarBreaks = breaks.stream()
+                .map(b -> new EduTeachingCalendar.BreakRange(b.getStartDate(), b.getEndDate()))
+                .toList();
+        for (EduTheme theme : themes)
+            EduTeachingCalendar.validate(
+                    theme.getStartDate(),
+                    theme.getEndDate(),
+                    calendarBreaks,
+                    EduDuration.THEME.minWeeks(),
+                    EduDuration.THEME.maxWeeks());
+        for (var template : templates) {
+            if (template.getName().isBlank()) throw GlobalException.of(ApiCode.THEME_NAME_REQUIRED);
+            EduTheme parent = themes.stream()
+                    .filter(t -> t.getId().equals(template.getThemeId()))
+                    .findFirst()
+                    .orElseThrow(() -> GlobalException.of(ApiCode.CURRICULUM_SOURCE_INVALID));
+            if (template.getStartDate() != null || template.getEndDate() != null) {
                 EduTeachingCalendar.validate(
-                        theme.getStartDate(),
-                        theme.getEndDate(),
+                        template.getStartDate(),
+                        template.getEndDate(),
                         calendarBreaks,
-                        limits.path("theme").path("minWeeks").asInt(),
-                        limits.path("theme").path("maxWeeks").asInt());
-            for (var template : templates) {
-                if (template.getName().isBlank()) throw GlobalException.of(ApiCode.THEME_NAME_REQUIRED);
-                EduTheme parent = themes.stream()
-                        .filter(t -> t.getId().equals(template.getThemeId()))
-                        .findFirst()
-                        .orElseThrow(() -> GlobalException.of(ApiCode.CURRICULUM_SOURCE_INVALID));
-                if (template.getStartDate() != null || template.getEndDate() != null) {
-                    EduTeachingCalendar.validate(
-                            template.getStartDate(),
-                            template.getEndDate(),
-                            calendarBreaks,
-                            limits.path("branch").path("minWeeks").asInt(),
-                            limits.path("branch").path("maxWeeks").asInt());
-                    if (template.getStartDate().isBefore(parent.getStartDate())
-                            || template.getEndDate().isAfter(parent.getEndDate()))
-                        throw GlobalException.of(ApiCode.CURRICULUM_SOURCE_INVALID);
-                }
+                        EduDuration.BRANCH.minWeeks(),
+                        EduDuration.BRANCH.maxWeeks());
+                if (template.getStartDate().isBefore(parent.getStartDate())
+                        || template.getEndDate().isAfter(parent.getEndDate()))
+                    throw GlobalException.of(ApiCode.CURRICULUM_SOURCE_INVALID);
             }
         }
 
@@ -327,26 +324,11 @@ public class YearPlanPublicationValidator {
                         ApiCode.EDUCATION_CALENDAR_INVALID, "Nhánh " + branch.getName() + " nằm ngoài chủ đề");
             }
         }
-        String snapshot = plan.getDurationPolicySnapshot();
-        if (snapshot == null || snapshot.isBlank()) {
-            throw GlobalException.of(
-                    ApiCode.EDUCATION_CALENDAR_INVALID, "cần kiểm tra và khôi phục giới hạn thời lượng");
-        }
-        var limits = objectMapper.readTree(snapshot);
-        String mode = limits.path("mode").asText();
-        if ("LEGACY_UNBOUNDED".equals(mode)) return;
-        if (!"BOUNDED".equals(mode)) {
-            throw GlobalException.of(
-                    ApiCode.EDUCATION_CALENDAR_INVALID, "cần kiểm tra và khôi phục giới hạn thời lượng");
-        }
-        int themeMin = limits.path("theme").path("minWeeks").asInt();
-        int themeMax = limits.path("theme").path("maxWeeks").asInt();
-        int branchMin = limits.path("branch").path("minWeeks").asInt();
-        int branchMax = limits.path("branch").path("maxWeeks").asInt();
-        if (themeMin < 1 || themeMax < themeMin || branchMin < 1 || branchMax < branchMin) {
-            throw GlobalException.of(
-                    ApiCode.EDUCATION_CALENDAR_INVALID, "cần kiểm tra và khôi phục giới hạn thời lượng");
-        }
+        // EDU-56: số tuần cố định trong BE
+        int themeMin = EduDuration.THEME.minWeeks();
+        int themeMax = EduDuration.THEME.maxWeeks();
+        int branchMin = EduDuration.BRANCH.minWeeks();
+        int branchMax = EduDuration.BRANCH.maxWeeks();
         List<EduTeachingCalendar.BreakRange> breaks =
                 breakRepository.findAllByYearPlanIdOrderBySortOrderAsc(plan.getId()).stream()
                         .map(b -> new EduTeachingCalendar.BreakRange(b.getStartDate(), b.getEndDate()))

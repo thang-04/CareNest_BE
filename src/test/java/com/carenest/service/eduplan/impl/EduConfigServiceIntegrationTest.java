@@ -509,8 +509,7 @@ class EduConfigServiceIntegrationTest {
             java.time.Instant now) {
         var plan = com.carenest.entity.eduplan.EduPlan.createDraft(
                 code, yearId, ageId, title, description, ownerId, ownerTitle, now);
-        plan.initializePlanSource(
-                com.carenest.utils.enums.EduPlanLevel.TEAM, null, true, "{\"mode\":\"LEGACY_UNBOUNDED\"}");
+        plan.initializePlanSource(com.carenest.utils.enums.EduPlanLevel.TEAM, null, true);
         return plan;
     }
 }

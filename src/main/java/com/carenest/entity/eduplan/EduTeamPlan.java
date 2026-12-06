@@ -2,8 +2,6 @@ package com.carenest.entity.eduplan;
 
 import com.carenest.utils.enums.EduPlanLevel;
 import jakarta.persistence.*;
-import org.hibernate.annotations.JdbcTypeCode;
-import org.hibernate.type.SqlTypes;
 
 @Entity
 @Table(name = "edu_team_plans")
@@ -36,18 +34,6 @@ public class EduTeamPlan extends EduPlan {
 
     protected void setLegacyTeamWithoutSource(boolean value) {
         legacyTeamWithoutSource = value;
-    }
-
-    @Override
-    @Access(AccessType.PROPERTY)
-    @JdbcTypeCode(SqlTypes.JSON)
-    @Column(name = "duration_policy_snapshot", nullable = false, columnDefinition = "jsonb")
-    public String getDurationPolicySnapshot() {
-        return durationPolicySnapshot;
-    }
-
-    protected void setDurationPolicySnapshot(String value) {
-        durationPolicySnapshot = value;
     }
 
     public Long getPreviousSourcePlanId() {

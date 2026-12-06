@@ -446,8 +446,6 @@ class EduWorkflowServiceIntegrationTest {
         long age =
                 jdbc.queryForObject("SELECT age_group_id FROM edu_team_plans WHERE id=?", Long.class, fixture.planId());
         long domain = jdbc.queryForObject("SELECT id FROM edu_domains ORDER BY sort_order LIMIT 1", Long.class);
-        jdbc.update(
-                "UPDATE edu_settings SET duration_policy='{\"theme\":{\"minWeeks\":1,\"maxWeeks\":4},\"branch\":{\"minWeeks\":1,\"maxWeeks\":2}}'::jsonb");
         var themes = java.util.stream.IntStream.range(0, 9)
                 .mapToObj(i -> new com.carenest.dto.eduplan.YearPlanRequest.Theme(
                         "t" + i,
@@ -537,8 +535,6 @@ class EduWorkflowServiceIntegrationTest {
         long age =
                 jdbc.queryForObject("SELECT age_group_id FROM edu_team_plans WHERE id=?", Long.class, fixture.planId());
         long domain = jdbc.queryForObject("SELECT id FROM edu_domains ORDER BY sort_order LIMIT 1", Long.class);
-        jdbc.update(
-                "UPDATE edu_settings SET duration_policy='{\"theme\":{\"minWeeks\":1,\"maxWeeks\":4},\"branch\":{\"minWeeks\":1,\"maxWeeks\":2}}'::jsonb");
         var themes = java.util.stream.IntStream.range(0, 9)
                 .mapToObj(i -> new com.carenest.dto.eduplan.YearPlanRequest.Theme(
                         "t" + i,
@@ -1027,8 +1023,7 @@ class EduWorkflowServiceIntegrationTest {
             java.time.Instant now) {
         var plan = com.carenest.entity.eduplan.EduPlan.createDraft(
                 code, yearId, ageId, title, description, ownerId, ownerTitle, now);
-        plan.initializePlanSource(
-                com.carenest.utils.enums.EduPlanLevel.TEAM, null, true, "{\"mode\":\"LEGACY_UNBOUNDED\"}");
+        plan.initializePlanSource(com.carenest.utils.enums.EduPlanLevel.TEAM, null, true);
         return plan;
     }
 

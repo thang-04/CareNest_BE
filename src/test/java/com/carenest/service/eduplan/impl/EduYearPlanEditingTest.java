@@ -151,7 +151,7 @@ class EduYearPlanEditingTest {
     private EduTeamPlan manualAdjustment() {
         EduPlan original = EduPlan.createDraft(EduPlanLevel.TEAM, "TEAM", 1L, 2L, "Tổ", "", 7L, "TT", NOW);
         ReflectionTestUtils.setField(original, "id", 29L);
-        original.initializePlanSource(EduPlanLevel.TEAM, 10L, false, null);
+        original.initializePlanSource(EduPlanLevel.TEAM, 10L, false);
         EduTeamPlan plan = (EduTeamPlan) EduPlan.createVersion(original, "TEAM-V2", 7L, "TT", NOW);
         ReflectionTestUtils.setField(plan, "id", 30L);
         var event = EduPlanEvent.of(30L, "CREATE_VERSION", "Tạo phiên bản", 7L, "Tổ trưởng", "TT", "", null, NOW);

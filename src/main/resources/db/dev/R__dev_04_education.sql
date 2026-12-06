@@ -28,7 +28,6 @@ SELECT sy.id AS sy_id, sy.start_date, sy.end_date, sy.semester1_start AS s1s, sy
        ca.id AS cs_a, cb.id AS cs_b,
        CURRENT_DATE AS cd,
        st.workflow_revision AS wf_rev,
-       st.duration_policy || jsonb_build_object('mode', 'BOUNDED', 'revision', st.duration_revision) AS dur_snap,
        st.week_rows::jsonb AS week_rows
 FROM sy
 CROSS JOIN edu_settings st
@@ -278,7 +277,7 @@ JOIN (VALUES
 INSERT INTO edu_year_plans (code, school_year_id, age_group_id, title, description, status, owner_id, owner_title,
     sent_by, sent_at, issued_by, issued_at, created_at, updated_at, content_revision, version_no, source_plan_id,
     review_round, approvals, applied_policy_revision, completion_policy, print_snapshot, published_by,
-    completion_mode, completed_at, author_tracking_since, author_coverage, duration_policy_snapshot)
+    completion_mode, completed_at, author_tracking_since, author_coverage)
 SELECT y.code, c.sy_id, y.ag_id, y.title, y.description, 'APPROVED', c.vpb_id, 'Phó hiệu trưởng',
        c.vpb_id, y.sent_at, NULL, NULL, y.created_at, y.approved_at, 6, y.version_no,
        (SELECT p.id FROM edu_year_plans p WHERE p.school_year_id = c.sy_id AND p.age_group_id = y.ag_id
@@ -294,7 +293,7 @@ SELECT y.code, c.sy_id, y.ag_id, y.title, y.description, 'APPROVED', c.vpb_id, '
            'slots', jsonb_build_array(
                jsonb_build_object('roleKey', 'CREATOR', 'label', 'Người soạn', 'names', jsonb_build_array(c.vpb_name)),
                jsonb_build_object('roleKey', 'PRINCIPAL', 'label', 'Hiệu trưởng', 'names', jsonb_build_array(c.hp_name)))),
-       c.hp_id, 'HUMAN_APPROVAL', y.approved_at, y.created_at, 'COMPLETE', c.dur_snap
+       c.hp_id, 'HUMAN_APPROVAL', y.approved_at, y.created_at, 'COMPLETE'
 FROM _e_yp y CROSS JOIN _e_ctx c
 WHERE y.version_no = 1 AND NOT EXISTS (SELECT 1 FROM edu_year_plans p
                   WHERE p.school_year_id = c.sy_id AND p.age_group_id = y.ag_id AND p.version_no = y.version_no AND NOT p.disabled)
@@ -304,7 +303,7 @@ ORDER BY y.version_no, y.ag_id;
 INSERT INTO edu_year_plans (code, school_year_id, age_group_id, title, description, status, owner_id, owner_title,
     sent_by, sent_at, issued_by, issued_at, created_at, updated_at, content_revision, version_no, source_plan_id,
     review_round, approvals, applied_policy_revision, completion_policy, print_snapshot, published_by,
-    completion_mode, completed_at, author_tracking_since, author_coverage, duration_policy_snapshot)
+    completion_mode, completed_at, author_tracking_since, author_coverage)
 SELECT y.code, c.sy_id, y.ag_id, y.title, y.description, CASE WHEN y.review THEN 'REVIEW' ELSE 'APPROVED' END,
        c.vpb_id, 'Phó hiệu trưởng', c.vpb_id, y.sent_at, NULL, NULL, y.created_at, COALESCE(y.approved_at, y.sent_at),
        CASE WHEN y.review THEN 4 ELSE 6 END, y.version_no,
@@ -325,7 +324,7 @@ SELECT y.code, c.sy_id, y.ag_id, y.title, y.description, CASE WHEN y.review THEN
                jsonb_build_object('roleKey', 'CREATOR', 'label', 'Người soạn', 'names', jsonb_build_array(c.vpb_name)),
                jsonb_build_object('roleKey', 'PRINCIPAL', 'label', 'Hiệu trưởng', 'names', jsonb_build_array(c.hp_name)))) END,
        CASE WHEN NOT y.review THEN c.hp_id END, CASE WHEN NOT y.review THEN 'HUMAN_APPROVAL' END, y.approved_at,
-       y.created_at, 'COMPLETE', c.dur_snap
+       y.created_at, 'COMPLETE'
 FROM _e_yp y CROSS JOIN _e_ctx c
 WHERE y.version_no = 2 AND NOT EXISTS (SELECT 1 FROM edu_year_plans p
                   WHERE p.school_year_id = c.sy_id AND p.age_group_id = y.ag_id AND p.version_no = y.version_no AND NOT p.disabled)
@@ -503,13 +502,13 @@ JOIN (VALUES
 ) v(initials, sent1, returned_at, sent2, approved_at, resolved_at) ON v.initials = a.initials;
 
 INSERT INTO edu_team_plans (code, school_year_id, age_group_id, title, description, status, curriculum_source_plan_id,
-    previous_source_plan_id, legacy_team_without_source, duration_policy_snapshot, version_no, source_plan_id, owner_id,
+    previous_source_plan_id, legacy_team_without_source, version_no, source_plan_id, owner_id,
     owner_title, sent_by, sent_at, issued_by, issued_at, review_round, approvals, applied_policy_revision,
     completion_policy, print_snapshot, published_by, completion_mode, completed_at, author_tracking_since,
     author_coverage, content_revision, created_at, updated_at)
 SELECT t.team_code, c.sy_id, t.ag_id, 'Kế hoạch giáo dục tổ ' || t.short_name,
        'Phân bổ nội dung giáo dục vào các chủ đề cho các lớp ' || lower(t.short_name) || ' hai cơ sở.',
-       'APPROVED', t.source_id, t.prev_source_id, false, c.dur_snap, 1, NULL, t.tl_id, 'Tổ trưởng',
+       'APPROVED', t.source_id, t.prev_source_id, false, 1, NULL, t.tl_id, 'Tổ trưởng',
        t.tl_id, COALESCE(t.sent2, t.sent1), c.vpb_id, t.approved_at, rr.n,
        jsonb_build_array(jsonb_build_object('userId', c.vpb_id, 'name', c.vpb_name, 'roleKey', 'VICE_PRINCIPAL',
            'at', to_char(t.approved_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'),
@@ -1097,7 +1096,7 @@ WHERE w.sem_state = 'APPROVED'
 
 -- Lịch nhánh của lớp (Lịch lớp v2): lấy nguyên chủ đề và mẫu nhánh của tổ; không mang trạng thái duyệt
 INSERT INTO edu_class_docs (doc_key, kind, classroom_id, status, content, approvals, history, created_by, updated_by,
-    created_at, updated_at, version, review_round, author_tracking_since, author_coverage, duration_policy_snapshot, team_plan_id)
+    created_at, updated_at, version, review_round, author_tracking_since, author_coverage, team_plan_id)
 SELECT 'bp_' || cl.class_id || '_' || cl.team_id, 'branch', cl.class_id, 'DRAFT',
        jsonb_build_object('schemaVersion', 2,
            'themeSchedules', (SELECT jsonb_agg(jsonb_build_object('themeId', tt.theme_id, 'startDate', tt.start_d::text,
@@ -1114,7 +1113,7 @@ SELECT 'bp_' || cl.class_id || '_' || cl.team_id, 'branch', cl.class_id, 'DRAFT'
                               WHERE w.team_id = cl.team_id AND w.note IS NOT NULL), '{}'::jsonb)),
        '[]'::jsonb, '[]'::jsonb, cl.hr_id, cl.hr_id,
        timestamptz '2026-08-24 08:00+07' + cl.rk * interval '7 minutes', timestamptz '2026-08-26 16:00+07' + cl.rk * interval '5 minutes',
-       4, 0, timestamptz '2026-08-24 08:00+07' + cl.rk * interval '7 minutes', 'COMPLETE', c.dur_snap, cl.team_id
+       4, 0, timestamptz '2026-08-24 08:00+07' + cl.rk * interval '7 minutes', 'COMPLETE', cl.team_id
 FROM _e_cls cl CROSS JOIN _e_ctx c
 ORDER BY cl.rk
 ON CONFLICT DO NOTHING;

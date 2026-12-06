@@ -112,8 +112,6 @@ class EduReviewRoundIntegrationTest {
                 "UPDATE staff_assignments SET valid_to='2026-09-01' WHERE staff_role='AGE_GROUP_TEAM_LEADER' "
                         + "AND age_group_id=? AND valid_to IS NULL",
                 ageGroup3);
-        jdbc.update(
-                "UPDATE edu_settings SET duration_policy = '{\"theme\":{\"minWeeks\":1,\"maxWeeks\":4},\"branch\":{\"minWeeks\":1,\"maxWeeks\":2}}'::jsonb");
         // Test khác có thể đổi chính sách kế hoạch năm; khôi phục mặc định PHT soạn, HT duyệt
         jdbc.update("UPDATE edu_settings SET workflow_policy = workflow_policy || "
                 + "'{\"schoolYear\":{\"creators\":[\"VICE_PRINCIPAL\"],\"reviewers\":[\"PRINCIPAL\"]}}'::jsonb");

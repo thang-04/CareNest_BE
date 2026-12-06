@@ -175,7 +175,7 @@ class YearPlanPublicationValidatorTest {
     }
 
     @Test
-    void submissionChecksSavedDurationLimitAndRejectsUnknownSnapshot() {
+    void submissionChecksFixedThemeWeekLimit() {
         var themes = mock(EduThemeRepository.class);
         var breaks = mock(EduBreakRepository.class);
         var templates = mock(EduPlanBranchTemplateRepository.class);
@@ -188,14 +188,10 @@ class YearPlanPublicationValidatorTest {
                 mock(EduPlanGoalRepository.class),
                 mock(EduGoalContentRepository.class),
                 mock(EduContentThemeTickRepository.class),
-                templates,
-                new tools.jackson.databind.ObjectMapper());
+                templates);
         var plan = mock(EduPlan.class);
         var theme = mock(EduTheme.class);
         when(plan.getId()).thenReturn(42L);
-        when(plan.getDurationPolicySnapshot())
-                .thenReturn("{\"mode\":\"BOUNDED\",\"theme\":{\"minWeeks\":2,\"maxWeeks\":4},"
-                        + "\"branch\":{\"minWeeks\":1,\"maxWeeks\":2}}");
         when(theme.getName()).thenReturn("Chủ đề A");
         when(theme.getStartDate()).thenReturn(LocalDate.of(2026, 9, 7));
         when(theme.getEndDate()).thenReturn(LocalDate.of(2026, 10, 9));
@@ -203,18 +199,10 @@ class YearPlanPublicationValidatorTest {
         assertThatThrownBy(() -> validator.validateSubmissionSchedule(plan))
                 .isInstanceOf(GlobalException.class)
                 .hasMessageContaining("Chủ đề A");
-        when(plan.getDurationPolicySnapshot()).thenReturn("{\"mode\":\"MISSING_OR_UNKNOWN\"}");
-        assertThatThrownBy(() -> validator.validateSubmissionSchedule(plan))
-                .isInstanceOf(GlobalException.class)
-                .hasMessageContaining("giới hạn");
-        when(plan.getTitle()).thenReturn("Năm học cần kiểm tra");
-        assertThatThrownBy(() -> validator.validateForPublication(plan))
-                .isInstanceOf(GlobalException.class)
-                .hasMessageContaining("giới hạn");
     }
 
     @Test
-    void legacyBranchStillMustFitItsParentTheme() {
+    void branchMustFitItsParentTheme() {
         var themes = mock(EduThemeRepository.class);
         var templates = mock(EduPlanBranchTemplateRepository.class);
         var validator = new YearPlanPublicationValidator(
@@ -226,13 +214,11 @@ class YearPlanPublicationValidatorTest {
                 mock(EduPlanGoalRepository.class),
                 mock(EduGoalContentRepository.class),
                 mock(EduContentThemeTickRepository.class),
-                templates,
-                new tools.jackson.databind.ObjectMapper());
+                templates);
         var plan = mock(EduPlan.class);
         var theme = mock(EduTheme.class);
         var branch = mock(EduPlanBranchTemplate.class);
         when(plan.getId()).thenReturn(42L);
-        when(plan.getDurationPolicySnapshot()).thenReturn("{\"mode\":\"LEGACY_UNBOUNDED\"}");
         when(theme.getId()).thenReturn(7L);
         when(theme.getStartDate()).thenReturn(LocalDate.of(2026, 9, 7));
         when(theme.getEndDate()).thenReturn(LocalDate.of(2026, 9, 18));
@@ -265,8 +251,7 @@ class YearPlanPublicationValidatorTest {
                 mock(EduPlanGoalRepository.class),
                 mock(EduGoalContentRepository.class),
                 mock(EduContentThemeTickRepository.class),
-                templates,
-                mock(tools.jackson.databind.ObjectMapper.class));
+                templates);
     }
 
     @Test

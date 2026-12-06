@@ -222,11 +222,11 @@ class EduYearPlanSchemaIntegrationTest {
         String snapshot = "{\"mode\":\"LEGACY_UNBOUNDED\"}";
         EduPlan annual = EduPlan.createDraft(
                 EduPlanLevel.SCHOOL_YEAR, "Y-" + code, schoolYear, ageGroupId, "Năm " + code, "", owner, null, NOW);
-        annual.initializePlanSource(EduPlanLevel.SCHOOL_YEAR, null, false, snapshot);
+        annual.initializePlanSource(EduPlanLevel.SCHOOL_YEAR, null, false);
         annual = yearPlanRepository.saveAndFlush(annual);
         EduPlan team = EduPlan.createDraft(
                 EduPlanLevel.TEAM, code, schoolYear, ageGroupId, "Kế hoạch " + code, "", owner, null, NOW);
-        team.initializePlanSource(EduPlanLevel.TEAM, annual.getId(), false, snapshot);
+        team.initializePlanSource(EduPlanLevel.TEAM, annual.getId(), false);
         return team;
     }
 
@@ -249,8 +249,7 @@ class EduYearPlanSchemaIntegrationTest {
             java.time.Instant now) {
         var plan = com.carenest.entity.eduplan.EduPlan.createDraft(
                 code, yearId, ageId, title, description, ownerId, ownerTitle, now);
-        plan.initializePlanSource(
-                com.carenest.utils.enums.EduPlanLevel.TEAM, null, true, "{\"mode\":\"LEGACY_UNBOUNDED\"}");
+        plan.initializePlanSource(com.carenest.utils.enums.EduPlanLevel.TEAM, null, true);
         return plan;
     }
 }

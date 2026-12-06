@@ -152,8 +152,6 @@ class EduWorkflowCompatibilityIntegrationTest {
 
     @BeforeEach
     void setUp() {
-        jdbc.update(
-                "UPDATE edu_settings SET duration_policy = '{\"theme\":{\"minWeeks\":1,\"maxWeeks\":4},\"branch\":{\"minWeeks\":1,\"maxWeeks\":2}}'::jsonb");
         long campus = insertId("INSERT INTO campuses (code, name) VALUES ('CS-COMPAT', 'Campus Compat') RETURNING id");
         schoolYear = insertId("INSERT INTO school_years (name, start_date, end_date) "
                 + "VALUES ('2026-2027', '2026-09-01', '2027-05-31') RETURNING id");

@@ -41,7 +41,6 @@ import com.carenest.security.CurrentUser;
 import com.carenest.security.authorization.EduPlanAccessPolicy;
 import com.carenest.service.account.AccountService;
 import com.carenest.service.eduplan.EduCurriculumService;
-import com.carenest.service.eduplan.EduDurationPolicyService;
 import com.carenest.service.eduplan.EduWorkflowService;
 import com.carenest.service.eduplan.EduYearPlanService;
 import com.carenest.service.organization.AgeGroupService;
@@ -120,7 +119,6 @@ public class EduYearPlanServiceImpl implements EduYearPlanService {
     private final com.carenest.repository.eduplan.EduSettingsRepository settingsRepository;
     private final tools.jackson.databind.ObjectMapper objectMapper;
     private final Clock clock;
-    private final EduDurationPolicyService durationPolicyService;
     private final EduPlanBranchTemplateRepository templateRepository;
     private final YearPlanPublicationValidator publicationValidator;
     private final com.carenest.service.eduplan.EduTeamPlanService teamService;
@@ -470,8 +468,7 @@ public class EduYearPlanServiceImpl implements EduYearPlanService {
                         currentUser, request.curriculumSourcePlanId(), schoolYear.id(), ageGroup.id());
             else if (request.curriculumSourcePlanId() != null)
                 throw GlobalException.of(ApiCode.CURRICULUM_SOURCE_INVALID);
-            plan.initializePlanSource(
-                    request.planLevel(), request.curriculumSourcePlanId(), false, durationPolicyService.snapshot());
+            plan.initializePlanSource(request.planLevel(), request.curriculumSourcePlanId(), false);
             if (curriculumSource != null) validateFixedSnapshot(plan, curriculumSource.getId(), request, true);
             plan.initializeSave(edit.requestId());
             try {
@@ -1190,8 +1187,7 @@ public class EduYearPlanServiceImpl implements EduYearPlanService {
             plan.initializePlanSource(
                     source.getPlanLevel(),
                     nextCurriculum == null ? source.getCurriculumSourcePlanId() : nextCurriculum.getId(),
-                    nextCurriculum == null && source.isLegacyTeamWithoutSource(),
-                    durationPolicyService.snapshot());
+                    nextCurriculum == null && source.isLegacyTeamWithoutSource());
             plan.initializeSave(edit.requestId());
             try {
                 plan = yearPlanRepository.saveAndFlush(plan);
@@ -2304,7 +2300,6 @@ public class EduYearPlanServiceImpl implements EduYearPlanService {
                 plan.getPlanLevel(),
                 plan.getCurriculumSourcePlanId(),
                 plan.sourceMode(),
-                plan.getDurationPolicySnapshot(),
                 templateRepository.findAllByYearPlanIdOrderBySortOrderAsc(planId).stream()
                         .map(t -> new YearPlanDetailResponse.BranchTemplate(
                                 t.getId(),

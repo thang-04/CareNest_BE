@@ -40,14 +40,10 @@ public abstract class EduPlan {
     @Transient
     protected boolean legacyTeamWithoutSource;
 
-    @Transient
-    protected String durationPolicySnapshot = "{\"mode\":\"LEGACY_UNBOUNDED\"}";
-
-    public void initializePlanSource(EduPlanLevel level, Long sourceId, boolean legacy, String snapshot) {
+    public void initializePlanSource(EduPlanLevel level, Long sourceId, boolean legacy) {
         if (level != getPlanLevel()) throw new IllegalArgumentException("Plan type cannot change");
         this.curriculumSourcePlanId = sourceId;
         this.legacyTeamWithoutSource = legacy;
-        this.durationPolicySnapshot = snapshot;
     }
 
     public String sourceMode() {
@@ -210,11 +206,7 @@ public abstract class EduPlan {
                 now);
         plan.versionNo = source.versionNo + 1;
         plan.sourcePlanId = source.id;
-        plan.initializePlanSource(
-                source.getPlanLevel(),
-                source.curriculumSourcePlanId,
-                source.legacyTeamWithoutSource,
-                source.durationPolicySnapshot);
+        plan.initializePlanSource(source.getPlanLevel(), source.curriculumSourcePlanId, source.legacyTeamWithoutSource);
         return plan;
     }
 

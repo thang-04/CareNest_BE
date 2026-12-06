@@ -144,15 +144,6 @@ public abstract class EduClassDoc {
         return null;
     }
 
-    /** Giới hạn thời lượng chụp lúc lập; chỉ lịch nhánh có. */
-    public String getDurationPolicySnapshot() {
-        return null;
-    }
-
-    public void setDurationPolicySnapshot(String snapshot) {
-        throw new IllegalStateException("duration_policy_snapshot chỉ thuộc lịch nhánh: " + kind);
-    }
-
     /** Khóa riêng của loại ở bảng con (lớp + kế hoạch tổ chép xuống để FK ghép giữ đúng cây). */
     abstract void assignKeys(Long classroomId, Long yearPlanId, Long themeId, LocalDate weekStart);
 

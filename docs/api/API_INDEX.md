@@ -8,7 +8,7 @@ File sinh tự động từ `BE:docs/api/openapi.yaml`, không sửa tay. Sinh l
 
 Nguồn: repo CareNest_BE (bản đang làm việc)
 
-Tổng: 465 endpoint.
+Tổng: 464 endpoint.
 
 ```text
 GET /accounts · src/main/java/com/carenest/controller/account/AccountController.java#searchAccounts
@@ -259,7 +259,6 @@ GET /education-plans/curriculum/contents · src/main/java/com/carenest/controlle
 GET /education-plans/curriculum/goals · src/main/java/com/carenest/controller/eduplan/EduCurriculumController.java#getGoals
 GET /education-plans/curriculum/sources · src/main/java/com/carenest/controller/eduplan/EduCurriculumController.java#getSources
 GET /education-plans/duration-policy · src/main/java/com/carenest/controller/eduplan/EduDurationPolicyController.java#get
-PUT /education-plans/duration-policy · src/main/java/com/carenest/controller/eduplan/EduDurationPolicyController.java#save
 GET /education-plans/goals · src/main/java/com/carenest/controller/eduplan/EduYearPlanController.java#getYearPlans
 POST /education-plans/goals · src/main/java/com/carenest/controller/eduplan/EduYearPlanController.java#createYearPlan
 DELETE /education-plans/goals/{planId} · src/main/java/com/carenest/controller/eduplan/EduYearPlanController.java#deleteYearPlan

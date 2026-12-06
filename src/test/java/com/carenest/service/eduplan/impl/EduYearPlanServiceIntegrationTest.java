@@ -122,50 +122,8 @@ class EduYearPlanServiceIntegrationTest {
                 .isTrue();
     }
 
-    @org.junit.jupiter.params.ParameterizedTest
-    @org.junit.jupiter.params.provider.ValueSource(strings = {"{\"mode\":\"MISSING_OR_UNKNOWN\"}", "null"})
-    void savingAndSubmittingDoNotInventMissingDurationSnapshot(String snapshot) {
-        var themes = new java.util.ArrayList<YearPlanRequest.Theme>();
-        for (int i = 0; i < 9; i++) {
-            var start = LocalDate.of(2026, 9, 7).plusWeeks(i);
-            themes.add(
-                    new YearPlanRequest.Theme("s" + i, null, "Chủ đề " + i, "S" + i, start, start.plusDays(4), "", ""));
-        }
-        var req = new YearPlanRequest(
-                schoolYear,
-                ageGroup3,
-                "Năm học cần kiểm tra",
-                "",
-                List.of(),
-                themes,
-                List.of(),
-                com.carenest.utils.enums.EduPlanLevel.SCHOOL_YEAR,
-                null,
-                List.of());
-        var created = createYearPlanInConfiguredYear(
-                vicePrincipal, req, new YearPlanEditRequest(null, 0L, UUID.randomUUID()));
-        entityManager.flush();
-        jdbc.update("UPDATE edu_year_plans SET duration_policy_snapshot = ?::jsonb WHERE id=?", snapshot, created.id());
-        entityManager.clear();
-        var before = service.getYearPlan(vicePrincipal, created.id());
-        updateYearPlanBeforeThemes(
-                vicePrincipal, created.id(), req, new YearPlanEditRequest(null, before.revision(), UUID.randomUUID()));
-        entityManager.flush();
-        entityManager.clear();
-        var saved = service.getYearPlan(vicePrincipal, created.id());
-        assertThat(saved.durationPolicySnapshot()).doesNotContain("BOUNDED");
-        assertThatThrownBy(() -> service.submitYearPlan(
-                        vicePrincipal,
-                        created.id(),
-                        null,
-                        new YearPlanEditRequest(null, saved.revision(), UUID.randomUUID())))
-                .isInstanceOf(GlobalException.class)
-                .hasMessageContaining("giới hạn");
-        assertThat(service.getYearPlan(vicePrincipal, created.id()).status()).isEqualTo(EduPlanStatus.DRAFT);
-    }
-
     @Test
-    void annualSnapshotSurvivesReloadAndFiveWeeksCannotBeSubmitted() {
+    void fiveWeekThemeCannotBeSubmitted() {
         var start = LocalDate.of(2026, 9, 7);
         var themes = new java.util.ArrayList<YearPlanRequest.Theme>();
         for (int i = 0; i < 9; i++) {
@@ -197,7 +155,6 @@ class EduYearPlanServiceIntegrationTest {
         entityManager.flush();
         entityManager.clear();
         var reloaded = service.getYearPlan(vicePrincipal, created.id());
-        assertThat(reloaded.durationPolicySnapshot()).contains("BOUNDED");
         assertThatThrownBy(() -> service.submitYearPlan(
                         vicePrincipal,
                         created.id(),
@@ -318,9 +275,6 @@ class EduYearPlanServiceIntegrationTest {
                         + "VALUES (?, 'TEACHER', ?, '2026-09-01')",
                 teacher3.userId(),
                 class3);
-
-        jdbc.update(
-                "UPDATE edu_settings SET duration_policy = '{\"theme\":{\"minWeeks\":1,\"maxWeeks\":4},\"branch\":{\"minWeeks\":1,\"maxWeeks\":2}}'::jsonb");
     }
 
     private Long createApprovedAnnualPlan(long ageGroupId) {

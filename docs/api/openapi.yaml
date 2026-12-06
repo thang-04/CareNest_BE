@@ -6095,23 +6095,6 @@ paths:
           description: OK
       tags:
       - edu-duration-policy-controller
-    put:
-      operationId: save
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/EduDurationPolicyRequest"
-        required: true
-      responses:
-        "200":
-          content:
-            '*/*':
-              schema:
-                $ref: "#/components/schemas/ResponseJsonEduDurationPolicyResponse"
-          description: OK
-      tags:
-      - edu-duration-policy-controller
   /api/education-plans/goals:
     get:
       operationId: getYearPlans
@@ -17074,35 +17057,13 @@ components:
           items:
             type: integer
             format: int64
-    EduDurationPolicyRequest:
-      type: object
-      properties:
-        branch:
-          $ref: "#/components/schemas/Limits"
-        revision:
-          type: integer
-          format: int64
-        theme:
-          $ref: "#/components/schemas/Limits"
-      required:
-      - branch
-      - revision
-      - theme
     EduDurationPolicyResponse:
       type: object
       properties:
         branch:
           $ref: "#/components/schemas/Limits"
-        canConfigure:
-          type: boolean
-        revision:
-          type: integer
-          format: int64
         theme:
           $ref: "#/components/schemas/Limits"
-        updatedAt:
-          type: string
-          format: date-time
     EduReviewStateResponse:
       type: object
       properties:
@@ -21171,11 +21132,9 @@ components:
         maxWeeks:
           type: integer
           format: int32
-          exclusiveMinimum: 0
         minWeeks:
           type: integer
           format: int32
-          exclusiveMinimum: 0
     Line:
       type: object
       properties:
@@ -32040,8 +31999,6 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/YearPlanDomainResponse"
-        durationPolicySnapshot:
-          type: string
         editExpiresAt:
           type: string
           format: date-time
@@ -32384,8 +32341,6 @@ components:
         curriculumSourcePlanId:
           type: integer
           format: int64
-        durationPolicySnapshot:
-          type: string
         editExpiresAt:
           type: string
           format: date-time

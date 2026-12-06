@@ -63,7 +63,6 @@ public class EduYearPlanMapper {
                 plan.getPlanLevel(),
                 plan.getCurriculumSourcePlanId(),
                 plan.sourceMode(),
-                plan.getDurationPolicySnapshot(),
                 timeLock,
                 returned);
     }

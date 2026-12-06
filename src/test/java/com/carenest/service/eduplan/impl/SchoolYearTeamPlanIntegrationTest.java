@@ -83,9 +83,6 @@ class SchoolYearTeamPlanIntegrationTest {
     @Autowired
     private com.carenest.service.eduplan.EduWorkflowService policyService;
 
-    @Autowired
-    private com.carenest.service.eduplan.EduDurationPolicyService durations;
-
     private final Map<Long, UUID> sessions = new HashMap<>();
 
     @BeforeEach
@@ -338,26 +335,6 @@ class SchoolYearTeamPlanIntegrationTest {
                         vicePrincipal, team.id(), new YearPlanEditRequest(null, team.revision(), UUID.randomUUID())))
                 .isInstanceOf(GlobalException.class);
         assertThat(service.getYearPlan(leader3, team.id()).id()).isEqualTo(team.id());
-    }
-
-    @Test
-    @DisplayName("FR011: chỉ HT cấu hình, revision riêng và snapshot hồ sơ không hồi tố")
-    void durationConfigurationAndSnapshots() {
-        var annual = createYearPlanInConfiguredYear(
-                vicePrincipal, annualRequest(), new YearPlanEditRequest(session(vicePrincipal), 0L, UUID.randomUUID()));
-        var before = durations.getDurationPolicy(principal);
-        var request = new com.carenest.dto.eduplan.EduDurationPolicyRequest(
-                before.revision(),
-                new com.carenest.dto.eduplan.EduDurationPolicyRequest.Limits(2, 5),
-                new com.carenest.dto.eduplan.EduDurationPolicyRequest.Limits(1, 3));
-        assertThatThrownBy(() -> durations.saveDurationPolicy(vicePrincipal, request))
-                .isInstanceOf(GlobalException.class);
-        var changed = durations.saveDurationPolicy(principal, request);
-        assertThat(changed.revision()).isEqualTo(before.revision() + 1);
-        assertThat(service.getYearPlan(vicePrincipal, annual.id()).durationPolicySnapshot())
-                .isEqualTo(annual.durationPolicySnapshot());
-        assertThatThrownBy(() -> durations.saveDurationPolicy(principal, request))
-                .isInstanceOf(GlobalException.class);
     }
 
     @Test

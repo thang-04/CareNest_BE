@@ -161,8 +161,6 @@ class EduClassDocServiceIntegrationTest {
                 "INSERT INTO staff_assignments (user_id, staff_role, valid_from) "
                         + "VALUES (?, 'PRINCIPAL', '2026-09-01')",
                 principal.userId());
-        jdbc.update(
-                "UPDATE edu_settings SET duration_policy = '{\"theme\":{\"minWeeks\":1,\"maxWeeks\":4},\"branch\":{\"minWeeks\":1,\"maxWeeks\":2}}'::jsonb");
 
         YearPlanRequest annualReq = new YearPlanRequest(
                 schoolYear,

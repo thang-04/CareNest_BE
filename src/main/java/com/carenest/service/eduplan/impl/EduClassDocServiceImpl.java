@@ -8,7 +8,6 @@ import com.carenest.dto.eduplan.ClassDocActionRequest;
 import com.carenest.dto.eduplan.ClassDocContextResponse;
 import com.carenest.dto.eduplan.ClassDocSummaryFilter;
 import com.carenest.dto.eduplan.ClassDocsResponse;
-import com.carenest.dto.eduplan.EduDurationPolicyResponse;
 import com.carenest.dto.eduplan.YearPlanChangesResponse;
 import com.carenest.dto.organization.AgeGroupResponse;
 import com.carenest.dto.organization.ClassroomInfoResponse;
@@ -29,7 +28,6 @@ import com.carenest.security.authorization.EduPlanAccessPolicy;
 import com.carenest.service.account.AccountService;
 import com.carenest.service.eduplan.EduClassDocService;
 import com.carenest.service.eduplan.EduConfigService;
-import com.carenest.service.eduplan.EduDurationPolicyService;
 import com.carenest.service.eduplan.EduWorkflowService;
 import com.carenest.service.eduplan.EduYearPlanService;
 import com.carenest.service.organization.ClassroomService;
@@ -188,7 +186,6 @@ public class EduClassDocServiceImpl implements EduClassDocService {
     private final AccountService accountService;
     private final ObjectMapper objectMapper;
     private final Clock clock;
-    private final EduDurationPolicyService durationPolicyService;
     private final SchoolYearService schoolYearService;
     private final com.carenest.service.notification.NotificationService notificationService;
     private final EduThemeGoals themeGoals;
@@ -223,15 +220,7 @@ public class EduClassDocServiceImpl implements EduClassDocService {
                     .map(b -> new EduTeachingCalendar.BreakRange(b.getStartDate(), b.getEndDate()))
                     .toList();
 
-            String snapshot =
-                    currentBranch.map(EduClassDoc::getDurationPolicySnapshot).orElse(null);
-            EduTeachingCalendar.DurationLimits limits;
-            if (snapshot != null && !snapshot.isBlank()) {
-                limits = snapshotLimits(snapshot);
-            } else if (currentBranch.isPresent()) limits = null;
-            else
-                limits = parseDurationLimits(
-                        durationPolicyService.getEffectivePolicy(plan.getSchoolYearId(), cls.ageGroupId()));
+            EduTeachingCalendar.DurationLimits limits = EduTeachingCalendar.FIXED_LIMITS;
 
             ClassCalendarPreviewRequest.CalendarDraft baseDraft = request.draftCalendar();
             if (baseDraft == null
@@ -355,29 +344,6 @@ public class EduClassDocServiceImpl implements EduClassDocService {
                                     branch.sourceTemplateId())))
                 throw GlobalException.of(ApiCode.CURRICULUM_SOURCE_INVALID);
         }
-    }
-
-    private EduTeachingCalendar.DurationLimits snapshotLimits(String snapshot) {
-        if (snapshot == null || snapshot.isBlank()) return null;
-        JsonNode node = objectMapper.readTree(snapshot);
-        return "LEGACY_UNBOUNDED".equals(node.path("mode").asString(""))
-                ? null
-                : new EduTeachingCalendar.DurationLimits(
-                        node.path("theme").path("minWeeks").asInt(),
-                        node.path("theme").path("maxWeeks").asInt(),
-                        node.path("branch").path("minWeeks").asInt(),
-                        node.path("branch").path("maxWeeks").asInt());
-    }
-
-    private static EduTeachingCalendar.DurationLimits parseDurationLimits(EduDurationPolicyResponse policy) {
-        if (policy == null || policy.theme() == null || policy.branch() == null) {
-            return null;
-        }
-        return new EduTeachingCalendar.DurationLimits(
-                policy.theme().minWeeks(),
-                policy.theme().maxWeeks(),
-                policy.branch().minWeeks(),
-                policy.branch().maxWeeks());
     }
 
     @Override
@@ -1522,10 +1488,6 @@ public class EduClassDocServiceImpl implements EduClassDocService {
                 if (current.isPresent()
                         && readObject(entity.getContent()).path("schemaVersion").asInt() == 2
                         && doc.path("schemaVersion").asInt() != 2) throw GlobalException.of(ApiCode.CONCURRENT_UPDATE);
-                if (entity.getDurationPolicySnapshot() == null) {
-                    entity.setDurationPolicySnapshot(
-                            current.isEmpty() ? durationPolicyService.snapshot() : "{\"mode\":\"LEGACY_UNBOUNDED\"}");
-                }
                 if (doc.path("schemaVersion").asInt() == 2) {
                     var draft = calendarDraft(doc);
                     validateBranchIdentity(plan.getId(), draft, current.orElse(null), cls);
@@ -1584,7 +1546,7 @@ public class EduClassDocServiceImpl implements EduClassDocService {
                             .map(b -> new EduTeachingCalendar.BreakRange(b.getStartDate(), b.getEndDate()))
                             .toList();
 
-                    EduTeachingCalendar.DurationLimits limits = snapshotLimits(entity.getDurationPolicySnapshot());
+                    EduTeachingCalendar.DurationLimits limits = EduTeachingCalendar.FIXED_LIMITS;
                     EduTeachingCalendar.ReorderResult result =
                             EduTeachingCalendar.reorderThemeBlocks(baseDraft, orderedThemeIds, breakRanges, limits);
 
@@ -2990,10 +2952,6 @@ public class EduClassDocServiceImpl implements EduClassDocService {
         }
         node.set("approvals", readArray(doc.getApprovals()));
         node.set("history", readArray(doc.getHistory()));
-        if (doc.getDurationPolicySnapshot() != null
-                && !doc.getDurationPolicySnapshot().isBlank()) {
-            node.set("durationPolicySnapshot", readObject(doc.getDurationPolicySnapshot()));
-        }
         EduPlan cachedPlan = context == null ? null : context.plans().get(doc.getYearPlanId());
         if (context == null) {
             yearPlanRepository

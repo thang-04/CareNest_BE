@@ -31,7 +31,6 @@ public record YearPlanSummaryResponse(
         com.carenest.utils.enums.EduPlanLevel planLevel,
         Long curriculumSourcePlanId,
         String sourceMode,
-        @com.fasterxml.jackson.annotation.JsonRawValue String durationPolicySnapshot,
         // Spec 005 FR-021a: màn Kế hoạch quá hạn đọc hạn/khóa từ danh sách
         YearPlanDetailResponse.TimeLock timeLock,
         boolean returned) {
@@ -78,7 +77,6 @@ public record YearPlanSummaryResponse(
             com.carenest.utils.enums.EduPlanLevel planLevel,
             Long curriculumSourcePlanId,
             String sourceMode,
-            String durationPolicySnapshot,
             YearPlanDetailResponse.TimeLock timeLock) {
         this(
                 id,
@@ -107,7 +105,6 @@ public record YearPlanSummaryResponse(
                 planLevel,
                 curriculumSourcePlanId,
                 sourceMode,
-                durationPolicySnapshot,
                 timeLock,
                 false);
     }
@@ -163,7 +160,6 @@ public record YearPlanSummaryResponse(
                 com.carenest.utils.enums.EduPlanLevel.TEAM,
                 null,
                 "LEGACY",
-                "{\"mode\":\"LEGACY_UNBOUNDED\"}",
                 null);
     }
 }

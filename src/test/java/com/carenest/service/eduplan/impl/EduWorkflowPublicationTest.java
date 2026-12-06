@@ -75,8 +75,7 @@ class EduWorkflowPublicationTest {
                 goalRepository,
                 goalContentRepository,
                 mock(EduContentThemeTickRepository.class),
-                templateRepository,
-                new tools.jackson.databind.ObjectMapper());
+                templateRepository);
     }
 
     private com.carenest.entity.eduplan.EduPlanBranchTemplate branch(long themeId, String start, String end) {
@@ -128,16 +127,16 @@ class EduWorkflowPublicationTest {
                 .hasFieldOrPropertyWithValue("apiCode", ApiCode.EDUCATION_CALENDAR_INVALID);
     }
 
-    /** Kế hoạch năm cần tối thiểu 9 chủ đề; chủ đề phụ 1 tuần nối tiếp sau chủ đề chính. */
+    /** Kế hoạch năm cần tối thiểu 9 chủ đề; chủ đề phụ 2 tuần (EDU-56) nối tiếp sau chủ đề chính. */
     private static List<EduTheme> withMinimumThemes(EduTheme first) {
         var themes = new java.util.ArrayList<EduTheme>(List.of(first));
         for (int i = 1; i < 9; i++) {
             EduTheme extra = mock(EduTheme.class);
-            LocalDate monday = LocalDate.of(2026, 9, 7).plusWeeks(i);
+            LocalDate monday = LocalDate.of(2026, 9, 7).plusWeeks(2L * i);
             given(extra.getName()).willReturn("Chủ đề " + i);
             given(extra.getAbbr()).willReturn("CD" + i);
             given(extra.getStartDate()).willReturn(monday);
-            given(extra.getEndDate()).willReturn(monday.plusDays(4));
+            given(extra.getEndDate()).willReturn(monday.plusDays(11));
             themes.add(extra);
         }
         return themes;
@@ -198,7 +197,7 @@ class EduWorkflowPublicationTest {
         given(theme.getName()).willReturn("Trường mầm non");
         given(theme.getAbbr()).willReturn("TMN");
         given(theme.getStartDate()).willReturn(LocalDate.of(2026, 9, 7)); // Monday
-        given(theme.getEndDate()).willReturn(LocalDate.of(2026, 9, 11)); // Friday
+        given(theme.getEndDate()).willReturn(LocalDate.of(2026, 9, 18)); // Friday tuần 2
         List<EduTheme> themes = withMinimumThemes(theme);
         given(themeRepository.findAllByYearPlanIdOrderBySortOrderAsc(plan.getId()))
                 .willReturn(themes);
@@ -253,7 +252,7 @@ class EduWorkflowPublicationTest {
         given(theme.getName()).willReturn("Trường mầm non");
         given(theme.getAbbr()).willReturn("TMN");
         given(theme.getStartDate()).willReturn(LocalDate.of(2026, 9, 7)); // Monday
-        given(theme.getEndDate()).willReturn(LocalDate.of(2026, 9, 11)); // Friday
+        given(theme.getEndDate()).willReturn(LocalDate.of(2026, 9, 18)); // Friday tuần 2
         List<EduTheme> themes = withMinimumThemes(theme);
         given(themeRepository.findAllByYearPlanIdOrderBySortOrderAsc(plan.getId()))
                 .willReturn(themes);
