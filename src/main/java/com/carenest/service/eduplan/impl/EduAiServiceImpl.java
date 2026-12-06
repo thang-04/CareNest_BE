@@ -32,6 +32,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -40,6 +41,7 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -177,12 +179,15 @@ public class EduAiServiceImpl implements EduAiService {
             eduConfigService.getEduConfig().weekRows().forEach(r -> slots.put(r.key(), r.label()));
             // EDU-114: nội dung là căn cứ chính; mục tiêu không có dòng nội dung thì bỏ qua
             Map<String, List<String>> lines = new LinkedHashMap<>();
+            // EDU-114 (06/12/2026): tên hoạt động đã có theo mục tiêu, để không gợi ý lặp khi bấm lại
+            Map<String, Set<String>> existing = new HashMap<>();
             StringBuilder p = new StringBuilder("Chủ đề: ")
                     .append(nz(request.themeName()))
                     .append("\nĐề xuất hoạt động giáo dục DỰA CHÍNH VÀO NỘI DUNG của từng mục tiêu:"
                             + "\n- Mỗi dòng nội dung (đánh số từ 0) phải có ít nhất một hoạt động dạy đúng nội dung đó."
                             + "\n- Được gộp nhiều dòng của CÙNG một mục tiêu vào một hoạt động khi thật hợp."
                             + "\n- Dùng mục tiêu để đối chiếu: hoạt động không giúp đạt mục tiêu thì không đề xuất."
+                            + "\n- Không đề xuất lại hoặc gần giống hoạt động ở mục \"Đã có\" của mục tiêu; chọn cách tổ chức khác."
                             + "\nChọn loại giờ trong danh sách: ");
             slots.forEach((k, v) -> p.append(k).append(" (").append(v).append("); "));
             p.append("\nMục tiêu và nội dung:\n");
@@ -195,6 +200,13 @@ public class EduAiServiceImpl implements EduAiService {
                 p.append("- id ").append(g.id()).append(": ").append(nz(g.text()));
                 for (int i = 0; i < own.size(); i++)
                     p.append("\n    [").append(i).append("] ").append(own.get(i));
+                Set<String> had = new LinkedHashSet<>();
+                for (String n : nullSafe(g.existing())) if (n != null && !n.isBlank()) had.add(n.trim());
+                if (!had.isEmpty()) {
+                    p.append("\n    Đã có: ").append(String.join("; ", had));
+                    existing.put(
+                            g.id(), had.stream().map(EduAiServiceImpl::sameName).collect(Collectors.toSet()));
+                }
                 p.append('\n');
             }
             if (lines.isEmpty()) {
@@ -217,6 +229,7 @@ public class EduAiServiceImpl implements EduAiService {
                 // EDU-113: "from" phải là mẩu vừa tìm, không thì bỏ gợi ý (chống bịa nguồn); rỗng = AI tự đề xuất
                 if (!from.isEmpty() && !refById.containsKey(from)) continue;
                 if (!lines.containsKey(goal) || !slots.containsKey(slot) || name.isBlank()) continue;
+                if (existing.getOrDefault(goal, Set.of()).contains(sameName(name))) continue;
                 Set<Integer> done = covered.computeIfAbsent(goal, k -> new HashSet<>());
                 List<Integer> mine = new ArrayList<>();
                 for (JsonNode n : a.path("lines")) {
@@ -233,6 +246,11 @@ public class EduAiServiceImpl implements EduAiService {
             log.warn("{}|ERROR|type={}", logPrefix, ex.getClass().getSimpleName());
             throw ex;
         }
+    }
+
+    /** So tên hoạt động không phân biệt hoa thường, khoảng trắng (EDU-114). */
+    static String sameName(String name) {
+        return name.trim().replaceAll("\\s+", " ").toLowerCase(Locale.ROOT);
     }
 
     @Override

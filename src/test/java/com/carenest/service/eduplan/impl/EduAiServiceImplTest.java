@@ -189,6 +189,32 @@ class EduAiServiceImplTest {
     }
 
     @Test
+    @DisplayName("EDU-114 bấm lại: gửi tên hoạt động đã có vào prompt, bỏ gợi ý trùng tên")
+    void activitiesSkipExistingNames() {
+        EduConfigResponse cfg = mock(EduConfigResponse.class);
+        when(cfg.weekRows())
+                .thenReturn(List.of(new EduConfigResponse.WeekRow("hoc", "Hoạt động học", false, false, null)));
+        when(config.getEduConfig()).thenReturn(cfg);
+        aiReturns("""
+                {"items":[{"goalId":"1","slot":"hoc","name":"  thể dục SÁNG:  tập theo hiệu lệnh ","lines":[0]},
+                {"goalId":"1","slot":"hoc","name":"Trò chơi kéo co","lines":[0]}]}""");
+        var out = service.suggestActivities(
+                user,
+                new EduAiRequest.Activities(
+                        "Trường mầm non",
+                        List.of(new EduAiRequest.Goal(
+                                "1",
+                                1,
+                                "MT1",
+                                List.of("Tập thể dục"),
+                                List.of("Thể dục sáng: Tập theo hiệu lệnh", " ")))));
+        assertThat(out).extracting(EduAiResponse.Activity::name).containsExactly("Trò chơi kéo co");
+        org.mockito.ArgumentCaptor<AiRequest> request = org.mockito.ArgumentCaptor.forClass(AiRequest.class);
+        verify(ai).complete(request.capture());
+        assertThat(request.getValue().userPrompt()).contains("Đã có: Thể dục sáng: Tập theo hiệu lệnh\n");
+    }
+
+    @Test
     void editDayReturnsOnlyKnownChangedCells() {
         EduClassDoc day = mock(EduClassDoc.class);
         when(day.getContent()).thenReturn("""

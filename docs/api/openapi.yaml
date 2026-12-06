@@ -18425,6 +18425,14 @@ components:
     Goal:
       type: object
       properties:
+        existing:
+          type: array
+          items:
+            type: string
+            maxLength: 300
+            minLength: 0
+          maxItems: 40
+          minItems: 0
         id:
           type: string
           minLength: 1
