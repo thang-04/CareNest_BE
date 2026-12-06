@@ -1835,7 +1835,7 @@ paths:
       tags:
       - reward-list-controller
     put:
-      operationId: save_1
+      operationId: save
       parameters:
       - in: path
         name: classId
