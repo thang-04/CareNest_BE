@@ -531,9 +531,7 @@ public class BehaviourTicketServiceImpl implements BehaviourTicketService {
                                     type == TicketType.MONTHLY ? period.start() : null,
                                     endMembers.contains(c.id()) ? null : cls.id()),
                             !endMembers.contains(c.id()),
-                            mayRecord
-                                    && endMembers.contains(c.id())
-                                    && !history.containsKey(c.id()),
+                            mayRecord && endMembers.contains(c.id()) && !history.containsKey(c.id()),
                             history.get(c.id()));
                 })
                 .toList();
@@ -630,8 +628,9 @@ public class BehaviourTicketServiceImpl implements BehaviourTicketService {
                     .collect(Collectors.groupingBy(DailyObservation::getChildId));
             LocalDate ticketFrom = month != null ? weekMondayFrom(month) : from;
             LocalDate ticketTo = month != null ? weekMondayTo(month) : to;
-            weeklyTickets = ticketRepository.findByChildIdInAndPeriodStartBetween(childIds, ticketFrom, ticketTo).stream()
-                    .collect(Collectors.groupingBy(BehaviourTicket::getChildId));
+            weeklyTickets =
+                    ticketRepository.findByChildIdInAndPeriodStartBetween(childIds, ticketFrom, ticketTo).stream()
+                            .collect(Collectors.groupingBy(BehaviourTicket::getChildId));
         }
 
         boolean covers(LocalDate from, LocalDate to, LocalDate month) {
@@ -667,10 +666,10 @@ public class BehaviourTicketServiceImpl implements BehaviourTicketService {
                             ? lookup.observations.getOrDefault(childId, List.of())
                             : observationRepository.findByChildIdInAndDateBetween(List.of(childId), from, to))
                     .stream()
-                    .filter(o -> classroomIds.contains(o.getClassroomId())
-                            && Boolean.TRUE.equals(o.getFlag())
-                            && presentDays.contains(o.getClassroomId() + "|" + o.getDate()))
-                    .forEach(o -> flags.merge(o.getClassroomId(), 1, Integer::sum));
+                            .filter(o -> classroomIds.contains(o.getClassroomId())
+                                    && Boolean.TRUE.equals(o.getFlag())
+                                    && presentDays.contains(o.getClassroomId() + "|" + o.getDate()))
+                            .forEach(o -> flags.merge(o.getClassroomId(), 1, Integer::sum));
         }
         LocalDate ticketFrom = month != null ? weekMondayFrom(month) : from;
         LocalDate ticketTo = month != null ? weekMondayTo(month) : to;
@@ -678,17 +677,17 @@ public class BehaviourTicketServiceImpl implements BehaviourTicketService {
                         ? lookup.weeklyTickets.getOrDefault(childId, List.of())
                         : ticketRepository.findByChildIdInAndPeriodStartBetween(List.of(childId), ticketFrom, ticketTo))
                 .stream()
-                .filter(t -> t.getType() == TicketType.WEEKLY)
-                .filter(t -> month == null || inMonth(t, month))
-                .filter(t -> historyClassId == null || historyClassId.equals(t.getClassroomId()))
-                .forEach(t -> {
-                    classroomIds.add(t.getClassroomId());
-                    weeklyTickets.merge(t.getClassroomId(), 1, Integer::sum);
-                    if (t.getIssuedBy() != null) {
-                        issuers.computeIfAbsent(t.getClassroomId(), id -> new LinkedHashSet<>())
-                                .add(t.getIssuedBy());
-                    }
-                });
+                        .filter(t -> t.getType() == TicketType.WEEKLY)
+                        .filter(t -> month == null || inMonth(t, month))
+                        .filter(t -> historyClassId == null || historyClassId.equals(t.getClassroomId()))
+                        .forEach(t -> {
+                            classroomIds.add(t.getClassroomId());
+                            weeklyTickets.merge(t.getClassroomId(), 1, Integer::sum);
+                            if (t.getIssuedBy() != null) {
+                                issuers.computeIfAbsent(t.getClassroomId(), id -> new LinkedHashSet<>())
+                                        .add(t.getIssuedBy());
+                            }
+                        });
         Set<Long> unknown = issuers.values().stream()
                 .flatMap(Set::stream)
                 .filter(id -> !lookup.userNames.containsKey(id))
