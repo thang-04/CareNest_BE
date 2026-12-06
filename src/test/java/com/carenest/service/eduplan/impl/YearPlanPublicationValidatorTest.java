@@ -136,6 +136,45 @@ class YearPlanPublicationValidatorTest {
     }
 
     @Test
+    void teamPlanRequiresEveryGoalToHaveATickedContent() {
+        // EDU-69 (Tiền 06/12/2026): MT 1 có một nội dung tích, một nội dung chưa tích ⇒ đạt; MT 2 chỉ có nội dung trống
+        // được tích ⇒ chặn
+        var goal1 = mock(EduGoalRow.class);
+        when(goal1.getId()).thenReturn(1L);
+        when(goal1.getKind()).thenReturn(EduGoalRowKind.GOAL);
+        var goal2 = mock(EduGoalRow.class);
+        when(goal2.getId()).thenReturn(2L);
+        when(goal2.getKind()).thenReturn(EduGoalRowKind.GOAL);
+        when(goal2.getText()).thenReturn("Trẻ biết hát");
+        var ticked = content(11L, 1L, "Bật xa");
+        var unticked = content(12L, 1L, "Chạy");
+        var blankTicked = content(21L, 2L, " ");
+
+        assertThatThrownBy(() -> YearPlanPublicationValidator.requireTickedContentForGoals(
+                        List.of(goal1, goal2),
+                        List.of(ticked, unticked, blankTicked),
+                        List.of(EduContentThemeTick.of(11L, 101L), EduContentThemeTick.of(21L, 101L))))
+                .isInstanceOfSatisfying(
+                        GlobalException.class,
+                        error -> assertThat(error.getFieldErrors())
+                                .singleElement()
+                                .satisfies(field -> {
+                                    assertThat(field.field()).isEqualTo("goal.2");
+                                    assertThat(field.message()).contains("Trẻ biết hát");
+                                }));
+        YearPlanPublicationValidator.requireTickedContentForGoals(
+                List.of(goal1), List.of(ticked, unticked), List.of(EduContentThemeTick.of(11L, 101L)));
+    }
+
+    private static EduGoalContent content(Long id, Long goalId, String text) {
+        var content = mock(EduGoalContent.class);
+        when(content.getId()).thenReturn(id);
+        when(content.getGoalRowId()).thenReturn(goalId);
+        when(content.getText()).thenReturn(text);
+        return content;
+    }
+
+    @Test
     void submissionChecksSavedDurationLimitAndRejectsUnknownSnapshot() {
         var themes = mock(EduThemeRepository.class);
         var breaks = mock(EduBreakRepository.class);

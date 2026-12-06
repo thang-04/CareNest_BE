@@ -162,7 +162,9 @@ public class YearPlanPublicationValidator {
             requireGoalsForExpectedResults(rows);
         } else if (plan.getPlanLevel() == EduPlanLevel.TEAM && !themes.isEmpty()) {
             List<Long> themeIds = themes.stream().map(EduTheme::getId).toList();
-            requireContentsForThemes(themes, contents, tickRepository.findAllByThemeIdIn(themeIds));
+            List<EduContentThemeTick> ticks = tickRepository.findAllByThemeIdIn(themeIds);
+            requireTickedContentForGoals(rows, contents, ticks);
+            requireContentsForThemes(themes, contents, ticks);
         }
     }
 
@@ -185,6 +187,29 @@ public class YearPlanPublicationValidator {
                             List.of(new FieldErrorResponse(
                                     "group." + group.getId(),
                                     "Nhóm kết quả mong đợi \"" + group.getText() + "\" cần ít nhất một mục tiêu.")));
+                });
+    }
+
+    /** EDU-69 (Tiền 06/12/2026): không cần tích hết nội dung, nhưng mỗi mục tiêu cần ít nhất một nội dung có chữ được tích. */
+    static void requireTickedContentForGoals(
+            List<EduGoalRow> rows, List<EduGoalContent> contents, List<EduContentThemeTick> ticks) {
+        Set<Long> tickedContentIds =
+                ticks.stream().map(EduContentThemeTick::getContentId).collect(Collectors.toSet());
+        Set<Long> allocatedGoals = contents.stream()
+                .filter(content -> content.getText() != null
+                        && !content.getText().isBlank()
+                        && tickedContentIds.contains(content.getId()))
+                .map(EduGoalContent::getGoalRowId)
+                .collect(Collectors.toSet());
+        rows.stream()
+                .filter(row -> row.getKind() == EduGoalRowKind.GOAL && !allocatedGoals.contains(row.getId()))
+                .findFirst()
+                .ifPresent(goal -> {
+                    throw GlobalException.withFieldErrors(
+                            ApiCode.INVALID_REQUEST_DATA,
+                            List.of(new FieldErrorResponse(
+                                    "goal." + goal.getId(),
+                                    "Mục tiêu \"" + goal.getText() + "\" cần chọn nội dung vào ít nhất một chủ đề.")));
                 });
     }
 
