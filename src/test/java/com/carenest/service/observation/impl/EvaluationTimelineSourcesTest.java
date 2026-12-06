@@ -62,7 +62,7 @@ class EvaluationTimelineSourcesTest {
                 .thenReturn(Map.of(oldDay, lesson(oldDay, 1001L, "Original goal")));
         when(lessons.findApprovedDayLessons(2L, oldDay, newDay))
                 .thenReturn(Map.of(
-                        oldDay, lesson(oldDay, 2001L, "Different new-class goal"),
+                        oldDay, lesson(oldDay, 2001L, "Different new-class goal", "tc1.1"),
                         newDay, lesson(newDay, 2001L, "New goal", "tc1.1")));
         when(lessons.findGoalLineages(anyCollection())).thenReturn(Map.of(1001L, 1001L, 2001L, 2001L));
         var sources = new EvaluationSources(
