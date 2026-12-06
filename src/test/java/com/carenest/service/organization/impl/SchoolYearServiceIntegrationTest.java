@@ -411,11 +411,11 @@ class SchoolYearServiceIntegrationTest {
         long classroom = insertId("INSERT INTO classrooms (campus_id, school_year_id, name, age_group_id) VALUES ("
                 + campus + ", " + year + ", 'Lớp SP', " + ageGroup + ") RETURNING id");
         long plan = insertId(
-                "INSERT INTO edu_plans (plan_level, legacy_team_without_source, code, school_year_id, age_group_id, title,"
-                        + " status, owner_id, version_no) VALUES ('TEAM', true, 'KH-SP', " + year + ", " + ageGroup
+                "INSERT INTO edu_team_plans (legacy_team_without_source, code, school_year_id, age_group_id, title,"
+                        + " status, owner_id, version_no) VALUES (true, 'KH-SP', " + year + ", " + ageGroup
                         + ", 'KH', 'APPROVED', " + principal.userId() + ", 1) RETURNING id");
         jdbc.update(
-                "INSERT INTO edu_themes (plan_id, sort_order, name, start_date, end_date)"
+                "INSERT INTO edu_themes (team_plan_id, sort_order, name, start_date, end_date)"
                         + " VALUES (?, 1, 'Tết', '2028-01-17', '2028-01-28')",
                 plan);
         long doc = insertId("INSERT INTO edu_class_docs (doc_key, kind, classroom_id, team_plan_id,"

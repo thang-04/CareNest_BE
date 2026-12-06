@@ -2,26 +2,16 @@ package com.carenest.entity.eduplan;
 
 import com.carenest.utils.enums.EduPlanLevel;
 import com.carenest.utils.enums.EduPlanStatus;
-import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
-import jakarta.persistence.DiscriminatorColumn;
-import jakarta.persistence.ElementCollection;
-import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
-import jakarta.persistence.Inheritance;
-import jakarta.persistence.InheritanceType;
-import jakarta.persistence.JoinColumn;
-import jakarta.persistence.OrderColumn;
+import jakarta.persistence.MappedSuperclass;
 import jakarta.persistence.SequenceGenerator;
-import jakarta.persistence.Table;
 import jakarta.persistence.Transient;
 import java.time.Instant;
-import java.util.ArrayList;
-import java.util.List;
 import java.util.UUID;
 import lombok.AccessLevel;
 import lombok.Getter;
@@ -29,17 +19,10 @@ import lombok.NoArgsConstructor;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
-import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.ObjectMapper;
-import tools.jackson.databind.node.ArrayNode;
-import tools.jackson.databind.node.ObjectNode;
 
 /** Kế hoạch giáo dục năm học của 1 nhóm tuổi (EDU-01); trạng thái chỉ đổi qua các method nghiệp vụ dưới đây. */
 @Getter
-@Entity
-@Table(name = "edu_plans")
-@Inheritance(strategy = InheritanceType.SINGLE_TABLE)
-@DiscriminatorColumn(name = "plan_level", length = 20)
+@MappedSuperclass
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public abstract class EduPlan {
 
@@ -129,26 +112,16 @@ public abstract class EduPlan {
     @Column(name = "review_round", nullable = false)
     protected int reviewRound = 0;
 
-    // Lượt duyệt lưu bảng edu_plan_approvals; service vẫn đọc/ghi dạng JSON qua getApprovals/setApprovals
-    @lombok.Getter(AccessLevel.NONE)
-    @ElementCollection
-    @CollectionTable(name = "edu_plan_approvals", joinColumns = @JoinColumn(name = "plan_id"))
-    @OrderColumn(name = "sort_order")
-    protected List<EduPlanApproval> approvalRows = new ArrayList<>();
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(nullable = false, columnDefinition = "jsonb")
+    protected String approvals = "[]";
 
     @Column(name = "applied_policy_revision")
     protected Long appliedPolicyRevision;
 
-    // Bản chụp vai trò soạn/duyệt lúc hoàn tất (thay cột completion_policy JSON)
-    @lombok.Getter(AccessLevel.NONE)
-    @JdbcTypeCode(SqlTypes.ARRAY)
-    @Column(name = "creator_roles", columnDefinition = "varchar(30)[]")
-    protected String[] creatorRoles;
-
-    @lombok.Getter(AccessLevel.NONE)
-    @JdbcTypeCode(SqlTypes.ARRAY)
-    @Column(name = "reviewer_roles", columnDefinition = "varchar(30)[]")
-    protected String[] reviewerRoles;
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "completion_policy", columnDefinition = "jsonb")
+    protected String completionPolicy;
 
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "print_snapshot", columnDefinition = "jsonb")
@@ -178,70 +151,6 @@ public abstract class EduPlan {
     protected Instant updatedAt;
 
     public abstract EduPlanLevel getPlanLevel();
-
-    private static final ObjectMapper JSON = new ObjectMapper();
-
-    /** JSON mảng lượt duyệt {userId, name, roleKey, at, note, round} như dạng cũ của cột approvals. */
-    public String getApprovals() {
-        ArrayNode out = JSON.createArrayNode();
-        for (EduPlanApproval a : approvalRows) {
-            ObjectNode n = out.addObject();
-            n.put("userId", a.getUserId());
-            n.put("name", a.getApproverName());
-            n.put("roleKey", a.getRoleKey());
-            n.put("at", a.getApprovedAt() == null ? null : a.getApprovedAt().toString());
-            n.put("note", a.getNote());
-            n.put("round", a.getRound());
-        }
-        return JSON.writeValueAsString(out);
-    }
-
-    protected void setApprovals(String json) {
-        approvalRows.clear();
-        if (json == null || json.isBlank()) return;
-        for (JsonNode n : JSON.readTree(json)) {
-            String at = textOrNull(n.get("at"));
-            approvalRows.add(new EduPlanApproval(
-                    n.hasNonNull("userId") ? n.get("userId").asLong() : null,
-                    textOrNull(n.get("name")),
-                    textOrNull(n.get("roleKey")),
-                    n.path("round").asInt(0),
-                    textOrNull(n.get("note")),
-                    at == null ? null : Instant.parse(at)));
-        }
-    }
-
-    /** JSON {creators, reviewers} như dạng cũ của cột completion_policy; null khi chưa chụp. */
-    public String getCompletionPolicy() {
-        if (creatorRoles == null && reviewerRoles == null) return null;
-        ObjectNode n = JSON.createObjectNode();
-        ArrayNode creators = n.putArray("creators");
-        if (creatorRoles != null) for (String r : creatorRoles) creators.add(r);
-        ArrayNode reviewers = n.putArray("reviewers");
-        if (reviewerRoles != null) for (String r : reviewerRoles) reviewers.add(r);
-        return JSON.writeValueAsString(n);
-    }
-
-    protected void setCompletionPolicy(String json) {
-        if (json == null || json.isBlank() || "null".equals(json.trim())) {
-            creatorRoles = null;
-            reviewerRoles = null;
-            return;
-        }
-        JsonNode n = JSON.readTree(json);
-        creatorRoles = roles(n.path("creators"));
-        reviewerRoles = roles(n.path("reviewers"));
-    }
-
-    private static String[] roles(JsonNode arr) {
-        List<String> out = new ArrayList<>();
-        for (JsonNode r : arr) out.add(r.asText());
-        return out.toArray(String[]::new);
-    }
-
-    private static String textOrNull(JsonNode n) {
-        return n == null || n.isNull() ? null : n.asText();
-    }
 
     public static EduPlan createDraft(
             String code,
@@ -276,7 +185,7 @@ public abstract class EduPlan {
         plan.ownerTitle = ownerTitle;
         plan.status = EduPlanStatus.DRAFT;
         plan.reviewRound = 0;
-        plan.setApprovals("[]");
+        plan.approvals = "[]";
         plan.authorTrackingSince = now;
         plan.authorCoverage = "COMPLETE";
         plan.updatedAt = now;
@@ -343,13 +252,13 @@ public abstract class EduPlan {
         this.sentBy = userId;
         this.sentAt = now;
         this.reviewRound++;
-        setApprovals("[]");
+        this.approvals = "[]";
         this.updatedAt = now;
     }
 
     public void advanceReview(String approvals, Instant now) {
         this.status = EduPlanStatus.REVIEW;
-        setApprovals(approvals);
+        this.approvals = approvals != null ? approvals : "[]";
         this.updatedAt = now;
     }
 
@@ -366,9 +275,9 @@ public abstract class EduPlan {
         this.publishedBy = publisherId;
         this.completedAt = now;
         this.completionMode = "HUMAN_APPROVAL";
-        setApprovals(approvals);
+        this.approvals = approvals != null ? approvals : "[]";
         this.appliedPolicyRevision = policyRevision;
-        setCompletionPolicy(completionPolicy);
+        this.completionPolicy = completionPolicy;
         this.printSnapshot = printSnapshot;
         this.issuedBy = legacyIssuedBy;
         this.issuedAt = legacyIssuedAt;
@@ -418,9 +327,9 @@ public abstract class EduPlan {
             Instant now) {
         this.status = status;
         this.reviewRound = reviewRound;
-        setApprovals(approvals);
+        this.approvals = approvals != null ? approvals : "[]";
         this.appliedPolicyRevision = appliedPolicyRevision;
-        setCompletionPolicy(completionPolicy);
+        this.completionPolicy = completionPolicy;
         this.printSnapshot = printSnapshot;
         this.publishedBy = publishedBy;
         this.completionMode = completionMode;

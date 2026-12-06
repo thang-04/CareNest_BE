@@ -1,6 +1,5 @@
--- Mẫu mặc định kế hoạch giáo dục: chỉ điền khi còn trống (thay bảng edu_plan_defaults, V235)
-UPDATE edu_settings SET
-    config_reset = COALESCE(config_reset, '{
+INSERT INTO edu_plan_defaults (key, value) VALUES
+('config_reset', '{
   "domainLabels": {
     "Phát triển thẩm mỹ": "Phát triển thẩm mỹ (Nghệ thuật)"
   },
@@ -110,7 +109,7 @@ UPDATE edu_settings SET
     }
   ]
 }'::jsonb),
-    day_template = COALESCE(day_template, '{
+('day_template', '{
   "DAY_SECTIONS": [
     {
       "key": "hoc",
@@ -172,4 +171,4 @@ UPDATE edu_settings SET
     "Chơi theo ý thích"
   ]
 }'::jsonb)
-WHERE id = 1;
+ON CONFLICT (key) DO NOTHING;

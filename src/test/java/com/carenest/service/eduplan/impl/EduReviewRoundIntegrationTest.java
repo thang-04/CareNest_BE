@@ -225,7 +225,7 @@ class EduReviewRoundIntegrationTest {
     /** Ban hành kế hoạch năm tự tạo bản nháp tổ cho nhóm tuổi; test dùng bản đó thay vì tạo mới. */
     private Long autoTeamPlanId() {
         Long teamId = jdbc.queryForObject(
-                "SELECT id FROM edu_plans WHERE school_year_id = ? AND age_group_id = ? ORDER BY version_no LIMIT 1",
+                "SELECT id FROM edu_team_plans WHERE school_year_id = ? AND age_group_id = ? ORDER BY version_no LIMIT 1",
                 Long.class,
                 schoolYear,
                 ageGroup3);
@@ -233,7 +233,7 @@ class EduReviewRoundIntegrationTest {
         jdbc.update(
                 "INSERT INTO edu_content_theme_ticks (content_id, theme_id) "
                         + "SELECT c.id, t.id FROM edu_themes t CROSS JOIN edu_goal_contents c "
-                        + "WHERE t.plan_id = ? AND c.goal_id IN (SELECT id FROM edu_plan_goals WHERE plan_id = ?) "
+                        + "WHERE t.team_plan_id = ? AND c.goal_id IN (SELECT id FROM edu_plan_goals WHERE team_plan_id = ?) "
                         + "ON CONFLICT DO NOTHING",
                 teamId,
                 teamId);
@@ -335,7 +335,7 @@ class EduReviewRoundIntegrationTest {
         var retried = yearPlanService.returnYearPlan(vicePrincipal, submitted.id(), "Sửa", request);
         assertThat(retried.revision()).isEqualTo(returned.revision());
         assertThat(jdbc.queryForObject(
-                        "SELECT count(*) FROM edu_plan_events WHERE plan_id=? AND action='RETURN'",
+                        "SELECT count(*) FROM edu_plan_events WHERE team_plan_id=? AND action='RETURN'",
                         Long.class,
                         submitted.id()))
                 .isEqualTo(1);
@@ -364,7 +364,7 @@ class EduReviewRoundIntegrationTest {
         insertAssignment(author.userId(), "TEACHER", null, null, classroom);
         // Bản tổ tự tạo giao cho tổ trưởng; giao lại cho giáo viên để tổ trưởng vẫn là người duyệt
         Long teamId = autoTeamPlanId();
-        jdbc.update("UPDATE edu_plans SET owner_id=? WHERE id=?", author.userId(), teamId);
+        jdbc.update("UPDATE edu_team_plans SET owner_id=? WHERE id=?", author.userId(), teamId);
         var created = yearPlanService.getYearPlan(author, teamId);
         var submitted = yearPlanService.submitYearPlan(
                 author,
@@ -680,7 +680,7 @@ class EduReviewRoundIntegrationTest {
         assertThat(reloaded.getPublishedBy()).isEqualTo(vicePrincipal.userId());
         assertThat(reloaded.getContentRevision()).isGreaterThan(approvedByVp.revision());
         assertThat(jdbc.queryForObject(
-                        "SELECT actor_id FROM edu_plan_events WHERE plan_id=? AND action='COMPLETED_BY_POLICY'",
+                        "SELECT actor_id FROM edu_plan_events WHERE team_plan_id=? AND action='COMPLETED_BY_POLICY'",
                         Long.class,
                         submitted.id()))
                 .isEqualTo(principal.userId());

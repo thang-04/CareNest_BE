@@ -4,6 +4,7 @@ import com.carenest.entity.eduplan.*;
 import com.carenest.utils.enums.EduPlanLevel;
 import com.carenest.utils.enums.EduPlanStatus;
 import java.util.*;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.*;
 import org.springframework.stereotype.Repository;
@@ -13,21 +14,24 @@ import org.springframework.stereotype.Repository;
 public class EduPlanRepository {
     private final EduYearPlanRepository years;
     private final EduTeamPlanRepository teams;
-    private final EduAnyPlanRepository all;
 
     private EduHeaderRepository<? extends EduPlan> forLevel(EduPlanLevel level) {
         return level == EduPlanLevel.SCHOOL_YEAR ? years : teams;
     }
 
-    private static List<EduPlan> active(Collection<EduPlan> plans) {
-        return plans.stream()
+    private List<EduPlan> merge(Collection<? extends EduPlan> a, Collection<? extends EduPlan> b) {
+        return Stream.concat(a.stream(), b.stream())
                 .filter(p -> !p.isDisabled())
                 .sorted(Comparator.comparing(EduPlan::getId))
+                .map(p -> (EduPlan) p)
                 .toList();
     }
 
     public Optional<EduPlan> findById(Long id) {
-        return all.findById(id).filter(p -> !p.isDisabled());
+        return years.findById(id)
+                .filter(p -> !p.isDisabled())
+                .map(p -> (EduPlan) p)
+                .or(() -> teams.findById(id).filter(p -> !p.isDisabled()).map(p -> (EduPlan) p));
     }
 
     public boolean existsById(Long id) {
@@ -35,15 +39,15 @@ public class EduPlanRepository {
     }
 
     public List<EduPlan> findAll() {
-        return active(all.findAll());
+        return merge(years.findAll(), teams.findAll());
     }
 
     public List<EduPlan> findAllById(Iterable<Long> ids) {
-        return active(all.findAllById(ids));
+        return merge(years.findAllById(ids), teams.findAllById(ids));
     }
 
     public List<EduPlan> findAllBySchoolYearIdIn(Collection<Long> ids) {
-        return active(all.findAllBySchoolYearIdIn(ids));
+        return merge(years.findAllBySchoolYearIdIn(ids), teams.findAllBySchoolYearIdIn(ids));
     }
 
     public boolean existsByPlanLevelAndSchoolYearIdAndAgeGroupId(EduPlanLevel level, Long year, Long age) {
@@ -67,40 +71,55 @@ public class EduPlanRepository {
     }
 
     public Optional<EduPlan> findByOwnerIdAndCreatedRequestId(Long owner, UUID request) {
-        return all.findByOwnerIdAndCreatedRequestId(owner, request)
-                .filter(p -> p.getPlanLevel() == EduPlanLevel.SCHOOL_YEAR || !p.isDisabled());
+        return years.findByOwnerIdAndCreatedRequestId(owner, request)
+                .map(p -> (EduPlan) p)
+                .or(() -> teams.findByOwnerIdAndCreatedRequestId(owner, request)
+                        .filter(p -> !p.isDisabled())
+                        .map(p -> (EduPlan) p));
     }
 
     public boolean existsByCode(String code) {
-        return all.existsByCode(code);
+        return years.existsByCode(code) || teams.existsByCode(code);
     }
 
     public Optional<EduPlan> findForUpdateById(Long id) {
-        return all.findForUpdateById(id).filter(p -> !p.isDisabled());
+        return years.findForUpdateById(id)
+                .filter(p -> !p.isDisabled())
+                .map(p -> (EduPlan) p)
+                .or(() ->
+                        teams.findForUpdateById(id).filter(p -> !p.isDisabled()).map(p -> (EduPlan) p));
     }
 
     public List<EduPlan> findAllByIdInForUpdateOrderByIdAsc(Collection<Long> ids) {
-        return active(all.findAllByIdInForUpdateOrderByIdAsc(ids));
+        List<EduPlan> result = new ArrayList<>();
+        ids.stream().sorted().forEach(id -> findForUpdateById(id).ifPresent(result::add));
+        return result;
     }
 
     public List<EduPlan> findAllByStatusInForUpdateOrderByIdAsc(Collection<EduPlanStatus> statuses) {
-        return active(all.findAllByStatusInForUpdateOrderByIdAsc(statuses));
+        return merge(
+                years.findAllByStatusInForUpdateOrderByIdAsc(statuses),
+                teams.findAllByStatusInForUpdateOrderByIdAsc(statuses));
     }
 
     public EduPlan save(EduPlan p) {
-        return all.save(p);
+        return p instanceof EduYearPlan y ? years.save(y) : teams.save((EduTeamPlan) p);
     }
 
     public EduPlan saveAndFlush(EduPlan p) {
-        return all.saveAndFlush(p);
+        EduPlan result = save(p);
+        flush();
+        return result;
     }
 
     public void flush() {
-        all.flush();
+        years.flush();
+        teams.flush();
     }
 
     public void delete(EduPlan p) {
-        all.delete(p);
+        if (p instanceof EduYearPlan y) years.delete(y);
+        else teams.delete((EduTeamPlan) p);
     }
 
     public Page<EduPlan> search(

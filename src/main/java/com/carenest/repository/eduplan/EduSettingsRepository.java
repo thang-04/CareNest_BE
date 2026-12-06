@@ -9,10 +9,7 @@ import org.springframework.data.jpa.repository.Query;
 
 public interface EduSettingsRepository extends JpaRepository<EduSettings, Short> {
 
-    @Query(
-            value = "SELECT CAST(jsonb_strip_nulls(jsonb_build_object('config_reset', config_reset,"
-                    + " 'day_template', day_template)) AS text) FROM edu_settings WHERE id = 1",
-            nativeQuery = true)
+    @Query(value = "SELECT CAST(jsonb_object_agg(key, value) AS text) FROM edu_plan_defaults", nativeQuery = true)
     String readPlanDefaults();
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)

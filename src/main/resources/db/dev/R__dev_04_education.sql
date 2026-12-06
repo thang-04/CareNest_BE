@@ -274,16 +274,19 @@ JOIN (VALUES
     (2, true,  timestamptz '2026-08-27 08:30+07', timestamptz '2026-08-28 15:00+07', NULL::timestamptz, 'NT')
 ) v(version_no, review, created_at, sent_at, approved_at, only_ag) ON v.only_ag IS NULL OR v.only_ag = a.initials;
 
-INSERT INTO edu_plans (plan_level, code, school_year_id, age_group_id, title, description, status, owner_id, owner_title,
+INSERT INTO edu_year_plans (code, school_year_id, age_group_id, title, description, status, owner_id, owner_title,
     sent_by, sent_at, issued_by, issued_at, created_at, updated_at, content_revision, version_no, source_plan_id,
-    review_round, applied_policy_revision, creator_roles, reviewer_roles, print_snapshot, published_by,
+    review_round, approvals, applied_policy_revision, completion_policy, print_snapshot, published_by,
     completion_mode, completed_at, author_tracking_since, author_coverage)
-SELECT 'SCHOOL_YEAR', y.code, c.sy_id, y.ag_id, y.title, y.description, 'APPROVED', c.vpb_id, 'Phó hiệu trưởng',
+SELECT y.code, c.sy_id, y.ag_id, y.title, y.description, 'APPROVED', c.vpb_id, 'Phó hiệu trưởng',
        c.vpb_id, y.sent_at, NULL, NULL, y.created_at, y.approved_at, 6, y.version_no,
-       (SELECT p.id FROM edu_plans p WHERE p.plan_level = 'SCHOOL_YEAR' AND p.school_year_id = c.sy_id AND p.age_group_id = y.ag_id
+       (SELECT p.id FROM edu_year_plans p WHERE p.school_year_id = c.sy_id AND p.age_group_id = y.ag_id
           AND p.version_no = y.version_no - 1 AND NOT p.disabled),
        1,
-       c.wf_rev, ARRAY['VICE_PRINCIPAL']::varchar[], ARRAY['PRINCIPAL']::varchar[],
+       jsonb_build_array(jsonb_build_object('userId', c.hp_id, 'name', c.hp_name, 'roleKey', 'PRINCIPAL',
+           'at', to_char(y.approved_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'), 'note', 'Đồng ý ban hành.', 'round', 1)),
+       c.wf_rev,
+       jsonb_build_object('creators', jsonb_build_array('VICE_PRINCIPAL'), 'reviewers', jsonb_build_array('PRINCIPAL')),
        jsonb_build_object('schemaVersion', 1,
            'capturedAt', to_char(y.approved_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'),
            'origin', 'PUBLICATION', 'documentType', 'schoolYear', 'policyRevision', c.wf_rev,
@@ -292,24 +295,27 @@ SELECT 'SCHOOL_YEAR', y.code, c.sy_id, y.ag_id, y.title, y.description, 'APPROVE
                jsonb_build_object('roleKey', 'PRINCIPAL', 'label', 'Hiệu trưởng', 'names', jsonb_build_array(c.hp_name)))),
        c.hp_id, 'HUMAN_APPROVAL', y.approved_at, y.created_at, 'COMPLETE'
 FROM _e_yp y CROSS JOIN _e_ctx c
-WHERE y.version_no = 1 AND NOT EXISTS (SELECT 1 FROM edu_plans p
-                  WHERE p.plan_level = 'SCHOOL_YEAR' AND p.school_year_id = c.sy_id AND p.age_group_id = y.ag_id AND p.version_no = y.version_no AND NOT p.disabled)
+WHERE y.version_no = 1 AND NOT EXISTS (SELECT 1 FROM edu_year_plans p
+                  WHERE p.school_year_id = c.sy_id AND p.age_group_id = y.ag_id AND p.version_no = y.version_no AND NOT p.disabled)
 ORDER BY y.version_no, y.ag_id;
 
 -- Phiên bản 2 cần id bản 1 (source_plan_id) nên chèn sau; bản chờ duyệt chưa có người duyệt, ô ký, policy hoàn tất
-INSERT INTO edu_plans (plan_level, code, school_year_id, age_group_id, title, description, status, owner_id, owner_title,
+INSERT INTO edu_year_plans (code, school_year_id, age_group_id, title, description, status, owner_id, owner_title,
     sent_by, sent_at, issued_by, issued_at, created_at, updated_at, content_revision, version_no, source_plan_id,
-    review_round, applied_policy_revision, creator_roles, reviewer_roles, print_snapshot, published_by,
+    review_round, approvals, applied_policy_revision, completion_policy, print_snapshot, published_by,
     completion_mode, completed_at, author_tracking_since, author_coverage)
-SELECT 'SCHOOL_YEAR', y.code, c.sy_id, y.ag_id, y.title, y.description, CASE WHEN y.review THEN 'REVIEW' ELSE 'APPROVED' END,
+SELECT y.code, c.sy_id, y.ag_id, y.title, y.description, CASE WHEN y.review THEN 'REVIEW' ELSE 'APPROVED' END,
        c.vpb_id, 'Phó hiệu trưởng', c.vpb_id, y.sent_at, NULL, NULL, y.created_at, COALESCE(y.approved_at, y.sent_at),
        CASE WHEN y.review THEN 4 ELSE 6 END, y.version_no,
-       (SELECT p.id FROM edu_plans p WHERE p.plan_level = 'SCHOOL_YEAR' AND p.school_year_id = c.sy_id AND p.age_group_id = y.ag_id
+       (SELECT p.id FROM edu_year_plans p WHERE p.school_year_id = c.sy_id AND p.age_group_id = y.ag_id
           AND p.version_no = y.version_no - 1 AND NOT p.disabled),
        1,
+       CASE WHEN y.review THEN '[]'::jsonb ELSE
+       jsonb_build_array(jsonb_build_object('userId', c.hp_id, 'name', c.hp_name, 'roleKey', 'PRINCIPAL',
+           'at', to_char(y.approved_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'), 'note', 'Đồng ý ban hành.', 'round', 1)) END,
        c.wf_rev,
-       CASE WHEN NOT y.review THEN ARRAY['VICE_PRINCIPAL']::varchar[] END,
-       CASE WHEN NOT y.review THEN ARRAY['PRINCIPAL']::varchar[] END,
+       CASE WHEN NOT y.review THEN
+       jsonb_build_object('creators', jsonb_build_array('VICE_PRINCIPAL'), 'reviewers', jsonb_build_array('PRINCIPAL')) END,
        CASE WHEN NOT y.review THEN
        jsonb_build_object('schemaVersion', 1,
            'capturedAt', to_char(y.approved_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'),
@@ -320,30 +326,25 @@ SELECT 'SCHOOL_YEAR', y.code, c.sy_id, y.ag_id, y.title, y.description, CASE WHE
        CASE WHEN NOT y.review THEN c.hp_id END, CASE WHEN NOT y.review THEN 'HUMAN_APPROVAL' END, y.approved_at,
        y.created_at, 'COMPLETE'
 FROM _e_yp y CROSS JOIN _e_ctx c
-WHERE y.version_no = 2 AND NOT EXISTS (SELECT 1 FROM edu_plans p
-                  WHERE p.plan_level = 'SCHOOL_YEAR' AND p.school_year_id = c.sy_id AND p.age_group_id = y.ag_id AND p.version_no = y.version_no AND NOT p.disabled)
+WHERE y.version_no = 2 AND NOT EXISTS (SELECT 1 FROM edu_year_plans p
+                  WHERE p.school_year_id = c.sy_id AND p.age_group_id = y.ag_id AND p.version_no = y.version_no AND NOT p.disabled)
   -- mỗi chuỗi chỉ một bản Nháp/Chờ duyệt (uq_edu_year_plan_open)
-  AND (NOT y.review OR NOT EXISTS (SELECT 1 FROM edu_plans p WHERE p.plan_level = 'SCHOOL_YEAR' AND p.school_year_id = c.sy_id AND p.age_group_id = y.ag_id
+  AND (NOT y.review OR NOT EXISTS (SELECT 1 FROM edu_year_plans p WHERE p.school_year_id = c.sy_id AND p.age_group_id = y.ag_id
                                    AND p.status <> 'APPROVED' AND NOT p.disabled))
 ORDER BY y.version_no, y.ag_id;
 
 ALTER TABLE _e_yp ADD COLUMN plan_id bigint, ADD COLUMN fresh boolean;
 UPDATE _e_yp y SET plan_id = p.id
-FROM edu_plans p, _e_ctx c
-WHERE p.plan_level = 'SCHOOL_YEAR' AND p.school_year_id = c.sy_id AND p.age_group_id = y.ag_id AND p.version_no = y.version_no AND NOT p.disabled;
-INSERT INTO edu_plan_approvals (plan_id, sort_order, user_id, approver_name, role_key, round, note, approved_at)
-SELECT y.plan_id, 0, c.hp_id, c.hp_name, 'PRINCIPAL', 1, 'Đồng ý ban hành.', y.approved_at
-FROM _e_yp y CROSS JOIN _e_ctx c
-WHERE y.plan_id IS NOT NULL AND NOT y.review
-ON CONFLICT (plan_id, sort_order) DO NOTHING;
+FROM edu_year_plans p, _e_ctx c
+WHERE p.school_year_id = c.sy_id AND p.age_group_id = y.ag_id AND p.version_no = y.version_no AND NOT p.disabled;
 -- Bản chờ mẫu bị bỏ qua do đã có bản đang mở khác không có cây/lịch sử để seed (EDU-25).
 DELETE FROM _e_yp y USING _e_ctx c
 WHERE y.plan_id IS NULL AND y.review
-  AND EXISTS (SELECT 1 FROM edu_plans p WHERE p.plan_level = 'SCHOOL_YEAR' AND p.school_year_id = c.sy_id AND p.age_group_id = y.ag_id
+  AND EXISTS (SELECT 1 FROM edu_year_plans p WHERE p.school_year_id = c.sy_id AND p.age_group_id = y.ag_id
               AND p.status <> 'APPROVED' AND NOT p.disabled);
 -- Chỉ dựng cây cho kế hoạch chưa có dòng nào (lần chạy đầu); chạy lại không chạm cây đã có
-UPDATE _e_yp y SET fresh = NOT EXISTS (SELECT 1 FROM edu_themes t WHERE t.plan_id = y.plan_id)
-                       AND NOT EXISTS (SELECT 1 FROM edu_plan_goals g WHERE g.plan_id = y.plan_id);
+UPDATE _e_yp y SET fresh = NOT EXISTS (SELECT 1 FROM edu_themes t WHERE t.school_year_plan_id = y.plan_id)
+                       AND NOT EXISTS (SELECT 1 FROM edu_plan_goals g WHERE g.school_year_plan_id = y.plan_id);
 
 -- ===== Cây mục tiêu năm (bản 1) lấy nguyên từ Chương trình GDMN của Bộ (VBHN 01/2021) =====
 -- Thứ tự trong lĩnh vực: lĩnh vực con → nhóm kết quả mong đợi → mục tiêu; MT đánh số liên tục cả kế hoạch
@@ -410,39 +411,39 @@ SELECT goal_id, (row_number() OVER (PARTITION BY goal_id ORDER BY k, text) - 1):
 FROM dedup;
 DELETE FROM _e_ccont WHERE sort_order >= 4;
 
-INSERT INTO edu_plan_sub_domains (domain_id, sort_order, text, curriculum_sub_domain_id, plan_id)
+INSERT INTO edu_plan_sub_domains (domain_id, sort_order, text, curriculum_sub_domain_id, school_year_plan_id)
 SELECT r.domain_id, r.sort_order, r.text, r.cur_id, y.plan_id
 FROM _e_crow r JOIN _e_yp y ON y.ag_id = r.ag_id AND y.version_no = 1 AND y.fresh
 WHERE r.kind = 'SUB';
 
-INSERT INTO edu_plan_expected_results (domain_id, sort_order, text, sub_domain_id, curriculum_expected_result_id, plan_id)
+INSERT INTO edu_plan_expected_results (domain_id, sort_order, text, sub_domain_id, curriculum_expected_result_id, school_year_plan_id)
 SELECT r.domain_id, r.sort_order, r.text, s.id, r.cur_id, y.plan_id
 FROM _e_crow r JOIN _e_yp y ON y.ag_id = r.ag_id AND y.version_no = 1 AND y.fresh
-LEFT JOIN edu_plan_sub_domains s ON s.plan_id = y.plan_id AND s.curriculum_sub_domain_id = r.cur_sub
+LEFT JOIN edu_plan_sub_domains s ON s.school_year_plan_id = y.plan_id AND s.curriculum_sub_domain_id = r.cur_sub
 WHERE r.kind = 'GROUP';
 
-INSERT INTO edu_plan_goals (domain_id, sort_order, text, goal_no, curriculum_goal_id, sub_domain_id, expected_result_id, plan_id)
+INSERT INTO edu_plan_goals (domain_id, sort_order, text, goal_no, curriculum_goal_id, sub_domain_id, expected_result_id, school_year_plan_id)
 SELECT r.domain_id, r.sort_order, r.text, r.goal_no, r.cur_id, e.sub_domain_id, e.id, y.plan_id
 FROM _e_crow r JOIN _e_yp y ON y.ag_id = r.ag_id AND y.version_no = 1 AND y.fresh
-JOIN edu_plan_expected_results e ON e.plan_id = y.plan_id AND e.curriculum_expected_result_id = r.cur_er
+JOIN edu_plan_expected_results e ON e.school_year_plan_id = y.plan_id AND e.curriculum_expected_result_id = r.cur_er
 WHERE r.kind = 'GOAL';
 
 INSERT INTO edu_goal_contents (goal_id, sort_order, text)
 SELECT g.id, c.sort_order, c.text
-FROM _e_yp y JOIN edu_plan_goals g ON g.plan_id = y.plan_id
+FROM _e_yp y JOIN edu_plan_goals g ON g.school_year_plan_id = y.plan_id
 JOIN _e_ccont c ON c.goal_id = g.curriculum_goal_id
 WHERE y.version_no = 1 AND y.fresh
 ORDER BY g.id, c.sort_order;
 
 -- Chủ đề, đợt nghỉ (theo lịch nghỉ của năm học), chủ đề nhánh mẫu
-INSERT INTO edu_themes (sort_order, name, abbr, start_date, end_date, festivals, note, plan_id)
+INSERT INTO edu_themes (sort_order, name, abbr, start_date, end_date, festivals, note, school_year_plan_id)
 SELECT d.sort, d.name, d.abbr, d.start_d, d.end_d, d.festivals, d.note, y.plan_id
 FROM _e_yp y JOIN _e_ag a ON a.ag_id = y.ag_id
 JOIN _e_theme_def d ON d.cat = CASE WHEN a.cat = 'NT' THEN 'NT' WHEN a.cat = 'MGL' AND d.sort = 11 THEN 'MGL' ELSE 'MG' END
 WHERE y.version_no = 1 AND y.fresh
 ORDER BY y.plan_id, d.sort;
 
-INSERT INTO edu_breaks (sort_order, label, start_date, end_date, plan_id)
+INSERT INTO edu_breaks (sort_order, label, start_date, end_date, school_year_plan_id)
 SELECT (row_number() OVER (PARTITION BY y.plan_id ORDER BY h.start_date) - 1)::smallint, h.name, h.start_date, h.end_date, y.plan_id
 FROM _e_yp y CROSS JOIN _e_ctx c JOIN school_holidays h ON h.school_year_id = c.sy_id
 WHERE y.version_no = 1 AND y.fresh;
@@ -459,11 +460,11 @@ FROM (
                                     AND dd::date BETWEEN h.start_date AND h.end_date))
 ) x;
 
-INSERT INTO edu_plan_branch_templates (theme_id, name, start_date, end_date, sort_order, created_at, updated_at, plan_id)
+INSERT INTO edu_plan_branch_templates (theme_id, name, start_date, end_date, sort_order, created_at, updated_at, school_year_plan_id)
 SELECT t.id, b.name, w.monday, w.monday + 4,
        (row_number() OVER (PARTITION BY y.plan_id ORDER BY w.monday) - 1)::int, y.created_at, y.created_at, y.plan_id
 FROM _e_yp y JOIN _e_ag a ON a.ag_id = y.ag_id
-JOIN edu_themes t ON t.plan_id = y.plan_id
+JOIN edu_themes t ON t.school_year_plan_id = y.plan_id
 JOIN _e_theme_def d ON d.cat = CASE WHEN a.cat = 'NT' THEN 'NT' WHEN a.cat = 'MGL' AND d.sort = 11 THEN 'MGL' ELSE 'MG' END
                    AND d.sort = t.sort_order
 JOIN _e_wkcal w ON w.cat = d.cat AND w.sort = d.sort
@@ -475,12 +476,12 @@ WHERE y.version_no = 1 AND y.fresh;
 INSERT INTO edu_content_theme_ticks (content_id, theme_id)
 SELECT DISTINCT gc.id, t.id
 FROM _e_yp y
-JOIN edu_plan_goals g ON g.plan_id = y.plan_id
+JOIN edu_plan_goals g ON g.school_year_plan_id = y.plan_id
 JOIN edu_goal_contents gc ON gc.goal_id = g.id
 CROSS JOIN LATERAL (SELECT ((g.goal_no - 1) % 11) + 1 AS p,
                            CASE WHEN ((g.goal_no * 4) % 11) + 1 = ((g.goal_no - 1) % 11) + 1
                                 THEN (((g.goal_no - 1) % 11) + 1) % 11 + 1 ELSE ((g.goal_no * 4) % 11) + 1 END AS s) k
-JOIN edu_themes t ON t.plan_id = y.plan_id
+JOIN edu_themes t ON t.school_year_plan_id = y.plan_id
                  AND (t.sort_order = k.p OR (gc.sort_order = 0 AND t.sort_order = k.s))
 WHERE y.version_no = 1 AND y.fresh;
 
@@ -500,16 +501,20 @@ JOIN (VALUES
     ('MGL', timestamptz '2026-08-24 14:00+07', NULL, NULL, timestamptz '2026-08-25 09:30+07', timestamptz '2026-08-22 08:45+07')
 ) v(initials, sent1, returned_at, sent2, approved_at, resolved_at) ON v.initials = a.initials;
 
-INSERT INTO edu_plans (plan_level, code, school_year_id, age_group_id, title, description, status, curriculum_source_plan_id,
+INSERT INTO edu_team_plans (code, school_year_id, age_group_id, title, description, status, curriculum_source_plan_id,
     previous_source_plan_id, legacy_team_without_source, version_no, source_plan_id, owner_id,
-    owner_title, sent_by, sent_at, issued_by, issued_at, review_round, applied_policy_revision,
-    creator_roles, reviewer_roles, print_snapshot, published_by, completion_mode, completed_at, author_tracking_since,
+    owner_title, sent_by, sent_at, issued_by, issued_at, review_round, approvals, applied_policy_revision,
+    completion_policy, print_snapshot, published_by, completion_mode, completed_at, author_tracking_since,
     author_coverage, content_revision, created_at, updated_at)
-SELECT 'TEAM', t.team_code, c.sy_id, t.ag_id, 'Kế hoạch giáo dục tổ ' || t.short_name,
+SELECT t.team_code, c.sy_id, t.ag_id, 'Kế hoạch giáo dục tổ ' || t.short_name,
        'Phân bổ nội dung giáo dục vào các chủ đề cho các lớp ' || lower(t.short_name) || ' hai cơ sở.',
        'APPROVED', t.source_id, t.prev_source_id, false, 1, NULL, t.tl_id, 'Tổ trưởng',
        t.tl_id, COALESCE(t.sent2, t.sent1), c.vpb_id, t.approved_at, rr.n,
-       c.wf_rev, ARRAY['TEAM_LEADER']::varchar[], ARRAY['VICE_PRINCIPAL']::varchar[],
+       jsonb_build_array(jsonb_build_object('userId', c.vpb_id, 'name', c.vpb_name, 'roleKey', 'VICE_PRINCIPAL',
+           'at', to_char(t.approved_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'),
+           'note', 'Phân bổ hợp lý, đồng ý ban hành cho các lớp triển khai.', 'round', rr.n)),
+       c.wf_rev,
+       jsonb_build_object('creators', jsonb_build_array('TEAM_LEADER'), 'reviewers', jsonb_build_array('VICE_PRINCIPAL')),
        jsonb_build_object('schemaVersion', 1,
            'capturedAt', to_char(t.approved_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'),
            'origin', 'PUBLICATION', 'documentType', 'year', 'policyRevision', c.wf_rev,
@@ -519,21 +524,15 @@ SELECT 'TEAM', t.team_code, c.sy_id, t.ag_id, 'Kế hoạch giáo dục tổ ' |
        c.vpb_id, 'HUMAN_APPROVAL', t.approved_at, t.created_at, 'COMPLETE', 9, t.created_at, t.approved_at
 FROM _e_team t CROSS JOIN _e_ctx c
 CROSS JOIN LATERAL (SELECT CASE WHEN t.sent2 IS NULL THEN 1 ELSE 2 END AS n) rr
-WHERE NOT EXISTS (SELECT 1 FROM edu_plans p WHERE p.plan_level = 'TEAM' AND p.school_year_id = c.sy_id AND p.age_group_id = t.ag_id)
+WHERE NOT EXISTS (SELECT 1 FROM edu_team_plans p WHERE p.school_year_id = c.sy_id AND p.age_group_id = t.ag_id)
 ORDER BY t.ag_id;
 
 ALTER TABLE _e_team ADD COLUMN team_id bigint, ADD COLUMN fresh boolean;
 UPDATE _e_team t SET team_id = p.id
-FROM edu_plans p, _e_ctx c
-WHERE p.plan_level = 'TEAM' AND p.school_year_id = c.sy_id AND p.age_group_id = t.ag_id AND p.version_no = 1;
-INSERT INTO edu_plan_approvals (plan_id, sort_order, user_id, approver_name, role_key, round, note, approved_at)
-SELECT t.team_id, 0, c.vpb_id, c.vpb_name, 'VICE_PRINCIPAL', CASE WHEN t.sent2 IS NULL THEN 1 ELSE 2 END,
-       'Phân bổ hợp lý, đồng ý ban hành cho các lớp triển khai.', t.approved_at
-FROM _e_team t CROSS JOIN _e_ctx c
-WHERE t.team_id IS NOT NULL
-ON CONFLICT (plan_id, sort_order) DO NOTHING;
-UPDATE _e_team t SET fresh = NOT EXISTS (SELECT 1 FROM edu_themes x WHERE x.plan_id = t.team_id)
-                         AND NOT EXISTS (SELECT 1 FROM edu_plan_goals x WHERE x.plan_id = t.team_id);
+FROM edu_team_plans p, _e_ctx c
+WHERE p.school_year_id = c.sy_id AND p.age_group_id = t.ag_id AND p.version_no = 1;
+UPDATE _e_team t SET fresh = NOT EXISTS (SELECT 1 FROM edu_themes x WHERE x.team_plan_id = t.team_id)
+                         AND NOT EXISTS (SELECT 1 FROM edu_plan_goals x WHERE x.team_plan_id = t.team_id);
 
 -- Chép cây: kế hoạch năm bản 1 → bản 2 và → kế hoạch tổ, giữ lineage như EduTeamUpdateGenerator.copyContent
 CREATE TEMP TABLE _e_copy (src bigint, dst bigint, team boolean);
@@ -543,66 +542,66 @@ WHERE v2.version_no = 2 AND v2.fresh
 UNION ALL
 SELECT t.v1_id, t.team_id, true FROM _e_team t WHERE t.fresh;
 
-INSERT INTO edu_plan_sub_domains (domain_id, sort_order, text, lineage_id, curriculum_sub_domain_id, plan_id)
+INSERT INTO edu_plan_sub_domains (domain_id, sort_order, text, lineage_id, curriculum_sub_domain_id, school_year_plan_id, team_plan_id)
 SELECT s.domain_id, s.sort_order, s.text, COALESCE(s.lineage_id, s.id), s.curriculum_sub_domain_id,
-       cp.dst
-FROM _e_copy cp JOIN edu_plan_sub_domains s ON s.plan_id = cp.src;
+       CASE WHEN cp.team THEN NULL ELSE cp.dst END, CASE WHEN cp.team THEN cp.dst END
+FROM _e_copy cp JOIN edu_plan_sub_domains s ON s.school_year_plan_id = cp.src;
 
 INSERT INTO edu_plan_expected_results (domain_id, sort_order, text, lineage_id, sub_domain_id, curriculum_expected_result_id,
-    plan_id)
+    school_year_plan_id, team_plan_id)
 SELECT e.domain_id, e.sort_order, e.text, COALESCE(e.lineage_id, e.id), ds.id, e.curriculum_expected_result_id,
-       cp.dst
-FROM _e_copy cp JOIN edu_plan_expected_results e ON e.plan_id = cp.src
+       CASE WHEN cp.team THEN NULL ELSE cp.dst END, CASE WHEN cp.team THEN cp.dst END
+FROM _e_copy cp JOIN edu_plan_expected_results e ON e.school_year_plan_id = cp.src
 LEFT JOIN edu_plan_sub_domains ss ON ss.id = e.sub_domain_id
-LEFT JOIN edu_plan_sub_domains ds ON ds.plan_id = cp.dst
+LEFT JOIN edu_plan_sub_domains ds ON COALESCE(ds.team_plan_id, ds.school_year_plan_id) = cp.dst
                                  AND ds.lineage_id = COALESCE(ss.lineage_id, ss.id);
 
 INSERT INTO edu_plan_goals (domain_id, sort_order, text, lineage_id, goal_no, curriculum_goal_id, sub_domain_id,
-    expected_result_id, display_label, plan_id)
+    expected_result_id, display_label, school_year_plan_id, team_plan_id)
 SELECT g.domain_id, g.sort_order, g.text, COALESCE(g.lineage_id, g.id), g.goal_no, g.curriculum_goal_id, de.sub_domain_id,
-       de.id, g.display_label, cp.dst
-FROM _e_copy cp JOIN edu_plan_goals g ON g.plan_id = cp.src
+       de.id, g.display_label, CASE WHEN cp.team THEN NULL ELSE cp.dst END, CASE WHEN cp.team THEN cp.dst END
+FROM _e_copy cp JOIN edu_plan_goals g ON g.school_year_plan_id = cp.src
 JOIN edu_plan_expected_results se ON se.id = g.expected_result_id
-JOIN edu_plan_expected_results de ON de.plan_id = cp.dst
+JOIN edu_plan_expected_results de ON COALESCE(de.team_plan_id, de.school_year_plan_id) = cp.dst
                                  AND de.lineage_id = COALESCE(se.lineage_id, se.id);
 
 INSERT INTO edu_goal_contents (goal_id, sort_order, text, lineage_id)
 SELECT dg.id, c.sort_order, c.text, COALESCE(c.lineage_id, c.id)
-FROM _e_copy cp JOIN edu_plan_goals sg ON sg.plan_id = cp.src
+FROM _e_copy cp JOIN edu_plan_goals sg ON sg.school_year_plan_id = cp.src
 JOIN edu_goal_contents c ON c.goal_id = sg.id
-JOIN edu_plan_goals dg ON dg.plan_id = cp.dst AND dg.lineage_id = COALESCE(sg.lineage_id, sg.id)
+JOIN edu_plan_goals dg ON COALESCE(dg.team_plan_id, dg.school_year_plan_id) = cp.dst AND dg.lineage_id = COALESCE(sg.lineage_id, sg.id)
 ORDER BY dg.id, c.sort_order;
 
-INSERT INTO edu_themes (sort_order, name, abbr, start_date, end_date, festivals, note, lineage_id, plan_id)
+INSERT INTO edu_themes (sort_order, name, abbr, start_date, end_date, festivals, note, lineage_id, school_year_plan_id, team_plan_id)
 SELECT t.sort_order, t.name, t.abbr, t.start_date, t.end_date, t.festivals, t.note, COALESCE(t.lineage_id, t.id),
-       cp.dst
-FROM _e_copy cp JOIN edu_themes t ON t.plan_id = cp.src
+       CASE WHEN cp.team THEN NULL ELSE cp.dst END, CASE WHEN cp.team THEN cp.dst END
+FROM _e_copy cp JOIN edu_themes t ON t.school_year_plan_id = cp.src
 ORDER BY cp.dst, t.sort_order;
 
-INSERT INTO edu_breaks (sort_order, label, start_date, end_date, lineage_id, plan_id)
+INSERT INTO edu_breaks (sort_order, label, start_date, end_date, lineage_id, school_year_plan_id, team_plan_id)
 SELECT b.sort_order, b.label, b.start_date, b.end_date, COALESCE(b.lineage_id, b.id),
-       cp.dst
-FROM _e_copy cp JOIN edu_breaks b ON b.plan_id = cp.src;
+       CASE WHEN cp.team THEN NULL ELSE cp.dst END, CASE WHEN cp.team THEN cp.dst END
+FROM _e_copy cp JOIN edu_breaks b ON b.school_year_plan_id = cp.src;
 
 INSERT INTO edu_content_theme_ticks (content_id, theme_id)
 SELECT dc.id, dt.id
 FROM _e_copy cp
-JOIN edu_themes st ON st.plan_id = cp.src
+JOIN edu_themes st ON st.school_year_plan_id = cp.src
 JOIN edu_content_theme_ticks k ON k.theme_id = st.id
 JOIN edu_goal_contents sc ON sc.id = k.content_id
-JOIN edu_themes dt ON dt.plan_id = cp.dst AND dt.lineage_id = COALESCE(st.lineage_id, st.id)
-JOIN edu_plan_goals dg ON dg.plan_id = cp.dst
+JOIN edu_themes dt ON COALESCE(dt.team_plan_id, dt.school_year_plan_id) = cp.dst AND dt.lineage_id = COALESCE(st.lineage_id, st.id)
+JOIN edu_plan_goals dg ON COALESCE(dg.team_plan_id, dg.school_year_plan_id) = cp.dst
 JOIN edu_goal_contents dc ON dc.goal_id = dg.id AND dc.lineage_id = COALESCE(sc.lineage_id, sc.id);
 
 -- Mẫu nhánh của tổ nhớ mẫu nguồn của kế hoạch năm (source_template_id); phiên bản năm thì không
 INSERT INTO edu_plan_branch_templates (theme_id, source_template_id, lineage_id, name, start_date, end_date, sort_order,
-    created_at, updated_at, plan_id)
+    created_at, updated_at, school_year_plan_id, team_plan_id)
 SELECT dt.id, CASE WHEN cp.team THEN COALESCE(b.lineage_id, b.id) END, COALESCE(b.lineage_id, b.id), b.name, b.start_date,
        b.end_date, b.sort_order, COALESCE(tm.created_at, y.created_at), COALESCE(tm.created_at, y.created_at),
-       cp.dst
-FROM _e_copy cp JOIN edu_plan_branch_templates b ON b.plan_id = cp.src
+       CASE WHEN cp.team THEN NULL ELSE cp.dst END, CASE WHEN cp.team THEN cp.dst END
+FROM _e_copy cp JOIN edu_plan_branch_templates b ON b.school_year_plan_id = cp.src
 JOIN edu_themes st ON st.id = b.theme_id
-JOIN edu_themes dt ON dt.plan_id = cp.dst AND dt.lineage_id = COALESCE(st.lineage_id, st.id)
+JOIN edu_themes dt ON COALESCE(dt.team_plan_id, dt.school_year_plan_id) = cp.dst AND dt.lineage_id = COALESCE(st.lineage_id, st.id)
 LEFT JOIN _e_team tm ON tm.team_id = cp.dst AND cp.team
 LEFT JOIN _e_yp y ON y.plan_id = cp.dst AND NOT cp.team;
 
@@ -611,7 +610,7 @@ LEFT JOIN _e_yp y ON y.plan_id = cp.dst AND NOT cp.team;
 CREATE TEMP TABLE _e_tstate AS
 SELECT DISTINCT ON (c.id) c.id AS v1_content_id
 FROM _e_yp y
-JOIN edu_plan_sub_domains s ON s.plan_id = y.plan_id AND s.text ILIKE 'Giáo dục dinh dưỡng%'
+JOIN edu_plan_sub_domains s ON s.school_year_plan_id = y.plan_id AND s.text ILIKE 'Giáo dục dinh dưỡng%'
 JOIN edu_plan_goals g ON g.sub_domain_id = s.id
 JOIN edu_goal_contents c ON c.goal_id = g.id AND c.sort_order IN (0, 1)
 WHERE y.version_no = 1 AND y.ag_id IN (SELECT ag_id FROM _e_yp WHERE version_no = 2 AND NOT review)
@@ -620,20 +619,20 @@ WHERE y.version_no = 1 AND y.ag_id IN (SELECT ag_id FROM _e_yp WHERE version_no 
 UPDATE edu_goal_contents c
 SET text = c.text || ' Liên hệ với các món ăn trong thực đơn bán trú của trường.'
 FROM edu_plan_goals g, _e_copy cp, _e_yp y
-WHERE c.goal_id = g.id AND g.plan_id = cp.dst
+WHERE c.goal_id = g.id AND COALESCE(g.team_plan_id, g.school_year_plan_id) = cp.dst
   AND y.version_no = 1 AND y.plan_id = cp.src AND y.ag_id IN (SELECT ag_id FROM _e_yp WHERE version_no = 2 AND NOT review)
   AND c.lineage_id IN (SELECT v1_content_id FROM _e_tstate);
 
 INSERT INTO edu_team_review_items (team_plan_id, source_plan_id, item_kind, item_id, reason, resolved, resolved_at, resolved_by)
 SELECT t.team_id, t.source_id, 'CONTENT', c.id, 'SOURCE_CHANGED', true, t.resolved_at, t.tl_id
 FROM _e_team t
-JOIN edu_plan_goals g ON g.plan_id = t.team_id
+JOIN edu_plan_goals g ON g.team_plan_id = t.team_id
 JOIN edu_goal_contents c ON c.goal_id = g.id
 WHERE t.prev_source_id IS NOT NULL AND c.lineage_id IN (SELECT v1_content_id FROM _e_tstate)
 ON CONFLICT (team_plan_id, source_plan_id, item_kind, item_id) DO NOTHING;
 
 -- Lịch sử duyệt kế hoạch năm/tổ (edu_plan_events) và người soạn
-INSERT INTO edu_plan_events (action, action_label, actor_id, actor_name, actor_role_label, tone, note, occurred_at, plan_id)
+INSERT INTO edu_plan_events (action, action_label, actor_id, actor_name, actor_role_label, tone, note, occurred_at, school_year_plan_id)
 SELECT e.action, e.label, e.actor_id, e.actor_name, e.role_label, e.tone, e.note, e.at, y.plan_id
 FROM _e_yp y CROSS JOIN _e_ctx c
 CROSS JOIN LATERAL (VALUES
@@ -644,9 +643,9 @@ CROSS JOIN LATERAL (VALUES
 ) e(action, label, actor_id, actor_name, role_label, tone, note, at)
 -- Bản đang chờ HT duyệt chỉ có sự kiện gửi duyệt
 WHERE e.at IS NOT NULL
-  AND NOT EXISTS (SELECT 1 FROM edu_plan_events x WHERE x.plan_id = y.plan_id AND x.action = e.action);
+  AND NOT EXISTS (SELECT 1 FROM edu_plan_events x WHERE x.school_year_plan_id = y.plan_id AND x.action = e.action);
 
-INSERT INTO edu_plan_events (action, action_label, actor_id, actor_name, actor_role_label, tone, note, occurred_at, plan_id)
+INSERT INTO edu_plan_events (action, action_label, actor_id, actor_name, actor_role_label, tone, note, occurred_at, team_plan_id)
 SELECT e.action, e.label, e.actor_id, e.actor_name, e.role_label, e.tone, e.note, e.at, t.team_id
 FROM _e_team t CROSS JOIN _e_ctx c
 CROSS JOIN LATERAL (VALUES
@@ -660,15 +659,15 @@ CROSS JOIN LATERAL (VALUES
      'Phân bổ hợp lý, đồng ý ban hành cho các lớp triển khai.', t.approved_at)
 ) e(action, label, actor_id, actor_name, role_label, tone, note, at)
 WHERE e.at IS NOT NULL
-  AND NOT EXISTS (SELECT 1 FROM edu_plan_events x WHERE x.plan_id = t.team_id AND x.action = e.action AND x.occurred_at = e.at);
+  AND NOT EXISTS (SELECT 1 FROM edu_plan_events x WHERE x.team_plan_id = t.team_id AND x.action = e.action AND x.occurred_at = e.at);
 
-INSERT INTO edu_document_authors (user_id, origin, first_authored_at, last_authored_at, plan_id)
+INSERT INTO edu_document_authors (user_id, origin, first_authored_at, last_authored_at, school_year_plan_id)
 SELECT c.vpb_id, 'CREATOR', y.created_at, y.sent_at, y.plan_id FROM _e_yp y CROSS JOIN _e_ctx c
-ON CONFLICT (plan_id, user_id) WHERE plan_id IS NOT NULL DO NOTHING;
+ON CONFLICT (school_year_plan_id, user_id) WHERE school_year_plan_id IS NOT NULL DO NOTHING;
 
-INSERT INTO edu_document_authors (user_id, origin, first_authored_at, last_authored_at, plan_id)
+INSERT INTO edu_document_authors (user_id, origin, first_authored_at, last_authored_at, team_plan_id)
 SELECT t.tl_id, 'CONTENT_WRITE', t.created_at + interval '2 hours', COALESCE(t.sent2, t.sent1), t.team_id FROM _e_team t
-ON CONFLICT (plan_id, user_id) WHERE plan_id IS NOT NULL DO NOTHING;
+ON CONFLICT (team_plan_id, user_id) WHERE team_plan_id IS NOT NULL DO NOTHING;
 
 -- ===== Hồ sơ lớp (edu_class_docs): lịch nhánh, gói học kỳ (kế hoạch chủ đề + kế hoạch tuần), hồ sơ chủ đề (kế hoạch ngày) =====
 -- Ngày làm việc gần nhất trước hôm nay (d1), trước nữa (d2, d3) cho các bước gửi/duyệt đang dở
@@ -681,7 +680,7 @@ UPDATE _e_ctx SET d3 = (d2 - 1) - CASE extract(isodow FROM d2 - 1) WHEN 6 THEN 1
 CREATE TEMP TABLE _e_tt AS
 SELECT t.team_id, t.ag_id, th.id AS theme_id, th.sort_order AS sort, th.name, th.start_date AS start_d, th.end_date AS end_d,
        CASE WHEN th.start_date <= c.s1e THEN 1 ELSE 2 END AS sem_no
-FROM _e_team t CROSS JOIN _e_ctx c JOIN edu_themes th ON th.plan_id = t.team_id;
+FROM _e_team t CROSS JOIN _e_ctx c JOIN edu_themes th ON th.team_plan_id = t.team_id;
 ALTER TABLE _e_tt ADD COLUMN state text, ADD COLUMN sem_state text, ADD COLUMN first_of_sem boolean;
 UPDATE _e_tt x SET state = CASE WHEN x.start_d <= c.cd THEN 'PAST'
                                 WHEN x.start_d = n.s1 THEN 'NEXT'
@@ -699,9 +698,9 @@ UPDATE _e_tt x SET sem_state = CASE WHEN EXISTS (SELECT 1 FROM _e_tt y WHERE y.t
 
 -- Tuần học của tổ = mẫu nhánh (mỗi nhánh một tuần); ghi chú tuần có ngày lễ
 CREATE TEMP TABLE _e_tw AS
-SELECT b.plan_id AS team_id, b.theme_id, b.id AS template_id, b.start_date AS week_start, b.name AS branch_name,
-       row_number() OVER (PARTITION BY b.plan_id, b.theme_id ORDER BY b.start_date)::int AS wk,
-       row_number() OVER (PARTITION BY b.plan_id ORDER BY b.start_date)::int AS week_no,
+SELECT b.team_plan_id AS team_id, b.theme_id, b.id AS template_id, b.start_date AS week_start, b.name AS branch_name,
+       row_number() OVER (PARTITION BY b.team_plan_id, b.theme_id ORDER BY b.start_date)::int AS wk,
+       row_number() OVER (PARTITION BY b.team_plan_id ORDER BY b.start_date)::int AS week_no,
        (SELECT n.note FROM (VALUES (date '2026-09-25', 'Tổ chức vui Tết Trung thu cho trẻ'),
                                    (date '2026-10-20', 'Hoạt động chào mừng ngày Phụ nữ Việt Nam 20/10'),
                                    (date '2026-11-20', 'Chào mừng ngày Nhà giáo Việt Nam 20/11'),
@@ -709,7 +708,7 @@ SELECT b.plan_id AS team_id, b.theme_id, b.id AS template_id, b.start_date AS we
                                    (date '2027-03-08', 'Hoạt động chào mừng ngày Quốc tế Phụ nữ 8/3'),
                                    (date '2027-05-19', 'Kỷ niệm ngày sinh nhật Bác Hồ 19/5')) n(d, note)
         WHERE n.d BETWEEN b.start_date AND b.end_date) AS note
-FROM edu_plan_branch_templates b JOIN _e_team t ON t.team_id = b.plan_id;
+FROM edu_plan_branch_templates b JOIN _e_team t ON t.team_id = b.team_plan_id;
 
 -- MT của từng chủ đề (có nội dung được tích) và chuỗi nội dung chụp vào kế hoạch chủ đề (EDU-15)
 CREATE TEMP TABLE _e_tg AS

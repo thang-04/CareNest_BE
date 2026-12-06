@@ -232,22 +232,22 @@ class EduClassDocServiceIntegrationTest {
         java.util.UUID editSession = java.util.UUID.randomUUID();
         // Ban hành kế hoạch năm tự tạo bản nháp kế hoạch tổ cho nhóm tuổi (quy tắc hiện hành)
         Long teamId = jdbc.queryForObject(
-                "SELECT id FROM edu_plans WHERE school_year_id = ? AND age_group_id = ? ORDER BY version_no LIMIT 1",
+                "SELECT id FROM edu_team_plans WHERE school_year_id = ? AND age_group_id = ? ORDER BY version_no LIMIT 1",
                 Long.class,
                 schoolYear,
                 ageGroup3);
         YearPlanDetailResponse draft = yearPlanService.getYearPlan(leader, teamId);
         jdbc.update(
-                "UPDATE edu_plans SET legacy_team_without_source = true, curriculum_source_plan_id = NULL WHERE id = ?",
+                "UPDATE edu_team_plans SET legacy_team_without_source = true, curriculum_source_plan_id = NULL WHERE id = ?",
                 draft.id());
         entityManager.clear();
         Long contentId = jdbc.queryForObject(
-                "SELECT id FROM edu_goal_contents WHERE goal_id IN (SELECT id FROM edu_plan_goals WHERE plan_id = ?) LIMIT 1",
+                "SELECT id FROM edu_goal_contents WHERE goal_id IN (SELECT id FROM edu_plan_goals WHERE team_plan_id = ?) LIMIT 1",
                 Long.class,
                 draft.id());
         jdbc.update(
                 "INSERT INTO edu_content_theme_ticks (content_id, theme_id)"
-                        + " SELECT ?, id FROM edu_themes WHERE plan_id = ?",
+                        + " SELECT ?, id FROM edu_themes WHERE team_plan_id = ?",
                 contentId,
                 draft.id());
 
@@ -264,7 +264,7 @@ class EduClassDocServiceIntegrationTest {
                 new com.carenest.dto.eduplan.YearPlanEditRequest(
                         null, submitted.revision(), java.util.UUID.randomUUID()));
         jdbc.update(
-                "UPDATE edu_plans SET legacy_team_without_source = true, curriculum_source_plan_id = NULL WHERE id = ?",
+                "UPDATE edu_team_plans SET legacy_team_without_source = true, curriculum_source_plan_id = NULL WHERE id = ?",
                 plan.id());
         entityManager.clear();
         theme1 = String.valueOf(plan.themes().get(0).id());
@@ -372,13 +372,13 @@ class EduClassDocServiceIntegrationTest {
         assertApiError(
                 () -> service.previewBranchFile(teacher, classId, plan.id(), file), ApiCode.YEAR_PLAN_CLASS_MISMATCH);
         jdbc.update("UPDATE classrooms SET age_group_id = ? WHERE id = ?", ageGroup3, classId);
-        jdbc.update("UPDATE edu_plans SET status = 'DRAFT' WHERE id = ?", plan.id());
+        jdbc.update("UPDATE edu_team_plans SET status = 'DRAFT' WHERE id = ?", plan.id());
         entityManager.clear();
         assertApiError(
                 () -> service.previewBranchFile(teacher, classId, plan.id(), file), ApiCode.YEAR_PLAN_NOT_ISSUED);
-        jdbc.update("UPDATE edu_plans SET status = 'APPROVED' WHERE id = ?", plan.id());
+        jdbc.update("UPDATE edu_team_plans SET status = 'APPROVED' WHERE id = ?", plan.id());
         jdbc.update(
-                "INSERT INTO edu_plans (plan_level, code, school_year_id, age_group_id, version_no, source_plan_id, title, description, status, owner_id, content_revision, legacy_team_without_source, created_at, updated_at) SELECT 'TEAM', code || '-V2', school_year_id, age_group_id, 2, id, title, description, 'APPROVED', owner_id, 0, true, now(), now() FROM edu_plans WHERE id = ?",
+                "INSERT INTO edu_team_plans (code, school_year_id, age_group_id, version_no, source_plan_id, title, description, status, owner_id, content_revision, legacy_team_without_source, created_at, updated_at) SELECT code || '-V2', school_year_id, age_group_id, 2, id, title, description, 'APPROVED', owner_id, 0, true, now(), now() FROM edu_team_plans WHERE id = ?",
                 plan.id());
         entityManager.clear();
         assertApiError(
@@ -391,7 +391,7 @@ class EduClassDocServiceIntegrationTest {
         String key = "bp_" + classId + "_" + plan.id();
         ObjectNode content = branch(names("2026-09-07", "2026-09-21", "2026-09-28"));
         service.saveClassDoc(teacher, "branch", key, content, versionOf(key), rootVersionOf("branch", content));
-        jdbc.update("UPDATE edu_plans SET version_no=2, source_plan_id=id WHERE id=?", annualPlanId);
+        jdbc.update("UPDATE edu_year_plans SET version_no=2, source_plan_id=id WHERE id=?", annualPlanId);
         entityManager.clear();
 
         assertThat(service.getClassDocs(teacher, schoolYear).branchPlans())
@@ -416,7 +416,7 @@ class EduClassDocServiceIntegrationTest {
         service.saveClassDoc(teacher, "branch", key, content, versionOf(key), rootVersionOf("branch", content));
         act(teacher, "branch", key, submit());
         jdbc.update(
-                "INSERT INTO edu_plans (plan_level, code, school_year_id, age_group_id, version_no, source_plan_id, title, description, status, owner_id, content_revision, legacy_team_without_source, created_at, updated_at) SELECT 'TEAM', code || '-V2', school_year_id, age_group_id, 2, id, title, description, 'APPROVED', owner_id, 0, true, now(), now() FROM edu_plans WHERE id = ?",
+                "INSERT INTO edu_team_plans (code, school_year_id, age_group_id, version_no, source_plan_id, title, description, status, owner_id, content_revision, legacy_team_without_source, created_at, updated_at) SELECT code || '-V2', school_year_id, age_group_id, 2, id, title, description, 'APPROVED', owner_id, 0, true, now(), now() FROM edu_team_plans WHERE id = ?",
                 plan.id());
         entityManager.clear();
 
@@ -1140,7 +1140,7 @@ class EduClassDocServiceIntegrationTest {
         approveBranch();
         // Nghỉ lễ một ngày giữa tuần học: ngày đó để trống không bị chặn
         jdbc.update(
-                "INSERT INTO edu_breaks (plan_id, sort_order, label, start_date, end_date) "
+                "INSERT INTO edu_breaks (team_plan_id, sort_order, label, start_date, end_date) "
                         + "VALUES (?, 9, 'Nghỉ lễ', '2026-09-23', '2026-09-23')",
                 plan.id());
         entityManager.clear();
@@ -1753,7 +1753,7 @@ class EduClassDocServiceIntegrationTest {
         assertThat(listed.get()).contains(semester);
 
         jdbc.update(
-                "INSERT INTO edu_plans (plan_level, code, school_year_id, age_group_id, version_no, source_plan_id, title, description, status, owner_id, content_revision, legacy_team_without_source, created_at, updated_at) SELECT 'TEAM', code || '-V2', school_year_id, age_group_id, 2, id, title, description, 'APPROVED', owner_id, 0, true, now(), now() FROM edu_plans WHERE id = ?",
+                "INSERT INTO edu_team_plans (code, school_year_id, age_group_id, version_no, source_plan_id, title, description, status, owner_id, content_revision, legacy_team_without_source, created_at, updated_at) SELECT code || '-V2', school_year_id, age_group_id, 2, id, title, description, 'APPROVED', owner_id, 0, true, now(), now() FROM edu_team_plans WHERE id = ?",
                 plan.id());
         entityManager.clear();
         assertThat(listed.get()).doesNotContain(semester);
@@ -2129,7 +2129,7 @@ class EduClassDocServiceIntegrationTest {
     @DisplayName("EDU-109 FR6: có hồ sơ quá hạn ⇒ Hiệu trưởng nhận đúng một báo tổng hợp trong ngày")
     void overdueDigestIsSentOnceToActivePrincipal() {
         String theme = String.valueOf(jdbc.queryForObject(
-                "SELECT id FROM edu_themes WHERE plan_id=? AND start_date='2026-10-26'", Long.class, plan.id()));
+                "SELECT id FROM edu_themes WHERE team_plan_id=? AND start_date='2026-10-26'", Long.class, plan.id()));
         String themeKey = "tp_" + classId + "_" + theme;
         service.saveClassDoc(teacher, "theme", themeKey, theme(theme), versionOf(themeKey), null);
         // EDU-98 (Tiền 29/11/2026): hồ sơ tạo sẵn quá hạn khóa ngay ⇒ dựng dữ liệu trước rồi mới bật hạn chót
@@ -2159,7 +2159,7 @@ class EduClassDocServiceIntegrationTest {
     @DisplayName("Spec 003 FR-013: kế hoạch giáo dục ngày vào 'Gần đến hạn' thì nhắc GV phụ trách chính đúng một lần")
     void nearDeadlineReminderIsSentOnce() {
         String near = String.valueOf(jdbc.queryForObject(
-                "SELECT id FROM edu_themes WHERE plan_id=? AND start_date='2026-10-26'", Long.class, plan.id()));
+                "SELECT id FROM edu_themes WHERE team_plan_id=? AND start_date='2026-10-26'", Long.class, plan.id()));
         String themeKey = "tp_" + classId + "_" + near;
         service.saveClassDoc(teacher, "theme", themeKey, theme(near), versionOf(themeKey), null);
         // EDU-98 (Tiền 29/11/2026): hồ sơ tạo sẵn quá hạn khóa ngay ⇒ dựng dữ liệu trước rồi mới bật hạn chót
@@ -2433,7 +2433,9 @@ class EduClassDocServiceIntegrationTest {
     void lastThemeDossierChecksYearGoals() {
         String lastWeek = "2026-11-16";
         Long lastThemeId = jdbc.queryForObject(
-                "SELECT id FROM edu_themes WHERE plan_id=? ORDER BY start_date DESC LIMIT 1", Long.class, plan.id());
+                "SELECT id FROM edu_themes WHERE team_plan_id=? ORDER BY start_date DESC LIMIT 1",
+                Long.class,
+                plan.id());
         // Bản tổ đã ban hành trước EDU-120 chưa phân bổ MT vào chủ đề cuối.
         jdbc.update("DELETE FROM edu_content_theme_ticks WHERE theme_id=?", lastThemeId);
         pickGoal = lastWeek::equals;

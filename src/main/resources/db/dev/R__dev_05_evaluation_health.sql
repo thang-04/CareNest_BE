@@ -527,11 +527,11 @@ SELECT c.classroom_id, c.campus_id, c.school_year_id, t.id AS theme_id, coalesce
 FROM d05_class c
 JOIN classrooms cl ON cl.id = c.classroom_id
 JOIN LATERAL (
-    SELECT p.id FROM edu_plans p
-    WHERE p.plan_level = 'TEAM' AND p.school_year_id = c.school_year_id AND p.age_group_id = cl.age_group_id AND p.status = 'APPROVED'
+    SELECT p.id FROM edu_team_plans p
+    WHERE p.school_year_id = c.school_year_id AND p.age_group_id = cl.age_group_id AND p.status = 'APPROVED'
     ORDER BY p.version_no DESC, p.id DESC LIMIT 1
 ) tp ON TRUE
-JOIN edu_themes t ON t.plan_id = tp.id AND t.start_date IS NOT NULL AND t.end_date IS NOT NULL
+JOIN edu_themes t ON t.team_plan_id = tp.id AND t.start_date IS NOT NULL AND t.end_date IS NOT NULL
 WHERE t.end_date + 3 < CURRENT_DATE
   AND NOT EXISTS (SELECT 1 FROM edu_class_docs b WHERE b.kind = 'branch' AND b.classroom_id = c.classroom_id
                       AND b.team_plan_id = tp.id AND b.status = 'APPROVED');

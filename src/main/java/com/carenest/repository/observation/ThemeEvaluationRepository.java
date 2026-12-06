@@ -54,8 +54,8 @@ public interface ThemeEvaluationRepository extends JpaRepository<ThemeEvaluation
     @Query(
             value =
                     "SELECT t.id AS id, COALESCE(t.lineage_id, t.id) AS lineage, t.name AS name, t.abbr AS abbr, t.start_date AS startDate, t.end_date AS endDate"
-                            + " FROM edu_themes t WHERE t.plan_id = (SELECT p.id FROM edu_plans p"
-                            + " WHERE p.plan_level = 'TEAM' AND p.school_year_id = :schoolYearId AND p.age_group_id = :ageGroupId AND p.status = 'APPROVED'"
+                            + " FROM edu_themes t WHERE t.team_plan_id = (SELECT p.id FROM edu_team_plans p"
+                            + " WHERE p.school_year_id = :schoolYearId AND p.age_group_id = :ageGroupId AND p.status = 'APPROVED'"
                             + " ORDER BY p.version_no DESC, p.id DESC LIMIT 1)"
                             + " AND t.start_date IS NOT NULL AND t.end_date IS NOT NULL ORDER BY t.start_date, t.sort_order, t.id",
             nativeQuery = true)
@@ -64,7 +64,7 @@ public interface ThemeEvaluationRepository extends JpaRepository<ThemeEvaluation
     // PHT chuyên môn ban hành kế hoạch năm của nhóm tuổi (EDU-30): người ký "Phó hiệu trưởng" trên bản in
     @Query(
             value =
-                    "SELECT p.issued_by FROM edu_plans p WHERE p.plan_level = 'TEAM' AND p.school_year_id = :schoolYearId"
+                    "SELECT p.issued_by FROM edu_team_plans p WHERE p.school_year_id = :schoolYearId"
                             + " AND p.age_group_id = :ageGroupId AND p.status = 'APPROVED' ORDER BY p.version_no DESC, p.id DESC LIMIT 1",
             nativeQuery = true)
     Long findApprovedPlanIssuer(@Param("schoolYearId") Long schoolYearId, @Param("ageGroupId") Long ageGroupId);
@@ -97,7 +97,7 @@ public interface ThemeEvaluationRepository extends JpaRepository<ThemeEvaluation
             value = "SELECT COALESCE(g.lineage_id, g.id) AS lineage, g.goal_no AS goalNo, g.text AS text,"
                     + " COALESCE(g.display_label, 'MT' || g.goal_no) AS label, d.id AS domainId, d.name AS domainName FROM edu_plan_goals g"
                     + " LEFT JOIN edu_domains d ON d.id = g.domain_id"
-                    + " WHERE g.plan_id = (SELECT p.id FROM edu_plans p WHERE p.plan_level = 'TEAM' AND p.school_year_id = :schoolYearId"
+                    + " WHERE g.team_plan_id = (SELECT p.id FROM edu_team_plans p WHERE p.school_year_id = :schoolYearId"
                     + " AND p.age_group_id = :ageGroupId AND p.status = 'APPROVED' ORDER BY p.version_no DESC, p.id DESC LIMIT 1)"
                     + " ORDER BY d.sort_order NULLS LAST, d.id NULLS LAST, g.goal_no, g.sort_order, g.id",
             nativeQuery = true)
@@ -108,7 +108,7 @@ public interface ThemeEvaluationRepository extends JpaRepository<ThemeEvaluation
             value = "SELECT DISTINCT ON (COALESCE(g.lineage_id, g.id))"
                     + " COALESCE(g.lineage_id, g.id) AS lineage, g.goal_no AS goalNo, g.text AS text,"
                     + " COALESCE(g.display_label, 'MT' || g.goal_no) AS label, d.id AS domainId, d.name AS domainName FROM edu_plan_goals g"
-                    + " JOIN edu_plans p ON p.id=g.plan_id AND p.plan_level='TEAM' LEFT JOIN edu_domains d ON d.id=g.domain_id"
+                    + " JOIN edu_team_plans p ON p.id=g.team_plan_id LEFT JOIN edu_domains d ON d.id=g.domain_id"
                     + " WHERE p.school_year_id=:schoolYearId AND p.age_group_id=:ageGroupId AND p.status='APPROVED'"
                     + " AND COALESCE(g.lineage_id,g.id) IN (:lineages)"
                     + " ORDER BY COALESCE(g.lineage_id,g.id), p.version_no DESC, p.id DESC, g.id DESC",

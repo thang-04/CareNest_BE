@@ -334,7 +334,7 @@ class EduConfigServiceIntegrationTest {
         yearPlanRepository.saveAndFlush(plan);
         // Thêm mục tiêu để thỏa mãn điều kiện sẵn sàng ban hành (PLAN_GOAL_REQUIRED)
         jdbc.update(
-                "INSERT INTO edu_plan_goals (id, plan_id, domain_id, sort_order, text, goal_no) VALUES (nextval('edu_plan_rows_seq'), ?, 1, 1, 'Mục tiêu kiểm thử', 1)",
+                "INSERT INTO edu_plan_goals (id, team_plan_id, domain_id, sort_order, text, goal_no) VALUES (nextval('edu_plan_rows_seq'), ?, 1, 1, 'Mục tiêu kiểm thử', 1)",
                 plan.getId());
 
         // Bước 2: đổi policy year thành chỉ cần TEAM_LEADER ký (revision 2 -> 3)

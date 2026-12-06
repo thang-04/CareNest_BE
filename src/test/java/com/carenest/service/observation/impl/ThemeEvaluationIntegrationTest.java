@@ -154,30 +154,30 @@ class ThemeEvaluationIntegrationTest {
                 "INSERT INTO edu_domains (id, name, sort_order) OVERRIDING SYSTEM VALUE VALUES (9100, 'TEST lĩnh vực chủ đề', 99)");
         long owner = teacher.userId();
         jdbc.update(
-                "INSERT INTO edu_plans (plan_level, legacy_team_without_source, id, code, school_year_id, age_group_id, title, status, owner_id, version_no)"
-                        + " OVERRIDING SYSTEM VALUE VALUES ('TEAM', true, 9001, 'KH-T1', ?, ?, 'KH 3-4 tuổi', 'APPROVED', ?, 1)",
+                "INSERT INTO edu_team_plans (legacy_team_without_source, id, code, school_year_id, age_group_id, title, status, owner_id, version_no)"
+                        + " OVERRIDING SYSTEM VALUE VALUES (true, 9001, 'KH-T1', ?, ?, 'KH 3-4 tuổi', 'APPROVED', ?, 1)",
                 year,
                 ag3,
                 owner);
         jdbc.update(
-                "INSERT INTO edu_plans (plan_level, legacy_team_without_source, id, code, school_year_id, age_group_id, title, status, owner_id, version_no,"
+                "INSERT INTO edu_team_plans (legacy_team_without_source, id, code, school_year_id, age_group_id, title, status, owner_id, version_no,"
                         + " source_plan_id)"
-                        + " OVERRIDING SYSTEM VALUE VALUES ('TEAM', true, 9002, 'KH-T2', ?, ?, 'KH 3-4 tuổi', 'APPROVED', ?, 2, 9001)",
+                        + " OVERRIDING SYSTEM VALUE VALUES (true, 9002, 'KH-T2', ?, ?, 'KH 3-4 tuổi', 'APPROVED', ?, 2, 9001)",
                 year,
                 ag3,
                 owner);
-        oldGoal1 = insertId("INSERT INTO edu_plan_goals (plan_id, domain_id, sort_order, text, goal_no)"
+        oldGoal1 = insertId("INSERT INTO edu_plan_goals (team_plan_id, domain_id, sort_order, text, goal_no)"
                 + " OVERRIDING SYSTEM VALUE VALUES (9001, 9100, 1, 'Trẻ chạy được 15m', 1) RETURNING id");
-        goal1 = insertId("INSERT INTO edu_plan_goals (plan_id, domain_id, sort_order, text, goal_no, lineage_id)"
+        goal1 = insertId("INSERT INTO edu_plan_goals (team_plan_id, domain_id, sort_order, text, goal_no, lineage_id)"
                 + " VALUES (9002, 9100, 1, 'Trẻ chạy được 15m', 1, " + oldGoal1 + ") RETURNING id");
-        goal2 = insertId("INSERT INTO edu_plan_goals (plan_id, domain_id, sort_order, text, goal_no)"
+        goal2 = insertId("INSERT INTO edu_plan_goals (team_plan_id, domain_id, sort_order, text, goal_no)"
                 + " VALUES (9002, 9100, 2, 'Trẻ biết tên trường', 3) RETURNING id");
-        long goal3 = insertId("INSERT INTO edu_plan_goals (plan_id, domain_id, sort_order, text, goal_no)"
+        long goal3 = insertId("INSERT INTO edu_plan_goals (team_plan_id, domain_id, sort_order, text, goal_no)"
                 + " VALUES (9002, 9100, 3, 'MT chủ đề sau', 4) RETURNING id");
         jdbc.update(
-                "INSERT INTO edu_themes (id, plan_id, sort_order, name, start_date, end_date)"
+                "INSERT INTO edu_themes (id, team_plan_id, sort_order, name, start_date, end_date)"
                         + " OVERRIDING SYSTEM VALUE VALUES (9201, 9002, 1, 'Trường mầm non thân yêu', '2026-09-07', '2026-10-02')");
-        jdbc.update("INSERT INTO edu_themes (id, plan_id, sort_order, name, start_date, end_date)"
+        jdbc.update("INSERT INTO edu_themes (id, team_plan_id, sort_order, name, start_date, end_date)"
                 + " OVERRIDING SYSTEM VALUE VALUES (9202, 9002, 2, 'Gia đình', '2026-11-02', '2026-11-27')");
         tick(9301, goal1, 9201);
         tick(9302, goal2, 9201);
@@ -434,7 +434,7 @@ class ThemeEvaluationIntegrationTest {
         assertThat(half.met()).isTrue();
 
         // Chủ đề 3 cũng Chưa đạt: 1/3 dưới 50% nên MT cuối năm Chưa đạt.
-        jdbc.update("INSERT INTO edu_themes (id, plan_id, sort_order, name, start_date, end_date)"
+        jdbc.update("INSERT INTO edu_themes (id, team_plan_id, sort_order, name, start_date, end_date)"
                 + " OVERRIDING SYSTEM VALUE VALUES (9203, 9002, 3, 'Bản thân', '2026-10-11', '2026-10-20')");
         tick(9391, goal1, 9203);
         result(kid1, classA, "2026-10-15", "theme-3-fail", "", String.valueOf(oldGoal1));
@@ -445,7 +445,7 @@ class ThemeEvaluationIntegrationTest {
         assertThat(belowHalf.met()).isFalse();
 
         // Chủ đề đang dạy (chưa tới ngày kết thúc) không tính, dù đã có lần Đạt
-        jdbc.update("INSERT INTO edu_themes (id, plan_id, sort_order, name, start_date, end_date)"
+        jdbc.update("INSERT INTO edu_themes (id, team_plan_id, sort_order, name, start_date, end_date)"
                 + " OVERRIDING SYSTEM VALUE VALUES (9204, 9002, 4, 'Nghề nghiệp', '2026-10-21', '2026-10-31')");
         tick(9392, goal1, 9204);
         result(kid1, classA, "2026-10-21", "theme-4-pass", String.valueOf(oldGoal1), "");
@@ -484,12 +484,11 @@ class ThemeEvaluationIntegrationTest {
         });
         service.confirm(otherTeacher, new ThemeEvaluationRequest(classB, 9201L, null, List.of()));
         // Bản kế hoạch mới bỏ MT2: kết quả đã chốt ở lớp cũ vẫn phải hiện trên học kỳ.
-        jdbc.update(
-                "INSERT INTO edu_plans (plan_level, id, code, school_year_id, age_group_id, title, status, owner_id,"
-                        + " version_no, source_plan_id, legacy_team_without_source) OVERRIDING SYSTEM VALUE"
-                        + " SELECT 'TEAM', 9004, 'KH-T4', school_year_id, age_group_id, title, 'APPROVED', owner_id, 4, 9002,"
-                        + " legacy_team_without_source FROM edu_plans WHERE id=9002");
-        jdbc.update("INSERT INTO edu_plan_goals (plan_id, domain_id, sort_order, text, goal_no, lineage_id)"
+        jdbc.update("INSERT INTO edu_team_plans (id, code, school_year_id, age_group_id, title, status, owner_id,"
+                + " version_no, source_plan_id, legacy_team_without_source) OVERRIDING SYSTEM VALUE"
+                + " SELECT 9004, 'KH-T4', school_year_id, age_group_id, title, 'APPROVED', owner_id, 4, 9002,"
+                + " legacy_team_without_source FROM edu_team_plans WHERE id=9002");
+        jdbc.update("INSERT INTO edu_plan_goals (team_plan_id, domain_id, sort_order, text, goal_no, lineage_id)"
                 + " VALUES (9004, 9100, 1, 'MT còn trong kế hoạch', 1, " + oldGoal1 + ")");
         var afterPlanChange = semesters.get(teacher, classA, 1).rows().stream()
                 .filter(c -> c.childId().equals(kid))
@@ -533,7 +532,7 @@ class ThemeEvaluationIntegrationTest {
     @Test
     @DisplayName("OBS-27: chủ đề chưa có mục tiêu thì không xác nhận được")
     void themeWithoutGoalsCannotBeConfirmed() {
-        jdbc.update("INSERT INTO edu_themes (id, plan_id, sort_order, name, start_date, end_date)"
+        jdbc.update("INSERT INTO edu_themes (id, team_plan_id, sort_order, name, start_date, end_date)"
                 + " OVERRIDING SYSTEM VALUE VALUES (9209, 9002, 9, 'Chủ đề trống', '2026-09-07', '2026-09-30')");
 
         assertThat(service.get(teacher, classA, 9209L).canConfirm()).isFalse();
@@ -841,12 +840,12 @@ class ThemeEvaluationIntegrationTest {
         assertThat(old.domains().getFirst().goals().getFirst().met()).isTrue();
         // Kế hoạch năm có bản mới (đổi câu MT, thêm MT): phiếu đã xác nhận giữ nguyên danh sách và câu MT đã chốt
         jdbc.update(
-                "INSERT INTO edu_plans (plan_level, id, code, school_year_id, age_group_id, title, status, owner_id,"
-                        + " version_no, source_plan_id, legacy_team_without_source) OVERRIDING SYSTEM VALUE SELECT 'TEAM', 9004, 'KH-T4', school_year_id,"
-                        + " age_group_id, title, 'APPROVED', owner_id, 4, 9002, legacy_team_without_source FROM edu_plans WHERE id = 9002");
-        jdbc.update("INSERT INTO edu_plan_goals (plan_id, domain_id, sort_order, text, goal_no, lineage_id)"
+                "INSERT INTO edu_team_plans (id, code, school_year_id, age_group_id, title, status, owner_id,"
+                        + " version_no, source_plan_id, legacy_team_without_source) OVERRIDING SYSTEM VALUE SELECT 9004, 'KH-T4', school_year_id,"
+                        + " age_group_id, title, 'APPROVED', owner_id, 4, 9002, legacy_team_without_source FROM edu_team_plans WHERE id = 9002");
+        jdbc.update("INSERT INTO edu_plan_goals (team_plan_id, domain_id, sort_order, text, goal_no, lineage_id)"
                 + " VALUES (9004, 9100, 1, 'Câu MT đã sửa', 1, " + oldGoal1 + ")");
-        jdbc.update("INSERT INTO edu_plan_goals (plan_id, domain_id, sort_order, text, goal_no)"
+        jdbc.update("INSERT INTO edu_plan_goals (team_plan_id, domain_id, sort_order, text, goal_no)"
                 + " VALUES (9004, 9100, 2, 'MT mới thêm', 9)");
         List<SheetGoal> afterNewPlan =
                 sheetService.get(principal, yearEval).domains().getFirst().goals();
@@ -959,13 +958,13 @@ class ThemeEvaluationIntegrationTest {
         service.confirm(teacher, new ThemeEvaluationRequest(classA, 9201L, "Lưu ý", List.of()));
         // PHT ban hành bản 3: chủ đề được chép với id mới, giữ dòng gốc
         jdbc.update(
-                "INSERT INTO edu_plans (plan_level, id, code, school_year_id, age_group_id, title, status, owner_id,"
-                        + " version_no, source_plan_id, legacy_team_without_source) OVERRIDING SYSTEM VALUE SELECT 'TEAM', 9003, 'KH-T3', school_year_id,"
-                        + " age_group_id, title, 'APPROVED', owner_id, 3, 9002, legacy_team_without_source FROM edu_plans WHERE id = 9002");
-        jdbc.update("INSERT INTO edu_themes (id, plan_id, sort_order, name, start_date, end_date, lineage_id)"
+                "INSERT INTO edu_team_plans (id, code, school_year_id, age_group_id, title, status, owner_id,"
+                        + " version_no, source_plan_id, legacy_team_without_source) OVERRIDING SYSTEM VALUE SELECT 9003, 'KH-T3', school_year_id,"
+                        + " age_group_id, title, 'APPROVED', owner_id, 3, 9002, legacy_team_without_source FROM edu_team_plans WHERE id = 9002");
+        jdbc.update("INSERT INTO edu_themes (id, team_plan_id, sort_order, name, start_date, end_date, lineage_id)"
                 + " OVERRIDING SYSTEM VALUE VALUES (9211, 9003, 1, 'Trường mầm non thân yêu', '2026-09-07',"
                 + " '2026-10-02', 9201)");
-        long copiedGoal = insertId("INSERT INTO edu_plan_goals (plan_id, domain_id, sort_order, text, goal_no,"
+        long copiedGoal = insertId("INSERT INTO edu_plan_goals (team_plan_id, domain_id, sort_order, text, goal_no,"
                 + " lineage_id) VALUES (9003, 9100, 1, 'Trẻ chạy được 15m', 1, " + oldGoal1 + ") RETURNING id");
         tick(9311, copiedGoal, 9211);
 
@@ -987,7 +986,7 @@ class ThemeEvaluationIntegrationTest {
         ThemeEvaluationResponse frozen = service.confirm(
                 teacher,
                 new ThemeEvaluationRequest(classA, 9201L, "Lịch sử", List.of(new CellInput(kid1, oldGoal1, true))));
-        jdbc.update("UPDATE edu_plans SET status = 'DRAFT' WHERE id = 9002");
+        jdbc.update("UPDATE edu_team_plans SET status = 'DRAFT' WHERE id = 9002");
         jdbc.update("UPDATE edu_plan_goals SET text = 'Đã thay đổi' WHERE id = ?", goal1);
         assertThat(service.get(teacher, classA, 9201L)).isEqualTo(frozen);
         assertThat(service.listThemes(teacher, classA))
@@ -1084,7 +1083,7 @@ class ThemeEvaluationIntegrationTest {
         assertThat(service.get(principal, classA, 9201L).signers().vicePrincipal())
                 .isNull();
         // HT ban hành kế hoạch năm: ô PHT không lấy tên HT
-        jdbc.update("UPDATE edu_plans SET issued_by = ? WHERE status = 'APPROVED'", principal.userId());
+        jdbc.update("UPDATE edu_team_plans SET issued_by = ? WHERE status = 'APPROVED'", principal.userId());
         assertThat(service.get(principal, classA, 9201L).signers().vicePrincipal())
                 .isNull();
         CurrentUser vp = user("vp-t", CareNestRole.VICE_PRINCIPAL);
@@ -1160,8 +1159,8 @@ class ThemeEvaluationIntegrationTest {
     @Test
     @DisplayName("Mục tiêu chủ đề theo kế hoạch chủ đề đã ban hành của lớp: lớp thêm, bớt mục tiêu thì bảng theo lớp")
     void themeGoalsFollowApprovedClassThemePlan() {
-        long goal3 =
-                jdbc.queryForObject("SELECT id FROM edu_plan_goals WHERE plan_id = 9002 AND goal_no = 4", Long.class);
+        long goal3 = jdbc.queryForObject(
+                "SELECT id FROM edu_plan_goals WHERE team_plan_id = 9002 AND goal_no = 4", Long.class);
         // Lớp bỏ MT 3, thêm MT 4; bản còn nháp thì chưa áp
         jdbc.update(
                 "INSERT INTO edu_class_docs (doc_key, kind, classroom_id, team_plan_id, status, content,"

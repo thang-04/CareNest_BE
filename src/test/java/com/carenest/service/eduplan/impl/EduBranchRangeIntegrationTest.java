@@ -177,7 +177,7 @@ class EduBranchRangeIntegrationTest {
         // Ban hành kế hoạch năm tự tạo bản nháp tổ cho nhóm tuổi; tổ trưởng gửi duyệt bản đó
         UUID leaderSession = UUID.randomUUID();
         Long teamId = jdbc.queryForObject(
-                "SELECT id FROM edu_plans WHERE school_year_id = ? AND age_group_id = ? ORDER BY version_no LIMIT 1",
+                "SELECT id FROM edu_team_plans WHERE school_year_id = ? AND age_group_id = ? ORDER BY version_no LIMIT 1",
                 Long.class,
                 schoolYear,
                 ageGroup);
@@ -185,7 +185,7 @@ class EduBranchRangeIntegrationTest {
         jdbc.update(
                 "INSERT INTO edu_content_theme_ticks (content_id, theme_id) "
                         + "SELECT c.id, t.id FROM edu_themes t CROSS JOIN edu_goal_contents c "
-                        + "WHERE t.plan_id = ? AND c.goal_id IN (SELECT id FROM edu_plan_goals WHERE plan_id = ?) "
+                        + "WHERE t.team_plan_id = ? AND c.goal_id IN (SELECT id FROM edu_plan_goals WHERE team_plan_id = ?) "
                         + "ON CONFLICT DO NOTHING",
                 teamId,
                 teamId);
@@ -269,7 +269,8 @@ class EduBranchRangeIntegrationTest {
                         + "WHERE id = (SELECT school_year_id FROM classrooms WHERE id = ?)",
                 classroomId);
         var themes = jdbc.queryForList(
-                "SELECT id, start_date, end_date FROM edu_themes WHERE plan_id = ? ORDER BY sort_order", teamPlanId);
+                "SELECT id, start_date, end_date FROM edu_themes WHERE team_plan_id = ? ORDER BY sort_order",
+                teamPlanId);
         // Chủ đề phụ 1 (02/11–13/11/2026) còn ở tương lai so với đồng hồ 22/10/2026, thuộc học kỳ 1
         long themeId = ((Number) themes.get(3).get("id")).longValue();
         String key = "bp_" + classroomId + "_" + teamPlanId;
@@ -447,7 +448,7 @@ class EduBranchRangeIntegrationTest {
     @Test
     void calendarPreviewRejectsAnnualAsClassSource() {
         Long source = jdbc.queryForObject(
-                "SELECT curriculum_source_plan_id FROM edu_plans WHERE id=?", Long.class, teamPlanId);
+                "SELECT curriculum_source_plan_id FROM edu_team_plans WHERE id=?", Long.class, teamPlanId);
         org.assertj.core.api.Assertions.assertThatThrownBy(
                         () -> classDocService.previewClassCalendar(teacher, previewRequest(source, -1)))
                 .isInstanceOf(com.carenest.exception.GlobalException.class);
