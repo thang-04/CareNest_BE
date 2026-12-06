@@ -22,7 +22,7 @@ import tools.jackson.databind.JsonNode;
 @Component
 @RequiredArgsConstructor
 class EduThemeGoals {
-    record GoalRef(Long goalId, int goalNo) {}
+    record GoalRef(Long goalId, int goalNo, String label) {}
 
     private final EduPlanGoalRepository goalRepository;
     private final EduGoalContentRepository contentRepository;
@@ -79,6 +79,6 @@ class EduThemeGoals {
     }
 
     private static GoalRef ref(EduPlanGoal g) {
-        return new GoalRef(g.getId(), g.getGoalNo());
+        return new GoalRef(g.getId(), g.getGoalNo(), g.shownLabel());
     }
 }

@@ -2382,6 +2382,13 @@ class EduClassDocServiceIntegrationTest {
                     assertThat(ex.getMessage())
                             .contains("MT" + details.get(0).path("goalNo").asInt());
                 });
+        // EDU-58: kế hoạch đặt nhãn MT ⇒ câu lỗi dùng nhãn đó
+        entityManager.flush();
+        jdbc.update("UPDATE edu_plan_goals SET display_label = 'TC1.1' WHERE id = ?", goal1);
+        entityManager.clear();
+        assertThatThrownBy(() -> service.actOnClassDoc(teacher, "dossier", ds, submit(), versionOf(ds)))
+                .isInstanceOfSatisfying(
+                        GlobalException.class, ex -> assertThat(ex.getMessage()).contains("TC1.1"));
         // Bỏ bản tuần sửa ⇒ dùng bản theo kỳ (có MT) ⇒ gửi được
         saveDay("2026-09-07", null);
         saveDay("2026-09-21", null);

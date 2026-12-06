@@ -2455,7 +2455,8 @@ public class EduClassDocServiceImpl implements EduClassDocService {
         ObjectNode data = objectMapper.createObjectNode();
         data.set("details", details);
         throw GlobalException.withData(
-                code, data, missing.stream().map(g -> "MT" + g.goalNo()).collect(Collectors.joining(", ")));
+                // EDU-58: câu lỗi dùng nhãn MT của kế hoạch (vd. "TC1.1"), chưa đặt nhãn thì "MT" + số
+                code, data, missing.stream().map(EduThemeGoals.GoalRef::label).collect(Collectors.joining(", ")));
     }
 
     private ObjectNode themeContentOf(Long themeId, List<EduClassDoc> docs) {
