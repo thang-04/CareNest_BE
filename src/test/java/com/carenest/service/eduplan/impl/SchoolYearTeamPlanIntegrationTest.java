@@ -313,8 +313,9 @@ class SchoolYearTeamPlanIntegrationTest {
     }
 
     @Test
-    @DisplayName("EDU-62/72/102: đổi chữ mục tiêu ở bản năm mới ⇒ tổ có bản cập nhật mang chữ mới, cần rà soát;"
-            + " bản tổ đã ban hành giữ chữ cũ")
+    @DisplayName(
+            "EDU-58/62/72/102: đổi chữ, nhãn mục tiêu ở bản năm mới ⇒ tổ có bản cập nhật mang chữ mới, cần rà soát;"
+                    + " bản tổ đã ban hành giữ chữ cũ")
     void renamedAnnualGoalReachesTeamUpdateButReleasedTeamKeepsOldText() {
         var annual = issuedAnnual();
         var team = teamFrom(annual);
@@ -326,7 +327,7 @@ class SchoolYearTeamPlanIntegrationTest {
         updateYearPlanBeforeThemes(
                 vicePrincipal,
                 v2.id(),
-                renameGoal(labelRequest(v2, null), "Mục tiêu đã đổi chữ"),
+                renameGoal(labelRequest(v2, "TC1.1"), "Mục tiêu đã đổi chữ"),
                 edit(vicePrincipal, v2.id(), true));
         // Năm còn nháp: tổ chưa nhận
         assertThat(goal(service.getYearPlan(leader3, team.id())).text()).isEqualTo("Mục tiêu nguồn");
@@ -348,6 +349,8 @@ class SchoolYearTeamPlanIntegrationTest {
         var update = service.getYearPlan(leader3, updateId);
         assertThat(update.status()).isEqualTo(EduPlanStatus.DRAFT);
         assertThat(goal(update).text()).isEqualTo("Mục tiêu đã đổi chữ");
+        // EDU-58: tổ nhận nhãn MT của năm học
+        assertThat(goal(update).displayLabel()).isEqualTo("TC1.1");
         assertThat(jdbc.queryForObject(
                         "SELECT count(*) FROM edu_team_review_items WHERE team_plan_id = ? AND item_kind = 'CONTENT'"
                                 + " AND reason = 'SOURCE_CHANGED' AND NOT resolved",
@@ -356,6 +359,7 @@ class SchoolYearTeamPlanIntegrationTest {
                 .isPositive();
         // EDU-102: bản đã ban hành không đổi
         assertThat(goal(service.getYearPlan(leader3, team.id())).text()).isEqualTo("Mục tiêu nguồn");
+        assertThat(goal(service.getYearPlan(leader3, team.id())).displayLabel()).isNull();
         assertThat(goal(service.getYearPlan(vicePrincipal, annual.id())).text()).isEqualTo("Mục tiêu nguồn");
     }
 
