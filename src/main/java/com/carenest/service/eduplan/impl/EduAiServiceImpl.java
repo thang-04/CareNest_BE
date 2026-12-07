@@ -441,7 +441,8 @@ public class EduAiServiceImpl implements EduAiService {
                             row.id(), domain.domainId(), domain.name(), row.text(), avoid, shown, YEAR_PLAN_LINES));
                 }
             if (goalId != null && goals.isEmpty()) throw GlobalException.of(ApiCode.BAD_REQUEST);
-            EduAiResponse.GoalContentMap result = matchContents(goals, plan.ageGroupId(), plan.schoolYearId(), null);
+            EduAiResponse.GoalContentMap result =
+                    matchContents(goals, plan.ageGroupId(), plan.schoolYearId(), null, false);
             log.info(
                     "{}|END|matches={}|failed={}",
                     logPrefix,
@@ -491,8 +492,10 @@ public class EduAiServiceImpl implements EduAiService {
                             ? null
                             : ChildNameMask.mask(
                                     request.situation(), childNames.childNames(request.classId(), LocalDate.now()));
+            // EDU-115 (Tiền 08/12/2026): một dòng + tình hình lớp ⇒ AI tự viết theo dòng cũ, không đưa câu có sẵn
+            boolean ownWords = situation != null && request.goals().stream().anyMatch(g -> g.lineIndex() != null);
             EduAiResponse.GoalContentMap result =
-                    matchContents(goals, plan.ageGroupId(), plan.schoolYearId(), situation);
+                    matchContents(goals, plan.ageGroupId(), plan.schoolYearId(), situation, ownWords);
             log.info("{}|END|matches={}", logPrefix, result.matches().size());
             return result;
         } catch (RuntimeException ex) {
@@ -506,11 +509,16 @@ public class EduAiServiceImpl implements EduAiService {
      * → lọc. Lĩnh vực lỗi vào failedDomains; mọi lĩnh vực lỗi ⇒ ném lỗi AI đầu tiên.
      */
     EduAiResponse.GoalContentMap matchContents(
-            List<EduGoalContentMatcher.Goal> goals, Long ageGroupId, Long schoolYearId, String situation) {
+            List<EduGoalContentMatcher.Goal> goals,
+            Long ageGroupId,
+            Long schoolYearId,
+            String situation,
+            boolean ownWords) {
         if (goals.isEmpty()) return new EduAiResponse.GoalContentMap(List.of(), List.of());
         if (!aiGateway.isAvailable(AiTask.EDU_MATCH)) throw GlobalException.of(ApiCode.AI_SERVICE_UNAVAILABLE);
-        List<EduGoalContentMatcher.Ask> asks =
-                goalContentMatcher.asks(goals, goalContentMatcher.candidates(ageGroupId, schoolYearId), situation);
+        List<EduGoalContentMatcher.Candidate> sources =
+                ownWords ? List.of() : goalContentMatcher.candidates(ageGroupId, schoolYearId);
+        List<EduGoalContentMatcher.Ask> asks = goalContentMatcher.asks(goals, sources, situation);
         Instant until = deadline(AiTask.EDU_MATCH);
         List<EduAiResponse.GoalContentMatch> matches = new ArrayList<>();
         List<EduAiResponse.FailedDomain> failed = new ArrayList<>();

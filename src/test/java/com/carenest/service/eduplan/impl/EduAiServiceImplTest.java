@@ -538,7 +538,10 @@ class EduAiServiceImplTest {
         assertThat(request.getValue().systemPrompt()).contains("VIẾT LẠI");
         assertThat(request.getValue().userPrompt())
                 .contains("trẻ còn nhút nhát", "\"current\":[\"Vỗ tay\"]", "\"others\":[\"Hát cũ\"]", "\"limit\":1")
+                .contains("\"options\":[]")
                 .doesNotContain("Gia An");
+        // Tiền 08/12/2026: một dòng + tình hình lớp ⇒ AI tự viết, không nạp câu có sẵn
+        verify(curriculum, never()).getContents(any());
     }
 
     @Test

@@ -97,6 +97,8 @@ public class EduGoalContentMatcher {
                     + " cho phù hợp TÌNH HÌNH LỚP (classSituation).\nQuy tắc:\n"
                     + "- current là các dòng sẽ bị thay; viết lại bám tình hình lớp, vẫn phục vụ đúng mục tiêu, số dòng bằng limit.\n"
                     + "- Câu trong options hợp tình hình lớp thì chọn (matches, score 2–3); còn lại viết mới (written).\n"
+                    + "- options rỗng thì tự viết (written) từ chính dòng current: giữ ý chính và hoạt động của dòng đó,"
+                    + " chỉnh cho hợp tình hình lớp.\n"
                     + "- Mỗi dòng ghi from = cụm từ NGUYÊN VĂN trong câu mục tiêu làm căn cứ.\n"
                     + "- others là các dòng giữ nguyên của mục tiêu: không viết câu giống hoặc gần nghĩa với chúng.\n"
                     + "- Câu ngắn, cụ thể, phù hợp độ tuổi. Không nhắc tên trẻ. Không lặp dòng đang có.\n"
