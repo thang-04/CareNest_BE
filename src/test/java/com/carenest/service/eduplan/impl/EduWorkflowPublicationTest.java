@@ -19,7 +19,6 @@ import com.carenest.repository.eduplan.EduPlanGoalRepository;
 import com.carenest.repository.eduplan.EduPlanSubDomainRepository;
 import com.carenest.repository.eduplan.EduThemeRepository;
 import com.carenest.service.organization.SchoolStructureService;
-import com.carenest.service.organization.SchoolYearService;
 import com.carenest.utils.ApiCode;
 import com.carenest.utils.enums.EduGoalRowKind;
 import java.time.Instant;
@@ -76,8 +75,7 @@ class EduWorkflowPublicationTest {
                 goalRepository,
                 goalContentRepository,
                 mock(EduContentThemeTickRepository.class),
-                templateRepository,
-                mock(SchoolYearService.class));
+                templateRepository);
     }
 
     private com.carenest.entity.eduplan.EduPlanBranchTemplate branch(long themeId, String start, String end) {

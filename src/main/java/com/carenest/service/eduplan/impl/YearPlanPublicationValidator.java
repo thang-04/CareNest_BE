@@ -1,7 +1,6 @@
 package com.carenest.service.eduplan.impl;
 
 import com.carenest.dto.common.FieldErrorResponse;
-import com.carenest.dto.organization.SchoolYearDetailResponse;
 import com.carenest.dto.organization.SchoolYearResponse;
 import com.carenest.entity.eduplan.EduBreak;
 import com.carenest.entity.eduplan.EduContentThemeTick;
@@ -19,7 +18,6 @@ import com.carenest.repository.eduplan.EduPlanGoalRepository;
 import com.carenest.repository.eduplan.EduPlanSubDomainRepository;
 import com.carenest.repository.eduplan.EduThemeRepository;
 import com.carenest.service.organization.SchoolStructureService;
-import com.carenest.service.organization.SchoolYearService;
 import com.carenest.utils.ApiCode;
 import com.carenest.utils.enums.EduDuration;
 import com.carenest.utils.enums.EduGoalRowKind;
@@ -56,7 +54,6 @@ public class YearPlanPublicationValidator {
     private final EduGoalContentRepository goalContentRepository;
     private final EduContentThemeTickRepository tickRepository;
     private final com.carenest.repository.eduplan.EduPlanBranchTemplateRepository templateRepository;
-    private final SchoolYearService schoolYearService;
 
     public void validateForPublication(EduPlan plan) {
         if (plan.getTitle() == null || plan.getTitle().isBlank()) {
@@ -314,12 +311,8 @@ public class YearPlanPublicationValidator {
                 throw GlobalException.of(ApiCode.THEME_DATES_REQUIRED, theme.getAbbr());
             }
         }
-        // EDU-40, EDU-39: báo đúng chủ đề lệch tuần / trùng ngày trước khi kiểm thời lượng chung;
-        // EDU-122: kế hoạch năm học phủ đủ ngày học của hai học kỳ
-        SchoolYearDetailResponse semesters = plan.getPlanLevel() == EduPlanLevel.SCHOOL_YEAR
-                ? schoolYearService.findSchoolYearDetail(plan.getSchoolYearId()).orElse(null)
-                : null;
-        requireThemeWeeks(themes, breakRepository.findAllByYearPlanIdOrderBySortOrderAsc(plan.getId()), semesters);
+        // EDU-40, EDU-39: báo đúng chủ đề lệch tuần / trùng ngày trước khi kiểm thời lượng chung
+        requireThemeWeeks(themes, breakRepository.findAllByYearPlanIdOrderBySortOrderAsc(plan.getId()));
         for (EduPlanBranchTemplate branch : templates) {
             EduTheme parent = themes.stream()
                     .filter(t -> Objects.equals(t.getId(), branch.getThemeId()))
@@ -371,10 +364,6 @@ public class YearPlanPublicationValidator {
     }
 
     private void requireThemeWeeks(List<EduTheme> themes, List<EduBreak> breaks) {
-        requireThemeWeeks(themes, breaks, null);
-    }
-
-    private void requireThemeWeeks(List<EduTheme> themes, List<EduBreak> breaks, SchoolYearDetailResponse year) {
         List<EduTheme> dated = themes.stream()
                 .filter(t -> t.getStartDate() != null && t.getEndDate() != null)
                 .sorted(Comparator.comparing(EduTheme::getStartDate))
@@ -392,7 +381,7 @@ public class YearPlanPublicationValidator {
                 throw GlobalException.of(ApiCode.THEME_DATES_OVERLAP, current.getAbbr(), previous.getAbbr());
             }
         }
-        EduYearPlanServiceImpl.requireNoThemeGaps(dated, breaks, year);
+        EduYearPlanServiceImpl.requireNoThemeGaps(dated, breaks);
     }
 
     private void requireAllOrNoSubDomains(List<EduGoalRow> rows) {

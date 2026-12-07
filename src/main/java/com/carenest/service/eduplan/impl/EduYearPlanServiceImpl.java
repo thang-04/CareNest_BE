@@ -9,7 +9,6 @@ import com.carenest.dto.eduplan.YearPlanEditRequest;
 import com.carenest.dto.eduplan.YearPlanRequest;
 import com.carenest.dto.eduplan.YearPlanSummaryResponse;
 import com.carenest.dto.organization.AgeGroupResponse;
-import com.carenest.dto.organization.SchoolYearDetailResponse;
 import com.carenest.dto.organization.SchoolYearResponse;
 import com.carenest.entity.eduplan.EduBreak;
 import com.carenest.entity.eduplan.EduContentThemeTick;
@@ -1658,21 +1657,12 @@ public class EduYearPlanServiceImpl implements EduYearPlanService {
     }
 
     static void requireNoThemeGaps(List<EduTheme> dated, List<EduBreak> breaks) {
-        requireNoThemeGaps(dated, breaks, null);
-    }
-
-    // EDU-122: năm đã cấu hình học kỳ ⇒ dò từ đầu HK1 tới cuối HK2 (bỏ ngày giữa hai học kỳ); chưa cấu hình ⇒
-    // chỉ dò giữa các chủ đề như EDU-39
-    static void requireNoThemeGaps(List<EduTheme> dated, List<EduBreak> breaks, SchoolYearDetailResponse year) {
-        boolean semesters = EduSemesters.configured(year) && !dated.isEmpty();
-        if (!semesters && dated.size() < 2) return;
-        LocalDate minStart = semesters ? year.semester1Start() : dated.get(0).getStartDate();
-        LocalDate maxEnd = semesters
-                ? year.semester2End()
-                : dated.stream()
-                        .map(EduTheme::getEndDate)
-                        .max(Comparator.naturalOrder())
-                        .orElse(dated.get(0).getEndDate());
+        if (dated.size() < 2) return;
+        LocalDate minStart = dated.get(0).getStartDate();
+        LocalDate maxEnd = dated.stream()
+                .map(EduTheme::getEndDate)
+                .max(Comparator.naturalOrder())
+                .orElse(dated.get(0).getEndDate());
 
         DateTimeFormatter fmt = DateTimeFormatter.ofPattern("dd/MM/yyyy");
         LocalDate gapStart = null;
@@ -1680,8 +1670,7 @@ public class EduYearPlanServiceImpl implements EduYearPlanService {
 
         for (LocalDate d = minStart; !d.isAfter(maxEnd); d = d.plusDays(1)) {
             DayOfWeek dow = d.getDayOfWeek();
-            boolean betweenSemesters = semesters && d.isAfter(year.semester1End()) && d.isBefore(year.semester2Start());
-            if (dow != DayOfWeek.SATURDAY && dow != DayOfWeek.SUNDAY && !betweenSemesters) {
+            if (dow != DayOfWeek.SATURDAY && dow != DayOfWeek.SUNDAY) {
                 final LocalDate currentDay = d;
                 boolean inTheme = dated.stream()
                         .anyMatch(t -> !currentDay.isBefore(t.getStartDate()) && !currentDay.isAfter(t.getEndDate()));

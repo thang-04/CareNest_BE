@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import com.carenest.dto.organization.SchoolYearDetailResponse;
 import com.carenest.entity.eduplan.EduContentThemeTick;
 import com.carenest.entity.eduplan.EduGoalContent;
 import com.carenest.entity.eduplan.EduGoalRow;
@@ -22,7 +21,6 @@ import com.carenest.repository.eduplan.EduPlanGoalRepository;
 import com.carenest.repository.eduplan.EduPlanSubDomainRepository;
 import com.carenest.repository.eduplan.EduThemeRepository;
 import com.carenest.service.organization.SchoolStructureService;
-import com.carenest.service.organization.SchoolYearService;
 import com.carenest.utils.enums.EduGoalRowKind;
 import java.time.LocalDate;
 import java.util.List;
@@ -190,8 +188,7 @@ class YearPlanPublicationValidatorTest {
                 mock(EduPlanGoalRepository.class),
                 mock(EduGoalContentRepository.class),
                 mock(EduContentThemeTickRepository.class),
-                templates,
-                mock(SchoolYearService.class));
+                templates);
         var plan = mock(EduPlan.class);
         var theme = mock(EduTheme.class);
         when(plan.getId()).thenReturn(42L);
@@ -217,8 +214,7 @@ class YearPlanPublicationValidatorTest {
                 mock(EduPlanGoalRepository.class),
                 mock(EduGoalContentRepository.class),
                 mock(EduContentThemeTickRepository.class),
-                templates,
-                mock(SchoolYearService.class));
+                templates);
         var plan = mock(EduPlan.class);
         var theme = mock(EduTheme.class);
         var branch = mock(EduPlanBranchTemplate.class);
@@ -255,8 +251,7 @@ class YearPlanPublicationValidatorTest {
                 mock(EduPlanGoalRepository.class),
                 mock(EduGoalContentRepository.class),
                 mock(EduContentThemeTickRepository.class),
-                templates,
-                mock(SchoolYearService.class));
+                templates);
     }
 
     @Test
@@ -296,48 +291,5 @@ class YearPlanPublicationValidatorTest {
                 .isInstanceOf(GlobalException.class)
                 .hasMessageContaining("Bị trống ngày chưa tạo chủ đề")
                 .hasMessageContaining("21/09/2026");
-    }
-
-    private static EduTheme dated(String start, String end) {
-        var theme = mock(EduTheme.class);
-        when(theme.getStartDate()).thenReturn(LocalDate.parse(start));
-        when(theme.getEndDate()).thenReturn(LocalDate.parse(end));
-        return theme;
-    }
-
-    private static SchoolYearDetailResponse semesters(String s1Start, String s1End, String s2Start, String s2End) {
-        var year = mock(SchoolYearDetailResponse.class);
-        when(year.semester1Start()).thenReturn(LocalDate.parse(s1Start));
-        when(year.semester1End()).thenReturn(LocalDate.parse(s1End));
-        when(year.semester2Start()).thenReturn(LocalDate.parse(s2Start));
-        when(year.semester2End()).thenReturn(LocalDate.parse(s2End));
-        return year;
-    }
-
-    @Test
-    void themesMustStartAtSemesterOneStart() {
-        var year = semesters("2026-09-07", "2027-01-15", "2027-01-18", "2027-05-28");
-        assertThatThrownBy(() -> EduYearPlanServiceImpl.requireNoThemeGaps(
-                        List.of(dated("2026-09-14", "2027-05-28")), List.of(), year))
-                .isInstanceOf(GlobalException.class)
-                .hasMessageContaining("từ 07/09/2026 đến 11/09/2026");
-    }
-
-    @Test
-    void themesMustReachSemesterTwoEnd() {
-        var year = semesters("2026-09-07", "2027-01-15", "2027-01-18", "2027-05-28");
-        assertThatThrownBy(() -> EduYearPlanServiceImpl.requireNoThemeGaps(
-                        List.of(dated("2026-09-07", "2027-05-21")), List.of(), year))
-                .isInstanceOf(GlobalException.class)
-                .hasMessageContaining("từ 24/05/2027 đến 28/05/2027");
-    }
-
-    @Test
-    void daysBetweenSemestersAndUnconfiguredYearAreNotGaps() {
-        var year = semesters("2026-09-07", "2027-01-15", "2027-01-25", "2027-05-28");
-        EduYearPlanServiceImpl.requireNoThemeGaps(
-                List.of(dated("2026-09-07", "2027-01-15"), dated("2027-01-25", "2027-05-28")), List.of(), year);
-        // năm chưa cấu hình học kỳ: giữ cách dò cũ, một chủ đề thì không có khoảng trống
-        EduYearPlanServiceImpl.requireNoThemeGaps(List.of(dated("2026-09-14", "2027-05-21")), List.of(), null);
     }
 }
