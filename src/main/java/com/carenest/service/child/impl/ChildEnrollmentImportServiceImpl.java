@@ -2,10 +2,12 @@ package com.carenest.service.child.impl;
 
 import com.carenest.dto.child.*;
 import com.carenest.dto.common.FieldErrorResponse;
+import com.carenest.dto.common.ImageContent;
 import com.carenest.exception.GlobalException;
 import com.carenest.security.CurrentUser;
 import com.carenest.service.child.ChildEnrollmentImportService;
 import com.carenest.service.child.ChildIntakeService;
+import com.carenest.service.child.ChildPhotoService;
 import com.carenest.utils.ApiCode;
 import com.carenest.utils.enums.DuplicateChildKind;
 import java.text.Normalizer;
@@ -25,6 +27,7 @@ public class ChildEnrollmentImportServiceImpl implements ChildEnrollmentImportSe
     private static final String LOG_PREFIX = "[ChildEnrollmentImportServiceImpl]";
     private final ChildIntakeService childIntakeService;
     private final Clock clock;
+    private final ChildPhotoService photoService;
 
     private static final String MEAL_INVALID = "Báo ăn ghi Có hoặc Không";
     private static final String ZEROS_NOTE =
@@ -67,23 +70,32 @@ public class ChildEnrollmentImportServiceImpl implements ChildEnrollmentImportSe
             new Column("relation3", "Quan hệ phụ huynh 3", false),
             new Column("phone3", "Số điện thoại phụ huynh 3", false),
             new Column("guardianIdNumber3", "Số CCCD phụ huynh 3", false),
-            new Column("email3", "Email phụ huynh 3", false));
+            new Column("email3", "Email phụ huynh 3", false),
+            new Column("childPhoto", "Ảnh trẻ", false),
+            new Column("photo1", "Ảnh phụ huynh 1", false),
+            new Column("photo2", "Ảnh phụ huynh 2", false),
+            new Column("photo3", "Ảnh phụ huynh 3", false));
 
     @Override
     public Preview preview(CurrentUser actor, MultipartFile file) {
+        return preview(actor, file, Map.of());
+    }
+
+    @Override
+    public Preview preview(CurrentUser actor, MultipartFile file, Map<Integer, String> recipients) {
         String logPrefix = LOG_PREFIX + "|preview|userId=" + actor.userId();
         log.info("{}|START", logPrefix);
         try {
-            List<List<String>> table;
+            List<EnrollmentTableReader.SheetRow> table;
             try {
-                table = EnrollmentTableReader.read(file);
+                table = EnrollmentTableReader.readRows(file);
             } catch (Exception ex) {
                 throw invalid(
                         "file",
                         "Không đọc được file. Dùng CSV UTF-8, XLS hoặc XLSX theo mẫu, tối đa 10 MB và 500 trẻ.");
             }
             if (table.size() < 2) throw invalid("file", "File không có dữ liệu");
-            List<String> keys = table.getFirst().stream()
+            List<String> keys = table.getFirst().cells().stream()
                     .map(ChildEnrollmentImportServiceImpl::headerKey)
                     .toList();
             List<String> missing = COLUMNS.stream()
@@ -94,16 +106,20 @@ public class ChildEnrollmentImportServiceImpl implements ChildEnrollmentImportSe
             List<PreviewRow> result = new ArrayList<>();
             EnrollmentBatchValidator batch = new EnrollmentBatchValidator();
             for (int i = 1; i < table.size(); i++) {
+                var row = table.get(i);
                 Map<String, String> raw = new HashMap<>();
                 for (int c = 0; c < keys.size(); c++)
                     if (keys.get(c) != null)
                         raw.put(
                                 keys.get(c),
-                                c < table.get(i).size() ? table.get(i).get(c).trim() : "");
+                                c < row.cells().size() ? row.cells().get(c).trim() : "");
                 boolean zerosAdded = restoreZeros(raw);
+                if (recipients.containsKey(row.number()))
+                    raw.put("accountRecipientIdNumber", recipients.get(row.number()));
                 EnrollChildRequest payload = payload(raw);
                 var validation = EnrollmentFormValidator.validate(payload, LocalDate.now(clock));
                 List<String> errors = new ArrayList<>();
+                var portraits = pictures(row, keys, raw, errors);
                 String selectionError = null;
                 for (var error : validation.errors()) {
                     if ("accountRecipient".equals(error.field())) selectionError = error.message();
@@ -136,7 +152,13 @@ public class ChildEnrollmentImportServiceImpl implements ChildEnrollmentImportSe
                     errors.add("Trẻ đã có hồ sơ trong hệ thống (trùng họ tên, ngày sinh và phụ huynh)");
                 }
                 result.add(new PreviewRow(
-                        i + 1, raw, payload, errors.stream().distinct().toList(), selectionError, List.copyOf(notes)));
+                        row.number(),
+                        raw,
+                        payload,
+                        errors.stream().distinct().toList(),
+                        selectionError,
+                        List.copyOf(notes),
+                        portraits));
             }
             log.info("{}|rows={}|END", logPrefix, result.size());
             return new Preview(true, file.getOriginalFilename(), result);
@@ -149,6 +171,12 @@ public class ChildEnrollmentImportServiceImpl implements ChildEnrollmentImportSe
     @Override
     @Transactional
     public ImportResult importRows(CurrentUser actor, ImportRequest request) {
+        return importPrepared(actor, request, List.of());
+    }
+
+    @Override
+    @Transactional
+    public ImportResult importPrepared(CurrentUser actor, ImportRequest request, List<EnrollmentPhotos> portraits) {
         String logPrefix = LOG_PREFIX + "|importRows|userId=" + actor.userId();
         log.info("{}|START", logPrefix);
         try {
@@ -173,15 +201,84 @@ public class ChildEnrollmentImportServiceImpl implements ChildEnrollmentImportSe
                 scopedRows.add(scoped);
             }
             List<EnrollmentDraft> drafts = childIntakeService.prepareEnrollments(actor, scopedRows);
-            List<Long> idsCreated = drafts.stream()
-                    .map(draft -> childIntakeService.createEnrolledChild(actor, draft, Map.of()))
-                    .toList();
+            List<Long> idsCreated = new ArrayList<>(drafts.size());
+            for (var draft : drafts) {
+                Long id = childIntakeService.createEnrolledChild(actor, draft, Map.of());
+                if (!portraits.isEmpty()) {
+                    var photos = portraits.get(idsCreated.size());
+                    if (photos.child() != null || !photos.guardians().isEmpty())
+                        photoService.attachToEnrollment(id, photos);
+                }
+                idsCreated.add(id);
+            }
             log.info("{}|created={}|END", logPrefix, idsCreated.size());
             return new ImportResult(idsCreated.size(), idsCreated);
         } catch (RuntimeException ex) {
             log.warn("{}|ERROR|type={}", logPrefix, ex.getClass().getSimpleName());
             throw ex;
         }
+    }
+
+    private EnrollmentPhotos pictures(
+            EnrollmentTableReader.SheetRow row, List<String> keys, Map<String, String> raw, List<String> errors) {
+        ImageContent child = null;
+        Map<Integer, ImageContent> guardians = new HashMap<>();
+        for (var entry : row.pictures().entrySet()) {
+            int col = entry.getKey();
+            if (col >= keys.size() || !photoColumn(keys.get(col)))
+                errors.add("Ảnh ở cột " + (col + 1) + " cần đặt vào cột ảnh của đúng người");
+        }
+        for (int slot = 0; slot <= 3; slot++) {
+            String suffix = slot <= 1 ? "" : String.valueOf(slot);
+            if (slot > 1 && !hasGuardian(raw, suffix)) continue;
+            String key = slot == 0 ? "childPhoto" : "photo" + slot;
+            int column = keys.indexOf(key);
+            if (!row.pictures().containsKey(column) && raw.getOrDefault(key, "").isBlank()) {
+                errors.add(slot == 0 ? "Thiếu ảnh trẻ" : "Thiếu ảnh phụ huynh " + slot);
+            }
+        }
+        for (int col = 0; col < keys.size(); col++) {
+            String key = keys.get(col);
+            if (!photoColumn(key)) continue;
+            boolean isChild = key.equals("childPhoto");
+            int slot = isChild ? 0 : Integer.parseInt(key.substring(5));
+            String label = isChild ? "Ảnh trẻ" : "Ảnh phụ huynh " + slot;
+            if (col < row.cells().size() && !row.cells().get(col).isBlank())
+                errors.add(label + ": chèn ảnh từ thiết bị vào ô thay cho đường dẫn hoặc văn bản");
+            var images = row.pictures().getOrDefault(col, List.of());
+            if (images.isEmpty()) continue;
+            if (images.size() != 1 || Collections.frequency(keys, key) != 1) {
+                errors.add(label + ": mỗi người chỉ có một ô và một ảnh");
+                continue;
+            }
+            String suffix = slot <= 1 ? "" : String.valueOf(slot);
+            if (!isChild && raw.getOrDefault("guardianName" + suffix, "").isBlank()) {
+                errors.add(label + ": thiếu thông tin phụ huynh tương ứng");
+                continue;
+            }
+            try {
+                var photo = photoService.validatePortrait(images.getFirst(), key);
+                if (isChild) child = photo;
+                else {
+                    // Phụ huynh 3 có thể xuất hiện khi nhóm cột phụ huynh 2 để trống.
+                    int index = slot - 1;
+                    if (slot == 3 && !hasGuardian(raw, "2")) index--;
+                    guardians.put(index, photo);
+                }
+            } catch (GlobalException ex) {
+                ex.getFieldErrors().forEach(err -> errors.add(label + ": " + err.message()));
+            }
+        }
+        return new EnrollmentPhotos(child, guardians);
+    }
+
+    private static boolean photoColumn(String key) {
+        return "childPhoto".equals(key) || (key != null && key.matches("photo[1-3]"));
+    }
+
+    private static boolean hasGuardian(Map<String, String> raw, String suffix) {
+        return List.of("guardianName", "relation", "phone", "guardianIdNumber", "email").stream()
+                .anyMatch(k -> !raw.getOrDefault(k + suffix, "").isBlank());
     }
 
     private static GlobalException invalid(String field, String message) {
@@ -291,9 +388,7 @@ public class ChildEnrollmentImportServiceImpl implements ChildEnrollmentImportSe
         List<GuardianInput> guardians = new ArrayList<>();
         String selected = raw.getOrDefault("accountRecipientIdNumber", "").replaceAll("\\s", "");
         for (String suffix : List.of("", "2", "3")) {
-            if (!suffix.isEmpty()
-                    && List.of("guardianName", "relation", "phone", "guardianIdNumber", "email").stream()
-                            .allMatch(k -> raw.getOrDefault(k + suffix, "").isBlank())) continue;
+            if (!suffix.isEmpty() && !hasGuardian(raw, suffix)) continue;
             String id = raw.getOrDefault("guardianIdNumber" + suffix, "");
             guardians.add(new GuardianInput(
                     raw.getOrDefault("guardianName" + suffix, ""),

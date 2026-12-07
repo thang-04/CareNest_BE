@@ -18,6 +18,7 @@ import com.carenest.dto.child.EnrollmentDraft;
 import com.carenest.dto.child.GuardianInput;
 import com.carenest.dto.child.HealthDeclarationInput;
 import com.carenest.dto.common.FieldErrorResponse;
+import com.carenest.dto.common.ImageContent;
 import com.carenest.exception.GlobalException;
 import com.carenest.security.CurrentUser;
 import com.carenest.service.child.ChildEnrollmentImportService.ImportRequest;
@@ -25,11 +26,13 @@ import com.carenest.service.child.ChildEnrollmentImportService.ImportResult;
 import com.carenest.service.child.ChildEnrollmentImportService.Preview;
 import com.carenest.service.child.ChildEnrollmentImportService.PreviewRow;
 import com.carenest.service.child.ChildIntakeService;
+import com.carenest.service.child.ChildPhotoService;
 import com.carenest.utils.ApiCode;
 import com.carenest.utils.enums.CareNestRole;
 import com.carenest.utils.enums.DuplicateChildKind;
 import com.carenest.utils.enums.Gender;
 import com.carenest.utils.enums.Permission;
+import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
@@ -42,6 +45,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
+import java.util.zip.ZipOutputStream;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -102,11 +108,14 @@ class ChildEnrollmentImportServiceImplTest {
     @Mock
     private ChildIntakeService childIntakeService;
 
+    @Mock
+    private ChildPhotoService photoService;
+
     private ChildEnrollmentImportServiceImpl service;
 
     @BeforeEach
     void setUp() {
-        service = new ChildEnrollmentImportServiceImpl(childIntakeService, CLOCK);
+        service = new ChildEnrollmentImportServiceImpl(childIntakeService, CLOCK, photoService);
     }
 
     @Nested
@@ -114,7 +123,7 @@ class ChildEnrollmentImportServiceImplTest {
     class PreviewFile {
 
         @Test
-        @DisplayName("Dòng hợp lệ ⇒ không lỗi; dữ liệu chuyển sang form tiếp nhận (ngày ISO, mã giới tính, quan hệ)")
+        @DisplayName("Dòng CSV thiếu ảnh vẫn đọc được thông tin tiếp nhận (ngày ISO, mã giới tính, quan hệ)")
         void validRowIsMappedToEnrollmentForm() {
             Preview preview = service.preview(VICE, csv(validRow()));
 
@@ -122,7 +131,7 @@ class ChildEnrollmentImportServiceImplTest {
             assertThat(preview.fileName()).isEqualTo("tre.csv");
             PreviewRow row = preview.rows().getFirst();
             assertThat(row.rowNo()).isEqualTo(2);
-            assertThat(row.errors()).isEmpty();
+            assertThat(row.errors()).containsExactly("Thiếu ảnh trẻ", "Thiếu ảnh phụ huynh 1");
             assertThat(row.selectionError()).isNull();
             assertThat(row.notes()).isEmpty();
             assertThat(row.raw()).containsEntry("fullName", "Bé An giả").containsEntry("phone", "0900000001");
@@ -163,7 +172,7 @@ class ChildEnrollmentImportServiceImplTest {
 
             PreviewRow result = service.preview(VICE, csv(row)).rows().getFirst();
 
-            assertThat(result.errors()).isEmpty();
+            assertThat(result.errors()).containsExactly("Thiếu ảnh trẻ", "Thiếu ảnh phụ huynh 1");
             EnrollmentChildInput child = result.payload().child();
             assertThat(child.dateOfBirth()).isEqualTo("2022-03-15");
             assertThat(child.gender()).isEqualTo("FEMALE");
@@ -188,7 +197,8 @@ class ChildEnrollmentImportServiceImplTest {
             PreviewRow result = service.preview(VICE, csv(row)).rows().getFirst();
 
             assertThat(result.selectionError()).isNull();
-            assertThat(result.errors()).isEmpty();
+            assertThat(result.errors())
+                    .containsExactly("Thiếu ảnh trẻ", "Thiếu ảnh phụ huynh 1", "Thiếu ảnh phụ huynh 2");
             assertThat(result.payload().child().guardians())
                     .extracting(GuardianInput::accountRecipient)
                     .containsExactly(false, true);
@@ -204,7 +214,8 @@ class ChildEnrollmentImportServiceImplTest {
                     .getFirst();
 
             assertThat(result.selectionError()).isEqualTo(RECIPIENT_ERROR);
-            assertThat(result.errors()).isEmpty();
+            assertThat(result.errors())
+                    .containsExactly("Thiếu ảnh trẻ", "Thiếu ảnh phụ huynh 1", "Thiếu ảnh phụ huynh 2");
         }
 
         @Test
@@ -230,7 +241,10 @@ class ChildEnrollmentImportServiceImplTest {
             PreviewRow result = service.preview(VICE, csv(validRow())).rows().getFirst();
 
             assertThat(result.errors())
-                    .containsExactly("Trẻ đã có hồ sơ trong hệ thống (trùng họ tên, ngày sinh và phụ huynh)");
+                    .containsExactly(
+                            "Thiếu ảnh trẻ",
+                            "Thiếu ảnh phụ huynh 1",
+                            "Trẻ đã có hồ sơ trong hệ thống (trùng họ tên, ngày sinh và phụ huynh)");
             assertThat(result.notes()).isEmpty();
         }
 
@@ -251,8 +265,11 @@ class ChildEnrollmentImportServiceImplTest {
             PreviewRow result = service.preview(VICE, csv(validRow())).rows().getFirst();
 
             assertThat(result.errors())
-                    .containsExactly("Trẻ từng học ở trường (hồ sơ cũ TR007, đã nghỉ học): mở lại hồ sơ cũ ở"
-                            + " Tiếp nhận trẻ, không nhập mới.");
+                    .containsExactly(
+                            "Thiếu ảnh trẻ",
+                            "Thiếu ảnh phụ huynh 1",
+                            "Trẻ từng học ở trường (hồ sơ cũ TR007, đã nghỉ học): mở lại hồ sơ cũ ở"
+                                    + " Tiếp nhận trẻ, không nhập mới.");
         }
 
         @Test
@@ -265,6 +282,8 @@ class ChildEnrollmentImportServiceImplTest {
 
             assertThat(result.errors())
                     .containsExactly(
+                            "Thiếu ảnh trẻ",
+                            "Thiếu ảnh phụ huynh 1",
                             "Trẻ từng học ở trường (đã nghỉ học): mở lại hồ sơ cũ ở Tiếp nhận trẻ, không nhập mới.");
         }
 
@@ -278,8 +297,9 @@ class ChildEnrollmentImportServiceImplTest {
             Preview preview = service.preview(VICE, csv(validRow(), again));
 
             assertThat(preview.rows()).extracting(PreviewRow::rowNo).containsExactly(2, 3);
-            assertThat(preview.rows().getFirst().errors()).isEmpty();
-            assertThat(preview.rows().get(1).errors()).containsExactly(IN_FILE_DUPLICATE);
+            assertThat(preview.rows().getFirst().errors()).containsExactly("Thiếu ảnh trẻ", "Thiếu ảnh phụ huynh 1");
+            assertThat(preview.rows().get(1).errors())
+                    .containsExactly("Thiếu ảnh trẻ", "Thiếu ảnh phụ huynh 1", IN_FILE_DUPLICATE);
         }
 
         @Test
@@ -291,8 +311,9 @@ class ChildEnrollmentImportServiceImplTest {
 
             Preview preview = service.preview(VICE, csv(validRow(), sibling));
 
-            assertThat(preview.rows().getFirst().errors()).isEmpty();
-            assertThat(preview.rows().get(1).errors()).containsExactly(INCONSISTENT);
+            assertThat(preview.rows().getFirst().errors()).containsExactly("Thiếu ảnh trẻ", "Thiếu ảnh phụ huynh 1");
+            assertThat(preview.rows().get(1).errors())
+                    .containsExactly("Thiếu ảnh trẻ", "Thiếu ảnh phụ huynh 1", INCONSISTENT);
         }
 
         @Test
@@ -304,7 +325,8 @@ class ChildEnrollmentImportServiceImplTest {
 
             Preview preview = service.preview(VICE, csv(validRow(), sibling));
 
-            assertThat(preview.rows().get(1).errors()).containsExactly(INCONSISTENT);
+            assertThat(preview.rows().get(1).errors())
+                    .containsExactly("Thiếu ảnh trẻ", "Thiếu ảnh phụ huynh 1", INCONSISTENT);
         }
 
         @Test
@@ -315,7 +337,8 @@ class ChildEnrollmentImportServiceImplTest {
 
             Preview preview = service.preview(VICE, csv(validRow(), sibling));
 
-            assertThat(preview.rows()).allSatisfy(r -> assertThat(r.errors()).isEmpty());
+            assertThat(preview.rows())
+                    .allSatisfy(r -> assertThat(r.errors()).containsExactly("Thiếu ảnh trẻ", "Thiếu ảnh phụ huynh 1"));
         }
 
         @Test
@@ -451,6 +474,44 @@ class ChildEnrollmentImportServiceImplTest {
                     .isEqualTo(ApiCode.CHILD_DUPLICATE);
             verify(childIntakeService, never()).createEnrolledChild(any(), any(), anyMap());
         }
+    }
+
+    @Test
+    void workbookReportsLocalPathDuplicatePortraitAndMissingGuardianAtActualRows() throws Exception {
+        given(photoService.validatePortrait(any(), any()))
+                .willAnswer(call -> new ImageContent(call.getArgument(0), "image/png"));
+        var bytes = new ByteArrayOutputStream();
+        try (var input = new ZipInputStream(getClass().getResourceAsStream("/child-import/required-portraits.xlsx"));
+                var output = new ZipOutputStream(bytes)) {
+            for (ZipEntry part; (part = input.getNextEntry()) != null; ) {
+                byte[] data = input.readAllBytes();
+                if (part.getName().equals("xl/worksheets/sheet1.xml")) {
+                    String sheet = new String(data, StandardCharsets.UTF_8)
+                            .replace("<c r=\"AJ4\"", "<c r=\"AJ2\"")
+                            .replaceAll("<c r=\"AK4\"[^>]*>.*?</c>", "")
+                            .replace("<c r=\"AM4\"", "<c r=\"AL4\"");
+                    // Chuyển ảnh trong ô sang dòng 2 để trùng ảnh nổi và thêm đường dẫn vào dòng 4.
+                    var picture = java.util.regex.Pattern.compile("<c r=\"AJ2\"[^>]*>.*?</c>")
+                            .matcher(sheet);
+                    assertThat(picture.find()).isTrue();
+                    String cell = picture.group();
+                    sheet = sheet.replace(cell, "<c r=\"AJ4\" t=\"inlineStr\"><is><t>D:\\anh\\tre.jpg</t></is></c>");
+                    sheet = sheet.replaceFirst("(?<=</c>)</row><row r=\"4\"", cell + "</row><row r=\"4\"");
+                    data = sheet.getBytes(StandardCharsets.UTF_8);
+                }
+                output.putNextEntry(new ZipEntry(part.getName()));
+                output.write(data);
+                output.closeEntry();
+            }
+        }
+        var file = new MockMultipartFile("file", "children.xlsx", "application/octet-stream", bytes.toByteArray());
+        var rows = service.preview(VICE, file).rows();
+        assertThat(rows).extracting(PreviewRow::rowNo).containsExactly(2, 4);
+        assertThat(rows.getFirst().errors()).anyMatch(e -> e.contains("Ảnh trẻ") && e.contains("một ảnh"));
+        assertThat(rows.getLast().errors())
+                .contains("Thiếu ảnh phụ huynh 1")
+                .anyMatch(e -> e.contains("Ảnh trẻ") && e.contains("đường dẫn"))
+                .anyMatch(e -> e.contains("Ảnh phụ huynh 2") && e.contains("thiếu thông tin"));
     }
 
     private static Map<String, String> validRow() {

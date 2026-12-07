@@ -35,15 +35,19 @@ import com.carenest.integration.keycloak.IdentityProviderClient;
 import com.carenest.integration.keycloak.IdentityProviderException;
 import com.carenest.integration.sms.SmsDeliveryException;
 import com.carenest.integration.sms.SmsGateway;
+import com.carenest.integration.storage.FileStorage.StoredFile;
 import com.carenest.security.CurrentUser;
 import com.carenest.security.TestPermissions;
 import com.carenest.service.account.ChildEnrollmentService;
+import com.carenest.service.account.EnrollmentImportAccountService;
+import com.carenest.service.child.ChildEnrollmentImportService.WorkbookRequest;
 import com.carenest.service.child.ChildIntakeService;
 import com.carenest.utils.ApiCode;
 import com.carenest.utils.enums.CareNestRole;
 import com.carenest.utils.enums.ChildHistoryAction;
 import com.carenest.utils.enums.ChildStatus;
 import com.carenest.utils.enums.DuplicateChildKind;
+import com.carenest.utils.enums.FileCategory;
 import com.carenest.utils.enums.GuardianAccountResult;
 import com.carenest.utils.enums.GuardianAccountStatus;
 import com.carenest.utils.enums.GuardianRelationship;
@@ -53,6 +57,7 @@ import com.carenest.utils.enums.SmsStatus;
 import com.carenest.utils.enums.YesNo;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.EntityManagerFactory;
+import java.io.ByteArrayInputStream;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -63,6 +68,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
+import javax.imageio.ImageIO;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.hibernate.SessionFactory;
 import org.hibernate.stat.Statistics;
@@ -76,6 +82,7 @@ import org.springframework.boot.testcontainers.service.connection.ServiceConnect
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Primary;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.event.ApplicationEvents;
 import org.springframework.test.context.event.RecordApplicationEvents;
@@ -336,6 +343,81 @@ class ChildEnrollmentIntegrationTest {
         verify(childPhotoStorage).removeQuietly(com.carenest.utils.enums.FileCategory.CHILD_AVATAR, "new-object");
         verify(identityProviderClient).deleteUser("kc-new-1");
         verifyNoInteractions(smsGateway);
+    }
+
+    private MockMultipartFile workbook() throws Exception {
+        try (var in = getClass().getResourceAsStream("/child-import/required-portraits.xlsx")) {
+            return new MockMultipartFile("file", "children.xlsx", "application/octet-stream", in);
+        }
+    }
+
+    private WorkbookRequest workbookSettings() {
+        return new WorkbookRequest(Map.of(4, "099900000113"), campusA, activeYear, TODAY);
+    }
+
+    private static int color(byte[] png) throws Exception {
+        return ImageIO.read(new ByteArrayInputStream(png)).getRGB(0, 0) & 0xffffff;
+    }
+
+    @Test
+    void workbookImportKeepsFloatingAndInCellPhotosWithTheirOwners() throws Exception {
+        var file = workbook();
+        var rows = imports.preview(principal, file).rows();
+        assertThat(rows).extracting(r -> r.rowNo()).containsExactly(2, 4);
+        assertThat(rows).allSatisfy(row -> assertThat(row.errors()).isEmpty());
+        assertThat(rows.getFirst().photos()).containsOnlyKeys("child", "guardian0");
+        assertThat(rows.getLast().photos()).containsOnlyKeys("child", "guardian0", "guardian1");
+        assertThat(rows.getFirst().photos().get("child"))
+                .isNotEqualTo(rows.getLast().photos().get("child"));
+
+        Map<String, byte[]> stored = new java.util.HashMap<>();
+        org.mockito.Mockito.doAnswer(call -> {
+                    byte[] bytes = call.getArgument(2);
+                    String key = "portrait-" + stored.size();
+                    stored.put(key, bytes);
+                    return new StoredFile(key, "image/png", bytes.length);
+                })
+                .when(childPhotoStorage)
+                .store(eq(FileCategory.CHILD_AVATAR), any(), any(byte[].class));
+        org.mockito.Mockito.doAnswer(call -> stored.get(call.<String>getArgument(1)))
+                .when(childPhotoStorage)
+                .loadBytes(eq(FileCategory.CHILD_AVATAR), anyString());
+        var ids = imports.importWorkbook(principal, file, workbookSettings()).ids();
+        entityManager.flush();
+        entityManager.clear();
+        long first = ids.getFirst(), second = ids.getLast();
+        assertThat(color(childPhotos.getChildPhoto(principal, first).content())).isEqualTo(0xff0000);
+        var reader = user(teacher, CareNestRole.TEACHER, TestPermissions.defaultsOf(CareNestRole.TEACHER));
+        assertThatThrownBy(() -> childPhotos.getChildPhoto(reader, second)).isInstanceOf(GlobalException.class);
+        enroll(second, classA);
+        jdbc.update(
+                "update child_guardians set user_id=?, linked_at=now() where child_id=? and position=1",
+                existingParent,
+                second);
+        var parent = user(existingParent, CareNestRole.PARENT, TestPermissions.defaultsOf(CareNestRole.PARENT));
+        assertThat(color(childPhotos.getChildPhoto(reader, second).content())).isEqualTo(0x0000ff);
+        assertThat(color(childPhotos.getChildPhoto(parent, second).content())).isEqualTo(0x0000ff);
+        long guardian = jdbc.queryForObject(
+                "select id from child_guardians where child_id=? and account_recipient", Long.class, second);
+        assertThat(color(childPhotos.getGuardianPhoto(parent, second, guardian).content()))
+                .isEqualTo(0x008000);
+    }
+
+    @Test
+    void workbookImportRollsBackWholeBatchOnSecondPhotoFailure() throws Exception {
+        org.mockito.Mockito.doReturn(new StoredFile("first-image", "image/png", 100))
+                .doThrow(GlobalException.of(ApiCode.STORAGE_UNAVAILABLE))
+                .when(childPhotoStorage)
+                .store(eq(FileCategory.CHILD_AVATAR), any(), any(byte[].class));
+        var file = workbook();
+        assertThatThrownBy(() -> imports.importWorkbook(principal, file, workbookSettings()))
+                .isInstanceOfSatisfying(
+                        GlobalException.class,
+                        ex -> assertThat(ex.getApiCode()).isEqualTo(ApiCode.STORAGE_UNAVAILABLE));
+        org.springframework.test.context.transaction.TestTransaction.end();
+        assertThat(jdbc.queryForObject("select count(*) from children where full_name='Bé Mẫu An'", Long.class))
+                .isZero();
+        verify(childPhotoStorage).removeQuietly(FileCategory.CHILD_AVATAR, "first-image");
     }
 
     private static org.springframework.mock.web.MockMultipartFile portrait(String part) throws Exception {
@@ -1028,7 +1110,7 @@ class ChildEnrollmentIntegrationTest {
     private com.carenest.service.account.SelectedParentAccountService selectedAccounts;
 
     @Autowired
-    private com.carenest.service.account.EnrollmentImportAccountService imports;
+    private EnrollmentImportAccountService imports;
 
     @Test
     void onlyChosenGuardianReceivesAccountAndAllContactsRemain() {
@@ -1230,7 +1312,7 @@ class ChildEnrollmentIntegrationTest {
                         importRow("Trẻ Đang Học Nhập", "04/03/2023", "Phụ Huynh Mới", "0918888951", "999900000951")));
 
         var rows = preview.rows();
-        assertThat(rows.get(0).errors()).isEmpty();
+        assertThat(rows.get(0).errors()).containsExactly("Thiếu ảnh trẻ", "Thiếu ảnh phụ huynh 1");
         assertThat(rows.get(0).notes())
                 .contains(
                         "Phụ huynh đã có tài khoản (trùng CCCD): Mẹ Đã Có Tài Khoản · 0918888931. Dùng thông tin tài khoản,"

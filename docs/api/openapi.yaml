@@ -3013,12 +3013,25 @@ paths:
       - child-enrollment-controller
   /api/children/enrollments/import:
     post:
+      description: Gửi file XLSX có ảnh trẻ và ảnh của từng phụ huynh đã khai báo. Yêu cầu JSON thiếu ảnh trả lỗi 400.
       operationId: importRows
       requestBody:
         content:
           application/json:
             schema:
               $ref: "#/components/schemas/ImportRequest"
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file:
+                  type: string
+                  format: binary
+                settings:
+                  $ref: "#/components/schemas/WorkbookRequest"
+              required:
+              - file
+              - settings
         required: true
       responses:
         "200":
@@ -24200,6 +24213,10 @@ components:
             type: string
         payload:
           $ref: "#/components/schemas/EnrollChildRequest"
+        photos:
+          type: object
+          additionalProperties:
+            type: string
         raw:
           type: object
           additionalProperties:
@@ -31698,6 +31715,22 @@ components:
           type: string
         reason:
           type: string
+    WorkbookRequest:
+      type: object
+      properties:
+        campusId:
+          type: integer
+          format: int64
+        recipients:
+          type: object
+          additionalProperties:
+            type: string
+        schoolYearId:
+          type: integer
+          format: int64
+        startDate:
+          type: string
+          format: date
     Year:
       type: object
       properties:

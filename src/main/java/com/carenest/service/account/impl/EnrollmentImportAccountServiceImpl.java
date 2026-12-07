@@ -1,6 +1,7 @@
 package com.carenest.service.account.impl;
 
 import com.carenest.dto.child.GuardianCheckRequest;
+import com.carenest.dto.common.FieldErrorResponse;
 import com.carenest.entity.account.UserAccount;
 import com.carenest.exception.GlobalException;
 import com.carenest.repository.account.UserAccountRepository;
@@ -72,7 +73,8 @@ public class EnrollmentImportAccountServiceImpl implements EnrollmentImportAccou
                                 row.payload(),
                                 errors.stream().distinct().toList(),
                                 row.selectionError(),
-                                List.copyOf(notes));
+                                List.copyOf(notes),
+                                row.portraits());
                     })
                     .toList();
             log.info("{}|END", logPrefix);
@@ -93,6 +95,46 @@ public class EnrollmentImportAccountServiceImpl implements EnrollmentImportAccou
         if (citizenIds.isEmpty()) return Map.of();
         return userAccountRepository.findAllByCitizenIdIn(citizenIds).stream()
                 .collect(Collectors.toMap(UserAccount::getCitizenId, Function.identity(), (a, b) -> a));
+    }
+
+    @Override
+    public ImportResult importWorkbook(CurrentUser actor, MultipartFile file, WorkbookRequest request) {
+        String logPrefix = LOG_PREFIX + "|importWorkbook|userId=" + actor.userId();
+        log.info("{}|START", logPrefix);
+        try {
+            ImportResult result = readAndImport(actor, file, request);
+            log.info("{}|created={}|END", logPrefix, result.created());
+            return result;
+        } catch (RuntimeException ex) {
+            log.warn("{}|ERROR|type={}", logPrefix, ex.getClass().getSimpleName());
+            throw ex;
+        }
+    }
+
+    private ImportResult readAndImport(CurrentUser actor, MultipartFile file, WorkbookRequest request) {
+        var recipients = request.recipients() == null ? Map.<Integer, String>of() : request.recipients();
+        if (recipients.size() > 500 || recipients.values().stream().anyMatch(java.util.Objects::isNull))
+            throw GlobalException.of(ApiCode.INVALID_REQUEST_DATA);
+        var rows = profiles.preview(actor, file, recipients).rows();
+        var numbers = rows.stream().map(PreviewRow::rowNo).collect(Collectors.toSet());
+        if (!numbers.containsAll(recipients.keySet())) throw GlobalException.of(ApiCode.INVALID_REQUEST_DATA);
+        for (var row : rows) {
+            String error =
+                    row.errors().isEmpty() ? row.selectionError() : row.errors().getFirst();
+            if (error != null)
+                throw GlobalException.withFieldErrors(
+                        ApiCode.INVALID_REQUEST_DATA,
+                        List.of(new FieldErrorResponse("file", "Dòng " + row.rowNo() + ": " + error)));
+            accounts.checkGuardians(
+                    actor, new GuardianCheckRequest(row.payload().child().guardians()));
+        }
+        var scoped = new ImportRequest(
+                rows.stream().map(PreviewRow::payload).toList(),
+                request.campusId(),
+                request.schoolYearId(),
+                request.startDate());
+        return profiles.importPrepared(
+                actor, scoped, rows.stream().map(PreviewRow::portraits).toList());
     }
 
     @Override

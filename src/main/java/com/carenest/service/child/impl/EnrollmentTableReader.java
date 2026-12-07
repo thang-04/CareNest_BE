@@ -17,14 +17,20 @@ final class EnrollmentTableReader {
 
     private EnrollmentTableReader() {}
 
-    static List<List<String>> read(MultipartFile file) throws Exception {
+    record SheetRow(int number, List<String> cells, Map<Integer, List<byte[]>> pictures) {}
+
+    static List<SheetRow> readRows(MultipartFile file) throws Exception {
         if (file == null || file.isEmpty() || file.getSize() > 10 * 1024 * 1024) throw new IllegalArgumentException();
         String name = Objects.toString(file.getOriginalFilename(), "").toLowerCase(Locale.ROOT);
-        if (name.endsWith(".csv"))
-            return csv(new String(file.getBytes(), StandardCharsets.UTF_8).replace("\uFEFF", ""));
-        if (name.endsWith(".xls")) return xls(file);
         if (name.endsWith(".xlsx")) return xlsx(file);
-        throw new IllegalArgumentException();
+        List<List<String>> cells;
+        if (name.endsWith(".csv"))
+            cells = csv(new String(file.getBytes(), StandardCharsets.UTF_8).replace("\uFEFF", ""));
+        else if (name.endsWith(".xls")) cells = xls(file);
+        else throw new IllegalArgumentException();
+        List<SheetRow> rows = new ArrayList<>();
+        for (var row : cells) rows.add(new SheetRow(rows.size() + 1, row, Map.of()));
+        return rows;
     }
 
     private static List<List<String>> csv(String text) {
@@ -84,7 +90,7 @@ final class EnrollmentTableReader {
         }
     }
 
-    private static Document xml(byte[] bytes) throws Exception {
+    static Document xml(byte[] bytes) throws Exception {
         if (bytes == null) throw new IllegalArgumentException();
         DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
         factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
@@ -92,19 +98,20 @@ final class EnrollmentTableReader {
         factory.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
         factory.setAttribute(XMLConstants.ACCESS_EXTERNAL_DTD, "");
         factory.setAttribute(XMLConstants.ACCESS_EXTERNAL_SCHEMA, "");
+        factory.setNamespaceAware(true);
         factory.setXIncludeAware(false);
         factory.setExpandEntityReferences(false);
         return factory.newDocumentBuilder().parse(new ByteArrayInputStream(bytes));
     }
 
-    private static List<List<String>> xlsx(MultipartFile file) throws Exception {
+    private static List<SheetRow> xlsx(MultipartFile file) throws Exception {
         Map<String, byte[]> entries = new HashMap<>();
         int total = 0;
         try (ZipInputStream zip = new ZipInputStream(file.getInputStream())) {
             ZipEntry entry;
             while ((entry = zip.getNextEntry()) != null) {
                 if (entry.isDirectory()) continue;
-                if (entries.size() >= 512) throw new IllegalArgumentException();
+                if (entries.size() >= 4096) throw new IllegalArgumentException();
                 byte[] data = zip.readNBytes(32 * 1024 * 1024 - total + 1);
                 total += data.length;
                 if (total > 32 * 1024 * 1024 || entries.putIfAbsent(entry.getName(), data) != null)
@@ -130,11 +137,17 @@ final class EnrollmentTableReader {
         }
         if (target == null || target.contains("..")) throw new IllegalArgumentException();
         String path = target.startsWith("/") ? target.substring(1) : "xl/" + target;
-        NodeList sheetRows = xml(entries.get(path)).getElementsByTagName("row");
-        if (sheetRows.getLength() > MAX_ROWS) throw new IllegalArgumentException();
-        List<List<String>> rows = new ArrayList<>();
+        Document worksheet = xml(entries.get(path));
+        var pictures = new EnrollmentWorkbookPictures(entries, path, worksheet);
+        NodeList sheetRows = worksheet.getElementsByTagName("row");
+        var rows = new TreeMap<Integer, List<String>>();
+        int lastRow = 0;
         for (int i = 0; i < sheetRows.getLength(); i++) {
-            NodeList cells = ((Element) sheetRows.item(i)).getElementsByTagName("c");
+            Element row = (Element) sheetRows.item(i);
+            int number = row.hasAttribute("r") ? Integer.parseInt(row.getAttribute("r")) : i + 1;
+            if (number <= lastRow || number > 1_048_576) throw new IllegalArgumentException();
+            lastRow = number;
+            NodeList cells = row.getElementsByTagName("c");
             List<String> values = new ArrayList<>();
             for (int j = 0; j < cells.getLength(); j++) {
                 Element cell = (Element) cells.item(j);
@@ -151,10 +164,20 @@ final class EnrollmentTableReader {
                 String value = nodes.getLength() == 0 ? "" : nodes.item(0).getTextContent();
                 if ("s".equals(type) && !value.isEmpty()) value = strings.get(Integer.parseInt(value));
                 if ("inlineStr".equals(type)) value = cell.getTextContent();
+                if (cell.hasAttribute("vm") && pictures.inCell(number, column - 1, cell)) value = "";
+                if (cell.getElementsByTagName("f").getLength() > 0 && value.isBlank()) value = "=";
                 values.set(column - 1, value);
             }
-            append(rows, values);
+            if (values.stream().anyMatch(v -> !v.isBlank())) rows.put(number, values);
+            if (rows.size() > MAX_ROWS) throw new IllegalArgumentException();
         }
-        return rows;
+        pictures.rows().forEach(number -> rows.putIfAbsent(number, List.of()));
+        List<SheetRow> result = new ArrayList<>();
+        for (var entry : rows.entrySet()) {
+            var images = pictures.at(entry.getKey());
+            result.add(new SheetRow(entry.getKey(), entry.getValue(), images));
+        }
+        if (result.size() > MAX_ROWS) throw new IllegalArgumentException();
+        return result;
     }
 }
