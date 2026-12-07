@@ -10568,6 +10568,36 @@ paths:
           description: OK
       tags:
       - parent-attendance-controller
+  /api/parent/phone-change-requests:
+    post:
+      operationId: submitParentPhoneChange
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ParentPhoneChangeInput"
+        required: true
+      responses:
+        "201":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ResponseJsonGuardianPhoneChangeResponse"
+          description: Created
+      tags:
+      - parent-phone-change-controller
+  /api/parent/phone-change-requests/options:
+    get:
+      operationId: phoneChangeOptions
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ResponseJsonListParentPhoneOption"
+          description: OK
+      tags:
+      - parent-phone-change-controller
   /api/permission-change-logs:
     get:
       operationId: getPermissionChangeLogs
@@ -11871,6 +11901,17 @@ components:
           type: integer
           format: int64
         userName:
+          type: string
+    AffectedChild:
+      type: object
+      properties:
+        guardianId:
+          type: integer
+          format: int64
+        id:
+          type: integer
+          format: int64
+        name:
           type: string
     AgeGroupBrief:
       type: object
@@ -18758,6 +18799,10 @@ components:
     GuardianPhoneChangeResponse:
       type: object
       properties:
+        affectedChildNames:
+          type: array
+          items:
+            type: string
         campusId:
           type: integer
           format: int64
@@ -23269,6 +23314,56 @@ components:
           format: int64
         username:
           type: string
+    ParentPhoneChangeInput:
+      type: object
+      properties:
+        childId:
+          type: integer
+          format: int64
+        expectedGuardianIds:
+          type: array
+          items:
+            type: integer
+            format: int64
+          minItems: 1
+        expectedLoginNumber:
+          type: boolean
+        expectedPhone:
+          type: string
+        guardianId:
+          type: integer
+          format: int64
+        newPhone:
+          type: string
+        reason:
+          type: string
+      required:
+      - childId
+      - expectedGuardianIds
+      - expectedLoginNumber
+      - expectedPhone
+      - guardianId
+    ParentPhoneOption:
+      type: object
+      properties:
+        affectedChildren:
+          type: array
+          items:
+            $ref: "#/components/schemas/AffectedChild"
+        childId:
+          type: integer
+          format: int64
+        childName:
+          type: string
+        guardianId:
+          type: integer
+          format: int64
+        guardianName:
+          type: string
+        loginNumber:
+          type: boolean
+        phone:
+          type: string
     ParentRewardsResponse:
       type: object
       properties:
@@ -27030,6 +27125,21 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/ParentDailyHealthResponse"
+        desc:
+          type: string
+        errorCode:
+          type: integer
+          format: int32
+    ResponseJsonListParentPhoneOption:
+      type: object
+      properties:
+        code:
+          type: integer
+          format: int32
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/ParentPhoneOption"
         desc:
           type: string
         errorCode:

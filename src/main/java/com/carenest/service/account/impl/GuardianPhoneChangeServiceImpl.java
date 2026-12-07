@@ -2,6 +2,9 @@ package com.carenest.service.account.impl;
 
 import com.carenest.dto.account.GuardianPhoneChangeCreateRequest;
 import com.carenest.dto.account.GuardianPhoneChangeResponse;
+import com.carenest.dto.account.ParentPhoneChangeInput;
+import com.carenest.dto.account.ParentPhoneOption;
+import com.carenest.dto.account.PhoneChangeContact;
 import com.carenest.dto.account.PhoneChangeDecisionRequest;
 import com.carenest.dto.child.GuardianChildSummary;
 import com.carenest.dto.child.GuardianPhoneTarget;
@@ -61,6 +64,7 @@ public class GuardianPhoneChangeServiceImpl implements GuardianPhoneChangeServic
     private final PhoneChangeSupport phoneChanges;
     private final TransactionTemplate transactionTemplate;
     private final Clock clock;
+    private final ParentPhoneTargets parentTargets;
 
     @Override
     @Transactional(readOnly = true)
@@ -73,10 +77,7 @@ public class GuardianPhoneChangeServiceImpl implements GuardianPhoneChangeServic
                     : requestRepository.findAllByStatusOrderByRequestedAtDescIdDesc(status);
             Map<Long, GuardianChildSummary> children = phoneChanges.childrenOf(all);
             List<GuardianPhoneChangeRequest> visible = all.stream()
-                    .filter(r -> {
-                        GuardianChildSummary child = children.get(r.getChildId());
-                        return phoneChanges.inScope(actor, child == null ? null : child.campusId());
-                    })
+                    .filter(r -> phoneChanges.canManageRequest(actor, r, children))
                     .toList();
             List<GuardianPhoneChangeResponse> result = phoneChanges.toResponses(actor, visible, children);
             log.info("{}|count={}|END", logPrefix, result.size());
@@ -96,48 +97,87 @@ public class GuardianPhoneChangeServiceImpl implements GuardianPhoneChangeServic
         log.info("{}|START", logPrefix);
         try {
             GuardianPhoneTarget target = childRecordService.findPhoneChangeTarget(actor, childId, guardianId);
-            UserAccount account = target.accountId() == null
-                    ? null
-                    : userAccountRepository.findById(target.accountId()).orElse(null);
-
-            List<FieldErrorResponse> errors = new ArrayList<>();
-            String raw = body == null || body.newPhone() == null
-                    ? ""
-                    : body.newPhone().strip();
-            String newPhone = PhoneNumbers.normalize(raw).orElse(null);
-            if (raw.isEmpty()) {
-                errors.add(new FieldErrorResponse("newPhone", "Nhập số điện thoại mới"));
-            } else if (newPhone == null) {
-                errors.add(new FieldErrorResponse("newPhone", "Nhập số điện thoại hợp lệ, ví dụ 0912 345 678"));
-            } else if (newPhone.equals(target.phone())) {
-                errors.add(new FieldErrorResponse("newPhone", "Số mới trùng số đang dùng"));
-            } else if (account != null && account.getPrimaryRole() != CareNestRole.PARENT) {
-                errors.add(new FieldErrorResponse("newPhone", ChildProfileEditServiceImpl.STAFF_PHONE));
-            }
-            String reason =
-                    body == null || body.reason() == null ? "" : body.reason().strip();
-            if (reason.isEmpty()) {
-                errors.add(new FieldErrorResponse("reason", "Nhập lý do đổi số điện thoại"));
-            } else if (reason.length() > MAX_NOTE) {
-                errors.add(new FieldErrorResponse("reason", "Lý do tối đa " + MAX_NOTE + " ký tự"));
-            }
-            if (!errors.isEmpty()) {
-                throw GlobalException.withFieldErrors(ApiCode.INVALID_REQUEST_DATA, errors);
-            }
-            String conflict = phoneConflict(target, account, newPhone);
-            if (conflict != null) {
-                throw GlobalException.withFieldErrors(
-                        ApiCode.GUARDIAN_IDENTITY_CONFLICT, List.of(new FieldErrorResponse("newPhone", conflict)));
-            }
-
-            GuardianPhoneChangeRequest opened = phoneChanges.open(actor, target, account, newPhone, reason);
-            GuardianPhoneChangeResponse response = toResponse(actor, opened);
-            log.info("{}|requestId={}|withAccount={}|END", logPrefix, opened.getId(), account != null);
-            return response;
+            return createRequest(actor, target, body, null);
         } catch (RuntimeException ex) {
             log.warn("{}|ERROR|type={}", logPrefix, ex.getClass().getSimpleName());
             throw ex;
         }
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<ParentPhoneOption> parentOptions(CurrentUser actor) {
+        return parentTargets.load(actor.userId(), false).options();
+    }
+
+    @Override
+    @Transactional
+    public GuardianPhoneChangeResponse requestFromParent(CurrentUser actor, ParentPhoneChangeInput input) {
+        var family = parentTargets.load(actor.userId(), true);
+        var selected = family.selected(input.childId(), input.guardianId());
+        if (!input.expectedLoginNumber().equals(selected.getUserId() != null)
+                || !selected.getPhone().equals(input.expectedPhone())) throw ParentPhoneTargets.stale();
+        var affected = family.affected(selected);
+        var contacts = ParentPhoneTargets.snapshot(affected);
+        if (!contacts.stream()
+                .map(PhoneChangeContact::guardianId)
+                .toList()
+                .equals(input.expectedGuardianIds().stream().sorted().toList())) throw ParentPhoneTargets.stale();
+        var target = childRecordService.findGuardian(selected.getId()).orElseThrow(ParentPhoneTargets::stale);
+        return createRequest(
+                actor, target, new GuardianPhoneChangeCreateRequest(input.newPhone(), input.reason()), contacts);
+    }
+
+    private GuardianPhoneChangeResponse createRequest(
+            CurrentUser actor,
+            GuardianPhoneTarget target,
+            GuardianPhoneChangeCreateRequest body,
+            List<PhoneChangeContact> contacts) {
+        UserAccount account = target.accountId() == null
+                ? null
+                : userAccountRepository.findById(target.accountId()).orElseThrow(ParentPhoneTargets::stale);
+
+        List<FieldErrorResponse> errors = new ArrayList<>();
+        String raw =
+                body == null || body.newPhone() == null ? "" : body.newPhone().strip();
+        String newPhone = PhoneNumbers.normalize(raw).orElse(null);
+        if (raw.isEmpty()) {
+            errors.add(new FieldErrorResponse("newPhone", "Nhập số điện thoại mới"));
+        } else if (newPhone == null) {
+            errors.add(new FieldErrorResponse("newPhone", "Nhập số điện thoại hợp lệ, ví dụ 0912 345 678"));
+        } else if (newPhone.equals(target.phone()) || account != null && newPhone.equals(account.getUsername())) {
+            errors.add(new FieldErrorResponse("newPhone", "Số mới trùng số đang dùng"));
+        } else if (account != null && account.getPrimaryRole() != CareNestRole.PARENT) {
+            errors.add(new FieldErrorResponse("newPhone", ChildProfileEditServiceImpl.STAFF_PHONE));
+        }
+        String reason =
+                body == null || body.reason() == null ? "" : body.reason().strip();
+        if (reason.isEmpty()) {
+            errors.add(new FieldErrorResponse("reason", "Nhập lý do đổi số điện thoại"));
+        } else if (reason.length() > MAX_NOTE) {
+            errors.add(new FieldErrorResponse("reason", "Lý do tối đa " + MAX_NOTE + " ký tự"));
+        }
+        if (!errors.isEmpty()) {
+            throw GlobalException.withFieldErrors(ApiCode.INVALID_REQUEST_DATA, errors);
+        }
+        String conflict = phoneConflict(target, account, newPhone);
+        if (conflict != null) {
+            throw GlobalException.withFieldErrors(
+                    ApiCode.GUARDIAN_IDENTITY_CONFLICT, List.of(new FieldErrorResponse("newPhone", conflict)));
+        }
+
+        if (contacts != null) {
+            for (var contact : contacts) {
+                var sibling =
+                        childRecordService.findGuardian(contact.guardianId()).orElseThrow(ParentPhoneTargets::stale);
+                if (sibling.otherGuardianPhones().contains(newPhone)) {
+                    throw GlobalException.of(
+                            ApiCode.GUARDIAN_IDENTITY_CONFLICT, "Số mới đã thuộc một người đưa đón khác của trẻ.");
+                }
+            }
+        }
+        GuardianPhoneChangeRequest opened = phoneChanges.open(actor, target, account, newPhone, reason, contacts);
+        return toResponse(actor, opened);
     }
 
     @Override
@@ -154,25 +194,41 @@ public class GuardianPhoneChangeServiceImpl implements GuardianPhoneChangeServic
             UserAccount account = userAccountRepository
                     .findById(request.getUserId())
                     .orElseThrow(() -> stale("Không còn tài khoản phụ huynh này. Từ chối yêu cầu."));
-            checkStillValid(request, account);
 
             String temporaryPassword = passwordGenerator.generate(); // carenest:allow-secret
-            accountLifecycle.changeUsername(logPrefix, account, request.getNewPhone(), temporaryPassword, () -> {
-                GuardianPhoneChangeRequest locked = requestRepository
-                        .lockById(requestId)
-                        .orElseThrow(() -> GlobalException.of(ApiCode.PHONE_CHANGE_REQUEST_NOT_FOUND));
-                if (!locked.isPending()) {
-                    throw GlobalException.of(ApiCode.PHONE_CHANGE_REQUEST_NOT_PENDING);
-                }
-                if (userAccountRepository.updateUsername(account.getId(), locked.getOldPhone(), locked.getNewPhone())
-                        != 1) {
-                    throw stale("Tài khoản đã đổi số điện thoại sau khi gửi yêu cầu. Từ chối yêu cầu này.");
-                }
-                childRecordService.changeGuardianPhone(account.getId(), locked.getNewPhone());
-                locked.approve(actor.userId(), clock.instant());
-                requestRepository.save(locked);
-                return null;
-            });
+            accountLifecycle.changeUsername(
+                    logPrefix,
+                    account,
+                    request.getNewPhone(),
+                    temporaryPassword,
+                    () -> {
+                        GuardianPhoneChangeRequest locked = requestRepository
+                                .lockById(requestId)
+                                .orElseThrow(() -> GlobalException.of(ApiCode.PHONE_CHANGE_REQUEST_NOT_FOUND));
+                        if (!locked.isPending()) {
+                            throw GlobalException.of(ApiCode.PHONE_CHANGE_REQUEST_NOT_PENDING);
+                        }
+                        requireDecisionScope(actor, locked);
+                        checkStillValid(locked, account);
+                        if (locked.getAffectedContacts() != null) {
+                            var affected = parentTargets.recheck(locked);
+                            validateAffectedPhones(locked, account);
+                            affected.forEach(row -> row.changePhone(locked.getNewPhone()));
+                        }
+                    },
+                    () -> {
+                        var locked = requestRepository.lockById(requestId).orElseThrow(ParentPhoneTargets::stale);
+                        if (userAccountRepository.updateUsername(
+                                        account.getId(), locked.getOldPhone(), locked.getNewPhone())
+                                != 1) {
+                            throw stale("Tài khoản đã đổi số điện thoại sau khi gửi yêu cầu. Từ chối yêu cầu này.");
+                        }
+                        if (locked.getAffectedContacts() == null)
+                            childRecordService.changeGuardianPhone(account.getId(), locked.getNewPhone());
+                        locked.approve(actor.userId(), clock.instant());
+                        requestRepository.save(locked);
+                        return null;
+                    });
 
             // Sau commit: SMS tên đăng nhập mới + mật khẩu tạm tới SĐT mới; lỗi chỉ ghi FAILED (cấp lại mật khẩu sau)
             UserAccount renamed = userAccountRepository
@@ -209,7 +265,10 @@ public class GuardianPhoneChangeServiceImpl implements GuardianPhoneChangeServic
         String logPrefix = LOG_PREFIX + "|reject|userId=" + actor.userId() + "|requestId=" + requestId;
         log.info("{}|START", logPrefix);
         try {
-            loadForDecision(actor, requestId);
+            GuardianPhoneChangeRequest locked = requestRepository
+                    .lockById(requestId)
+                    .orElseThrow(() -> GlobalException.of(ApiCode.PHONE_CHANGE_REQUEST_NOT_FOUND));
+            requireDecisionScope(actor, locked);
             String note = request == null || request.note() == null
                     ? null
                     : request.note().strip();
@@ -221,9 +280,6 @@ public class GuardianPhoneChangeServiceImpl implements GuardianPhoneChangeServic
                         ApiCode.INVALID_REQUEST_DATA,
                         List.of(new FieldErrorResponse("note", "Ghi chú tối đa " + MAX_NOTE + " ký tự")));
             }
-            GuardianPhoneChangeRequest locked = requestRepository
-                    .lockById(requestId)
-                    .orElseThrow(() -> GlobalException.of(ApiCode.PHONE_CHANGE_REQUEST_NOT_FOUND));
             if (!locked.isPending()) {
                 throw GlobalException.of(ApiCode.PHONE_CHANGE_REQUEST_NOT_PENDING);
             }
@@ -249,10 +305,7 @@ public class GuardianPhoneChangeServiceImpl implements GuardianPhoneChangeServic
         GuardianPhoneChangeRequest request = requestRepository
                 .findById(requestId)
                 .orElseThrow(() -> GlobalException.of(ApiCode.PHONE_CHANGE_REQUEST_NOT_FOUND));
-        GuardianChildSummary child = phoneChanges.childrenOf(List.of(request)).get(request.getChildId());
-        if (!phoneChanges.inScope(actor, child == null ? null : child.campusId())) {
-            throw GlobalException.of(ApiCode.CHILD_GUARDIAN_MANAGE_DENIED);
-        }
+        GuardianChildSummary child = requireDecisionScope(actor, request);
         if (!request.isPending()) {
             throw GlobalException.of(ApiCode.PHONE_CHANGE_REQUEST_NOT_PENDING);
         }
@@ -260,6 +313,23 @@ public class GuardianPhoneChangeServiceImpl implements GuardianPhoneChangeServic
             throw stale("Trẻ đã nghỉ học. Từ chối yêu cầu này.");
         }
         return request;
+    }
+
+    private GuardianChildSummary requireDecisionScope(CurrentUser actor, GuardianPhoneChangeRequest request) {
+        var children = phoneChanges.childrenOf(List.of(request));
+        if (!phoneChanges.canManageRequest(actor, request, children)) {
+            throw GlobalException.of(ApiCode.CHILD_GUARDIAN_MANAGE_DENIED);
+        }
+        return children.get(request.getChildId());
+    }
+
+    private void validateAffectedPhones(GuardianPhoneChangeRequest request, UserAccount account) {
+        for (var contact : request.getAffectedContacts()) {
+            var target = childRecordService.findGuardian(contact.guardianId()).orElseThrow(ParentPhoneTargets::stale);
+            if (phoneConflict(target, account, request.getNewPhone()) != null) {
+                throw stale("Số mới đã thuộc người khác. Vui lòng kiểm tra lại yêu cầu.");
+            }
+        }
     }
 
     /** Từ lúc gửi tới lúc duyệt: tài khoản còn tên cũ, còn liên kết trẻ, số mới chưa thuộc người khác (AUTH-18). */
@@ -314,7 +384,12 @@ public class GuardianPhoneChangeServiceImpl implements GuardianPhoneChangeServic
             if (!locked.isPending()) {
                 throw GlobalException.of(ApiCode.PHONE_CHANGE_REQUEST_NOT_PENDING);
             }
-            if (childRecordService.changeGuardianRecordPhone(
+            requireDecisionScope(actor, locked);
+            if (locked.getAffectedContacts() != null) {
+                var affected = parentTargets.recheck(locked);
+                validateAffectedPhones(locked, null);
+                affected.forEach(row -> row.changePhone(locked.getNewPhone()));
+            } else if (childRecordService.changeGuardianRecordPhone(
                             target.guardianId(), locked.getOldPhone(), locked.getNewPhone())
                     != 1) {
                 throw stale("Số điện thoại trên hồ sơ đã đổi sau khi gửi yêu cầu. Từ chối yêu cầu này.");

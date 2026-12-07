@@ -1,5 +1,6 @@
 package com.carenest.entity.account;
 
+import com.carenest.dto.account.PhoneChangeContact;
 import com.carenest.utils.enums.PhoneChangeStatus;
 import com.carenest.utils.enums.SmsStatus;
 import jakarta.persistence.Column;
@@ -11,11 +12,14 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
+import java.util.List;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import org.hibernate.annotations.CreationTimestamp;
+import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.annotations.UpdateTimestamp;
+import org.hibernate.type.SqlTypes;
 
 /**
  * Yêu cầu đổi SĐT của một phụ huynh trên hồ sơ trẻ (G94-180/AUTH-21, user chốt 2026-11-10, sửa 2026-11-11): có tài
@@ -73,6 +77,23 @@ public class GuardianPhoneChangeRequest {
     @Enumerated(EnumType.STRING)
     @Column(name = "sms_status", length = 10)
     private SmsStatus smsStatus;
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "affected_contacts", columnDefinition = "jsonb", updatable = false)
+    private List<PhoneChangeContact> affectedContacts;
+
+    public void captureContacts(List<PhoneChangeContact> contacts) {
+        affectedContacts = List.copyOf(contacts);
+    }
+
+    public List<Long> affectedChildIds() {
+        return affectedContacts == null
+                ? List.of(childId)
+                : affectedContacts.stream()
+                        .map(PhoneChangeContact::childId)
+                        .distinct()
+                        .toList();
+    }
 
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)

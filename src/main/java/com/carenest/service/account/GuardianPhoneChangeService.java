@@ -2,6 +2,8 @@ package com.carenest.service.account;
 
 import com.carenest.dto.account.GuardianPhoneChangeCreateRequest;
 import com.carenest.dto.account.GuardianPhoneChangeResponse;
+import com.carenest.dto.account.ParentPhoneChangeInput;
+import com.carenest.dto.account.ParentPhoneOption;
 import com.carenest.dto.account.PhoneChangeDecisionRequest;
 import com.carenest.security.CurrentUser;
 import com.carenest.utils.enums.PhoneChangeStatus;
@@ -13,6 +15,10 @@ import java.util.List;
  * hiện tại của trẻ; người gửi có quyền duyệt thì tự duyệt được.
  */
 public interface GuardianPhoneChangeService {
+
+    List<ParentPhoneOption> parentOptions(CurrentUser parent);
+
+    GuardianPhoneChangeResponse requestFromParent(CurrentUser parent, ParentPhoneChangeInput input);
 
     /** Yêu cầu của trẻ trong phạm vi người xem, mới nhất trước; {@code status} null ⇒ mọi trạng thái. */
     List<GuardianPhoneChangeResponse> list(CurrentUser actor, PhoneChangeStatus status);

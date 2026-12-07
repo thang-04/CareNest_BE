@@ -36,6 +36,10 @@ public interface ChildGuardianRepository extends JpaRepository<ChildGuardian, Lo
             + " order by g.childId, g.linkedAt, g.id")
     List<ChildGuardian> findLinkedOfChildren(@Param("childIds") Collection<Long> childIds);
 
+    @Query("select g from ChildGuardian g where exists (select owner.id from ChildGuardian owner"
+            + " where owner.childId = g.childId and owner.userId = :userId) order by g.childId, g.position")
+    List<ChildGuardian> findFamilyRows(@Param("userId") Long userId);
+
     /** Mọi dòng phụ huynh đã liên kết tài khoản (đồng bộ thông tin tài khoản, đổi SĐT được duyệt — AUTH-21). */
     List<ChildGuardian> findAllByUserId(Long userId);
 
