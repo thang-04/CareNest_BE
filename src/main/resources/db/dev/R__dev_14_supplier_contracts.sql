@@ -16,7 +16,7 @@ FROM (VALUES
 ) AS v (name, contract_no, contract_start, contract_end)
 WHERE s.name = v.name AND s.contract_no IS NULL;
 
--- 2. Nhà cung cấp theo thực phẩm: từ ngày hiệu lực hợp đồng, mỗi thực phẩm có một nhà cung cấp (giữ giá ban đầu).
+-- 2. Nhà cung cấp theo thực phẩm: mỗi thực phẩm có một nhà cung cấp (giữ giá ban đầu).
 -- Hàng khô → Bình Giang (khớp các phiếu nhập kho khô); hàng tươi chia theo nhóm.
 CREATE TEMP TABLE k14_food_supplier AS
 SELECT f.id AS food_id, f.food_group, f.unit_price,
@@ -32,32 +32,52 @@ SELECT f.id AS food_id, f.food_group, f.unit_price,
 FROM foods f
 WHERE f.code LIKE 'VDD%';
 
-INSERT INTO food_prices (food_id, supplier_id, price, effective_from, reason, created_at, updated_at)
-SELECT m.food_id, s.id, m.unit_price, DATE '2026-09-01', 'Hợp đồng ' || s.contract_no,
-       TIMESTAMPTZ '2026-08-28 09:00+07', TIMESTAMPTZ '2026-08-28 09:00+07'
+CREATE TEMP TABLE k14_vp AS
+SELECT (SELECT a.user_id FROM staff_assignments a JOIN campuses c ON c.id = a.campus_id
+        WHERE a.staff_role = 'VICE_PRINCIPAL' AND c.is_main AND (a.valid_to IS NULL OR a.valid_to >= CURRENT_DATE)
+        ORDER BY a.id LIMIT 1) AS user_id;
+
+-- Giá và NCC nằm trên foods (V248); mỗi lần đổi ghi một dòng lịch sử thực phẩm PRICE_ADJUSTED kèm lý do
+INSERT INTO audit_events (entity_type, entity_id, actor_id, at, action, reason, changes)
+SELECT 'FOOD', m.food_id, (SELECT user_id FROM k14_vp), TIMESTAMPTZ '2026-08-28 09:00+07', 'PRICE_ADJUSTED',
+       'Hợp đồng ' || s.contract_no, jsonb_build_object('field', 'Nhà cung cấp', 'oldValue', NULL, 'newValue', s.name)
+FROM k14_food_supplier m
+JOIN foods f ON f.id = m.food_id AND f.supplier_id IS NULL
+JOIN suppliers s ON s.name = m.supplier_name AND s.contract_no IS NOT NULL;
+
+UPDATE foods f
+SET supplier_id = s.id
 FROM k14_food_supplier m
 JOIN suppliers s ON s.name = m.supplier_name AND s.contract_no IS NOT NULL
-ON CONFLICT (food_id, effective_from) DO NOTHING;
+WHERE f.id = m.food_id AND f.supplier_id IS NULL;
 
 -- 3. Điều chỉnh giá giữa kỳ cho thịt, thủy sản, trứng sữa (+3..8%, làm tròn 500 đồng) để lịch sử giá có nhiều mức
-INSERT INTO food_prices (food_id, supplier_id, price, effective_from, reason, created_at, updated_at)
-SELECT m.food_id, p.supplier_id,
-       round(m.unit_price * (1 + (3 + abs(hashtext('fp:' || m.food_id)) % 6) / 100.0) / 500) * 500,
-       DATE '2026-10-15', 'Điều chỉnh giá quý IV theo thông báo của nhà cung cấp',
-       TIMESTAMPTZ '2026-10-12 10:00+07', TIMESTAMPTZ '2026-10-12 10:00+07'
+CREATE TEMP TABLE k14_price_adjust AS
+SELECT m.food_id, m.unit_price AS old_price,
+       round(m.unit_price * (1 + (3 + abs(hashtext('fp:' || m.food_id)) % 6) / 100.0) / 500) * 500 AS new_price
 FROM k14_food_supplier m
-JOIN food_prices p ON p.food_id = m.food_id AND p.effective_from = DATE '2026-09-01'
 WHERE m.food_group IN ('MEAT', 'SEAFOOD', 'EGG_DAIRY')
-ON CONFLICT (food_id, effective_from) DO NOTHING;
+  AND NOT EXISTS (SELECT 1 FROM audit_events h
+                  WHERE h.entity_type = 'FOOD' AND h.entity_id = m.food_id AND h.action = 'PRICE_ADJUSTED'
+                    AND h.changes ->> 'field' = 'Đơn giá');
+
+INSERT INTO audit_events (entity_type, entity_id, actor_id, at, action, reason, changes)
+SELECT 'FOOD', a.food_id, (SELECT user_id FROM k14_vp), TIMESTAMPTZ '2026-10-12 10:00+07', 'PRICE_ADJUSTED',
+       'Điều chỉnh giá quý IV theo thông báo của nhà cung cấp',
+       jsonb_build_object('field', 'Đơn giá', 'oldValue', trim_scale(a.old_price)::text,
+                          'newValue', trim_scale(a.new_price)::text)
+FROM k14_price_adjust a
+WHERE a.new_price <> a.old_price;
+
+UPDATE foods f SET unit_price = a.new_price FROM k14_price_adjust a WHERE f.id = a.food_id;
 
 -- 4. Dòng kiểm nhận hàng tươi ghi nhà cung cấp theo thực phẩm (chỉ điền dòng còn trống)
 UPDATE fresh_check_lines l
-SET supplier_id = (SELECT p.supplier_id FROM food_prices p
-                   WHERE p.food_id = l.food_id AND p.supplier_id IS NOT NULL
-                   ORDER BY p.effective_from LIMIT 1)
-WHERE l.supplier_id IS NULL;
+SET supplier_id = f.supplier_id
+FROM foods f
+WHERE f.id = l.food_id AND l.supplier_id IS NULL AND f.supplier_id IS NOT NULL;
 
--- 5. Lịch sử thực phẩm: mỗi thực phẩm có dòng tạo ban đầu (giá, nhà cung cấp lấy từ food_prices khi đọc lịch sử)
+-- 5. Lịch sử thực phẩm: mỗi thực phẩm có dòng tạo ban đầu
 INSERT INTO audit_events (entity_type, entity_id, actor_id, at, action)
 SELECT 'FOOD', f.id,
        (SELECT a.user_id FROM staff_assignments a JOIN campuses c ON c.id = a.campus_id
@@ -70,3 +90,5 @@ WHERE f.code LIKE 'VDD%'
                   WHERE h.entity_type = 'FOOD' AND h.entity_id = f.id AND h.action = 'CREATED');
 
 DROP TABLE k14_food_supplier;
+DROP TABLE k14_price_adjust;
+DROP TABLE k14_vp;

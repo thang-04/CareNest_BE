@@ -204,13 +204,13 @@ erDiagram
 `semester_assessments`: FK classroom_id → classrooms, campus_id → campuses, school_year_id → school_years, confirmed_by → user_accounts; unique(classroom_id,semester_no). period_start/end là kỳ cấu hình; note; result_snapshot TEXT chốt domains/goals/children/counts; confirmed_at; version optimistic. Mỗi lớp-năm (lớp gắn một năm) có tối đa hai bảng, không thay child_evaluations cũ.
 
 ## Bán trú + tài khoản–phân quyền — ERD lõi 17 đối tượng (G94-559, 05/12/2026)
-Chỉ vẽ bảng lõi theo tiêu chí họp 03/12. Không vẽ: 11 bảng con (`food_allergens`, `food_prices`, `dish_ingredients`, `meal_plan_items`, `day_balance_counts`, `day_balance_lines`, `fresh_forecast_counts`, `fresh_forecast_lines` (gồm cả hàng khô đặt cho kỳ, V245), `fresh_check_lines`, `stock_receipt_lines`, `food_sample_dishes`) — thể hiện bằng nhãn quan hệ; bảng phụ `auth_tokens`, `audit_events`; FK `campus_id` → `campuses`, `created_by/updated_by` → `user_accounts`. Cột chi tiết: `DATA_DICTIONARY.md`. Quan hệ ghi "theo ngày" là khớp theo ngày + điểm trường, không có FK.
+Chỉ vẽ bảng lõi theo tiêu chí họp 03/12. Không vẽ: 9 bảng con (`food_allergens`, `dish_ingredients`, `meal_plan_items`, `day_balance_counts`, `day_balance_lines`, `fresh_forecast_lines` (gồm cả hàng khô đặt cho kỳ, V245), `fresh_check_lines`, `stock_receipt_lines`, `food_sample_dishes`) — thể hiện bằng nhãn quan hệ; bảng phụ `auth_tokens`, `audit_events`; FK `campus_id` → `campuses`, `created_by/updated_by` → `user_accounts`. Cột chi tiết: `DATA_DICTIONARY.md`. Quan hệ ghi "theo ngày" là khớp theo ngày + điểm trường, không có FK.
 
 ```mermaid
 erDiagram
     user_accounts ||--o{ permission_grants : "ngoại lệ quyền (user_id)"
 
-    foods }o--o{ suppliers : "giá (food_prices)"
+    suppliers ||--o{ foods : "NCC đang áp dụng (foods.supplier_id)"
     dishes }o--o{ foods : "thành phần (dish_ingredients)"
     meal_plan_weeks }o--o{ dishes : "món theo ngày (meal_plan_items)"
     age_group_meal_configs ||..o{ meal_plan_weeks : "định mức để chấm thực đơn"

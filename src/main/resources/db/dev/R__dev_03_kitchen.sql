@@ -449,13 +449,6 @@ WHERE NOT EXISTS (SELECT 1 FROM fresh_forecasts x
                   WHERE x.campus_id = f.campus_id AND x.period_from = f.period_from AND x.period_to = f.period_to)
 GROUP BY f.campus_id, f.period_from, f.period_to, f.week_start, st.code, st.vp_id, t.at;
 
-INSERT INTO fresh_forecast_counts (forecast_id, sort_order, age_group_id, enrolled_count, expected_count)
-SELECT ff.id, (row_number() OVER (PARTITION BY ff.id ORDER BY f.sort_order))::int - 1, f.age_group_id, f.enrolled, f.expected
-FROM k3_fc_counts f
-JOIN fresh_forecasts ff
-    ON ff.campus_id = f.campus_id AND ff.period_from = f.period_from AND ff.period_to = f.period_to
-WHERE NOT EXISTS (SELECT 1 FROM fresh_forecast_counts x WHERE x.forecast_id = ff.id);
-
 -- Hàng tươi giao theo ngày ⇒ đơn vị mua đếm được (quả, hộp, bìa) làm tròn lên nguyên đơn vị (PurchaseUnits)
 INSERT INTO fresh_forecast_lines (forecast_id, menu_date, food_id, quantity)
 SELECT ff.id, n.day, n.food_id,

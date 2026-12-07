@@ -84,7 +84,7 @@ WHERE (SELECT count(*) FROM meal_count_history h WHERE h.meal_count_id = mc.id A
 UNION ALL
 SELECT 'fresh_forecast_missing_next_week', count(*) FROM ctx CROSS JOIN campuses c
 WHERE c.code IN ('CS-A', 'CS-B') AND NOT EXISTS (SELECT 1 FROM fresh_forecasts f
-        WHERE f.campus_id = c.id AND f.period_from = ctx.monday + 7 AND EXISTS (SELECT 1 FROM fresh_forecast_counts fc WHERE fc.forecast_id = f.id)
+        WHERE f.campus_id = c.id AND f.period_from = ctx.monday + 7
           AND EXISTS (SELECT 1 FROM fresh_forecast_lines l WHERE l.forecast_id = f.id))
 UNION ALL
 SELECT 'fresh_check_without_lines', count(*) FROM fresh_checks c

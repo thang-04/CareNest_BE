@@ -541,13 +541,6 @@ export function renderCatalog(rows, { check = true } = {}) {
   w('WHERE NOT EXISTS (SELECT 1 FROM suppliers s WHERE s.name = v.name);');
   w();
 
-  w("-- 4b. Mức giá ban đầu của thực phẩm (NUT-27): giá theo ngày hiệu lực, chưa gán NCC — PHT gán qua \"Áp dụng hợp đồng mới\"");
-  w("INSERT INTO food_prices (food_id, price, effective_from, reason, created_at, updated_at)");
-  w("SELECT f.id, f.unit_price, DATE '2026-08-20', 'Giá ban đầu', TIMESTAMPTZ '2026-08-20 14:00+07', TIMESTAMPTZ '2026-08-20 14:00+07'");
-  w("FROM foods f");
-  w("WHERE f.code LIKE 'VDD%' AND NOT EXISTS (SELECT 1 FROM food_prices p WHERE p.food_id = f.id);");
-  w();
-
   w('-- 5. Vòng thực đơn 4 tuần của bộ dữ liệu dev (nhà trẻ 3 bữa, mẫu giáo 2 bữa theo age_groups.meal_sessions).');
   w('-- Không còn bảng thực đơn mẫu: R__dev_03_kitchen.sql đọc vòng này qua hàm để điền món cho thực đơn tuần.');
   w('CREATE OR REPLACE FUNCTION dev_menu_rotation()');

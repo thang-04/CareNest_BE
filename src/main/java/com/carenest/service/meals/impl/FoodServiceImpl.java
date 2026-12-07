@@ -6,7 +6,6 @@ import com.carenest.dto.meals.FoodDishUsageResponse;
 import com.carenest.dto.meals.FoodHistoryResponse;
 import com.carenest.dto.meals.FoodImportRequest;
 import com.carenest.dto.meals.FoodImportResponse;
-import com.carenest.dto.meals.FoodPriceRequest;
 import com.carenest.dto.meals.FoodRequest;
 import com.carenest.dto.meals.FoodResponse;
 import com.carenest.entity.meals.Food;
@@ -397,8 +396,8 @@ public class FoodServiceImpl implements FoodService {
         return foodPriceService.book(ids).at(food.getId(), LocalDate.now(clock));
     }
 
-    // NUT-27: đổi giá hoặc NCC khi sửa thực phẩm luôn thành một mức giá mới có ngày hiệu lực, không ghi đè mức cũ
-    // nên chi phí các ngày đã qua giữ nguyên; lỗi ngày/lý do làm hỏng cả lần lưu (cùng giao dịch)
+    // NUT-27: đổi giá hoặc NCC khi sửa thực phẩm áp dụng ngay và ghi lịch sử; lỗi lý do làm hỏng cả lần lưu (cùng giao dịch).
+    // Chi phí các ngày đã qua giữ nguyên nhờ bản cân đối và phiếu nhập đã lưu giá lúc lập.
     private void adjustPriceIfChanged(CurrentUser currentUser, Food food, FoodRequest request) {
         FoodPriceBook.PriceAt current = priceToday(food);
         boolean priceChanged = request.unitPrice() != null
@@ -409,12 +408,9 @@ public class FoodServiceImpl implements FoodService {
         if (!priceChanged && !supplierChanged) {
             return;
         }
-        LocalDate effectiveFrom = request.effectiveFrom() == null ? LocalDate.now(clock) : request.effectiveFrom();
         Long supplierId = request.supplierId() == null ? current.supplierId() : request.supplierId();
-        foodPriceService.adjustPrice(
-                currentUser,
-                food.getId(),
-                new FoodPriceRequest(supplierId, request.unitPrice(), effectiveFrom, request.priceReason()));
+        BigDecimal price = request.unitPrice() == null ? current.price() : request.unitPrice();
+        foodPriceService.changePrice(currentUser, food.getId(), supplierId, price, request.priceReason());
     }
 
     private Food findFood(Long foodId) {

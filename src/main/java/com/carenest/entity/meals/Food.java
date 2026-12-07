@@ -63,8 +63,13 @@ public class Food {
     @Column(name = "purchase_unit_size", nullable = false)
     private BigDecimal purchaseUnitSize;
 
+    /** Giá theo đơn vị mua đang áp dụng (NUT-27); đổi giá ghi lịch sử ở {@code audit_events}. */
     @Column(name = "unit_price", nullable = false)
     private BigDecimal unitPrice;
+
+    /** NCC đang cung cấp; null = chưa gán. */
+    @Column(name = "supplier_id")
+    private Long supplierId;
 
     @Column(nullable = false)
     private BigDecimal kcal;
@@ -182,6 +187,13 @@ public class Food {
         this.zinc = micro.zinc();
         this.allergens.clear();
         this.allergens.addAll(allergens.stream().distinct().sorted().toList());
+        this.updatedBy = updatedBy;
+    }
+
+    /** NUT-27 (Thắng chốt 07/12/2026): giá và NCC áp dụng ngay khi lưu, không hẹn ngày hiệu lực. */
+    public void changePrice(Long supplierId, BigDecimal unitPrice, Long updatedBy) {
+        this.supplierId = supplierId;
+        this.unitPrice = unitPrice;
         this.updatedBy = updatedBy;
     }
 

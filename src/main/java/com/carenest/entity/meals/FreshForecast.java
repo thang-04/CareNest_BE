@@ -1,18 +1,14 @@
 package com.carenest.entity.meals;
 
 import jakarta.persistence.CascadeType;
-import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
-import jakarta.persistence.ElementCollection;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
-import jakarta.persistence.JoinColumn;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.OrderBy;
-import jakarta.persistence.OrderColumn;
 import jakarta.persistence.Table;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -56,12 +52,6 @@ public class FreshForecast {
     @Column(nullable = false, length = 500)
     private String note = "";
 
-    @ElementCollection(fetch = FetchType.EAGER)
-    @Fetch(FetchMode.SUBSELECT)
-    @CollectionTable(name = "fresh_forecast_counts", joinColumns = @JoinColumn(name = "forecast_id"))
-    @OrderColumn(name = "sort_order")
-    private List<FreshForecastCount> counts = new ArrayList<>();
-
     @OneToMany(mappedBy = "forecast", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.EAGER)
     @Fetch(FetchMode.SUBSELECT)
     @OrderBy("id")
@@ -87,7 +77,6 @@ public class FreshForecast {
             LocalDate periodFrom,
             LocalDate periodTo,
             String note,
-            List<FreshForecastCount> counts,
             List<FreshForecastLine> lines,
             Long createdBy) {
         FreshForecast forecast = new FreshForecast();
@@ -96,7 +85,6 @@ public class FreshForecast {
         forecast.periodTo = periodTo;
         forecast.note = note;
         forecast.createdBy = createdBy;
-        forecast.counts.addAll(counts);
         lines.forEach(line -> {
             line.attachTo(forecast);
             forecast.lines.add(line);
@@ -113,8 +101,8 @@ public class FreshForecast {
         });
     }
 
-    /** Thay lượng của một ngày và số trẻ dự kiến theo bản cân đối lần 1 mới lưu. */
-    public void syncDay(LocalDate date, List<FreshForecastLine> newLines, List<FreshForecastCount> newCounts) {
+    /** Thay lượng của một ngày theo bản cân đối lần 1 mới lưu. */
+    public void syncDay(LocalDate date, List<FreshForecastLine> newLines) {
         // Sửa tại chỗ dòng đã có (khóa duy nhất ngày + thực phẩm), bỏ dòng không còn, thêm dòng mới
         Map<Long, FreshForecastLine> existing = new HashMap<>();
         lines.stream()
@@ -132,8 +120,6 @@ public class FreshForecast {
             }
         }
         lines.removeIf(line -> line.getMenuDate().equals(date) && !kept.contains(line.getFoodId()));
-        counts.clear();
-        counts.addAll(newCounts);
     }
 
     public boolean covers(LocalDate date) {

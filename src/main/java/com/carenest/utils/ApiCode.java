@@ -734,14 +734,10 @@ public enum ApiCode {
     FRESH_CHECK_HANDLING_INVALID(6145, HttpStatus.BAD_REQUEST, "Xử lý chênh lệch {0} chưa hợp lệ: {1}"),
     FRESH_FORECAST_BALANCE_MISSING(
             6146, HttpStatus.CONFLICT, "Chưa cân đối khẩu phần lần 1 ngày {0}, cân đối xong mới lập được bản dự trù"),
-    FOOD_PRICE_NOT_FOUND(6095, HttpStatus.NOT_FOUND, "Không tìm thấy mức giá"),
     FOOD_PRICE_DATE_PAST(
-            6096, HttpStatus.BAD_REQUEST, "Ngày hiệu lực phải từ hôm nay trở đi, giá các ngày đã qua giữ nguyên"),
-    FOOD_PRICE_LOCKED(6097, HttpStatus.CONFLICT, "Mức giá đã có hiệu lực, không sửa hoặc xóa được"),
-    FOOD_PRICE_DATE_DUPLICATED(6098, HttpStatus.CONFLICT, "Thực phẩm {0} đã có mức giá từ ngày {1}"),
+            6096, HttpStatus.BAD_REQUEST, "Ngày bắt đầu hợp đồng phải từ hôm nay trở đi"),
     FOOD_PRICE_REASON_REQUIRED(
-            6099, HttpStatus.BAD_REQUEST, "Ngày hiệu lực nằm trong hạn hợp đồng: cần ghi lý do (số phụ lục)"),
-    FOOD_PRICE_CHANGE_VIA_ADJUST(6100, HttpStatus.BAD_REQUEST, "Giá và nhà cung cấp đổi qua chức năng điều chỉnh giá"),
+            6099, HttpStatus.BAD_REQUEST, "Nhà cung cấp đang trong hạn hợp đồng: cần ghi lý do đổi giá (số phụ lục)"),
     SUPPLIER_INACTIVE(6101, HttpStatus.CONFLICT, "Nhà cung cấp đã ngừng hoạt động"),
     SUPPLIER_CONTRACT_RANGE_INVALID(
             6102, HttpStatus.BAD_REQUEST, "Ngày kết thúc hợp đồng không được trước ngày bắt đầu"),

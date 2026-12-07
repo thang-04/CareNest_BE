@@ -351,7 +351,6 @@ class NutritionCatalogIntegrationTest {
                 null,
                 allergenIds,
                 null,
-                null,
                 null);
     }
 }

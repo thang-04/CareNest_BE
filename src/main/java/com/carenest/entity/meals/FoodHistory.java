@@ -63,6 +63,10 @@ public class FoodHistory {
     @Column(nullable = false, length = 64)
     private String action;
 
+    /** Lý do đổi giá/NCC (số phụ lục, hợp đồng); null ở các sự kiện khác. */
+    @Column(length = 500)
+    private String reason;
+
     @Getter(AccessLevel.NONE)
     @Convert(converter = ChangeConverter.class)
     @JdbcTypeCode(SqlTypes.JSON)
@@ -83,6 +87,13 @@ public class FoodHistory {
         history.changedAt = changedAt;
         history.action = action;
         history.changes = new Change(field, oldValue, newValue);
+        return history;
+    }
+
+    public static FoodHistory priceChange(
+            Long foodId, Long userId, Instant changedAt, String field, String oldValue, String newValue, String reason) {
+        FoodHistory history = of(foodId, userId, changedAt, PRICE_ADJUSTED, field, oldValue, newValue);
+        history.reason = reason == null || reason.isBlank() ? null : reason;
         return history;
     }
 

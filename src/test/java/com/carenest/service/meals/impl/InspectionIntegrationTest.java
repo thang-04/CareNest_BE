@@ -169,7 +169,7 @@ class InspectionIntegrationTest {
         long checkSupplier = supplier();
         long vegSupplier = insertId("INSERT INTO suppliers (name, phone, address, delivery_person)"
                 + " VALUES ('Hợp tác xã Rau sạch', '0912345678', '5 Trần Phú', 'Chị Lan') RETURNING id");
-        jdbc.update("UPDATE food_prices SET supplier_id = ? WHERE food_id = ?", vegSupplier, veg);
+        jdbc.update("UPDATE foods SET supplier_id = ? WHERE id = ?", vegSupplier, veg);
         long check = insertId("INSERT INTO fresh_checks (campus_id, check_date, round, checked_by, checked_at,"
                 + " supplier_id) VALUES (" + campus + ", '" + MONDAY + "', 2, " + approver.userId() + ", '" + NOW
                 + "', " + checkSupplier + ") RETURNING id");
@@ -493,10 +493,6 @@ class InspectionIntegrationTest {
                         + " kcal, protein, lipid, glucid, nutrient_source, waste_pct, storage, origin) VALUES ('" + code
                         + "', '" + name + "', 'OTHER', 'g', 'kg', 1000, 20000, 100, 5, 1, 10, 'TEST', 0, '" + storage
                         + "', 'PLANT') RETURNING id");
-        jdbc.update(
-                "INSERT INTO food_prices (food_id, price, effective_from, reason)"
-                        + " SELECT id, unit_price, DATE '2000-01-01', 'Giá ban đầu' FROM foods WHERE id = ?",
-                foodId);
         return foodId;
     }
 

@@ -8949,104 +8949,6 @@ paths:
           description: OK
       tags:
       - nutrition-food-controller
-  /api/nutrition/foods/{foodId}/prices:
-    get:
-      operationId: getFoodPrices
-      parameters:
-      - in: path
-        name: foodId
-        required: true
-        schema:
-          type: integer
-          format: int64
-      responses:
-        "200":
-          content:
-            '*/*':
-              schema:
-                $ref: "#/components/schemas/ResponseJsonListFoodPriceResponse"
-          description: OK
-      tags:
-      - nutrition-food-controller
-    post:
-      operationId: adjustFoodPrice
-      parameters:
-      - in: path
-        name: foodId
-        required: true
-        schema:
-          type: integer
-          format: int64
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/FoodPriceRequest"
-        required: true
-      responses:
-        "201":
-          content:
-            '*/*':
-              schema:
-                $ref: "#/components/schemas/ResponseJsonFoodPriceResponse"
-          description: Created
-      tags:
-      - nutrition-food-controller
-  /api/nutrition/foods/{foodId}/prices/{priceId}:
-    delete:
-      operationId: deleteFoodPrice
-      parameters:
-      - in: path
-        name: foodId
-        required: true
-        schema:
-          type: integer
-          format: int64
-      - in: path
-        name: priceId
-        required: true
-        schema:
-          type: integer
-          format: int64
-      responses:
-        "200":
-          content:
-            '*/*':
-              schema:
-                $ref: "#/components/schemas/ResponseJsonVoid"
-          description: OK
-      tags:
-      - nutrition-food-controller
-    put:
-      operationId: updateFoodPrice
-      parameters:
-      - in: path
-        name: foodId
-        required: true
-        schema:
-          type: integer
-          format: int64
-      - in: path
-        name: priceId
-        required: true
-        schema:
-          type: integer
-          format: int64
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/FoodPriceRequest"
-        required: true
-      responses:
-        "200":
-          content:
-            '*/*':
-              schema:
-                $ref: "#/components/schemas/ResponseJsonFoodPriceResponse"
-          description: OK
-      tags:
-      - nutrition-food-controller
   /api/nutrition/foods/{foodId}/status:
     patch:
       operationId: changeFoodStatus
@@ -17429,45 +17331,6 @@ components:
           type: number
         storage:
           type: string
-    FoodPriceRequest:
-      type: object
-      properties:
-        effectiveFrom:
-          type: string
-          format: date
-        price:
-          type: number
-          minimum: 0
-        reason:
-          type: string
-          maxLength: 300
-          minLength: 0
-        supplierId:
-          type: integer
-          format: int64
-      required:
-      - effectiveFrom
-      - price
-    FoodPriceResponse:
-      type: object
-      properties:
-        editable:
-          type: boolean
-        effectiveFrom:
-          type: string
-          format: date
-        id:
-          type: integer
-          format: int64
-        price:
-          type: number
-        reason:
-          type: string
-        supplierId:
-          type: integer
-          format: int64
-        supplierName:
-          type: string
     FoodRequest:
       type: object
       properties:
@@ -17484,9 +17347,6 @@ components:
           type: string
           maxLength: 20
           minLength: 0
-        effectiveFrom:
-          type: string
-          format: date
         foodGroup:
           type: string
           enum:
@@ -25365,19 +25225,6 @@ components:
         errorCode:
           type: integer
           format: int32
-    ResponseJsonFoodPriceResponse:
-      type: object
-      properties:
-        code:
-          type: integer
-          format: int32
-        data:
-          $ref: "#/components/schemas/FoodPriceResponse"
-        desc:
-          type: string
-        errorCode:
-          type: integer
-          format: int32
     ResponseJsonFoodResponse:
       type: object
       properties:
@@ -26218,21 +26065,6 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/FoodHistoryResponse"
-        desc:
-          type: string
-        errorCode:
-          type: integer
-          format: int32
-    ResponseJsonListFoodPriceResponse:
-      type: object
-      properties:
-        code:
-          type: integer
-          format: int32
-        data:
-          type: array
-          items:
-            $ref: "#/components/schemas/FoodPriceResponse"
         desc:
           type: string
         errorCode:

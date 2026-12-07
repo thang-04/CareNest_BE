@@ -181,11 +181,8 @@ class DryStockIntegrationTest {
                 ApiCode.STOCK_FOOD_NOT_OF_SUPPLIER);
 
         // Giá hợp đồng chuyển sang NCC khác sau khi lập nháp: xác nhận phải chặn
-        jdbc.update(
-                "INSERT INTO food_prices (food_id, supplier_id, price, effective_from, reason)"
-                        + " VALUES (?, ?, 21000, DATE '2001-01-01', 'Doi NCC')",
-                rice,
-                other);
+        jdbc.update("UPDATE foods SET supplier_id = ?, unit_price = 21000 WHERE id = ?", other, rice);
+        entityManager.clear();
         expectCode(() -> receiptService.confirmReceipt(principal, draft.id()), ApiCode.STOCK_FOOD_NOT_OF_SUPPLIER);
     }
 
@@ -474,8 +471,7 @@ class DryStockIntegrationTest {
                         + storage
                         + "', 'PLANT') RETURNING id");
         jdbc.update(
-                "INSERT INTO food_prices (food_id, supplier_id, price, effective_from, reason)" + " SELECT id, "
-                        + supplier + ", unit_price, DATE '2000-01-01', 'Giá ban đầu' FROM foods WHERE id = ?",
+                "UPDATE foods SET supplier_id = " + supplier + " WHERE id = ?",
                 foodId);
         return foodId;
     }
