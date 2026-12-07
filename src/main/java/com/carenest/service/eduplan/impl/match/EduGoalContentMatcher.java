@@ -94,12 +94,14 @@ public class EduGoalContentMatcher {
 
     public static final String REWRITE_SYSTEM =
             "Bạn là chuyên gia giáo dục mầm non Việt Nam, VIẾT LẠI nội dung giáo dục"
-                    + " cho phù hợp TÌNH HÌNH LỚP (classSituation).\nQuy tắc:\n"
-                    + "- current là các dòng sẽ bị thay; viết lại bám tình hình lớp, vẫn phục vụ đúng mục tiêu, số dòng bằng limit.\n"
-                    + "- Câu trong options hợp tình hình lớp thì chọn (matches, score 2–3); còn lại viết mới (written).\n"
+                    + " theo YÊU CẦU CỦA GIÁO VIÊN (teacherRequest).\nQuy tắc:\n"
+                    + "- teacherRequest là câu giáo viên tự ghi (vd. tình hình lớp, đồ dùng có sẵn, độ dài, cách diễn đạt):"
+                    + " làm đúng yêu cầu đó, nhưng không bỏ mục tiêu và không viết nội dung không phù hợp trẻ mầm non.\n"
+                    + "- current là các dòng sẽ bị thay; viết lại theo yêu cầu, vẫn phục vụ đúng mục tiêu, số dòng bằng limit.\n"
+                    + "- Câu trong options đáp ứng yêu cầu thì chọn (matches, score 2–3); còn lại viết mới (written).\n"
                     + "- options rỗng thì tự viết (written) từ chính dòng current: giữ ý chính và hoạt động của dòng đó,"
-                    + " chỉnh cho hợp tình hình lớp.\n"
-                    + "- Không có classSituation thì viết lại dòng current rõ ràng, cụ thể hơn, vẫn giữ ý chính và hoạt động.\n"
+                    + " chỉnh theo yêu cầu.\n"
+                    + "- Không có teacherRequest thì viết lại dòng current rõ ràng, cụ thể hơn, vẫn giữ ý chính và hoạt động.\n"
                     + "- Mỗi dòng ghi from = cụm từ NGUYÊN VĂN trong câu mục tiêu làm căn cứ.\n"
                     + "- others là các dòng giữ nguyên của mục tiêu: không viết câu giống hoặc gần nghĩa với chúng.\n"
                     + "- Câu ngắn, cụ thể, phù hợp độ tuổi. Không nhắc tên trẻ. Không lặp dòng đang có.\n"
@@ -211,7 +213,7 @@ public class EduGoalContentMatcher {
                 }
                 Map<String, Object> prompt = new LinkedHashMap<>();
                 prompt.put("domain", nz(part.getFirst().domainName()));
-                if (notBlank(situation)) prompt.put("classSituation", situation.strip());
+                if (notBlank(situation)) prompt.put("teacherRequest", situation.strip());
                 prompt.put("goals", body);
                 asks.add(new Ask(
                         e.getKey(),
@@ -255,12 +257,12 @@ public class EduGoalContentMatcher {
         Map<Long, Integer> written = new LinkedHashMap<>();
         for (JsonNode w : out.path("written")) {
             Goal g = goals.get(w.path("goalId").asLong(-1));
-            // Gợi ý thường chỉ viết khi không chọn được ứng viên; viết lại theo tình hình lớp thì luôn nhận
+            // Gợi ý thường chỉ viết khi không chọn được ứng viên; viết lại theo yêu cầu thì luôn nhận
             if (g == null || (!ask.rewrite() && picked.contains(g.id())) || count(result, g.id()) >= g.limit())
                 continue;
             String text = sentence(clip(w.path("text").asString(""), TEXT_MAX));
             String from = w.path("from").asString("").strip();
-            // Viết lại theo tình hình lớp: AI hay lấy căn cứ từ chính dòng cũ (Tiền 08/12/2026) ⇒ nhận cả dòng bị thay
+            // Viết lại: AI hay lấy căn cứ từ chính dòng cũ (Tiền 08/12/2026) ⇒ nhận cả dòng bị thay
             boolean grounded = EduTextMatch.containsPhrase(g.text(), from)
                     || (ask.rewrite() && g.replace().stream().anyMatch(l -> EduTextMatch.containsPhrase(l, from)));
             if (!notBlank(text)

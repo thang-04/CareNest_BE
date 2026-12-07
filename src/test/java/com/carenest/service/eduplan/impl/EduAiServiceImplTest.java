@@ -520,7 +520,7 @@ class EduAiServiceImplTest {
     }
 
     @Test
-    @DisplayName("EDU-115: có tình hình lớp thì AI viết lại, che tên trẻ trước khi gửi, một dòng thay đúng một câu")
+    @DisplayName("EDU-115: có yêu cầu cho AI thì viết lại, che tên trẻ trước khi gửi, một dòng thay đúng một câu")
     void rewriteClassContentsMasksNamesAndKeepsOneLine() {
         annual(true);
         when(childNames.childNames(any(), any())).thenReturn(List.of("Nguyễn Gia An"));
@@ -538,14 +538,14 @@ class EduAiServiceImplTest {
         assertThat(request.getValue().systemPrompt()).contains("VIẾT LẠI");
         assertThat(request.getValue().userPrompt())
                 .contains("trẻ còn nhút nhát", "\"current\":[\"Vỗ tay\"]", "\"others\":[\"Hát cũ\"]", "\"limit\":1")
-                .contains("\"options\":[]")
+                .contains("\"options\":[]", "\"teacherRequest\":")
                 .doesNotContain("Gia An");
-        // Tiền 08/12/2026: một dòng + tình hình lớp ⇒ AI tự viết, không nạp câu có sẵn
+        // Tiền 08/12/2026: một dòng + yêu cầu ⇒ AI tự viết, không nạp câu có sẵn
         verify(curriculum, never()).getContents(any());
     }
 
     @Test
-    @DisplayName("EDU-115: một dòng, bỏ trống tình hình lớp ⇒ AI vẫn tự viết theo dòng cũ, không nạp câu có sẵn")
+    @DisplayName("EDU-115: một dòng, bỏ trống yêu cầu ⇒ AI vẫn tự viết theo dòng cũ, không nạp câu có sẵn")
     void rewriteOneLineWithoutSituationWritesFromOldLine() {
         annual(true);
         aiReturns("{\"matches\":[],\"written\":[{\"goalId\":10,\"text\":\"vỗ tay theo nhịp\",\"from\":\"vỗ tay\"}]}");
@@ -556,12 +556,12 @@ class EduAiServiceImplTest {
         org.mockito.ArgumentCaptor<AiRequest> request = org.mockito.ArgumentCaptor.forClass(AiRequest.class);
         verify(ai).complete(request.capture());
         assertThat(request.getValue().systemPrompt()).contains("VIẾT LẠI");
-        assertThat(request.getValue().userPrompt()).contains("\"options\":[]").doesNotContain("classSituation");
+        assertThat(request.getValue().userPrompt()).contains("\"options\":[]").doesNotContain("teacherRequest");
         verify(curriculum, never()).getContents(any());
     }
 
     @Test
-    @DisplayName("EDU-115: bỏ trống tình hình lớp thì chọn lại theo luồng ghép; dòng ngoài phạm vi bị từ chối")
+    @DisplayName("EDU-115: bỏ trống yêu cầu thì chọn lại theo luồng ghép; dòng ngoài phạm vi bị từ chối")
     void rewriteClassContentsWithoutSituationUsesSources() {
         annual(true);
         aiReturns("{\"matches\":[{\"goalId\":10,\"key\":\"C20\",\"score\":3,\"from\":\"hát\"}]}");
