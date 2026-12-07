@@ -215,6 +215,31 @@ class EduAiServiceImplTest {
     }
 
     @Test
+    @DisplayName("EDU-114: yêu cầu cho AI vào prompt, che tên trẻ, kiểm người soạn; thiếu lớp thì từ chối")
+    void suggestActivitiesFollowsTeacherRequest() {
+        EduConfigResponse cfg = mock(EduConfigResponse.class);
+        when(cfg.weekRows())
+                .thenReturn(List.of(new EduConfigResponse.WeekRow("hoc", "Hoạt động học", false, false, null)));
+        when(config.getEduConfig()).thenReturn(cfg);
+        when(childNames.childNames(any(), any())).thenReturn(List.of("Nguyễn Gia An"));
+        aiReturns("{\"items\":[{\"goalId\":\"1\",\"slot\":\"hoc\",\"name\":\"Chơi với khối gỗ\",\"lines\":[0]}]}");
+        var goals = List.of(new EduAiRequest.Goal("1", 1, "MT1", List.of("Xếp hình")));
+        var out = service.suggestActivities(
+                user, new EduAiRequest.Activities("Gia đình", goals, 3L, "Gia An thích khối gỗ"));
+        assertThat(out).extracting(EduAiResponse.Activity::name).containsExactly("Chơi với khối gỗ");
+        verify(docs).requireThemeAuthor(user, 3L);
+        org.mockito.ArgumentCaptor<AiRequest> request = org.mockito.ArgumentCaptor.forClass(AiRequest.class);
+        verify(ai).complete(request.capture());
+        assertThat(request.getValue().userPrompt())
+                .contains("Yêu cầu của giáo viên", "trẻ thích khối gỗ")
+                .doesNotContain("Gia An");
+        assertThatThrownBy(() -> service.suggestActivities(
+                        user, new EduAiRequest.Activities("Gia đình", goals, null, "viết ngắn")))
+                .extracting("apiCode")
+                .isEqualTo(ApiCode.BAD_REQUEST);
+    }
+
+    @Test
     void editDayReturnsOnlyKnownChangedCells() {
         EduClassDoc day = mock(EduClassDoc.class);
         when(day.getContent()).thenReturn("""

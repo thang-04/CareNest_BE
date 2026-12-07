@@ -11663,12 +11663,19 @@ components:
     Activities:
       type: object
       properties:
+        classId:
+          type: integer
+          format: int64
         goals:
           type: array
           items:
             $ref: "#/components/schemas/Goal"
           maxItems: 60
           minItems: 1
+        request:
+          type: string
+          maxLength: 500
+          minLength: 0
         themeName:
           type: string
           maxLength: 200

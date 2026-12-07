@@ -38,9 +38,16 @@ public final class EduAiRequest {
         }
     }
 
+    /** EDU-114 (08/12/2026): {@code request} = ô "Yêu cầu cho AI" (tùy chọn); có thì cần {@code classId} để che tên trẻ. */
     public record Activities(
             @Size(max = 200) String themeName,
-            @NotNull @Size(min = 1, max = 60) List<@Valid Goal> goals) {}
+            @NotNull @Size(min = 1, max = 60) List<@Valid Goal> goals,
+            Long classId,
+            @Size(max = 500) String request) {
+        public Activities(String themeName, List<Goal> goals) {
+            this(themeName, goals, null, null);
+        }
+    }
 
     /** existing (EDU-114, 06/12/2026): tên hoạt động đã có của mục tiêu, để AI không đề xuất lại. */
     public record Goal(

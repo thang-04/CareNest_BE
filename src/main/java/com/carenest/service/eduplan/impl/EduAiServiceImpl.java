@@ -213,6 +213,16 @@ public class EduAiServiceImpl implements EduAiService {
                 log.info("{}|END|empty", logPrefix);
                 return List.of();
             }
+            // EDU-114 (08/12/2026): yêu cầu tự do của giáo viên; chỉ người soạn của lớp, che tên trẻ trước khi gửi AI
+            if (request.request() != null && !request.request().isBlank()) {
+                if (request.classId() == null) throw GlobalException.of(ApiCode.BAD_REQUEST);
+                classDocService.requireThemeAuthor(currentUser, request.classId());
+                p.append("Yêu cầu của giáo viên (làm theo, nhưng không bỏ mục tiêu và không đề xuất điều không hợp trẻ"
+                                + " mầm non): ")
+                        .append(ChildNameMask.mask(
+                                request.request().strip(), childNames.childNames(request.classId(), LocalDate.now())))
+                        .append('\n');
+            }
             Map<String, EduRagRetriever.Hit> refById = activityReferences(request.themeName(), lines);
             p.append(referenceBlock(List.copyOf(refById.values())));
             p.append("Trả về {\"items\":[{\"goalId\":\"...\",\"slot\":\"...\",\"name\":\"...\",\"lines\":[0],"
