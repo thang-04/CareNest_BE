@@ -99,6 +99,7 @@ public class EduGoalContentMatcher {
                     + "- Câu trong options hợp tình hình lớp thì chọn (matches, score 2–3); còn lại viết mới (written).\n"
                     + "- options rỗng thì tự viết (written) từ chính dòng current: giữ ý chính và hoạt động của dòng đó,"
                     + " chỉnh cho hợp tình hình lớp.\n"
+                    + "- Không có classSituation thì viết lại dòng current rõ ràng, cụ thể hơn, vẫn giữ ý chính và hoạt động.\n"
                     + "- Mỗi dòng ghi from = cụm từ NGUYÊN VĂN trong câu mục tiêu làm căn cứ.\n"
                     + "- others là các dòng giữ nguyên của mục tiêu: không viết câu giống hoặc gần nghĩa với chúng.\n"
                     + "- Câu ngắn, cụ thể, phù hợp độ tuổi. Không nhắc tên trẻ. Không lặp dòng đang có.\n"
@@ -162,7 +163,7 @@ public class EduGoalContentMatcher {
     }
 
     /** Chia theo lĩnh vực (tối đa {@link #GOALS_PER_CALL} mục tiêu một lần gọi); mỗi mục tiêu kèm top K ứng viên của nó. */
-    public List<Ask> asks(List<Goal> goals, List<Candidate> all, String situation) {
+    public List<Ask> asks(List<Goal> goals, List<Candidate> all, String situation, boolean rewrite) {
         Map<Long, List<Goal>> byDomain = new LinkedHashMap<>();
         goals.forEach(g ->
                 byDomain.computeIfAbsent(g.domainId(), d -> new ArrayList<>()).add(g));
@@ -218,7 +219,7 @@ public class EduGoalContentMatcher {
                         part,
                         options,
                         objectMapper.writeValueAsString(prompt),
-                        notBlank(situation)));
+                        rewrite));
             }
         }
         return asks;

@@ -545,6 +545,22 @@ class EduAiServiceImplTest {
     }
 
     @Test
+    @DisplayName("EDU-115: một dòng, bỏ trống tình hình lớp ⇒ AI vẫn tự viết theo dòng cũ, không nạp câu có sẵn")
+    void rewriteOneLineWithoutSituationWritesFromOldLine() {
+        annual(true);
+        aiReturns("{\"matches\":[],\"written\":[{\"goalId\":10,\"text\":\"vỗ tay theo nhịp\",\"from\":\"vỗ tay\"}]}");
+        var out = service.rewriteClassContents(user, classAsk(" ", 1));
+        assertThat(out.matches())
+                .extracting("text", "source")
+                .containsExactly(org.assertj.core.groups.Tuple.tuple("Vỗ tay theo nhịp.", "AI"));
+        org.mockito.ArgumentCaptor<AiRequest> request = org.mockito.ArgumentCaptor.forClass(AiRequest.class);
+        verify(ai).complete(request.capture());
+        assertThat(request.getValue().systemPrompt()).contains("VIẾT LẠI");
+        assertThat(request.getValue().userPrompt()).contains("\"options\":[]").doesNotContain("classSituation");
+        verify(curriculum, never()).getContents(any());
+    }
+
+    @Test
     @DisplayName("EDU-115: bỏ trống tình hình lớp thì chọn lại theo luồng ghép; dòng ngoài phạm vi bị từ chối")
     void rewriteClassContentsWithoutSituationUsesSources() {
         annual(true);
