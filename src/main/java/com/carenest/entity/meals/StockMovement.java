@@ -54,9 +54,9 @@ public class StockMovement {
     @Column(name = "receipt_id")
     private Long receiptId;
 
-    /** Phiếu xuất kho khô (trả NCC, xuất hủy) sinh ra bút toán này; null với các loại khác. */
-    @Column(name = "disposal_id")
-    private Long disposalId;
+    /** Phiếu xuất hủy sinh ra bút toán này; null với các loại khác. */
+    @Column(name = "write_off_id")
+    private Long writeOffId;
 
     @Column(nullable = false, length = 500)
     private String reason = "";
@@ -91,16 +91,16 @@ public class StockMovement {
         return movement;
     }
 
-    /** Bút toán âm của một lô trong phiếu xuất kho (NUT-29, NUT-30); {@code quantity} truyền số dương. */
-    public static StockMovement disposal(StockLot lot, StockDisposal disposal, BigDecimal quantity, Long createdBy) {
+    /** Bút toán âm của một lô trong phiếu xuất hủy (NUT-30); {@code quantity} truyền số dương. */
+    public static StockMovement writeOff(StockLot lot, StockWriteOff writeOff, BigDecimal quantity, Long createdBy) {
         StockMovement movement = new StockMovement();
         movement.lotId = lot.getId();
         movement.campusId = lot.getCampusId();
         movement.foodId = lot.getFoodId();
-        movement.movementType = disposal.getKind().movementType();
+        movement.movementType = StockMovementType.WRITE_OFF;
         movement.quantity = quantity.negate();
-        movement.disposalId = disposal.getId();
-        movement.reason = disposal.getReason();
+        movement.writeOffId = writeOff.getId();
+        movement.reason = writeOff.getReason();
         movement.createdBy = createdBy;
         return movement;
     }

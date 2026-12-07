@@ -19,7 +19,6 @@ import com.carenest.support.MovableClock;
 import com.carenest.utils.ApiCode;
 import com.carenest.utils.enums.CareNestRole;
 import com.carenest.utils.enums.Permission;
-import com.carenest.utils.enums.StockDisposalKind;
 import com.carenest.utils.enums.StockMovementType;
 import java.math.BigDecimal;
 import java.time.Clock;
@@ -43,7 +42,7 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
-/** Xuất kho khô (NUT-29 trả NCC lô còn hạn, NUT-30 xuất hủy lô hết hạn hoặc hư hỏng): quy tắc lô, tồn, bút toán, quyền. */
+/** Xuất kho khô (NUT-30 xuất hủy lô hết hạn hoặc hư hỏng): quy tắc lô, tồn, bút toán, quyền. */
 @SpringBootTest
 @Transactional
 @Testcontainers(disabledWithoutDocker = true)
@@ -72,7 +71,6 @@ class StockDisposalIntegrationTest {
     private CurrentUser vp;
     private long campus;
     private long supplierA;
-    private long supplierB;
     private long rice;
     private long expiredLot;
     private long todayLot;
@@ -95,7 +93,6 @@ class StockDisposalIntegrationTest {
         CLOCK.set(RECEIVED, LocalTime.of(8, 0));
         campus = insertId("INSERT INTO campuses (code, name, is_main) VALUES ('CS-X', 'X', TRUE) RETURNING id");
         supplierA = insertId("INSERT INTO suppliers (name, phone) VALUES ('NCC A', '0900000001') RETURNING id");
-        supplierB = insertId("INSERT INTO suppliers (name, phone) VALUES ('NCC B', '0900000002') RETURNING id");
         rice = insertId(
                 "INSERT INTO foods (code, name, food_group, unit, purchase_unit, purchase_unit_size, unit_price,"
                         + " kcal, protein, lipid, glucid, nutrient_source, waste_pct, storage, origin) VALUES ('GAO', 'Gạo',"
@@ -135,77 +132,24 @@ class StockDisposalIntegrationTest {
     }
 
     @Test
-    @DisplayName("NUT-29: trả NCC lô còn hạn đúng NCC ⇒ trừ lô, bút toán SUPPLIER_RETURN kèm lý do, phiếu đánh số tiếp")
-    void returnToSupplierDeductsLotAndLogsMovement() {
-        StockDisposalResponse first = disposalService.createReturn(
-                principal, returnRequest(supplierA, " Giao thừa so với đơn đặt ", line(validLot, "300")));
-
-        assertThat(first.kind()).isEqualTo(StockDisposalKind.SUPPLIER_RETURN);
-        assertThat(first.code()).isEqualTo("XT-20261110-" + campus + "-01");
-        assertThat(first.supplierName()).isEqualTo("NCC A");
-        assertThat(first.reason()).isEqualTo("Giao thừa so với đơn đặt");
-        assertThat(first.lines())
-                .extracting(
-                        StockDisposalResponse.DisposalLine::lotNo,
-                        l -> l.quantity().intValue())
-                .containsExactly(tuple("L-NEW", 300));
-        assertThat(remaining(validLot)).isEqualByComparingTo("700");
-        assertThat(movements(StockMovementType.SUPPLIER_RETURN)).singleElement().satisfies(m -> {
-            assertThat(m.quantity()).isEqualByComparingTo("-300");
-            assertThat(m.disposalId()).isEqualTo(first.id());
-            assertThat(m.reason()).isEqualTo("Giao thừa so với đơn đặt");
-            assertThat(m.lotNo()).isEqualTo("L-NEW");
-        });
-
-        StockDisposalResponse second =
-                disposalService.createReturn(principal, returnRequest(supplierA, "Sai quy cách", line(todayLot, "50")));
-        assertThat(second.code()).isEqualTo("XT-20261110-" + campus + "-02");
-        assertThat(remaining(todayLot)).isEqualByComparingTo("150");
-    }
-
-    @Test
-    @DisplayName("NUT-29: trả NCC bị từ chối khi lô hết hạn, sai NCC, vượt tồn, trùng lô, thiếu NCC hoặc lý do ngắn")
-    void returnRejectsInvalidLines() {
-        expectCode(
-                () -> disposalService.createReturn(
-                        principal, returnRequest(supplierA, "Hết hạn", line(expiredLot, "1"))),
-                ApiCode.STOCK_DISPOSAL_LOT_EXPIRED);
-        expectCode(
-                () -> disposalService.createReturn(principal, returnRequest(supplierB, "Sai NCC", line(validLot, "1"))),
-                ApiCode.STOCK_DISPOSAL_SUPPLIER_MISMATCH);
-        expectCode(
-                () -> disposalService.createReturn(
-                        principal, returnRequest(supplierA, "Thừa", line(validLot, "1000.01"))),
-                ApiCode.STOCK_DISPOSAL_QUANTITY_EXCEEDED);
-        expectCode(
-                () -> disposalService.createReturn(
-                        principal, returnRequest(supplierA, "Trùng", line(validLot, "1"), line(validLot, "2"))),
-                ApiCode.STOCK_DISPOSAL_LOT_DUPLICATE);
-        expectCode(
-                () -> disposalService.createReturn(principal, returnRequest(null, "Thiếu NCC", line(validLot, "1"))),
-                ApiCode.STOCK_DISPOSAL_SUPPLIER_REQUIRED);
-        expectCode(
-                () -> disposalService.createReturn(principal, returnRequest(supplierA, " a ", line(validLot, "1"))),
-                ApiCode.STOCK_DISPOSAL_REASON_TOO_SHORT);
-        expectCode(
-                () -> disposalService.createReturn(principal, returnRequest(supplierA, "Lô lạ", line(999_999L, "1"))),
-                ApiCode.STOCK_DISPOSAL_LOT_NOT_FOUND);
-
-        assertThat(remaining(validLot)).isEqualByComparingTo("1000");
-        assertThat(movements(StockMovementType.SUPPLIER_RETURN)).isEmpty();
-    }
-
-    @Test
     @DisplayName(
             "NUT-30: xuất hủy cả lô hết hạn lẫn lô còn hạn bị hư hỏng, không cần NCC; lô hết tồn không còn trong danh sách")
     void writeOffExpiredAndDamagedLots() {
         StockDisposalResponse written =
                 disposalService.createWriteOff(principal, writeOffRequest("Hết hạn sử dụng", line(expiredLot, "400")));
 
-        assertThat(written.kind()).isEqualTo(StockDisposalKind.WRITE_OFF);
         assertThat(written.code()).isEqualTo("XH-20261110-" + campus + "-01");
-        assertThat(written.supplierId()).isNull();
+        assertThat(written.reason()).isEqualTo("Hết hạn sử dụng");
+        assertThat(written.lines())
+                .extracting(
+                        StockDisposalResponse.DisposalLine::lotNo,
+                        l -> l.quantity().intValue())
+                .containsExactly(tuple("L-OLD", 400));
         assertThat(remaining(expiredLot)).isEqualByComparingTo("0");
+        assertThat(movements(StockMovementType.WRITE_OFF)).singleElement().satisfies(m -> {
+            assertThat(m.disposalId()).isEqualTo(written.id());
+            assertThat(m.reason()).isEqualTo("Hết hạn sử dụng");
+        });
         assertThat(ledgerService.getLots(principal, campus, rice, false))
                 .extracting(StockLotResponse::lotNo)
                 .doesNotContain("L-OLD");
@@ -225,13 +169,31 @@ class StockDisposalIntegrationTest {
     }
 
     @Test
+    @DisplayName("NUT-30: xuất hủy bị từ chối khi vượt tồn, trùng lô, lô lạ hoặc lý do ngắn; không ghi bút toán")
+    void writeOffRejectsInvalidLines() {
+        expectCode(
+                () -> disposalService.createWriteOff(principal, writeOffRequest("Thừa", line(validLot, "1000.01"))),
+                ApiCode.STOCK_DISPOSAL_QUANTITY_EXCEEDED);
+        expectCode(
+                () -> disposalService.createWriteOff(
+                        principal, writeOffRequest("Trùng", line(validLot, "1"), line(validLot, "2"))),
+                ApiCode.STOCK_DISPOSAL_LOT_DUPLICATE);
+        expectCode(
+                () -> disposalService.createWriteOff(principal, writeOffRequest(" a ", line(validLot, "1"))),
+                ApiCode.STOCK_DISPOSAL_REASON_TOO_SHORT);
+        expectCode(
+                () -> disposalService.createWriteOff(principal, writeOffRequest("Lô lạ", line(999_999L, "1"))),
+                ApiCode.STOCK_DISPOSAL_LOT_NOT_FOUND);
+
+        assertThat(remaining(validLot)).isEqualByComparingTo("1000");
+        assertThat(movements(StockMovementType.WRITE_OFF)).isEmpty();
+    }
+
+    @Test
     @DisplayName("AUTH-20: PHT chưa được cấp STOCK_MANAGE bị từ chối; lô của điểm trường khác không tìm thấy")
     void requiresStockManageAndSameCampus() {
         expectCode(
                 () -> disposalService.createWriteOff(vp, writeOffRequest("Hết hạn", line(expiredLot, "1"))),
-                ApiCode.STOCK_ACCESS_DENIED);
-        expectCode(
-                () -> disposalService.createReturn(vp, returnRequest(supplierA, "Thừa", line(validLot, "1"))),
                 ApiCode.STOCK_ACCESS_DENIED);
 
         CurrentUser granted = withPermissions(vp, Set.of(Permission.STOCK_MANAGE));
@@ -244,18 +206,12 @@ class StockDisposalIntegrationTest {
                 insertId("INSERT INTO campuses (code, name, is_main) VALUES ('CS-Y', 'Y', FALSE) RETURNING id");
         expectCode(
                 () -> disposalService.createWriteOff(
-                        principal,
-                        new StockDisposalRequest(otherCampus, null, "Hết hạn", List.of(line(expiredLot, "1")))),
+                        principal, new StockDisposalRequest(otherCampus, "Hết hạn", List.of(line(expiredLot, "1")))),
                 ApiCode.STOCK_DISPOSAL_LOT_NOT_FOUND);
     }
 
-    private StockDisposalRequest returnRequest(
-            Long supplier, String reason, StockDisposalRequest.DisposalLineInput... lines) {
-        return new StockDisposalRequest(campus, supplier, reason, List.of(lines));
-    }
-
     private StockDisposalRequest writeOffRequest(String reason, StockDisposalRequest.DisposalLineInput... lines) {
-        return new StockDisposalRequest(campus, null, reason, List.of(lines));
+        return new StockDisposalRequest(campus, reason, List.of(lines));
     }
 
     private static StockDisposalRequest.DisposalLineInput line(long lotId, String quantity) {

@@ -215,8 +215,8 @@ class InspectionIntegrationTest {
     @Test
     @DisplayName("M1 khô: dựng từ lô đã trừ kho cho bữa ăn của ngày kèm nhà cung cấp, ngày nhập, hạn dùng")
     void drySkeletonFromIssuedLots() {
-        long receipt = insertId("INSERT INTO stock_documents (doc_type, campus_id, supplier_id, doc_date, status)"
-                + " VALUES ('RECEIPT', " + campus + ", " + supplier() + ", '2026-11-02', 'CONFIRMED') RETURNING id");
+        long receipt = insertId("INSERT INTO stock_receipts (campus_id, supplier_id, received_date, status)"
+                + " VALUES (" + campus + ", " + supplier() + ", '2026-11-02', 'CONFIRMED') RETURNING id");
         long lot = insertId("INSERT INTO stock_receipt_lines (receipt_id, food_id, lot_no, expiry_date, quantity,"
                 + " unit_price) VALUES (" + receipt + ", " + rice + ", 'L1', '2027-03-01', 50000, 20) RETURNING id");
         jdbc.update(
@@ -303,7 +303,7 @@ class InspectionIntegrationTest {
                 campus,
                 MONDAY,
                 InspectionTab.SERVE,
-                new InspectionSaveRequest(0, Map.of("place", "Bếp ăn"), input));
+                new InspectionSaveRequest(0, Map.of("place", "Bếp ăn"), input, null));
         assertThat(saved.version()).isEqualTo(1);
         entityManager.flush();
         entityManager.clear();
@@ -338,7 +338,11 @@ class InspectionIntegrationTest {
 
         expectCode(
                 () -> inspectionService.save(
-                        approver, campus, MONDAY, InspectionTab.SERVE, new InspectionSaveRequest(1, Map.of(), input)),
+                        approver,
+                        campus,
+                        MONDAY,
+                        InspectionTab.SERVE,
+                        new InspectionSaveRequest(1, Map.of(), input, null)),
                 ApiCode.INSPECTION_SIGNED);
 
         InspectionSheetResponse reopened = inspectionService.reopen(
@@ -358,7 +362,7 @@ class InspectionIntegrationTest {
     @Test
     @DisplayName("AC-6: PHT không có mã duyệt hoặc ở điểm trường khác không ghi được")
     void writeNeedsPermissionOnCampus() {
-        InspectionSaveRequest request = new InspectionSaveRequest(0, Map.of(), List.of());
+        InspectionSaveRequest request = new InspectionSaveRequest(0, Map.of(), List.of(), null);
 
         expectCode(
                 () -> inspectionService.save(plainVp, campus, MONDAY, InspectionTab.PROCESS, request),
@@ -388,7 +392,7 @@ class InspectionIntegrationTest {
                 campus,
                 MONDAY,
                 InspectionTab.SAMPLE,
-                new InspectionSaveRequest(0, Map.of(), List.of(row("sample:" + pending.id()))));
+                new InspectionSaveRequest(0, Map.of(), List.of(row("sample:" + pending.id())), null));
 
         expectCode(
                 () -> inspectionService.sign(approver, campus, MONDAY, InspectionTab.SAMPLE, null),
@@ -407,7 +411,7 @@ class InspectionIntegrationTest {
     void signerNamePersists() {
         List<Map<String, Object>> rows = List.of(row("a"));
         inspectionService.save(
-                approver, campus, MONDAY, InspectionTab.SAMPLE, new InspectionSaveRequest(0, Map.of(), rows));
+                approver, campus, MONDAY, InspectionTab.SAMPLE, new InspectionSaveRequest(0, Map.of(), rows, null));
         inspectionService.sign(
                 approver, campus, MONDAY, InspectionTab.SAMPLE, new InspectionSignRequest(" Trần Thị Mai "));
         entityManager.flush();
@@ -466,13 +470,8 @@ class InspectionIntegrationTest {
 
     /** Thứ Hai công bố: bữa trưa khối mẫu giáo đủ hai món, khối nhà trẻ chỉ món đầu. */
     private void week(long first, long second) {
-        long week = insertId("INSERT INTO meal_plans (week_start, status, published_at)" + " VALUES ('" + MONDAY
+        long week = insertId("INSERT INTO meal_plan_weeks (week_start, status, published_at)" + " VALUES ('" + MONDAY
                 + "', 'PUBLISHED', now()) RETURNING id");
-        jdbc.update(
-                "UPDATE meal_plans SET days = jsonb_build_array("
-                        + "jsonb_build_object('date', ?::date, 'off', false, 'note', '')) WHERE id = ?",
-                MONDAY,
-                week);
         item(week, "KINDERGARTEN", first);
         item(week, "KINDERGARTEN", second);
         item(week, "NURSERY", first);

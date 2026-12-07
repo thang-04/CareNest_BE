@@ -1,29 +1,35 @@
 package com.carenest.entity.meals;
 
-import com.carenest.entity.attendance.EnumListConverter;
 import com.carenest.utils.enums.Allergen;
 import com.carenest.utils.enums.CatalogStatus;
 import com.carenest.utils.enums.FoodGroup;
 import com.carenest.utils.enums.FoodOrigin;
 import com.carenest.utils.enums.FoodStorage;
 import com.carenest.utils.enums.FoodUnit;
+import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
-import jakarta.persistence.Convert;
+import jakarta.persistence.ElementCollection;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
+import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.OrderBy;
 import jakarta.persistence.Table;
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import org.hibernate.annotations.CreationTimestamp;
+import org.hibernate.annotations.Fetch;
+import org.hibernate.annotations.FetchMode;
 import org.hibernate.annotations.UpdateTimestamp;
 
 /** Thực phẩm dùng chung hai điểm trường (SCH-06). Dinh dưỡng tính trên 100 đơn vị và phải có nguồn (NUT-05). */
@@ -117,10 +123,14 @@ public class Food {
     @Column(nullable = false, length = 10)
     private CatalogStatus status = CatalogStatus.ACTIVE;
 
-    // Danh mục dị ứng cố định nên lưu mã ngay trên thực phẩm, không cần bảng nối
-    @Convert(converter = EnumListConverter.Allergens.class)
-    @Column(name = "allergen_codes", nullable = false, length = 200)
-    private List<Allergen> allergens = List.of();
+    // Chất dị ứng ở bảng nối food_allergens; nạp theo lô cho cả danh sách thực phẩm để tránh N+1
+    @ElementCollection(fetch = FetchType.EAGER)
+    @Fetch(FetchMode.SUBSELECT)
+    @CollectionTable(name = "food_allergens", joinColumns = @JoinColumn(name = "food_id"))
+    @Enumerated(EnumType.STRING)
+    @Column(name = "allergen_code", nullable = false, length = 20)
+    @OrderBy
+    private List<Allergen> allergens = new ArrayList<>();
 
     @Column(name = "created_by")
     private Long createdBy;
@@ -170,7 +180,8 @@ public class Food {
         this.vitaminPp = micro.vitaminPp();
         this.vitaminC = micro.vitaminC();
         this.zinc = micro.zinc();
-        this.allergens = allergens.stream().distinct().sorted().toList();
+        this.allergens.clear();
+        this.allergens.addAll(allergens.stream().distinct().sorted().toList());
         this.updatedBy = updatedBy;
     }
 

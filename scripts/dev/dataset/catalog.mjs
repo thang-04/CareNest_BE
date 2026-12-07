@@ -411,12 +411,11 @@ export function renderNormBackfill() {
     '        ))',
     '  );',
     '',
-    '-- Trạng thái tham gia soạn thực đơn của nhóm tuổi; chỉ thêm khi chưa có để giữ lựa chọn đã lưu.',
-    '-- Nhóm chuẩn 3–12 và 13–24 tháng (V176) trường không mở lớp và chưa có định mức có nguồn ⇒ mặc định không áp dụng.',
-    'INSERT INTO nutrition_group_settings (age_group_id, enabled)',
-    `SELECT ag.id, ag.code IN (${AGE_GROUPS.map(q).join(', ')}) FROM age_groups ag`,
-    `WHERE ag.code IN (${[...UNUSED_AGE_GROUPS, ...AGE_GROUPS].map(q).join(', ')})`,
-    'ON CONFLICT (age_group_id) DO NOTHING;',
+    '-- Trạng thái tham gia soạn thực đơn của nhóm tuổi (cột age_groups.nutrition_enabled, mặc định bật).',
+    '-- Nhóm chuẩn 3–12 và 13–24 tháng (V176) trường không mở lớp và chưa có định mức có nguồn ⇒ tắt.',
+    '-- Seed lặp chỉ chạy lại khi file đổi, nên đặt thẳng hai nhóm này về tắt; nhóm 2–5 giữ mặc định bật.',
+    'UPDATE age_groups SET nutrition_enabled = FALSE',
+    `WHERE code IN (${UNUSED_AGE_GROUPS.map(q).join(', ')}) AND nutrition_enabled;`,
     '',
     '-- Hai nhóm tự tạo OA/LN là dữ liệu thử cũ. Chỉ xóa cùng cấu hình khi cả hai không còn được nghiệp vụ khác tham chiếu.',
     'DO $$',
@@ -434,7 +433,7 @@ export function renderNormBackfill() {
     '    FROM pg_constraint fk',
     '    JOIN pg_attribute column_name ON column_name.attrelid = fk.conrelid AND column_name.attnum = fk.conkey[1]',
     "    WHERE fk.contype = 'f' AND fk.confrelid = 'age_groups'::regclass",
-    "      AND fk.conrelid NOT IN ('age_group_meal_configs'::regclass, 'nutrition_group_settings'::regclass, 'school_year_age_group_members'::regclass)",
+    "      AND fk.conrelid NOT IN ('age_group_meal_configs'::regclass, 'school_year_age_group_members'::regclass)",
     '  LOOP',
     "    EXECUTE format('SELECT EXISTS (SELECT 1 FROM %s WHERE %I = ANY($1))', dependency.table_name, dependency.column_name)",
     '      INTO has_rows USING target_ids;',
@@ -463,19 +462,28 @@ export function renderCatalog(rows, { check = true } = {}) {
   w('-- GENERATED bởi scripts/dev/dataset/catalog.mjs — sửa generator rồi chạy lại, không sửa tay.');
   w('-- Bộ dữ liệu dev (profile "dev"): danh mục bán trú. Dữ liệu giả nhìn như thật. Chạy sau R__dev_01_people_structure.sql.');
   w(`-- Thực phẩm: thành phần dinh dưỡng trên 100 g/ml ăn được theo ${SOURCE}; giá, % thải bỏ, công thức món,`);
-  w('-- nhà cung cấp là số giả lập. Thực đơn mẫu đã qua kiểm cân đối theo định mức nhóm tuổi bên dưới.');
-  w('-- Idempotent: ON CONFLICT theo mã thực phẩm/món/khóa duy nhất, NOT EXISTS theo tên NCC và tên bộ thực đơn.');
+  w('-- nhà cung cấp là số giả lập. Vòng thực đơn 4 tuần đã qua kiểm cân đối theo định mức nhóm tuổi bên dưới.');
+  w('-- Idempotent: ON CONFLICT theo mã thực phẩm/món/khóa duy nhất, NOT EXISTS theo tên NCC.');
   w();
 
   w('-- 1. Thực phẩm (mã VDD<mã Viện>)');
   w('INSERT INTO foods (code, name, food_group, unit, purchase_unit, purchase_unit_size, unit_price, kcal, protein, lipid, glucid,');
-  w('                   nutrient_source, waste_pct, storage, origin, note, allergen_codes,');
+  w('                   nutrient_source, waste_pct, storage, origin, note,');
   w('                   calcium, phosphorus, iron, zinc, vitamin_a, vitamin_b1, vitamin_b2, vitamin_pp, vitamin_c)');
   w('VALUES');
   w(foods.map((f) => `    (${[f.fcode, f.name, f.group, f.unit, f.pu, f.size, f.price, f.kcal, f.p, f.l, f.g, SOURCE,
-    f.waste, f.storage, f.origin, PRICE_NOTE, f.allergen, f.micro.calcium, f.micro.phosphorus, f.micro.iron, f.micro.zinc,
+    f.waste, f.storage, f.origin, PRICE_NOTE, f.micro.calcium, f.micro.phosphorus, f.micro.iron, f.micro.zinc,
     f.micro.vitaminA, f.micro.vitaminB1, f.micro.vitaminB2, f.micro.vitaminPp, f.micro.vitaminC].map(q).join(', ')})`).join(',\n'));
   w('ON CONFLICT (code) DO NOTHING;');
+  w();
+  w('-- Chất dị ứng của thực phẩm (bảng nối food_allergens)');
+  w('INSERT INTO food_allergens (food_id, allergen_code)');
+  w('SELECT f.id, v.allergen_code');
+  w('FROM (VALUES');
+  w(foods.filter((f) => f.allergen).map((f) => `    (${[f.fcode, f.allergen].map(q).join(', ')})`).join(',\n'));
+  w(') AS v (food_code, allergen_code)');
+  w('JOIN foods f ON f.code = v.food_code');
+  w('ON CONFLICT (food_id, allergen_code) DO NOTHING;');
   w();
 
   w('-- 2. Món và định lượng gam/trẻ cho cả 4 nhóm tuổi');
@@ -540,25 +548,15 @@ export function renderCatalog(rows, { check = true } = {}) {
   w("WHERE f.code LIKE 'VDD%' AND NOT EXISTS (SELECT 1 FROM food_prices p WHERE p.food_id = f.id);");
   w();
 
-  w('-- 5. Bộ thực đơn mẫu 4 tuần (nhà trẻ 3 bữa, mẫu giáo 2 bữa theo age_groups.meal_sessions)');
-  w('INSERT INTO menu_template_sets (name, season_label, menu_block, created_at, updated_at)');
-  w("SELECT v.name, 'Năm học 2026-2027', v.block, TIMESTAMPTZ '2026-08-25 10:00+07', TIMESTAMPTZ '2026-08-25 10:00+07'");
-  w('FROM (VALUES');
-  w(TEMPLATE_SETS.map(([n, b]) => `    (${q(n)}, ${q(b)})`).join(',\n'));
-  w(') AS v (name, block)');
-  w('WHERE NOT EXISTS (SELECT 1 FROM menu_template_sets s WHERE s.name = v.name);');
-  w();
-  for (const [name, block] of TEMPLATE_SETS) {
-    w('INSERT INTO menu_template_items (set_id, week_no, weekday, session, dish_id, sort_order)');
-    w('SELECT s.id, v.week_no, v.weekday, v.session, d.id, v.sort_order');
-    w('FROM (VALUES');
-    w(templateItems(block).map(([wk, wd, ss, dish, so]) => `    (${wk}, ${wd}, '${ss}', '${dish}', ${so})`).join(',\n'));
-    w(') AS v (week_no, weekday, session, dish_code, sort_order)');
-    w(`JOIN menu_template_sets s ON s.name = ${q(name)}`);
-    w('JOIN dishes d ON d.code = v.dish_code');
-    w('ON CONFLICT (set_id, week_no, weekday, session, dish_id) DO NOTHING;');
-    w();
-  }
+  w('-- 5. Vòng thực đơn 4 tuần của bộ dữ liệu dev (nhà trẻ 3 bữa, mẫu giáo 2 bữa theo age_groups.meal_sessions).');
+  w('-- Không còn bảng thực đơn mẫu: R__dev_03_kitchen.sql đọc vòng này qua hàm để điền món cho thực đơn tuần.');
+  w('CREATE OR REPLACE FUNCTION dev_menu_rotation()');
+  w('    RETURNS TABLE (menu_block TEXT, week_no INT, weekday INT, session TEXT, dish_code TEXT, sort_order INT)');
+  w('    LANGUAGE sql IMMUTABLE AS $$');
+  w('VALUES');
+  w(TEMPLATE_SETS.flatMap(([, block]) => templateItems(block).map(([wk, wd, ss, dish, so]) =>
+    `    ('${block}', ${wk}, ${wd}, '${ss}', '${dish}', ${so})`)).join(',\n'));
+  w('$$;');
   return { sql: sql.join('\n'), foods, dishes, stats, warnings };
 }
 

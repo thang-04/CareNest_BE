@@ -54,14 +54,12 @@ public interface ChildGuardianRepository extends JpaRepository<ChildGuardian, Lo
      * account.
      */
     @Query(
-            value =
-                    "SELECT g.id AS guardianId, u.status AS accountStatus, u.username AS username, s.status AS smsStatus,"
-                            + " CAST(EXTRACT(EPOCH FROM s.sent_at) * 1000 AS BIGINT) AS smsAtMillis"
-                            + " FROM child_guardians g"
-                            + " LEFT JOIN user_accounts u ON u.id = g.user_id"
-                            + " LEFT JOIN LATERAL (SELECT p.status, p.sent_at FROM parent_sms_logs p WHERE p.user_id = g.user_id"
-                            + " ORDER BY p.sent_at DESC, p.id DESC LIMIT 1) s ON TRUE"
-                            + " WHERE g.child_id IN (:childIds)",
+            value = "SELECT g.id AS guardianId, u.status AS accountStatus, u.username AS username,"
+                    + " u.last_sms_status AS smsStatus,"
+                    + " CAST(EXTRACT(EPOCH FROM u.last_sms_at) * 1000 AS BIGINT) AS smsAtMillis"
+                    + " FROM child_guardians g"
+                    + " LEFT JOIN user_accounts u ON u.id = g.user_id"
+                    + " WHERE g.child_id IN (:childIds)",
             nativeQuery = true)
     List<GuardianAccountRow> findAccountRows(@Param("childIds") Collection<Long> childIds);
 

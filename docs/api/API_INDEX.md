@@ -8,7 +8,7 @@ File sinh tự động từ `BE:docs/api/openapi.yaml`, không sửa tay. Sinh l
 
 Nguồn: repo CareNest_BE (bản đang làm việc)
 
-Tổng: 465 endpoint.
+Tổng: 454 endpoint.
 
 ```text
 GET /accounts · src/main/java/com/carenest/controller/account/AccountController.java#searchAccounts
@@ -299,13 +299,8 @@ POST /health-checks/{campaignId}/close · src/main/java/com/carenest/controller/
 POST /health-checks/{campaignId}/reopen · src/main/java/com/carenest/controller/health/HealthCheckController.java#reopenHealthCheck
 GET /health-checks/growth-report · src/main/java/com/carenest/controller/health/HealthCheckController.java#getGrowthReport
 GET /health-checks/schedule-warnings · src/main/java/com/carenest/controller/health/HealthCheckController.java#getScheduleWarnings
-GET /inspections/approvals · src/main/java/com/carenest/controller/meals/InspectionController.java#getApprovals
-POST /inspections/approvals/{approvalId}/approve · src/main/java/com/carenest/controller/meals/InspectionController.java#approveApproval
-POST /inspections/approvals/{approvalId}/reject · src/main/java/com/carenest/controller/meals/InspectionController.java#rejectApproval
-POST /inspections/approvals/{approvalId}/revoke · src/main/java/com/carenest/controller/meals/InspectionController.java#revokeApproval
 GET /inspections/day · src/main/java/com/carenest/controller/meals/InspectionController.java#getDay
 PUT /inspections/day/{tab} · src/main/java/com/carenest/controller/meals/InspectionController.java#saveSheet
-POST /inspections/day/{tab}/approvals · src/main/java/com/carenest/controller/meals/InspectionController.java#requestApproval
 POST /inspections/day/{tab}/reopen · src/main/java/com/carenest/controller/meals/InspectionController.java#reopenSheet
 POST /inspections/day/{tab}/sign · src/main/java/com/carenest/controller/meals/InspectionController.java#signSheet
 GET /leave-requests · src/main/java/com/carenest/controller/attendance/LeaveRequestController.java#searchLeaveRequests
@@ -400,11 +395,6 @@ PUT /nutrition/meal-plans/{weekStart}/days/{date}/amend · src/main/java/com/car
 POST /nutrition/meal-plans/{weekStart}/publish · src/main/java/com/carenest/controller/meals/MealPlanController.java#publishMealPlan
 GET /nutrition/meal-plans/{weekStart}/revisions · src/main/java/com/carenest/controller/meals/MealPlanController.java#getMealPlanRevisions
 POST /nutrition/menu-statistics · src/main/java/com/carenest/controller/meals/MealPlanController.java#getMenuStatistics
-GET /nutrition/menu-templates · src/main/java/com/carenest/controller/meals/MenuTemplateController.java#getTemplates
-POST /nutrition/menu-templates · src/main/java/com/carenest/controller/meals/MenuTemplateController.java#createTemplate
-GET /nutrition/menu-templates/{templateId} · src/main/java/com/carenest/controller/meals/MenuTemplateController.java#getTemplate
-PUT /nutrition/menu-templates/{templateId} · src/main/java/com/carenest/controller/meals/MenuTemplateController.java#updateTemplate
-PATCH /nutrition/menu-templates/{templateId}/status · src/main/java/com/carenest/controller/meals/MenuTemplateController.java#changeTemplateStatus
 POST /nutrition/stock/days/{date}/sync · src/main/java/com/carenest/controller/meals/StockController.java#resyncDay
 GET /nutrition/stock/lots · src/main/java/com/carenest/controller/meals/StockController.java#getLots
 GET /nutrition/stock/movements · src/main/java/com/carenest/controller/meals/StockController.java#getMovements
@@ -415,7 +405,6 @@ GET /nutrition/stock/receipts/{receiptId} · src/main/java/com/carenest/controll
 PUT /nutrition/stock/receipts/{receiptId} · src/main/java/com/carenest/controller/meals/StockController.java#updateReceipt
 POST /nutrition/stock/receipts/{receiptId}/cancel · src/main/java/com/carenest/controller/meals/StockController.java#cancelReceipt
 POST /nutrition/stock/receipts/{receiptId}/confirm · src/main/java/com/carenest/controller/meals/StockController.java#confirmReceipt
-POST /nutrition/stock/returns · src/main/java/com/carenest/controller/meals/StockController.java#createReturn
 GET /nutrition/stock/shortfalls · src/main/java/com/carenest/controller/meals/StockController.java#getShortfalls
 POST /nutrition/stock/write-offs · src/main/java/com/carenest/controller/meals/StockController.java#createWriteOff
 GET /nutrition/suppliers · src/main/java/com/carenest/controller/meals/SupplierController.java#getSuppliers

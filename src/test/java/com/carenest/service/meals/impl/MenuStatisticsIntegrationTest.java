@@ -191,8 +191,8 @@ class MenuStatisticsIntegrationTest {
         long supplier = jdbc.queryForObject(
                 "INSERT INTO suppliers (name, phone) VALUES ('NCC kho', '0900000002') RETURNING id", Long.class);
         long receipt = jdbc.queryForObject(
-                "INSERT INTO stock_documents (doc_type, campus_id, supplier_id, doc_date, status)"
-                        + " VALUES ('RECEIPT', ?, ?, '2026-11-02', 'CONFIRMED') RETURNING id",
+                "INSERT INTO stock_receipts (campus_id, supplier_id, received_date, status)"
+                        + " VALUES (?, ?, '2026-11-02', 'CONFIRMED') RETURNING id",
                 Long.class,
                 campus,
                 supplier);

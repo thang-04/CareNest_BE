@@ -122,7 +122,6 @@ erDiagram
     child_health_declarations ||--o{ child_allergies : "dị ứng"
     children ||--o{ child_health_declaration_history : "lịch sử khai báo"
     children ||--o{ child_history : "lịch sử hồ sơ"
-    user_accounts ||--o{ parent_sms_logs : "SMS tài khoản"
     user_accounts ||--o{ auth_tokens : "token mật khẩu, mã kích hoạt"
 
     child_profiles {
@@ -160,12 +159,6 @@ erDiagram
         BIGINT child_id FK
         VARCHAR action
         JSONB changes
-    }
-    parent_sms_logs {
-        BIGINT id PK
-        BIGINT user_id FK
-        VARCHAR purpose
-        VARCHAR status "SENT|FAILED"
     }
     auth_tokens {
         VARCHAR token_key PK
@@ -209,3 +202,114 @@ erDiagram
 ## Bảng đánh giá học kỳ theo lớp — 05/11/2026
 
 `semester_assessments`: FK classroom_id → classrooms, campus_id → campuses, school_year_id → school_years, confirmed_by → user_accounts; unique(classroom_id,semester_no). period_start/end là kỳ cấu hình; note; result_snapshot TEXT chốt domains/goals/children/counts; confirmed_at; version optimistic. Mỗi lớp-năm (lớp gắn một năm) có tối đa hai bảng, không thay child_evaluations cũ.
+
+## Bán trú + tài khoản–phân quyền — ERD lõi 17 đối tượng (G94-559, 05/12/2026)
+Chỉ vẽ bảng lõi theo tiêu chí họp 03/12. Không vẽ: 11 bảng con (`food_allergens`, `food_prices`, `dish_ingredients`, `meal_plan_items`, `day_balance_counts`, `day_balance_lines`, `fresh_forecast_counts`, `fresh_forecast_lines` (gồm cả hàng khô đặt cho kỳ, V245), `fresh_check_lines`, `stock_receipt_lines`, `food_sample_dishes`) — thể hiện bằng nhãn quan hệ; bảng phụ `auth_tokens`, `audit_events`; FK `campus_id` → `campuses`, `created_by/updated_by` → `user_accounts`. Cột chi tiết: `DATA_DICTIONARY.md`. Quan hệ ghi "theo ngày" là khớp theo ngày + điểm trường, không có FK.
+
+```mermaid
+erDiagram
+    user_accounts ||--o{ permission_grants : "ngoại lệ quyền (user_id)"
+
+    foods }o--o{ suppliers : "giá (food_prices)"
+    dishes }o--o{ foods : "thành phần (dish_ingredients)"
+    meal_plan_weeks }o--o{ dishes : "món theo ngày (meal_plan_items)"
+    age_group_meal_configs ||..o{ meal_plan_weeks : "định mức để chấm thực đơn"
+    meal_plan_weeks ||..o{ day_balances : "theo ngày"
+    day_balances ||..o| fresh_forecasts : "theo ngày (đã cân đối lần 1)"
+    fresh_forecasts }o--o{ foods : "dự trù (fresh_forecast_lines)"
+    fresh_forecasts ||--o{ fresh_checks : "kiểm hàng tươi"
+    suppliers ||--o{ fresh_checks : "giao"
+    fresh_forecasts |o--o{ stock_receipts : "nhập theo dự trù"
+    suppliers ||--o{ stock_receipts : "giao"
+    stock_receipts ||--o{ stock_movements : "lô nhập (stock_receipt_lines)"
+    foods ||--o{ stock_movements : "xuất/nhập"
+    stock_write_offs |o--o{ stock_movements : "hủy"
+    foods ||--o{ stock_daily_demands : "nhu cầu ngày"
+    food_samples }o--o{ dishes : "mẫu lưu (food_sample_dishes)"
+    meal_plan_weeks ||..o{ food_samples : "theo ngày"
+    meal_plan_weeks ||..o{ meal_photos : "theo ngày"
+
+    user_accounts {
+        BIGINT id PK
+        VARCHAR username UK
+        VARCHAR status
+        VARCHAR last_sms_status "SENT|FAILED (V240)"
+    }
+    permission_grants {
+        BIGINT id PK
+        VARCHAR role "hoặc user_id"
+        BIGINT user_id FK
+        VARCHAR permission_code
+    }
+    foods {
+        BIGINT id PK
+        VARCHAR code UK
+        VARCHAR name
+    }
+    suppliers {
+        BIGINT id PK
+        VARCHAR name
+    }
+    dishes {
+        BIGINT id PK
+        VARCHAR name
+    }
+    age_group_meal_configs {
+        BIGINT id PK
+        BIGINT age_group_id FK
+        DATE effective_from
+    }
+    meal_plan_weeks {
+        BIGINT id PK
+        DATE week_start
+        VARCHAR status
+    }
+    day_balances {
+        BIGINT id PK
+        DATE balance_date
+    }
+    fresh_forecasts {
+        BIGINT id PK
+        BIGINT campus_id FK
+    }
+    fresh_checks {
+        BIGINT id PK
+        BIGINT forecast_id FK
+        BIGINT supplier_id FK
+    }
+    stock_receipts {
+        BIGINT id PK
+        BIGINT supplier_id FK
+        BIGINT forecast_id FK
+    }
+    stock_movements {
+        BIGINT id PK
+        BIGINT food_id FK
+        BIGINT receipt_id FK
+        BIGINT write_off_id FK
+    }
+    stock_write_offs {
+        BIGINT id PK
+        DATE write_off_date
+    }
+    stock_daily_demands {
+        BIGINT id PK
+        BIGINT food_id FK
+        DATE meal_date
+    }
+    food_samples {
+        BIGINT id PK
+        DATE sample_date
+    }
+    meal_photos {
+        BIGINT id PK
+        BIGINT capture_id
+    }
+    inspection_sheets {
+        BIGINT id PK
+        DATE sheet_date
+        JSONB header "giữ JSON (biểu mẫu 3 bước)"
+        JSONB rows
+    }
+```
+Nhóm tuổi (`age_groups`, thuộc school-structure) có cột `nutrition_enabled` (V241) quyết định nhóm có tham gia soạn thực đơn.

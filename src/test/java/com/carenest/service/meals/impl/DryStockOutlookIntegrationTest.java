@@ -267,15 +267,10 @@ class DryStockOutlookIntegrationTest {
 
     /** Thứ Hai–Sáu: bữa trưa khối mẫu giáo. */
     private void week(LocalDate start, String status, long dish) {
-        long week = insertId("INSERT INTO meal_plans (week_start, status, published_at) VALUES ('" + start + "', '"
+        long week = insertId("INSERT INTO meal_plan_weeks (week_start, status, published_at) VALUES ('" + start + "', '"
                 + status + "', " + ("PUBLISHED".equals(status) ? "now()" : "NULL") + ") RETURNING id");
         for (int i = 0; i < 5; i++) {
             LocalDate day = start.plusDays(i);
-            jdbc.update(
-                    "UPDATE meal_plans SET days = days || jsonb_build_array("
-                            + "jsonb_build_object('date', ?::date, 'off', false, 'note', '')) WHERE id = ?",
-                    day,
-                    week);
             jdbc.update(
                     "INSERT INTO meal_plan_items (week_id, menu_date, session, menu_block, dish_id)"
                             + " VALUES (?, ?, 'LUNCH', 'KINDERGARTEN', ?)",

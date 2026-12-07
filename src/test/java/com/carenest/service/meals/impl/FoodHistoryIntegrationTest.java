@@ -142,8 +142,8 @@ class FoodHistoryIntegrationTest {
                 "INSERT INTO campuses (code, name, address) VALUES ('CS-LOCK', 'CS lock', 'x') RETURNING id",
                 Long.class);
         long receipt = jdbc.queryForObject(
-                "INSERT INTO stock_documents (doc_type, campus_id, supplier_id, doc_date, status)"
-                        + " VALUES ('RECEIPT', ?, ?, ?, 'DRAFT') RETURNING id",
+                "INSERT INTO stock_receipts (campus_id, supplier_id, received_date, status)"
+                        + " VALUES (?, ?, ?, 'DRAFT') RETURNING id",
                 Long.class,
                 campus,
                 supplierA,

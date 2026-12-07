@@ -135,19 +135,6 @@ public class StockController {
         return ResponseJson.toJsonWithData(ApiCode.SUCCESSFUL, "Cancel stock receipt success", receipt);
     }
 
-    @PostMapping("/returns")
-    @PreAuthorize("@permissionGuard.has('STOCK_MANAGE')")
-    @ResponseStatus(HttpStatus.CREATED)
-    public ResponseEntity<ResponseJson<StockDisposalResponse>> createReturn(
-            @Valid @RequestBody StockDisposalRequest request, CurrentUser currentUser) {
-        String logPrefix =
-                LOG_PREFIX + "|createReturn|userId=" + currentUser.userId() + "|campusId=" + request.campusId();
-        log.info("{}|START", logPrefix);
-        StockDisposalResponse disposal = stockDisposalService.createReturn(currentUser, request);
-        log.info("{}|disposalId={}|END", logPrefix, disposal.id());
-        return ResponseJson.toJsonWithData(ApiCode.CREATED, "Create stock return success", disposal);
-    }
-
     @PostMapping("/write-offs")
     @PreAuthorize("@permissionGuard.has('STOCK_MANAGE')")
     @ResponseStatus(HttpStatus.CREATED)

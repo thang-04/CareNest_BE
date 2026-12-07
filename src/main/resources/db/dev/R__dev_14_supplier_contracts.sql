@@ -70,39 +70,3 @@ WHERE f.code LIKE 'VDD%'
                   WHERE h.entity_type = 'FOOD' AND h.entity_id = f.id AND h.action = 'CREATED');
 
 DROP TABLE k14_food_supplier;
-
--- 6. Yêu cầu mở ghi biên bản kiểm thực ngày cũ (INS-05): ngày xa nhất trong 9 ngày có sổ báo ăn gần đây, chưa có biên bản.
--- PHT cơ sở xin, Hiệu trưởng duyệt. Mỗi cơ sở: 1 đã duyệt còn hạn, 1 từ chối, 1 chờ duyệt, 1 đã thu hồi.
-CREATE TEMP TABLE k14_grant_day AS
-SELECT d.campus_id, d.day, row_number() OVER (PARTITION BY d.campus_id ORDER BY d.day DESC) AS rn
-FROM (SELECT DISTINCT campus_id, date AS day FROM meal_counts
-      WHERE status = 'CONFIRMED' AND date < CURRENT_DATE AND date >= CURRENT_DATE - 30) d;
-
-INSERT INTO inspection_day_grants (campus_id, sheet_date, tab, status, self_opened, reason, requested_by, requested_by_name,
-                                   requested_at, decided_by, decided_by_name, decided_at, decision_note, expires_at)
-SELECT g.campus_id, g.day, v.tab, v.status, FALSE, v.reason, vp.user_id, vpu.full_name,
-       (g.day + 1) + TIME '08:15' AT TIME ZONE 'Asia/Ho_Chi_Minh',
-       CASE WHEN v.status <> 'PENDING' THEN pr.user_id END, CASE WHEN v.status <> 'PENDING' THEN pru.full_name END,
-       CASE WHEN v.status <> 'PENDING' THEN (g.day + 1) + TIME '10:40' AT TIME ZONE 'Asia/Ho_Chi_Minh' END,
-       v.note,
-       CASE WHEN v.status = 'APPROVED' THEN (CURRENT_DATE + 1) + TIME '18:00' AT TIME ZONE 'Asia/Ho_Chi_Minh' END
-FROM k14_grant_day g
-JOIN (VALUES (6, 'FRESH', 'APPROVED', 'Quên ghi biên bản nhận hàng tươi, đã đối chiếu phiếu giao hàng', 'Đồng ý, ghi bù và ký trong ngày'),
-             (7, 'DRY', 'REJECTED', 'Ghi bù kiểm nhận hàng khô', 'Không đủ chứng từ đối chiếu, nhập bù ở lần nhận sau'),
-             (8, 'SAMPLE', 'PENDING', 'Chưa soát sổ lưu mẫu của ngày do nghỉ ốm', NULL),
-             (9, 'SERVE', 'REVOKED', 'Bổ sung ghi chép chia ăn', 'Thu hồi vì đã có bản ghi tay đủ thông tin')
-     ) AS v (rn, tab, status, reason, note) ON v.rn = g.rn
--- Mỗi cơ sở một PHT, toàn trường một hiệu trưởng (lấy người có phân công sớm nhất) để không nhân dòng
-JOIN LATERAL (SELECT a.user_id FROM staff_assignments a
-              WHERE a.campus_id = g.campus_id AND a.staff_role = 'VICE_PRINCIPAL'
-                AND (a.valid_to IS NULL OR a.valid_to >= CURRENT_DATE)
-              ORDER BY a.id LIMIT 1) vp ON TRUE
-JOIN user_accounts vpu ON vpu.id = vp.user_id
-JOIN LATERAL (SELECT a.user_id FROM staff_assignments a
-              WHERE a.staff_role = 'PRINCIPAL' AND (a.valid_to IS NULL OR a.valid_to >= CURRENT_DATE)
-              ORDER BY a.id LIMIT 1) pr ON TRUE
-JOIN user_accounts pru ON pru.id = pr.user_id
-WHERE NOT EXISTS (SELECT 1 FROM inspection_day_grants x
-                  WHERE x.campus_id = g.campus_id AND x.sheet_date = g.day AND x.tab = v.tab);
-
-DROP TABLE k14_grant_day;

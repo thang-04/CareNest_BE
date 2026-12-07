@@ -17,13 +17,11 @@ import java.time.LocalDate;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
-import org.hibernate.annotations.SQLRestriction;
 
 /** Một món trong một bữa của một khối, một ngày; định lượng lấy theo nhóm tuổi của món (NUT-18). */
 @Getter
 @Entity
 @Table(name = "meal_plan_items")
-@SQLRestriction("menu_date IS NOT NULL")
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class MealPlanItem {
 

@@ -208,13 +208,12 @@ class MealPlanIntegrationTest {
         MealPlanRequest morningForKindergarten = new MealPlanRequest(List.of(new MealPlanRequest.DayInput(
                 MONDAY,
                 false,
-                "",
                 List.of(new MealPlanRequest.ItemInput(MealSession.MORNING, MenuBlock.KINDERGARTEN, com)))));
         expectCode(
                 () -> mealPlanService.saveMealPlan(principal, MONDAY, morningForKindergarten),
                 ApiCode.MEAL_PLAN_SESSION_INVALID);
         MealPlanRequest saturday =
-                new MealPlanRequest(List.of(new MealPlanRequest.DayInput(MONDAY.plusDays(5), false, "", List.of())));
+                new MealPlanRequest(List.of(new MealPlanRequest.DayInput(MONDAY.plusDays(5), false, List.of())));
         expectCode(() -> mealPlanService.saveMealPlan(principal, MONDAY, saturday), ApiCode.MEAL_PLAN_DATE_INVALID);
         expectCode(() -> mealPlanService.getMealPlan(principal, MONDAY.plusDays(1)), ApiCode.MEAL_PLAN_WEEK_INVALID);
     }
@@ -260,13 +259,12 @@ class MealPlanIntegrationTest {
         days.add(new MealPlanRequest.DayInput(
                 MONDAY,
                 false,
-                "",
                 List.of(
                         new MealPlanRequest.ItemInput(MealSession.LUNCH, MenuBlock.KINDERGARTEN, com),
                         new MealPlanRequest.ItemInput(MealSession.LUNCH, MenuBlock.KINDERGARTEN, thit),
                         new MealPlanRequest.ItemInput(MealSession.AFTERNOON, MenuBlock.KINDERGARTEN, afternoonDish))));
         for (int i = 1; i < 5; i++) {
-            days.add(new MealPlanRequest.DayInput(MONDAY.plusDays(i), true, "Nghỉ", List.of()));
+            days.add(new MealPlanRequest.DayInput(MONDAY.plusDays(i), true, List.of()));
         }
         return new MealPlanRequest(days);
     }

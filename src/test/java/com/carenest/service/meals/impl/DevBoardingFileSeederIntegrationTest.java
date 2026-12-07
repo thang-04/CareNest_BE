@@ -75,12 +75,6 @@ class DevBoardingFileSeederIntegrationTest {
                                 + " AND (signature IS NULL OR signature ->> 'signerName' IS NULL)",
                         Long.class))
                 .isZero();
-        // Ngày dành cho yêu cầu mở ghi bù không được ký sẵn
-        assertThat(jdbc.queryForObject(
-                        "SELECT count(*) FROM inspection_sheets s JOIN inspection_day_grants g "
-                                + "ON g.campus_id = s.campus_id AND g.sheet_date = s.sheet_date AND g.tab = s.tab",
-                        Long.class))
-                .isZero();
 
         long sheets = count("inspection_sheets");
         seeder.run(null);
