@@ -81,7 +81,8 @@ class GuardianPhoneChangeServiceImplTest {
             sms,
             support,
             tx,
-            CLOCK);
+            CLOCK,
+            mock(ParentPhoneTargets.class));
 
     private GuardianPhoneChangeRequest request;
     private UserAccount account;
@@ -101,7 +102,7 @@ class GuardianPhoneChangeServiceImplTest {
                         CHILD_ID,
                         new GuardianChildSummary(
                                 CHILD_ID, "HS26001", "Bé An", ChildStatus.ACTIVE, "Mầm 1", CAMPUS_ID)));
-        given(support.inScope(VICE, CAMPUS_ID)).willReturn(true);
+        given(support.canManageRequest(eq(VICE), any(), any())).willReturn(true);
         given(support.toResponses(any(), anyList(), any()))
                 .willReturn(List.of(mock(com.carenest.dto.account.GuardianPhoneChangeResponse.class)));
         given(accounts.findById(50L)).willReturn(Optional.of(account));
@@ -155,7 +156,7 @@ class GuardianPhoneChangeServiceImplTest {
     @DisplayName("G94-180/AUTH-21 (sửa 2026-11-11): người gửi có quyền duyệt thì tự duyệt được, không tự báo mình")
     void requesterMayApproveOwnRequest() {
         CurrentUser requester = TestPermissions.userWithDefaults(REQUESTER, CareNestRole.VICE_PRINCIPAL);
-        given(support.inScope(requester, CAMPUS_ID)).willReturn(true);
+        given(support.canManageRequest(eq(requester), any(), any())).willReturn(true);
 
         service.approve(requester, REQUEST_ID);
 
@@ -228,7 +229,7 @@ class GuardianPhoneChangeServiceImplTest {
     @Test
     @DisplayName("PHT ngoài điểm trường của trẻ ⇒ 403")
     void outOfScopeDenied() {
-        given(support.inScope(VICE, CAMPUS_ID)).willReturn(false);
+        given(support.canManageRequest(eq(VICE), any(), any())).willReturn(false);
 
         assertThatThrownBy(() -> service.reject(VICE, REQUEST_ID, null))
                 .isInstanceOfSatisfying(

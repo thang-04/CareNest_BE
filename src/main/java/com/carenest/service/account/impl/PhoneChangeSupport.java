@@ -1,6 +1,7 @@
 package com.carenest.service.account.impl;
 
 import com.carenest.dto.account.GuardianPhoneChangeResponse;
+import com.carenest.dto.account.PhoneChangeContact;
 import com.carenest.dto.child.GuardianChildSummary;
 import com.carenest.dto.child.GuardianPhoneTarget;
 import com.carenest.entity.account.GuardianPhoneChangeRequest;
@@ -50,7 +51,12 @@ class PhoneChangeSupport {
      * trừ người gửi. {@code account} null ⇒ phụ huynh chưa có tài khoản, số cũ là SĐT trên hồ sơ.
      */
     GuardianPhoneChangeRequest open(
-            CurrentUser actor, GuardianPhoneTarget target, UserAccount account, String newPhone, String reason) {
+            CurrentUser actor,
+            GuardianPhoneTarget target,
+            UserAccount account,
+            String newPhone,
+            String reason,
+            List<PhoneChangeContact> contacts) {
         requestRepository
                 .findByGuardianIdAndStatus(target.guardianId(), PhoneChangeStatus.PENDING)
                 .ifPresent(this::cancel);
@@ -59,7 +65,7 @@ class PhoneChangeSupport {
                     .findByUserIdAndStatus(account.getId(), PhoneChangeStatus.PENDING)
                     .ifPresent(this::cancel);
         }
-        GuardianPhoneChangeRequest request = requestRepository.save(GuardianPhoneChangeRequest.open(
+        GuardianPhoneChangeRequest request = GuardianPhoneChangeRequest.open(
                 account == null ? null : account.getId(),
                 target.childId(),
                 target.guardianId(),
@@ -67,8 +73,13 @@ class PhoneChangeSupport {
                 newPhone,
                 reason,
                 actor.userId(),
-                clock.instant()));
+                clock.instant());
+        if (contacts != null) request.captureContacts(contacts);
+        requestRepository.save(request);
         Set<Long> approvers = new HashSet<>(approverIds(target.campusId()));
+        if (contacts != null) {
+            for (var child : childrenOf(List.of(request)).values()) approvers.retainAll(approverIds(child.campusId()));
+        }
         approvers.remove(actor.userId());
         String whose = account == null
                 ? "số điện thoại của " + target.fullName()
@@ -96,9 +107,17 @@ class PhoneChangeSupport {
         return staffAccessPolicy.canEditCampus(actor, Permission.PARENT_ACCOUNT_MANAGE, campusId);
     }
 
+    boolean canManageRequest(
+            CurrentUser user, GuardianPhoneChangeRequest request, Map<Long, GuardianChildSummary> children) {
+        return request.affectedChildIds().stream().allMatch(id -> {
+            GuardianChildSummary child = children.get(id);
+            return child != null && inScope(user, child.campusId());
+        });
+    }
+
     Map<Long, GuardianChildSummary> childrenOf(Collection<GuardianPhoneChangeRequest> requests) {
         List<Long> childIds = requests.stream()
-                .map(GuardianPhoneChangeRequest::getChildId)
+                .flatMap(request -> request.affectedChildIds().stream())
                 .distinct()
                 .toList();
         return childIds.isEmpty()
@@ -128,7 +147,7 @@ class PhoneChangeSupport {
                     GuardianChildSummary child = children.get(r.getChildId());
                     Long campusId = child == null ? null : child.campusId();
                     // AUTH-21 (sửa 2026-11-11): người gửi có quyền duyệt thì tự duyệt được
-                    boolean canDecide = r.isPending() && canManage && inScope(viewer, campusId);
+                    boolean canDecide = r.isPending() && canManage && canManageRequest(viewer, r, children);
                     return new GuardianPhoneChangeResponse(
                             r.getId(),
                             r.getChildId(),
@@ -150,7 +169,12 @@ class PhoneChangeSupport {
                             r.getDecidedAt(),
                             r.getDecisionNote(),
                             r.getSmsStatus(),
-                            canDecide);
+                            canDecide,
+                            r.affectedChildIds().stream()
+                                    .map(children::get)
+                                    .filter(Objects::nonNull)
+                                    .map(GuardianChildSummary::fullName)
+                                    .toList());
                 })
                 .toList();
     }
