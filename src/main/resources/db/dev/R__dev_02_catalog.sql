@@ -790,6 +790,32 @@ WHERE c.age_group_id = g.id
         ))
   );
 
+-- Giá suất theo từng bữa (NUT-38): tổng các bữa bằng giá suất cả ngày, chia theo chi phí thực phẩm bình quân từng bữa
+-- của thực đơn mẫu (nhà trẻ sáng/trưa/chiều ≈ 26/43/31%, mẫu giáo trưa/chiều ≈ 57/43%), làm tròn 500 đồng.
+-- Trong mức trần QĐ 163/2026/QĐ-UBND Hà Nội (bữa sáng ≤ 22.000, bữa trưa và bữa phụ ≤ 35.000 đ/trẻ/ngày).
+-- Nhà trẻ 8.500 + 14.000 + 9.500 = 32.000; mẫu giáo không có bữa phụ sáng: 19.500 + 14.500 = 34.000.
+-- Chỉ điền phiên bản còn để trống cả ba bữa và giữ giá suất mặc định, không đè giá Hiệu trưởng đã nhập.
+UPDATE age_group_meal_configs c
+SET morning_price = v.morning, lunch_price = v.lunch, afternoon_price = v.afternoon
+FROM (VALUES
+    ('ag-2', 32000, 8500, 14000, 9500),
+    ('ag-3', 34000, NULL, 19500, 14500),
+    ('ag-4', 34000, NULL, 19500, 14500),
+    ('ag-5', 34000, NULL, 19500, 14500)
+) AS v (code, meal_price, morning, lunch, afternoon)
+JOIN age_groups g ON g.code = v.code
+WHERE c.age_group_id = g.id
+  AND c.meal_price = v.meal_price
+  AND c.morning_price IS NULL AND c.lunch_price IS NULL AND c.afternoon_price IS NULL;
+
+-- Phiên bản định mức thiếu tỷ lệ năng lượng bữa trưa/chiều thì dùng mặc định của khối (trưa 28–35%, chiều 15–25%)
+UPDATE age_group_meal_configs c
+SET lunch_kcal_pct_min = 28, lunch_kcal_pct_max = 35, afternoon_kcal_pct_min = 15, afternoon_kcal_pct_max = 25
+FROM age_groups g
+WHERE c.age_group_id = g.id AND g.code IN ('ag-2', 'ag-3', 'ag-4', 'ag-5')
+  AND c.lunch_kcal_pct_min IS NULL AND c.lunch_kcal_pct_max IS NULL
+  AND c.afternoon_kcal_pct_min IS NULL AND c.afternoon_kcal_pct_max IS NULL;
+
 -- Trạng thái tham gia soạn thực đơn của nhóm tuổi; chỉ thêm khi chưa có để giữ lựa chọn đã lưu.
 -- Nhóm chuẩn 3–12 và 13–24 tháng (V176) trường không mở lớp và chưa có định mức có nguồn ⇒ mặc định không áp dụng.
 INSERT INTO nutrition_group_settings (age_group_id, enabled)
