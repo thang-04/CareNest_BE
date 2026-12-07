@@ -1,10 +1,29 @@
 package com.carenest.service.observation.impl;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
+import com.carenest.dto.eduplan.ApprovedDayLessonResponse;
+import com.carenest.dto.observation.TicketDtos.IssueTicketsRequest;
+import com.carenest.dto.organization.ClassroomInfoResponse;
+import com.carenest.exception.GlobalException;
+import com.carenest.security.CurrentUser;
+import com.carenest.service.eduplan.EduLessonQueryService;
+import com.carenest.service.organization.AttendanceCutoffService;
+import com.carenest.utils.ApiCode;
+import com.carenest.utils.enums.CareNestRole;
+import com.carenest.utils.enums.Permission;
+import com.carenest.utils.enums.SchoolYearStatus;
 import com.carenest.utils.enums.TicketType;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
+import java.time.LocalTime;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.Predicate;
 import org.junit.jupiter.api.DisplayName;
@@ -39,21 +58,70 @@ class BehaviourTicketRulesTest {
     @DisplayName("OBS-10 (Cần chốt 18/11/2026): phiếu tuần phát từ thứ Sáu; thứ Sáu nghỉ thì ngày học cuối của tuần")
     void weeklyTicketOpensOnFriday() {
         LocalDate monday = LocalDate.of(2027, 1, 11);
-        assertThat(BehaviourTicketServiceImpl.issueFrom(TicketType.WEEKLY, monday, schoolDays()))
-                .isEqualTo(LocalDate.of(2027, 1, 15));
-        assertThat(BehaviourTicketServiceImpl.issueFrom(
-                        TicketType.WEEKLY, monday, schoolDays(LocalDate.of(2027, 1, 15))))
-                .isEqualTo(LocalDate.of(2027, 1, 14));
+        LocalDate friday = monday.plusDays(4);
+        assertThat(BehaviourTicketServiceImpl.lastTeachingDay(monday, friday, Set.of(), schoolDays()))
+                .contains(friday);
+        assertThat(BehaviourTicketServiceImpl.lastTeachingDay(monday, friday, Set.of(), schoolDays(friday)))
+                .contains(friday.minusDays(1));
+    }
+
+    @Test
+    void weeklyBoardAndIssueWaitForAfternoonOfLastPlannedSchoolDay() {
+        LocalDate monday = LocalDate.of(2027, 1, 11);
+        LocalDate thursday = monday.plusDays(3);
+        LocalDate friday = monday.plusDays(4);
+        LocalTime afternoon = LocalTime.of(14, 0);
+        var cls = new ClassroomInfoResponse(
+                1L, "Lớp Chồi 1", 2L, 3L, SchoolYearStatus.ACTIVE, monday, friday, 4L, List.of(), null, null);
+        var rules = mock(ObservationDayRules.class);
+        var lessons = mock(EduLessonQueryService.class);
+        var cutoff = mock(AttendanceCutoffService.class);
+        var user = mock(CurrentUser.class);
+        when(rules.findClass(1L)).thenReturn(cls);
+        when(rules.canView(user, cls)).thenReturn(true);
+        when(rules.isSchoolDay(thursday)).thenReturn(true);
+        when(rules.isSchoolDay(friday)).thenReturn(true);
+        when(lessons.findApprovedDayLessons(1L, monday, friday))
+                .thenReturn(Map.of(thursday, mock(ApprovedDayLessonResponse.class)));
+        when(cutoff.findAfternoonStart(3L, thursday)).thenReturn(Optional.of(afternoon));
+        when(user.hasRole(CareNestRole.TEACHER)).thenReturn(true);
+        when(user.hasPermission(Permission.ASSESSMENT_RECORD)).thenReturn(true);
+        var service = new BehaviourTicketServiceImpl(
+                rules, null, null, null, null, null, null, null, null, null, lessons, cutoff);
+        var request = new IssueTicketsRequest(1L, TicketType.WEEKLY, monday, List.of(99L));
+
+        when(rules.localNow()).thenReturn(monday.atTime(15, 0), thursday.atTime(13, 59), thursday.atTime(afternoon));
+        assertThat(service.getBoard(user, 1L, TicketType.WEEKLY, null).periods())
+                .isEmpty();
+        assertThatThrownBy(() -> service.issue(user, request)).isInstanceOfSatisfying(GlobalException.class, error -> {
+            assertThat(error.getApiCode()).isEqualTo(ApiCode.TICKET_PERIOD_NOT_ENDED);
+            assertThat(error.getMessage()).contains("14/01/2027 14:00");
+        });
+        assertThatThrownBy(() -> service.issue(user, request))
+                .isInstanceOfSatisfying(
+                        GlobalException.class,
+                        error -> assertThat(error.getApiCode()).isEqualTo(ApiCode.TICKET_FORBIDDEN));
+        verify(rules).canRecordDay(user, cls, thursday);
+    }
+
+    @Test
+    void weekWithoutPlanUsesSchoolCalendarAndSkipsFullWeekBreak() {
+        LocalDate monday = LocalDate.of(2027, 1, 11);
+        LocalDate friday = monday.plusDays(4);
+        assertThat(BehaviourTicketServiceImpl.lastTeachingDay(monday, friday, Set.of(friday), schoolDays(friday)))
+                .contains(friday.minusDays(1));
+        assertThat(BehaviourTicketServiceImpl.lastTeachingDay(monday, friday, Set.of(), day -> false))
+                .isEmpty();
     }
 
     @Test
     @DisplayName("OBS-10 (Cần chốt 18/11/2026): phiếu toàn diện phát từ thứ Sáu cuối cùng của tháng")
     void monthlyTicketOpensOnLastFridayOfMonth() {
         // Tháng 3/2027 kết thúc thứ Tư 31/03 ⇒ thứ Sáu cuối là 26/03
-        assertThat(BehaviourTicketServiceImpl.issueFrom(TicketType.MONTHLY, LocalDate.of(2027, 3, 1), schoolDays()))
+        assertThat(BehaviourTicketServiceImpl.monthlyIssueFrom(LocalDate.of(2027, 3, 1), schoolDays()))
                 .isEqualTo(LocalDate.of(2027, 3, 26));
-        assertThat(BehaviourTicketServiceImpl.issueFrom(
-                        TicketType.MONTHLY, LocalDate.of(2027, 1, 1), schoolDays(LocalDate.of(2027, 1, 29))))
+        assertThat(BehaviourTicketServiceImpl.monthlyIssueFrom(
+                        LocalDate.of(2027, 1, 1), schoolDays(LocalDate.of(2027, 1, 29))))
                 .isEqualTo(LocalDate.of(2027, 1, 28));
     }
 

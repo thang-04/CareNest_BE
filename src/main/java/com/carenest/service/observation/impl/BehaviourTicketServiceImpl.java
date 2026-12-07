@@ -18,13 +18,16 @@ import com.carenest.dto.observation.TicketDtos.TicketSummaryRow;
 import com.carenest.dto.observation.TicketDtos.TicketSummaryTotals;
 import com.carenest.dto.organization.ClassroomInfoResponse;
 import com.carenest.entity.observation.BehaviourTicket;
+import com.carenest.entity.organization.AttendanceCutoff;
 import com.carenest.exception.GlobalException;
 import com.carenest.repository.observation.BehaviourTicketRepository;
 import com.carenest.repository.observation.DailyObservationRepository;
 import com.carenest.security.CurrentUser;
 import com.carenest.service.attendance.AttendanceService;
 import com.carenest.service.child.EnrollmentService;
+import com.carenest.service.eduplan.EduLessonQueryService;
 import com.carenest.service.observation.BehaviourTicketService;
+import com.carenest.service.organization.AttendanceCutoffService;
 import com.carenest.service.organization.ClassroomService;
 import com.carenest.utils.ApiCode;
 import com.carenest.utils.enums.AttendanceStatus;
@@ -34,6 +37,7 @@ import com.carenest.utils.enums.SchoolYearStatus;
 import com.carenest.utils.enums.TicketType;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
 import java.time.temporal.TemporalAdjusters;
@@ -46,6 +50,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
@@ -67,6 +72,7 @@ public class BehaviourTicketServiceImpl implements BehaviourTicketService {
     static final int WEEK_MIN_FLAGS = 3;
     static final int MONTH_MIN_WEEKLY_TICKETS = 3;
     private static final DateTimeFormatter DMY = DateTimeFormatter.ofPattern("dd/MM/yyyy");
+    private static final DateTimeFormatter DMY_TIME = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm");
     private static final Map<String, Integer> RULES = Map.of(
             "WEEK_MIN_FLAGS", WEEK_MIN_FLAGS,
             "MONTH_MIN_WEEKLY_TICKETS", MONTH_MIN_WEEKLY_TICKETS);
@@ -81,6 +87,8 @@ public class BehaviourTicketServiceImpl implements BehaviourTicketService {
     private final TicketParentNotifier ticketParentNotifier;
     private final com.carenest.service.child.ChildService childService;
     private final com.carenest.service.account.AccountService accountService;
+    private final EduLessonQueryService lessonQueryService;
+    private final AttendanceCutoffService attendanceCutoffService;
 
     /** Số ngày có mặt và số cờ (chỉ ngày có mặt) của từng trẻ trong một tuần. */
     private record WeekStats(Map<Long, Integer> present, Map<Long, Integer> flags) {}
@@ -396,23 +404,29 @@ public class BehaviourTicketServiceImpl implements BehaviourTicketService {
 
     // ---------- kỳ ----------
 
-    // Kỳ đã mở phát (hôm nay từ ngày mở phát) trong năm học của lớp, mới nhất trước.
+    // Kỳ đã mở phát trong năm học của lớp, mới nhất trước.
     // Tuần thứ 2–6 tính từ tuần chứa ngày bắt đầu năm; tháng tính từ tháng bắt đầu năm.
     private List<TicketPeriod> endedPeriods(ClassroomInfoResponse cls, TicketType type) {
-        LocalDate today = rules.today();
+        LocalDateTime now = rules.localNow();
+        LocalDate today = now.toLocalDate();
         List<TicketPeriod> list = new ArrayList<>();
         if (type == TicketType.WEEKLY) {
-            LocalDate firstMonday = cls.yearStart().with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
-            for (LocalDate m = firstMonday; !m.isAfter(cls.yearEnd()); m = m.plusWeeks(1)) {
-                if (today.isBefore(issueFrom(TicketType.WEEKLY, m, rules::isSchoolDay))) {
-                    break;
+            if (today.isBefore(cls.yearStart())) return List.of();
+            LocalDate firstMonday = mondayOf(cls.yearStart());
+            LocalDate lastMonday = mondayOf(minDate(today, cls.yearEnd()));
+            Set<LocalDate> plannedDays = lessonQueryService
+                    .findApprovedDayLessons(cls.id(), cls.yearStart(), minDate(lastMonday.plusDays(6), cls.yearEnd()))
+                    .keySet();
+            for (LocalDate m = firstMonday; !m.isAfter(lastMonday); m = m.plusWeeks(1)) {
+                LocalDate end = lastTeachingDay(cls, m, plannedDays).orElse(null);
+                if (end != null && (end.isBefore(today) || !now.isBefore(weeklyOpensAt(cls, end)))) {
+                    list.add(weeklyPeriod(cls, m, end));
                 }
-                list.add(new TicketPeriod(m, m.plusDays(4), (int) ChronoUnit.WEEKS.between(firstMonday, m) + 1));
             }
         } else {
             for (LocalDate m = cls.yearStart().withDayOfMonth(1); !m.isAfter(cls.yearEnd()); m = m.plusMonths(1)) {
                 LocalDate end = m.with(TemporalAdjusters.lastDayOfMonth());
-                if (today.isBefore(issueFrom(TicketType.MONTHLY, m, rules::isSchoolDay))) {
+                if (today.isBefore(monthlyIssueFrom(m, rules::isSchoolDay))) {
                     break;
                 }
                 list.add(new TicketPeriod(m, end, null));
@@ -421,14 +435,46 @@ public class BehaviourTicketServiceImpl implements BehaviourTicketService {
         return list.reversed();
     }
 
+    private static LocalDate mondayOf(LocalDate date) {
+        return date.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
+    }
+
+    private static TicketPeriod weeklyPeriod(ClassroomInfoResponse cls, LocalDate monday, LocalDate end) {
+        int weekNo = (int) ChronoUnit.WEEKS.between(mondayOf(cls.yearStart()), monday) + 1;
+        return new TicketPeriod(monday, end, weekNo);
+    }
+
+    private Optional<LocalDate> lastTeachingDay(
+            ClassroomInfoResponse cls, LocalDate monday, Set<LocalDate> plannedDays) {
+        return lastTeachingDay(
+                clamp(monday, cls.yearStart(), cls.yearEnd()),
+                minDate(monday.plusDays(4), cls.yearEnd()),
+                plannedDays,
+                rules::isSchoolDay);
+    }
+
+    static Optional<LocalDate> lastTeachingDay(
+            LocalDate from, LocalDate to, Set<LocalDate> plannedDays, Predicate<LocalDate> isSchoolDay) {
+        if (from.isAfter(to)) return Optional.empty();
+        List<LocalDate> schoolDays =
+                from.datesUntil(to.plusDays(1)).filter(isSchoolDay).toList();
+        return schoolDays.reversed().stream()
+                .filter(plannedDays::contains)
+                .findFirst()
+                .or(() -> schoolDays.reversed().stream().findFirst());
+    }
+
+    private LocalDateTime weeklyOpensAt(ClassroomInfoResponse cls, LocalDate end) {
+        return end.atTime(attendanceCutoffService
+                .findAfternoonStart(cls.schoolYearId(), end)
+                .orElse(AttendanceCutoff.DEFAULT_AFTERNOON_START));
+    }
+
     /**
-     * OBS-10 (Cần chốt 18/11/2026): phiếu tuần phát từ thứ Sáu của tuần, phiếu toàn diện từ thứ Sáu cuối cùng của tháng;
-     * thứ Sáu là ngày nghỉ thì lùi về ngày học cuối của tuần đó (cờ, phiếu tuần của chính tuần đó vẫn tính).
+     * OBS-10: phiếu toàn diện mở từ thứ Sáu cuối cùng của tháng, lùi về ngày học cuối tuần nếu thứ Sáu nghỉ.
      */
-    static LocalDate issueFrom(TicketType type, LocalDate start, Predicate<LocalDate> isSchoolDay) {
-        LocalDate friday = type == TicketType.WEEKLY
-                ? start.plusDays(4)
-                : start.with(TemporalAdjusters.lastInMonth(DayOfWeek.FRIDAY));
+    static LocalDate monthlyIssueFrom(LocalDate start, Predicate<LocalDate> isSchoolDay) {
+        LocalDate friday = start.with(TemporalAdjusters.lastInMonth(DayOfWeek.FRIDAY));
         LocalDate monday = friday.minusDays(4);
         for (LocalDate d = friday; !d.isBefore(monday); d = d.minusDays(1)) {
             if (isSchoolDay.test(d)) {
@@ -446,7 +492,20 @@ public class BehaviourTicketServiceImpl implements BehaviourTicketService {
         if (!aligned || end.isBefore(cls.yearStart()) || start.isAfter(cls.yearEnd())) {
             throw GlobalException.of(ApiCode.TICKET_PERIOD_INVALID);
         }
-        LocalDate issueFrom = issueFrom(type, start, rules::isSchoolDay);
+        if (type == TicketType.WEEKLY) {
+            Set<LocalDate> plannedDays = lessonQueryService
+                    .findApprovedDayLessons(
+                            cls.id(), clamp(start, cls.yearStart(), cls.yearEnd()), minDate(end, cls.yearEnd()))
+                    .keySet();
+            LocalDate lastDay = lastTeachingDay(cls, start, plannedDays)
+                    .orElseThrow(() -> GlobalException.of(ApiCode.TICKET_PERIOD_INVALID));
+            LocalDateTime opensAt = weeklyOpensAt(cls, lastDay);
+            if (rules.localNow().isBefore(opensAt)) {
+                throw GlobalException.of(ApiCode.TICKET_PERIOD_NOT_ENDED, opensAt.format(DMY_TIME));
+            }
+            return weeklyPeriod(cls, start, lastDay);
+        }
+        LocalDate issueFrom = monthlyIssueFrom(start, rules::isSchoolDay);
         if (rules.today().isBefore(issueFrom)) {
             throw GlobalException.of(ApiCode.TICKET_PERIOD_NOT_ENDED, DMY.format(issueFrom));
         }
