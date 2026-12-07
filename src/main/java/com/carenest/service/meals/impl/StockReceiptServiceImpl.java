@@ -395,34 +395,34 @@ public class StockReceiptServiceImpl implements StockReceiptService {
         receipt.changeDraft(request.supplierId(), request.receivedDate(), note, lines, userId);
     }
 
-    // Mỗi dòng phiếu thành một lô nên số lô phải phân biệt được lô: không trùng trong phiếu và không trùng lô đã vào
-    // kho
-    // của điểm trường (cùng thực phẩm, không phân biệt hoa thường). Lô của phiếu đã hủy không tính.
+    // Mỗi dòng phiếu thành một lô và số lô định danh lô đó: không trùng trong phiếu và không trùng lô đã vào kho của
+    // điểm
+    // trường, kể cả khác thực phẩm (không phân biệt hoa thường). Lô của phiếu đã hủy không tính.
     private void checkLotNosFree(Long campusId, Collection<StockReceiptLine> lines, Map<Long, Food> foods) {
         if (lines.isEmpty()) {
             return;
         }
         Set<String> seen = new HashSet<>();
         for (StockReceiptLine line : lines) {
-            if (!seen.add(lotKey(line.getFoodId(), line.getLotNo()))) {
+            if (!seen.add(lotKey(line.getLotNo()))) {
                 throw GlobalException.of(
                         ApiCode.STOCK_LOT_NO_DUPLICATED_IN_RECEIPT, line.getLotNo(), foodName(foods, line.getFoodId()));
             }
         }
-        Set<Long> foodIds = lines.stream().map(StockReceiptLine::getFoodId).collect(Collectors.toSet());
-        Set<String> lotNos = lines.stream()
-                .map(line -> line.getLotNo().toLowerCase(Locale.ROOT))
-                .collect(Collectors.toSet());
-        for (StockLotRepository.LotKey existing : lotRepository.findConfirmedLotKeys(campusId, foodIds, lotNos)) {
-            if (seen.contains(lotKey(existing.getFoodId(), existing.getLotNo()))) {
-                throw GlobalException.of(
-                        ApiCode.STOCK_LOT_NO_EXISTS, existing.getLotNo(), foodName(foods, existing.getFoodId()));
-            }
+        List<StockLotRepository.LotKey> existing = lotRepository.findConfirmedLotKeys(campusId, seen);
+        if (!existing.isEmpty()) {
+            StockLotRepository.LotKey taken = existing.get(0);
+            // Lô trùng có thể thuộc thực phẩm không có trên phiếu nên tra tên riêng
+            Food owner = foodRepository.findById(taken.getFoodId()).orElse(null);
+            throw GlobalException.of(
+                    ApiCode.STOCK_LOT_NO_EXISTS,
+                    taken.getLotNo(),
+                    owner == null ? String.valueOf(taken.getFoodId()) : owner.getName());
         }
     }
 
-    private static String lotKey(Long foodId, String lotNo) {
-        return foodId + "|" + lotNo.trim().toLowerCase(Locale.ROOT);
+    private static String lotKey(String lotNo) {
+        return lotNo.trim().toLowerCase(Locale.ROOT);
     }
 
     private static String foodName(Map<Long, Food> foods, Long foodId) {
