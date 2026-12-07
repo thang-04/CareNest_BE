@@ -259,8 +259,11 @@ public class EduGoalContentMatcher {
                 continue;
             String text = sentence(clip(w.path("text").asString(""), TEXT_MAX));
             String from = w.path("from").asString("").strip();
+            // Viết lại theo tình hình lớp: AI hay lấy căn cứ từ chính dòng cũ (Tiền 08/12/2026) ⇒ nhận cả dòng bị thay
+            boolean grounded = EduTextMatch.containsPhrase(g.text(), from)
+                    || (ask.rewrite() && g.replace().stream().anyMatch(l -> EduTextMatch.containsPhrase(l, from)));
             if (!notBlank(text)
-                    || !EduTextMatch.containsPhrase(g.text(), from)
+                    || !grounded
                     || written.getOrDefault(g.id(), 0) >= (ask.rewrite() ? g.limit() : WRITE_MAX)
                     || !taken.get(g.id()).add(EduTextMatch.key(text))) continue;
             written.merge(g.id(), 1, Integer::sum);

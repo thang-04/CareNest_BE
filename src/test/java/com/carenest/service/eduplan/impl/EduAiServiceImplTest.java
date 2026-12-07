@@ -525,7 +525,7 @@ class EduAiServiceImplTest {
         annual(true);
         when(childNames.childNames(any(), any())).thenReturn(List.of("Nguyễn Gia An"));
         aiReturns("""
-                {"matches":[],"written":[{"goalId":10,"text":"hát cùng bạn","from":"hát"},
+                {"matches":[],"written":[{"goalId":10,"text":"hát cùng bạn","from":"vỗ tay"},
                 {"goalId":10,"text":"hát theo cô","from":"hát"}]}
                 """);
         var out = service.rewriteClassContents(user, classAsk("Gia An còn nhút nhát", 1));
