@@ -487,69 +487,6 @@ public class EduClassDocServiceImpl implements EduClassDocService {
     }
 
     @Override
-    @Transactional(readOnly = true)
-    public ObjectNode getClassDocChecks(CurrentUser currentUser, String kind, String docKey) {
-        String logPrefix = LOG_PREFIX + "|getClassDocChecks|userId=" + currentUser.userId();
-        log.info("{}|START", logPrefix);
-        try {
-            requireView(currentUser);
-            requireKind(kind);
-            if (!EduClassDoc.isRoot(kind)) throw GlobalException.of(ApiCode.WEEKLY_LESSON_VIA_THEME);
-            EduClassDoc doc = classDocRepository
-                    .findByDocKey(docKey)
-                    .filter(d -> d.getKind().equals(kind))
-                    .orElseThrow(() -> GlobalException.of(ApiCode.CLASS_DOC_NOT_FOUND));
-            ClassroomInfoResponse cls = requireClass(doc.getClassroomId());
-            LocalDate today = LocalDate.now(clock);
-            if (visibleClasses(currentUser, cls.schoolYearId(), today).stream().noneMatch(c -> c.id().equals(cls.id())))
-                throw GlobalException.of(ApiCode.CLASS_ACCESS_DENIED);
-            if (!canReadLiveRoot(currentUser, cls, doc)) throw GlobalException.of(ApiCode.EDU_PLAN_NOT_RELEASED);
-            SchoolYearDetailResponse year = yearOf(cls);
-            List<EduClassDoc> planDocs =
-                    classDocRepository.findAllByClassroomIdAndYearPlanId(cls.id(), doc.getYearPlanId());
-            RootInfo info = rootInfo(doc, planDocs, year, openedOn(cls.id()), today);
-            ObjectNode node = objectMapper.createObjectNode();
-            ArrayNode items = node.putArray("items");
-            // EDU-96: cùng tiêu chí với lúc gửi, thêm hạn và phần cần sửa theo phiên bản tổ
-            for (SubmitCheck check : submitChecks(doc, planDocs, year)) {
-                ObjectNode item = items.addObject().put("key", check.key()).put("label", check.label());
-                try {
-                    check.run().run();
-                    item.put("ok", true);
-                } catch (GlobalException ex) {
-                    item.put("ok", false).put("message", ex.getMessage());
-                    if (ex.getData() != null) item.set("data", objectMapper.valueToTree(ex.getData()));
-                }
-            }
-            boolean overdue = EduDeadline.OVERDUE.equals(info.deadline().state());
-            ObjectNode deadline = items.addObject()
-                    .put("key", "deadline")
-                    .put("label", "Còn trong hạn gửi duyệt")
-                    .put("ok", !overdue || !doc.getStatus().editable());
-            if (overdue && doc.getStatus().editable())
-                deadline.put("message", ApiCode.CLASS_DOC_DEADLINE_PASSED.format());
-            long unresolved = membersOf(doc, planDocs, year).stream()
-                            .mapToLong(d -> unresolvedVersionFixes(d, today))
-                            .sum()
-                    + unresolvedVersionFixes(doc, today);
-            ObjectNode fixes = items.addObject()
-                    .put("key", "versionFixes")
-                    .put("label", "Không còn phần cần sửa theo phiên bản tổ")
-                    .put("ok", unresolved == 0);
-            if (unresolved > 0) fixes.put("message", ApiCode.CLASS_DOC_VERSION_FIX_REQUIRED.format(unresolved));
-            node.put("passed", (int) java.util.stream.StreamSupport.stream(items.spliterator(), false)
-                    .filter(i -> i.path("ok").asBoolean())
-                    .count());
-            node.put("total", items.size());
-            log.info("{}|END", logPrefix);
-            return node;
-        } catch (RuntimeException ex) {
-            log.warn("{}|ERROR|type={}", logPrefix, ex.getClass().getSimpleName());
-            throw ex;
-        }
-    }
-
-    @Override
     public EduClassDocStatus dayStatus(EduClassDoc day) {
         if (day.getStatus() == EduClassDocStatus.REVIEW) return EduClassDocStatus.REVIEW;
         return dossierOf(day).map(EduClassDoc::getStatus).orElse(day.getStatus());
@@ -2310,7 +2247,7 @@ public class EduClassDocServiceImpl implements EduClassDocService {
         submitChecks(root, docs, year).forEach(c -> c.run().run());
     }
 
-    /** Một tiêu chí gửi duyệt: chạy ném GlobalException khi chưa đạt (EDU-96 dùng chung cho khung Kiểm tra). */
+    /** Một tiêu chí gửi duyệt: chạy ném GlobalException khi chưa đạt. */
     private record SubmitCheck(String key, String label, Runnable run) {}
 
     /**

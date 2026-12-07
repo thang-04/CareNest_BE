@@ -22,9 +22,6 @@ public interface EduClassDocService {
 
     com.carenest.entity.eduplan.EduClassDoc requireDayAccess(CurrentUser currentUser, String docKey, boolean write);
 
-    /** EDU-96: tiêu chí gửi duyệt của kế hoạch giáo dục chủ đề / kế hoạch giáo dục ngày (đạt / chưa đạt từng dòng), cho ai xem được tài liệu. */
-    ObjectNode getClassDocChecks(CurrentUser currentUser, String kind, String docKey);
-
     /** Trạng thái hiệu lực của giáo án ngày: Chờ duyệt nếu ngày hoặc kế hoạch giáo dục ngày chứa nó Chờ duyệt; ban hành theo hồ sơ. */
     com.carenest.utils.enums.EduClassDocStatus dayStatus(com.carenest.entity.eduplan.EduClassDoc day);
 

@@ -21,7 +21,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-/** AI hỗ trợ soạn và duyệt kế hoạch giáo dục (EDU-95, EDU-96): kết quả là nháp, không lưu. */
+/** AI hỗ trợ soạn kế hoạch giáo dục (EDU-95): kết quả là nháp, không lưu. */
 @Slf4j
 @RestController
 @RequestMapping("/education-plans/ai")

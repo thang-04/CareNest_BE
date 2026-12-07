@@ -5972,26 +5972,6 @@ paths:
           description: OK
       tags:
       - edu-class-doc-controller
-  /api/education-plans/class-docs/{kind}/{docKey}/checks:
-    get:
-      operationId: getClassDocChecks
-      parameters:
-      - in: path
-        name: kind
-        required: true
-        schema:
-          type: string
-      - in: path
-        name: docKey
-        required: true
-        schema:
-          type: string
-      responses:
-        "200":
-          content: {}
-          description: OK
-      tags:
-      - edu-class-doc-controller
   /api/education-plans/config:
     get:
       operationId: getEduConfig

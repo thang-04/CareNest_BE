@@ -1167,25 +1167,14 @@ class EduClassDocServiceIntegrationTest {
     }
 
     @Test
-    @DisplayName("EDU-95/96: còn phần AI chưa Giữ / Bỏ thì chặn gửi; khung Kiểm tra báo từng tiêu chí đạt / chưa đạt")
-    void dossierChecksListCriteriaAndBlockPendingAi() {
+    @DisplayName("EDU-95: còn phần AI chưa Giữ / Bỏ thì chặn gửi")
+    void dossierSubmitBlocksPendingAi() {
         approveBranch();
         saveDays(
                 "2026-09-07",
                 days -> ((ObjectNode) days.get(0)).putArray("aiSteps").add("hoc.0.teacher"));
         saveDays("2026-09-21", days -> {});
         String ds = "ds_" + classId + "_" + theme1;
-        assertErrorCode(() -> service.getClassDocChecks(leader, "dossier", ds), ApiCode.EDU_PLAN_NOT_RELEASED);
-        tools.jackson.databind.JsonNode checks = service.getClassDocChecks(teacher, "dossier", ds);
-        java.util.Map<String, Boolean> ok = new java.util.HashMap<>();
-        checks.path("items")
-                .forEach(i -> ok.put(i.path("key").asString(), i.path("ok").asBoolean()));
-        assertThat(ok)
-                .containsEntry("aiSettled", false)
-                .containsEntry("branchNames", true)
-                .containsEntry("daySections", true)
-                .containsKey("deadline");
-        assertThat(checks.path("passed").asInt()).isEqualTo(checks.path("total").asInt() - 1);
         assertErrorCode(
                 () -> service.actOnClassDoc(teacher, "dossier", ds, submit(), versionOf(ds)), ApiCode.AI_DRAFT_PENDING);
         saveDays("2026-09-07", days -> {});
