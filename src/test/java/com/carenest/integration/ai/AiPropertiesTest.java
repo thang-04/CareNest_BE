@@ -127,4 +127,16 @@ class AiPropertiesTest {
     private static AiProperties.TaskConfig task(AiDataClass dataClass, String... chain) {
         return new AiProperties.TaskConfig(List.of(chain), dataClass, null, 0);
     }
+
+    @Test
+    @DisplayName("Tiền 08/12/2026: AI kế hoạch giáo dục gọi Groq trước, Groq lỗi/hết lượt mới sang Gemini")
+    void eduTasksTryGroqBeforeGemini() throws java.io.IOException {
+        var sources = new org.springframework.boot.env.YamlPropertySourceLoader()
+                .load("application", new org.springframework.core.io.ClassPathResource("application.yml"));
+        var env = new org.springframework.core.env.StandardEnvironment();
+        sources.forEach(env.getPropertySources()::addLast);
+        AiProperties bound = Binder.get(env).bindOrCreate("carenest.ai", AiProperties.class);
+        assertThat(bound.tasks().get(AiTask.EDU_PLAN).chain()).containsExactly("groq", "gemini");
+        assertThat(bound.tasks().get(AiTask.EDU_MATCH).chain()).containsExactly("groq", "gemini");
+    }
 }

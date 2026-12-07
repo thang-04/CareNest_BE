@@ -263,14 +263,15 @@ carenest:
         deadline: 20s
         max-repair-rounds: 0
       # Kế hoạch giáo dục (EDU-95/96): chương trình, chủ đề, nhánh, hoạt động của trường; không gửi dữ liệu trẻ (AI-04)
+      # Tiền 08/12/2026: Groq trước, Groq lỗi/hết lượt (429) thì chuyển Gemini
       EDU_PLAN:
-        chain: [gemini, groq]
+        chain: [groq, gemini]
         data-class: PUBLIC_CATALOG
         deadline: ${AI_EDU_PLAN_DEADLINE:30s}
         max-repair-rounds: 0
       # Gom nội dung vào chủ đề (EDU-103): mỗi lĩnh vực một lần gọi, chạy song song
       EDU_MATCH:
-        chain: [gemini, groq]
+        chain: [groq, gemini]
         data-class: PUBLIC_CATALOG
         deadline: ${AI_EDU_MATCH_DEADLINE:60s}
       # Nhận xét tháng / học kỳ / cuối năm: số liệu kỳ và nhận xét tự do của GV (đã lọc tên, ngày sinh) ⇒ dữ liệu dẫn xuất từ trẻ
