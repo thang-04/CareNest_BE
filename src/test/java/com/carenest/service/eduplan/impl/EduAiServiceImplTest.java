@@ -537,7 +537,7 @@ class EduAiServiceImplTest {
         verify(ai).complete(request.capture());
         assertThat(request.getValue().systemPrompt()).contains("VIẾT LẠI");
         assertThat(request.getValue().userPrompt())
-                .contains("trẻ còn nhút nhát", "\"current\":[\"Vỗ tay\"]", "\"limit\":1")
+                .contains("trẻ còn nhút nhát", "\"current\":[\"Vỗ tay\"]", "\"others\":[\"Hát cũ\"]", "\"limit\":1")
                 .doesNotContain("Gia An");
     }
 

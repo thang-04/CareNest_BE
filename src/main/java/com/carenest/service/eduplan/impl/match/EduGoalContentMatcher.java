@@ -51,7 +51,8 @@ public class EduGoalContentMatcher {
                     + " lựa chọn 2–3 điểm. Chọn nhầm tệ hơn bỏ sót.\n"
                     + "- Mỗi lựa chọn ghi from = cụm từ NGUYÊN VĂN trong câu mục tiêu làm căn cứ.\n"
                     + "- Có limit thì chỉ trả tối đa limit câu hợp nhất cho mục tiêu đó. current là các câu đã gợi ý trước:"
-                    + " không chọn hay viết câu giống hoặc gần nghĩa.\n"
+                    + " không chọn hay viết câu giống hoặc gần nghĩa. others là các dòng đang có của mục tiêu: cũng không"
+                    + " chọn hay viết câu giống hoặc gần nghĩa.\n"
                     + "- Chỉ khi một mục tiêu không có lựa chọn nào đạt 2 điểm mới viết tối đa 3 câu nội dung mới vào written:"
                     + " ngắn, cụ thể, phù hợp độ tuổi, cùng giọng văn với options; kèm from như trên.\n"
                     + "- Có tình hình lớp thì ưu tiên nội dung hợp tình hình lớp. Không nhắc tên trẻ.\n"
@@ -97,6 +98,7 @@ public class EduGoalContentMatcher {
                     + "- current là các dòng sẽ bị thay; viết lại bám tình hình lớp, vẫn phục vụ đúng mục tiêu, số dòng bằng limit.\n"
                     + "- Câu trong options hợp tình hình lớp thì chọn (matches, score 2–3); còn lại viết mới (written).\n"
                     + "- Mỗi dòng ghi from = cụm từ NGUYÊN VĂN trong câu mục tiêu làm căn cứ.\n"
+                    + "- others là các dòng giữ nguyên của mục tiêu: không viết câu giống hoặc gần nghĩa với chúng.\n"
                     + "- Câu ngắn, cụ thể, phù hợp độ tuổi. Không nhắc tên trẻ. Không lặp dòng đang có.\n"
                     + "Chỉ trả JSON: {\"matches\":[{\"goalId\":1,\"key\":\"C12\",\"score\":3,\"from\":\"cụm nguyên văn\"}],"
                     + "\"written\":[{\"goalId\":1,\"text\":\"câu mới\",\"from\":\"cụm nguyên văn\"}]}";
@@ -190,6 +192,12 @@ public class EduGoalContentMatcher {
                     item.put("goalId", g.id());
                     item.put("text", g.text());
                     if (!g.replace().isEmpty()) item.put("current", g.replace());
+                    // Các dòng giữ nguyên của mục tiêu: AI phải thấy để không viết câu gần nghĩa (Tiền 08/12/2026)
+                    Set<String> replaced = keys(g.replace());
+                    List<String> others = g.have().stream()
+                            .filter(t -> !replaced.contains(EduTextMatch.key(t)))
+                            .toList();
+                    if (!others.isEmpty()) item.put("others", others);
                     if (g.limit() != Integer.MAX_VALUE) item.put("limit", g.limit());
                     item.put(
                             "options",
