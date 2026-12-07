@@ -309,6 +309,24 @@ class AttendanceIntegrationTest {
     }
 
     @Test
+    void readsPartialMealChoiceAfterSavingAttendanceAgain() {
+        service.saveClassAttendance(teacherA, classA, request(TODAY, present(child1)));
+        var lunchOnly = new SaveAttendanceRequest.Entry(
+                child1,
+                AttendanceStatus.PRESENT,
+                Map.of(MealSession.MORNING, false, MealSession.LUNCH, true, MealSession.AFTERNOON, false));
+
+        var saved = service.saveClassAttendance(teacherA, classA, request(TODAY, lunchOnly));
+
+        assertThat(saved.changed()).isEqualTo(1);
+        var record = service.getClassAttendance(teacherA, classA, TODAY)
+                .children()
+                .getFirst()
+                .record();
+        assertThat(record.meals()).containsEntry(MealSession.LUNCH, true).containsEntry(MealSession.AFTERNOON, false);
+    }
+
+    @Test
     void teacherViewsOwnClassOfClosedYearReadOnly() {
         // GV B từng dạy lớp năm cũ (phân công đã kết thúc) và từng dạy lớp A năm nay nhưng đã bị gỡ
         jdbc.update(
