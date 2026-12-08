@@ -1777,7 +1777,7 @@ public class EduClassDocServiceImpl implements EduClassDocService {
                 resetDaysOfChangedWeeks(previousReleases.getLast(), all, planDocs, cls, currentUser, at, today);
             if (next == EduClassDocStatus.APPROVED)
                 releaseRepository.save(EduClassDocRelease.create(
-                        doc.getId(),
+                        doc,
                         doc.getVersion(),
                         releaseSnapshot(
                                 snapshot,

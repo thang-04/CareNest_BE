@@ -299,7 +299,7 @@ public class ResourceLibraryServiceImpl implements ResourceLibraryService {
         List<EduResourceAttachment> rows = attachments.findAllByItemIdOrderByIdAsc(itemId);
         Map<Long, EduClassDoc> docs = classDocRepository
                 .findAllById(
-                        rows.stream().map(EduResourceAttachment::getClassDocId).collect(Collectors.toSet()))
+                        rows.stream().map(EduResourceAttachment::getDayPlanId).collect(Collectors.toSet()))
                 .stream()
                 .collect(Collectors.toMap(EduClassDoc::getId, Function.identity()));
         Map<Long, EduClassDocStatus> status = new HashMap<>();
@@ -310,7 +310,7 @@ public class ResourceLibraryServiceImpl implements ResourceLibraryService {
         boolean review = false;
         LocalDate lastDay = null;
         for (EduResourceAttachment a : rows) {
-            EduClassDoc d = docs.get(a.getClassDocId());
+            EduClassDoc d = docs.get(a.getDayPlanId());
             if (d == null) continue;
             EduClassDocStatus s = status.computeIfAbsent(d.getId(), x -> classDocs.dayStatus(d));
             LocalDate day = LocalDate.parse(
@@ -425,7 +425,7 @@ public class ResourceLibraryServiceImpl implements ResourceLibraryService {
     private Set<Long> attachedIds(CurrentUser user, String docKey, String activityKey) {
         if (docKey == null || activityKey == null) return Set.of();
         EduClassDoc doc = classDocs.requireDayAccess(user, docKey, false);
-        return attachments.findAllByClassDocIdAndActivityKey(doc.getId(), activityKey).stream()
+        return attachments.findAllByDayPlanIdAndActivityKey(doc.getId(), activityKey).stream()
                 .map(EduResourceAttachment::getItemId)
                 .collect(Collectors.toSet());
     }

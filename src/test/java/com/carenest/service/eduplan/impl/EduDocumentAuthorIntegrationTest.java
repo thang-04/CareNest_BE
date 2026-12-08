@@ -404,7 +404,10 @@ class EduDocumentAuthorIntegrationTest {
     }
 
     private Long versionOf(String key) {
-        var versions = jdbc.queryForList("SELECT version FROM edu_class_docs WHERE doc_key=?", Long.class, key);
+        var versions = jdbc.queryForList(
+                "SELECT version FROM " + com.carenest.support.ClassDocTables.ALL + " d WHERE doc_key=?",
+                Long.class,
+                key);
         return versions.isEmpty() ? -1L : versions.getFirst();
     }
 

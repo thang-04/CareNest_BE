@@ -290,7 +290,8 @@ class EduClassDocServiceIntegrationTest {
     @Test
     @DisplayName("EDU-47: xem trước ghép tuần hệ thống, báo chủ đề lạ/thừa và không ghi tài liệu")
     void previewBranchesUsesCurrentScheduleWithoutWriting() {
-        long before = jdbc.queryForObject("SELECT count(*) FROM edu_class_docs", Long.class);
+        long before = jdbc.queryForObject(
+                "SELECT count(*) FROM " + com.carenest.support.ClassDocTables.ALL + " d", Long.class);
         var preview = service.previewBranchFile(
                 teacher,
                 classId,
@@ -306,7 +307,8 @@ class EduClassDocServiceIntegrationTest {
                 .extracting(com.carenest.dto.eduplan.BranchFilePreviewResponse.Match::name)
                 .containsExactly("Bé đến trường", "Lớp của bé", "Gia đình bé");
         assertThat(preview.warnings()).hasSize(2);
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM edu_class_docs", Long.class))
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM " + com.carenest.support.ClassDocTables.ALL + " d", Long.class))
                 .isEqualTo(before);
     }
 
@@ -441,7 +443,8 @@ class EduClassDocServiceIntegrationTest {
                 versionOf(key),
                 rootVersionOf("branch", branch(names("2026-09-07", "2026-09-21", "2026-09-28"))));
         act(teacher, "branch", key, submit());
-        jdbc.update("UPDATE edu_class_docs SET sign_chain=NULL WHERE doc_key=?", key);
+        jdbc.update(
+                "UPDATE " + com.carenest.support.ClassDocTables.of(key) + " SET sign_chain=NULL WHERE doc_key=?", key);
         jdbc.update(
                 "UPDATE edu_settings SET workflow_policy=jsonb_set(workflow_policy,'{branch,reviewers}','[\"VICE_PRINCIPAL\"]'::jsonb),workflow_revision=workflow_revision+1 WHERE id=1");
         entityManager.flush();
@@ -812,7 +815,10 @@ class EduClassDocServiceIntegrationTest {
         jdbc.update("UPDATE edu_settings SET signers = "
                 + "'{\"year\":[\"VICE_PRINCIPAL\"],\"branch\":[\"TEAM_LEADER\"],\"week\":[\"VICE_PRINCIPAL\"]}'");
         act(otherTeacher, "branch", otherKey, submit());
-        jdbc.update("UPDATE edu_class_docs SET sign_chain = NULL WHERE doc_key = ?", otherKey);
+        jdbc.update(
+                "UPDATE " + com.carenest.support.ClassDocTables.of(otherKey)
+                        + " SET sign_chain = NULL WHERE doc_key = ?",
+                otherKey);
         jdbc.update("UPDATE edu_settings SET signers = "
                 + "'{\"year\":[\"VICE_PRINCIPAL\"],\"branch\":[\"VICE_PRINCIPAL\"],\"week\":[\"VICE_PRINCIPAL\"]}'");
         assertThat(act(leader, "branch", otherKey, approve()).path("status").asString())
@@ -846,7 +852,9 @@ class EduClassDocServiceIntegrationTest {
         String branchKey = "bp_" + cls + "_" + plan.id();
         ObjectNode names = (ObjectNode) objectMapper
                 .readTree(jdbc.queryForObject(
-                        "SELECT content::text FROM edu_class_docs WHERE doc_key=?", String.class, branchKey))
+                        "SELECT content::text FROM " + com.carenest.support.ClassDocTables.ALL + " d WHERE doc_key=?",
+                        String.class,
+                        branchKey))
                 .path("names");
         boolean renamed = false;
         for (var part : pkg.path("missing"))
@@ -913,10 +921,16 @@ class EduClassDocServiceIntegrationTest {
                 codes);
         assertErrorCode(() -> act(nutritionVp, "branch", key, approve()), ApiCode.NOT_YOUR_REVIEW_STEP);
         String packageKey = "sp_" + key.substring(3) + "_1";
-        assertThat(jdbc.queryForObject("SELECT status FROM edu_class_docs WHERE doc_key=?", String.class, packageKey))
+        assertThat(jdbc.queryForObject(
+                        "SELECT status FROM " + com.carenest.support.ClassDocTables.ALL + " d WHERE doc_key=?",
+                        String.class,
+                        packageKey))
                 .isEqualTo("REVIEW");
         act(vicePrincipal, "branch", key, approve());
-        assertThat(jdbc.queryForObject("SELECT status FROM edu_class_docs WHERE doc_key=?", String.class, packageKey))
+        assertThat(jdbc.queryForObject(
+                        "SELECT status FROM " + com.carenest.support.ClassDocTables.ALL + " d WHERE doc_key=?",
+                        String.class,
+                        packageKey))
                 .isNotEqualTo("REVIEW");
     }
 
@@ -1086,7 +1100,8 @@ class EduClassDocServiceIntegrationTest {
         assertThat(saved.path("permissions").has("canAdjust")).isFalse();
         assertThat(saved.path("permissions").has("canEditAdjustments")).isFalse();
         assertThat(jdbc.queryForObject(
-                        "SELECT count(*) FROM information_schema.columns WHERE table_name='edu_class_docs' "
+                        "SELECT count(*) FROM information_schema.columns WHERE table_name IN ('edu_branch_calendars',"
+                                + " 'edu_semester_packages', 'edu_theme_plans', 'edu_week_plans', 'edu_day_dossiers', 'edu_day_plans') "
                                 + "AND column_name='adjustments'",
                         Long.class))
                 .isZero();
@@ -1513,8 +1528,10 @@ class EduClassDocServiceIntegrationTest {
         assertThat(saved.path("version").asLong()).isZero();
         assertThat(saved.path("permissions").path("canApprove").asBoolean()).isFalse();
         assertThat(saved.path("review").path("waitingRole").isNull()).isTrue();
-        String stored =
-                jdbc.queryForObject("SELECT content::text FROM edu_class_docs WHERE doc_key=?", String.class, key);
+        String stored = jdbc.queryForObject(
+                "SELECT content::text FROM " + com.carenest.support.ClassDocTables.ALL + " d WHERE doc_key=?",
+                String.class,
+                key);
         assertThat(stored).doesNotContain("permissions", "review", "version");
         assertErrorCode(
                 () -> service.actOnClassDoc(teacher, "semester", "sp_" + key.substring(3) + "_1", submit(), null),
@@ -1556,8 +1573,8 @@ class EduClassDocServiceIntegrationTest {
         if (!branch && "submit".equals(request.action())) {
             String[] parts = key.split("_");
             for (var row : jdbc.queryForList(
-                    "SELECT doc_key, week_start::text AS ws FROM edu_class_docs w WHERE kind='week' AND classroom_id=? "
-                            + "AND theme_id=? AND NOT EXISTS (SELECT 1 FROM edu_class_docs d WHERE d.doc_key='dd_' || "
+                    "SELECT doc_key, week_start::text AS ws FROM edu_week_plans w WHERE classroom_id=? "
+                            + "AND theme_id=? AND NOT EXISTS (SELECT 1 FROM edu_day_plans d WHERE d.doc_key='dd_' || "
                             + "substring(w.doc_key FROM 4))",
                     Long.valueOf(parts[1]),
                     Long.valueOf(parts[2]))) {
@@ -1694,7 +1711,7 @@ class EduClassDocServiceIntegrationTest {
         String semester = "sp_" + classId + "_" + plan.id() + "_1";
         entityManager.flush();
         jdbc.update(
-                "UPDATE edu_class_docs SET status='REVIEW', review_round=1, "
+                "UPDATE edu_semester_packages SET status='REVIEW', review_round=1, "
                         + "history='[{\"action\":\"submit\",\"round\":1,\"at\":\"2026-08-01T03:00:00Z\"}]'::jsonb"
                         + " WHERE doc_key=?",
                 semester);
@@ -1738,7 +1755,7 @@ class EduClassDocServiceIntegrationTest {
         assertThat(listed.get()).doesNotContain(semester);
 
         // EDU-26: người duyệt vẫn xử lý hồ sơ đang chờ của bản cũ ⇒ Hiệu trưởng còn mở hạn duyệt được
-        jdbc.update("UPDATE edu_class_docs SET status='REVIEW', review_round=1 WHERE doc_key=?", semester);
+        jdbc.update("UPDATE edu_semester_packages SET status='REVIEW', review_round=1 WHERE doc_key=?", semester);
         entityManager.clear();
         assertThat(listed.get()).contains(semester);
     }
@@ -1759,7 +1776,7 @@ class EduClassDocServiceIntegrationTest {
         String semester = "sp_" + classId + "_" + plan.id() + "_1";
         entityManager.flush();
         int changed = jdbc.update(
-                "UPDATE edu_class_docs SET status='REVIEW', review_round=1, "
+                "UPDATE edu_semester_packages SET status='REVIEW', review_round=1, "
                         + "history='[{\"action\":\"submit\",\"round\":1,\"at\":\"2026-10-01T03:00:00Z\","
                         + "\"submissionCutoff\":\"2026-10-01\"}]'::jsonb WHERE doc_key=?",
                 semester);
@@ -1911,7 +1928,7 @@ class EduClassDocServiceIntegrationTest {
         service.actOnClassDoc(vicePrincipal, "semester", sp, approve(), versionOf(sp));
         // Hạn mở khóa đã qua (giả lập ngày hôm qua) ⇒ gói đã ban hành bị khóa theo thời gian
         jdbc.update(
-                "UPDATE edu_class_docs SET history = jsonb_set(history, '{0,deadline}', '\"2026-10-21\"') WHERE doc_key=?",
+                "UPDATE edu_semester_packages SET history = jsonb_set(history, '{0,deadline}', '\"2026-10-21\"') WHERE doc_key=?",
                 sp);
         entityManager.clear();
         assertThat(service.getClassDocs(teacher, schoolYear).semesterPackages())
@@ -1955,7 +1972,7 @@ class EduClassDocServiceIntegrationTest {
         service.actOnClassDoc(teacher, "semester", sp, new ClassDocActionRequest("revise", null), versionOf(sp));
         // Bản điều chỉnh còn Nháp khi tới hạn ⇒ khóa, bản ban hành cũ tiếp tục hiệu lực
         jdbc.update(
-                "UPDATE edu_class_docs SET history = jsonb_set(history, '{0,deadline}', '\"2026-10-21\"') WHERE doc_key=?",
+                "UPDATE edu_semester_packages SET history = jsonb_set(history, '{0,deadline}', '\"2026-10-21\"') WHERE doc_key=?",
                 sp);
         entityManager.clear();
         assertThat(service.getClassDocs(principal, schoolYear).semesterPackages())
@@ -1985,7 +2002,7 @@ class EduClassDocServiceIntegrationTest {
         act(leader, "theme", themeKey, approve());
         act(vicePrincipal, "theme", themeKey, approve());
         assertThat(jdbc.queryForObject(
-                        "SELECT count(*) FROM edu_class_docs WHERE kind='day' AND status='APPROVED' AND classroom_id=?",
+                        "SELECT count(*) FROM edu_day_plans WHERE status='APPROVED' AND classroom_id=?",
                         Long.class,
                         classId))
                 .isEqualTo(2L);
@@ -2004,17 +2021,17 @@ class EduClassDocServiceIntegrationTest {
         service.actOnClassDoc(leader, "semester", sp, approve(), versionOf(sp));
         service.actOnClassDoc(vicePrincipal, "semester", sp, approve(), versionOf(sp));
         assertThat(jdbc.queryForObject(
-                        "SELECT status FROM edu_class_docs WHERE doc_key=?",
+                        "SELECT status FROM " + com.carenest.support.ClassDocTables.ALL + " d WHERE doc_key=?",
                         String.class,
                         "dd_" + classId + "_2026-09-07"))
                 .isEqualTo("DRAFT");
         assertThat(jdbc.queryForObject(
-                        "SELECT status FROM edu_class_docs WHERE doc_key=?",
+                        "SELECT status FROM " + com.carenest.support.ClassDocTables.ALL + " d WHERE doc_key=?",
                         String.class,
                         "dd_" + classId + "_2026-09-21"))
                 .isEqualTo("APPROVED");
         assertThat(jdbc.queryForObject(
-                        "SELECT status FROM edu_class_docs WHERE doc_key=?",
+                        "SELECT status FROM " + com.carenest.support.ClassDocTables.ALL + " d WHERE doc_key=?",
                         String.class,
                         "ds_" + classId + "_" + theme1))
                 .isEqualTo("DRAFT");
@@ -2087,9 +2104,8 @@ class EduClassDocServiceIntegrationTest {
             "EDU-111 (8): bản ban hành cũ chưa lưu lịch nhánh không lấy lịch hiện hành, chỉ giữ tên nhánh lúc ban hành")
     void legacyReleaseWithoutCalendarKeepsOnlyReleasedNames() {
         approveBranch();
-        jdbc.update(
-                "UPDATE edu_class_docs SET content = content || "
-                        + "'{\"schemaVersion\":2,\"themeSchedules\":{},\"branches\":{}}'::jsonb, status = 'APPROVED' WHERE kind = 'branch'");
+        jdbc.update("UPDATE edu_branch_calendars SET content = content || "
+                + "'{\"schemaVersion\":2,\"themeSchedules\":{},\"branches\":{}}'::jsonb, status = 'APPROVED'");
         jdbc.update(
                 "UPDATE edu_class_doc_releases SET print_snapshot = jsonb_set(print_snapshot, '{members}', "
                         + "(SELECT jsonb_agg(CASE WHEN m->>'kind' = 'branch' THEN m - 'content' ELSE m END) FROM jsonb_array_elements(print_snapshot->'members') m))");
@@ -2332,10 +2348,14 @@ class EduClassDocServiceIntegrationTest {
         service.actOnClassDoc(leader, "semester", sp, approve(), versionOf(sp));
         service.actOnClassDoc(vicePrincipal, "semester", sp, approve(), versionOf(sp));
         String dayKey = "dd_" + classId + "_2026-09-07";
-        assertThat(jdbc.queryForObject("SELECT status FROM edu_class_docs WHERE doc_key=?", String.class, dayKey))
+        assertThat(jdbc.queryForObject(
+                        "SELECT status FROM " + com.carenest.support.ClassDocTables.ALL + " d WHERE doc_key=?",
+                        String.class,
+                        dayKey))
                 .isEqualTo("DRAFT");
         assertThat(jdbc.queryForObject(
-                        "SELECT content->'week' IS NOT NULL FROM edu_class_docs WHERE doc_key=?",
+                        "SELECT content->'week' IS NOT NULL FROM " + com.carenest.support.ClassDocTables.ALL
+                                + " d WHERE doc_key=?",
                         Boolean.class,
                         dayKey))
                 .isTrue();
@@ -2450,7 +2470,10 @@ class EduClassDocServiceIntegrationTest {
     }
 
     private Long versionOf(String key) {
-        var versions = jdbc.queryForList("SELECT version FROM edu_class_docs WHERE doc_key=?", Long.class, key);
+        var versions = jdbc.queryForList(
+                "SELECT version FROM " + com.carenest.support.ClassDocTables.ALL + " d WHERE doc_key=?",
+                Long.class,
+                key);
         return versions.isEmpty() ? -1L : versions.getFirst();
     }
 
@@ -2473,7 +2496,9 @@ class EduClassDocServiceIntegrationTest {
 
     private Long rootVersionOfWeek(String key) {
         return jdbc.queryForObject(
-                "SELECT r.version FROM edu_class_docs w JOIN edu_class_docs r ON r.classroom_id=w.classroom_id AND r.team_plan_id=w.team_plan_id AND r.theme_id=w.theme_id AND r.kind='dossier' WHERE w.doc_key=?",
+                "SELECT r.version FROM " + com.carenest.support.ClassDocTables.ALL
+                        + " w JOIN edu_day_dossiers r ON r.classroom_id=w.classroom_id"
+                        + " AND r.team_plan_id=w.team_plan_id AND r.theme_id=w.theme_id WHERE w.doc_key=?",
                 Long.class,
                 key);
     }

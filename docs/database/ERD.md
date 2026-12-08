@@ -76,7 +76,16 @@ erDiagram
     edu_team_plans |o--o{ edu_plan_goals : team_plan_id
     edu_year_plans |o--o{ edu_team_plans : curriculum_source_plan_id
     edu_year_plans |o--o{ edu_team_plans : previous_source_plan_id
-    edu_team_plans ||--o{ edu_class_docs : team_plan_id
+    edu_team_plans ||--o{ edu_branch_calendars : team_plan_id
+    edu_team_plans ||--o{ edu_semester_packages : team_plan_id
+    edu_team_plans ||--o{ edu_theme_plans : team_plan_id
+    edu_team_plans ||--o{ edu_day_dossiers : team_plan_id
+    edu_team_plans ||--o{ edu_week_plans : team_plan_id
+    edu_team_plans ||--o{ edu_day_plans : team_plan_id
+    edu_semester_packages |o--o{ edu_class_doc_releases : semester_package_id
+    edu_day_dossiers |o--o{ edu_class_doc_releases : day_dossier_id
+    edu_day_plans ||--o{ edu_resource_attachments : day_plan_id
+    edu_week_plans ||--o{ daily_activity_results : week_plan_id
     edu_team_plans ||--o{ edu_team_review_items : team_plan_id
     edu_year_plans ||--o{ edu_team_review_items : source_plan_id
     edu_year_plans |o--o{ edu_themes : school_year_plan_id

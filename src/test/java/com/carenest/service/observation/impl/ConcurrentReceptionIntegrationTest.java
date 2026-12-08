@@ -183,8 +183,8 @@ class ConcurrentReceptionIntegrationTest {
                 + "\"hoc.1\":[{\"id\":\"p1\",\"goalId\":\"" + goal1 + "\"}],"
                 + "\"hoc.2\":[{\"id\":\"p2\",\"goalId\":\"" + goal1 + "\"},{\"id\":\"p3\",\"goalId\":\"" + goal2
                 + "\"}]}}";
-        weekDoc = insertId("INSERT INTO edu_class_docs (doc_key, kind, classroom_id, team_plan_id, theme_id, "
-                + "week_start, status, content, created_by, updated_by) VALUES ('w-a', 'week', " + classA + ", "
+        weekDoc = insertId("INSERT INTO edu_week_plans (doc_key, classroom_id, team_plan_id, theme_id, "
+                + "week_start, status, content, created_by, updated_by) VALUES ('w-a', " + classA + ", "
                 + plan + ", " + theme + ", '2026-10-26', 'APPROVED', '" + content + "'::jsonb, "
                 + principal.userId() + ", " + principal.userId() + ") RETURNING id");
     }

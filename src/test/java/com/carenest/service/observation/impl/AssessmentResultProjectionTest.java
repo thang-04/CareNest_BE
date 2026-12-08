@@ -55,7 +55,7 @@ class AssessmentResultProjectionTest {
         assertThat(projected.get(newDay).participation()).isEqualTo(Participation.TICH_CUC);
         assertThat(newDay.getGoalsMet()).containsExactly(1L);
         assertThat(newDay.getGoalsNotMet()).containsExactly(2L);
-        assertThat(newDay.getClassDocId()).isEqualTo(20L);
+        assertThat(newDay.getWeekPlanId()).isEqualTo(20L);
         verify(query, times(1)).findGoalLineages(anyCollection());
     }
 }

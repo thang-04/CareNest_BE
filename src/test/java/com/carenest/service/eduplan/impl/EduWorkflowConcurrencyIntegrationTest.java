@@ -109,7 +109,7 @@ class EduWorkflowConcurrencyIntegrationTest {
         String weekKey = "wp_" + classroom + "_2026-09-07";
         // Spec 003: kế hoạch giáo dục ngày là gốc duyệt; kế hoạch chủ đề là thành viên
         jdbc.update(
-                "INSERT INTO edu_class_docs(doc_key,kind,classroom_id,team_plan_id,theme_id,status,created_by,updated_by,review_round) VALUES (?,'theme',?,?,?,'REVIEW',?,?,1)",
+                "INSERT INTO edu_theme_plans(doc_key,classroom_id,team_plan_id,theme_id,status,created_by,updated_by,review_round) VALUES (?,?,?,?,'REVIEW',?,?,1)",
                 "tp_" + classroom + "_" + theme,
                 classroom,
                 plan,
@@ -117,7 +117,7 @@ class EduWorkflowConcurrencyIntegrationTest {
                 author.userId(),
                 author.userId());
         jdbc.update(
-                "INSERT INTO edu_class_docs(doc_key,kind,classroom_id,team_plan_id,theme_id,status,created_by,updated_by,review_round) VALUES (?,'dossier',?,?,?,'REVIEW',?,?,1)",
+                "INSERT INTO edu_day_dossiers(doc_key,classroom_id,team_plan_id,theme_id,status,created_by,updated_by,review_round) VALUES (?,?,?,?,'REVIEW',?,?,1)",
                 rootKey,
                 classroom,
                 plan,
@@ -125,7 +125,7 @@ class EduWorkflowConcurrencyIntegrationTest {
                 author.userId(),
                 author.userId());
         jdbc.update(
-                "INSERT INTO edu_class_docs(doc_key,kind,classroom_id,team_plan_id,theme_id,week_start,status,created_by,updated_by,review_round) VALUES (?,'week',?,?,?,'2026-09-07','REVIEW',?,?,1)",
+                "INSERT INTO edu_week_plans(doc_key,classroom_id,team_plan_id,theme_id,week_start,status,created_by,updated_by,review_round) VALUES (?,?,?,?,'2026-09-07','REVIEW',?,?,1)",
                 weekKey,
                 classroom,
                 plan,
@@ -164,10 +164,16 @@ class EduWorkflowConcurrencyIntegrationTest {
             approval.get(10, TimeUnit.SECONDS);
             assertThatThrownBy(() -> classDocs.saveClassDoc(author, "week", weekKey, content, 0L, 0L))
                     .isInstanceOf(com.carenest.exception.GlobalException.class);
-            assertThat(jdbc.queryForObject("SELECT status FROM edu_class_docs WHERE doc_key=?", String.class, weekKey))
+            assertThat(jdbc.queryForObject(
+                            "SELECT status FROM " + com.carenest.support.ClassDocTables.ALL + " d WHERE doc_key=?",
+                            String.class,
+                            weekKey))
                     .isEqualTo("REVIEW");
             assertThat(jdbc.queryForObject(
-                            "SELECT content::text FROM edu_class_docs WHERE doc_key=?", String.class, weekKey))
+                            "SELECT content::text FROM " + com.carenest.support.ClassDocTables.ALL
+                                    + " d WHERE doc_key=?",
+                            String.class,
+                            weekKey))
                     .isEqualTo("{}");
         } finally {
             release.countDown();
@@ -198,7 +204,7 @@ class EduWorkflowConcurrencyIntegrationTest {
                     age,
                     "L" + i);
             jdbc.update(
-                    "INSERT INTO edu_class_docs(doc_key,kind,classroom_id,team_plan_id,status,created_by,updated_by,version) VALUES (?,'branch',?,?,'REVIEW',?,?,0)",
+                    "INSERT INTO edu_branch_calendars(doc_key,classroom_id,team_plan_id,status,created_by,updated_by,version) VALUES (?,?,?,'REVIEW',?,?,0)",
                     suffix + i,
                     classroom,
                     plan,
@@ -222,7 +228,8 @@ class EduWorkflowConcurrencyIntegrationTest {
         System.out.println("EDU_LIST_MEASURE documents=24 statements=" + listingStatements);
         assertThat(listingStatements).isLessThan(100);
         assertThat(jdbc.queryForObject(
-                        "SELECT count(*) FROM edu_class_docs WHERE team_plan_id=? AND status='REVIEW'",
+                        "SELECT count(*) FROM " + com.carenest.support.ClassDocTables.ALL
+                                + " d WHERE team_plan_id=? AND status='REVIEW'",
                         Long.class,
                         plan))
                 .isEqualTo(24L);
@@ -234,7 +241,8 @@ class EduWorkflowConcurrencyIntegrationTest {
         verify(assignments, times(1)).findActiveEducationReviewerAssignments(any());
         verify(accounts, times(1)).findActiveUserIds(any());
         assertThat(jdbc.queryForObject(
-                        "SELECT count(*) FROM edu_class_docs WHERE team_plan_id=? AND applied_policy_revision IS NOT NULL",
+                        "SELECT count(*) FROM " + com.carenest.support.ClassDocTables.ALL
+                                + " d WHERE team_plan_id=? AND applied_policy_revision IS NOT NULL",
                         Long.class,
                         plan))
                 .isEqualTo(24L);

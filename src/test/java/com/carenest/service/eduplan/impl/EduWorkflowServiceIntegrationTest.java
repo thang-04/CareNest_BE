@@ -98,7 +98,7 @@ class EduWorkflowServiceIntegrationTest {
                 "INSERT INTO staff_assignments(user_id,staff_role,age_group_id,valid_from) VALUES (?,'AGE_GROUP_TEAM_LEADER',?,'2020-01-01')",
                 weekAuthorId,
                 ageId);
-        jdbc.update("UPDATE edu_class_docs SET status='REVIEW' WHERE id=?", themeDoc.getId());
+        jdbc.update("UPDATE edu_theme_plans SET status='REVIEW' WHERE id=?", themeDoc.getId());
         entityManager.refresh(themeDoc);
         var evaluation = workflowService
                 .evaluateClassDocs(java.util.List.of(themeDoc), LocalDate.now())
@@ -619,18 +619,29 @@ class EduWorkflowServiceIntegrationTest {
     void legacyBackfillKeepsUpdatedByOfApprovedClassDoc() {
         var fixture = classFixture(true, true);
         Long id = jdbc.queryForObject(
-                "SELECT min(id) FROM edu_class_docs WHERE team_plan_id=?", Long.class, fixture.planId());
-        jdbc.update("UPDATE edu_class_docs SET status='APPROVED', print_snapshot=NULL WHERE id=?", id);
-        Long updatedBy = jdbc.queryForObject("SELECT updated_by FROM edu_class_docs WHERE id=?", Long.class, id);
+                "SELECT min(id) FROM " + com.carenest.support.ClassDocTables.ALL + " d WHERE team_plan_id=?",
+                Long.class,
+                fixture.planId());
+        String table = com.carenest.support.ClassDocTables.ofKind(jdbc.queryForObject(
+                "SELECT kind FROM " + com.carenest.support.ClassDocTables.ALL + " d WHERE id=?", String.class, id));
+        jdbc.update("UPDATE " + table + " SET status='APPROVED', print_snapshot=NULL WHERE id=?", id);
+        Long updatedBy = jdbc.queryForObject(
+                "SELECT updated_by FROM " + com.carenest.support.ClassDocTables.ALL + " d WHERE id=?", Long.class, id);
         entityManager.clear();
 
         workflowService.activateLegacyPending(java.time.Instant.now());
         entityManager.flush();
 
         assertThat(jdbc.queryForObject(
-                        "SELECT print_snapshot IS NOT NULL FROM edu_class_docs WHERE id=?", Boolean.class, id))
+                        "SELECT print_snapshot IS NOT NULL FROM " + com.carenest.support.ClassDocTables.ALL
+                                + " d WHERE id=?",
+                        Boolean.class,
+                        id))
                 .isTrue();
-        assertThat(jdbc.queryForObject("SELECT updated_by FROM edu_class_docs WHERE id=?", Long.class, id))
+        assertThat(jdbc.queryForObject(
+                        "SELECT updated_by FROM " + com.carenest.support.ClassDocTables.ALL + " d WHERE id=?",
+                        Long.class,
+                        id))
                 .isEqualTo(updatedBy);
     }
 
@@ -659,7 +670,9 @@ class EduWorkflowServiceIntegrationTest {
                         "SELECT disabled FROM edu_team_plans WHERE id=?", Boolean.class, fixture.planId()))
                 .isFalse();
         assertThat(jdbc.queryForObject(
-                        "SELECT count(*) FROM edu_class_docs WHERE team_plan_id=?", Long.class, fixture.planId()))
+                        "SELECT count(*) FROM " + com.carenest.support.ClassDocTables.ALL + " d WHERE team_plan_id=?",
+                        Long.class,
+                        fixture.planId()))
                 .isEqualTo(5L);
         assertThat(jdbc.queryForObject(
                         "SELECT count(*) FROM edu_themes WHERE team_plan_id=?", Long.class, fixture.planId()))
@@ -905,7 +918,7 @@ class EduWorkflowServiceIntegrationTest {
         dossier.publish(approver, "[]", 1L, "{}", "{\"proof\":true}", clock.instant());
         dossier = classDocRepository.saveAndFlush(dossier);
         jdbc.update(
-                "INSERT INTO edu_class_doc_releases(class_doc_id,dossier_version,print_snapshot,approved_by,released_at) "
+                "INSERT INTO edu_class_doc_releases(day_dossier_id,dossier_version,print_snapshot,approved_by,released_at) "
                         + "VALUES (?,?,'{\"members\":[]}'::jsonb,?,now())",
                 dossier.getId(),
                 dossier.getVersion(),

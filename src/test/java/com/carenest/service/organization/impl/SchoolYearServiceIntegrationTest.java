@@ -417,14 +417,14 @@ class SchoolYearServiceIntegrationTest {
                 "INSERT INTO edu_themes (team_plan_id, sort_order, name, start_date, end_date)"
                         + " VALUES (?, 1, 'Tết', '2028-01-17', '2028-01-28')",
                 plan);
-        long doc = insertId("INSERT INTO edu_class_docs (doc_key, kind, classroom_id, team_plan_id, semester_no,"
-                + " created_by, updated_by) VALUES ('sp-test', 'semester', " + classroom + ", " + plan + ", 2, "
+        long doc = insertId("INSERT INTO edu_semester_packages (doc_key, classroom_id, team_plan_id, semester_no,"
+                + " created_by, updated_by) VALUES ('sp-test', " + classroom + ", " + plan + ", 2, "
                 + principal.userId() + ", " + principal.userId() + ") RETURNING id");
 
         // Hồ sơ còn nháp: đổi tự do
         service.updateSemester(principal, year, semesters("2027-09-06", "2028-01-14", "2028-01-18", "2028-05-31"));
         service.updateSemester(principal, year, semesters("2027-09-06", "2028-01-14", "2028-01-17", "2028-05-31"));
-        jdbc.update("UPDATE edu_class_docs SET status = 'APPROVED' WHERE id = ?", doc);
+        jdbc.update("UPDATE edu_semester_packages SET status = 'APPROVED' WHERE id = ?", doc);
         // Đổi trạng thái bằng SQL: bỏ bản đã nạp trong phiên để đọc lại
         entityManager.clear();
 

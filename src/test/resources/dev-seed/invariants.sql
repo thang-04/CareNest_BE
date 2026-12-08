@@ -1,6 +1,14 @@
 -- Kiểm nhất quán bộ dữ liệu dev: mỗi dòng (tên kiểm, số vi phạm), kỳ vọng 0. DevSeedIntegrationTest chạy với search_path = schema thử.
 -- Ngày học = thứ 2–6 từ 03/09/2026 tới hôm qua, trừ school_holidays.
-WITH school_days AS (
+-- V237: tài liệu lớp ở 6 bảng; gộp lại dưới tên cũ để giữ nguyên các kiểm bên dưới
+WITH edu_class_docs AS (
+    SELECT id, doc_key, classroom_id, team_plan_id, status, content, approvals, history, sign_chain, review_round, applied_policy_revision, completion_policy, print_snapshot, completed_at, created_by, updated_by, created_at, updated_at, version, 'branch' AS kind, NULL::bigint AS theme_id, NULL::date AS week_start, NULL::smallint AS semester_no FROM edu_branch_calendars
+    UNION ALL SELECT id, doc_key, classroom_id, team_plan_id, status, content, approvals, history, sign_chain, review_round, applied_policy_revision, completion_policy, print_snapshot, completed_at, created_by, updated_by, created_at, updated_at, version, 'semester', NULL, NULL, semester_no FROM edu_semester_packages
+    UNION ALL SELECT id, doc_key, classroom_id, team_plan_id, status, content, approvals, history, sign_chain, review_round, applied_policy_revision, completion_policy, print_snapshot, completed_at, created_by, updated_by, created_at, updated_at, version, 'theme', theme_id, NULL, NULL FROM edu_theme_plans
+    UNION ALL SELECT id, doc_key, classroom_id, team_plan_id, status, content, approvals, history, sign_chain, review_round, applied_policy_revision, completion_policy, print_snapshot, completed_at, created_by, updated_by, created_at, updated_at, version, 'dossier', theme_id, NULL, NULL FROM edu_day_dossiers
+    UNION ALL SELECT id, doc_key, classroom_id, team_plan_id, status, content, approvals, history, sign_chain, review_round, applied_policy_revision, completion_policy, print_snapshot, completed_at, created_by, updated_by, created_at, updated_at, version, 'week', theme_id, week_start, NULL FROM edu_week_plans
+    UNION ALL SELECT id, doc_key, classroom_id, team_plan_id, status, content, approvals, history, sign_chain, review_round, applied_policy_revision, completion_policy, print_snapshot, completed_at, created_by, updated_by, created_at, updated_at, version, 'day', theme_id, week_start, NULL FROM edu_day_plans
+), school_days AS (
     SELECT d::date AS day FROM generate_series(DATE '2026-09-03', CURRENT_DATE - 1, INTERVAL '1 day') d
     WHERE EXTRACT(ISODOW FROM d) < 6 AND NOT EXISTS (SELECT 1 FROM school_holidays h WHERE d::date BETWEEN h.start_date AND h.end_date)
 )
@@ -72,7 +80,7 @@ WHERE m.status <> r.status OR m.review_round <> r.review_round OR m.approvals <>
 UNION ALL SELECT 'edu_i2_goc_da_ban_hanh_phai_co_ban_ban_hanh_va_print_snapshot', (SELECT count(*) FROM (
 SELECT r.doc_key FROM edu_class_docs r
 WHERE r.kind IN ('semester', 'dossier') AND r.status = 'APPROVED'
-  AND (r.print_snapshot IS NULL OR NOT EXISTS (SELECT 1 FROM edu_class_doc_releases x WHERE x.class_doc_id = r.id))
+  AND (r.print_snapshot IS NULL OR NOT EXISTS (SELECT 1 FROM edu_class_doc_releases x WHERE r.id IN (x.semester_package_id, x.day_dossier_id)))
 ) x)
 UNION ALL SELECT 'edu_i3_ho_so_cho_duyet_phai_ap_dung_policy_revision_hien_hanh_neu_khong_startup_reconcile_ghi_lai', (SELECT count(*) FROM (
 SELECT d.doc_key FROM edu_class_docs d, edu_settings s
@@ -196,8 +204,8 @@ WHERE ds.kind = 'dossier' AND ds.review_round > 0
   AND NOT EXISTS (SELECT 1 FROM edu_plan_branch_templates b WHERE b.team_plan_id = ds.team_plan_id AND b.theme_id = ds.theme_id)
 ) x)
 UNION ALL SELECT 'dar_child_not_present', count(*) FROM daily_activity_results r WHERE NOT EXISTS (SELECT 1 FROM attendance_records a WHERE a.child_id=r.child_id AND a.date=r.date AND a.classroom_id=r.classroom_id AND a.status='PRESENT')
-UNION ALL SELECT 'dar_doc_not_released_week', count(*) FROM daily_activity_results r LEFT JOIN edu_class_docs d ON d.id=r.class_doc_id WHERE d.kind IS DISTINCT FROM 'week' OR d.classroom_id<>r.classroom_id OR r.date NOT BETWEEN d.week_start AND d.week_start+4 OR (d.status<>'APPROVED' AND d.history::text NOT LIKE '%"revise_future"%')
-UNION ALL SELECT 'dar_goal_not_in_theme', count(*) FROM daily_activity_results r JOIN edu_class_docs d ON d.id=r.class_doc_id CROSS JOIN LATERAL unnest(string_to_array(nullif(concat_ws(',', nullif(r.goals_met,''), nullif(r.goals_not_met,'')),''),',')) g(id) WHERE NOT EXISTS (SELECT 1 FROM edu_goal_contents c JOIN edu_content_theme_ticks k ON k.content_id=c.id WHERE c.goal_id=g.id::bigint AND k.theme_id=d.theme_id)
+UNION ALL SELECT 'dar_doc_not_released_week', count(*) FROM daily_activity_results r LEFT JOIN edu_class_docs d ON d.id=r.week_plan_id WHERE d.kind IS DISTINCT FROM 'week' OR d.classroom_id<>r.classroom_id OR r.date NOT BETWEEN d.week_start AND d.week_start+4 OR (d.status<>'APPROVED' AND d.history::text NOT LIKE '%"revise_future"%')
+UNION ALL SELECT 'dar_goal_not_in_theme', count(*) FROM daily_activity_results r JOIN edu_class_docs d ON d.id=r.week_plan_id CROSS JOIN LATERAL unnest(string_to_array(nullif(concat_ws(',', nullif(r.goals_met,''), nullif(r.goals_not_met,'')),''),',')) g(id) WHERE NOT EXISTS (SELECT 1 FROM edu_goal_contents c JOIN edu_content_theme_ticks k ON k.content_id=c.id WHERE c.goal_id=g.id::bigint AND k.theme_id=d.theme_id)
 UNION ALL SELECT 'dar_met_and_not_met_overlap', count(*) FROM daily_activity_results r WHERE string_to_array(nullif(r.goals_met,''),',') && string_to_array(nullif(r.goals_not_met,''),',') OR (r.goals_met='' AND r.goals_not_met='' AND r.participation IS NULL)
 UNION ALL SELECT 'dar_recorder_not_teacher', count(*) FROM daily_activity_results r WHERE NOT EXISTS (SELECT 1 FROM staff_assignments a WHERE a.staff_role='TEACHER' AND a.classroom_id=r.classroom_id AND a.user_id=r.recorded_by AND a.valid_from<=r.date AND (a.valid_to IS NULL OR a.valid_to>=r.date)) OR (r.recorded_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date<>r.date
 UNION ALL SELECT 'theme_eval_confirmed_before_end', count(*) FROM theme_evaluations e WHERE e.confirmed_at IS NOT NULL AND (e.confirmed_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date < e.end_date

@@ -183,15 +183,15 @@ class ConcurrentDailyAssessmentIntegrationTest {
                 + "\"hoc.1\":[{\"id\":\"p1\",\"goalId\":\"" + goal1 + "\"}],"
                 + "\"hoc.2\":[{\"id\":\"p2\",\"goalId\":\"" + goal1 + "\"},{\"id\":\"p3\",\"goalId\":\"" + goal2
                 + "\"}]}}";
-        weekDoc = insertId("INSERT INTO edu_class_docs (doc_key, kind, classroom_id, team_plan_id, theme_id, "
-                + "week_start, status, content, created_by, updated_by) VALUES ('w-a', 'week', " + classA + ", "
+        weekDoc = insertId("INSERT INTO edu_week_plans (doc_key, classroom_id, team_plan_id, theme_id, "
+                + "week_start, status, content, created_by, updated_by) VALUES ('w-a', " + classA + ", "
                 + plan + ", " + theme + ", '2026-10-26', 'APPROVED', '" + content + "'::jsonb, "
                 + principal.userId() + ", " + principal.userId() + ") RETURNING id");
         // Spec 003 FR-008: chỉ chấm theo tuần có cả giáo án ngày đã ban hành (kế hoạch giáo dục ngày)
         jdbc.update(
-                "INSERT INTO edu_class_docs (doc_key, kind, classroom_id, team_plan_id, theme_id, week_start, status, content, "
-                        + "created_by, updated_by) SELECT 'd-a', 'day', classroom_id, team_plan_id, theme_id, week_start, status, '{}'::jsonb, "
-                        + "created_by, updated_by FROM edu_class_docs WHERE id = " + weekDoc);
+                "INSERT INTO edu_day_plans (doc_key, classroom_id, team_plan_id, theme_id, week_start, status, content, "
+                        + "created_by, updated_by) SELECT 'd-a', classroom_id, team_plan_id, theme_id, week_start, status, '{}'::jsonb, "
+                        + "created_by, updated_by FROM edu_week_plans WHERE id = " + weekDoc);
     }
 
     @Test

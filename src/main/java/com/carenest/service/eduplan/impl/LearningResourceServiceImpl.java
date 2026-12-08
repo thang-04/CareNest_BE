@@ -59,7 +59,7 @@ public class LearningResourceServiceImpl implements LearningResourceService {
         try {
             EduClassDoc doc = classDocs.requireDayAccess(user, docKey, false);
             boolean editor = isEditor(user, doc);
-            List<EduResourceAttachment> rows = attachments.findAllByClassDocIdOrderBySortOrderAscIdAsc(doc.getId());
+            List<EduResourceAttachment> rows = attachments.findAllByDayPlanIdOrderBySortOrderAscIdAsc(doc.getId());
             Map<Long, EduResourceItem> byId = itemsOf(rows);
             List<LearningResourceResponse> result = rows.stream()
                     .filter(a -> byId.containsKey(a.getItemId()))
@@ -182,7 +182,7 @@ public class LearningResourceServiceImpl implements LearningResourceService {
             CurrentUser user, EduClassDoc doc, LearningResourceBinding binding, UUID requestId) {
         return items.findByOwnerIdAndUploadRequestId(user.userId(), requestId)
                 .flatMap(item ->
-                        attachments.findAllByClassDocIdAndActivityKey(doc.getId(), binding.activityKey()).stream()
+                        attachments.findAllByDayPlanIdAndActivityKey(doc.getId(), binding.activityKey()).stream()
                                 .filter(a -> a.getItemId().equals(item.getId()))
                                 .findFirst()
                                 .map(a -> response(doc, a, item)))
@@ -287,7 +287,7 @@ public class LearningResourceServiceImpl implements LearningResourceService {
             List<EduResourceItem> chosen,
             ResourceTagsRequest tags) {
         for (EduResourceItem item : chosen)
-            if (attachments.existsByClassDocIdAndActivityKeyAndItemId(doc.getId(), binding.activityKey(), item.getId()))
+            if (attachments.existsByDayPlanIdAndActivityKeyAndItemId(doc.getId(), binding.activityKey(), item.getId()))
                 throw GlobalException.of(ApiCode.RESOURCE_ALREADY_ATTACHED);
         requireRoom(doc, binding.activityKey(), chosen.size());
         List<LearningResourceResponse> out = chosen.stream()
@@ -305,7 +305,7 @@ public class LearningResourceServiceImpl implements LearningResourceService {
         try {
             // ponytail: số thứ tự = số dòng đang có; sau khi gỡ có thể trùng số, trùng thì id lớn hơn (gắn sau) đứng
             // sau
-            int position = (int) attachments.countByClassDocIdAndActivityKey(doc.getId(), binding.activityKey());
+            int position = (int) attachments.countByDayPlanIdAndActivityKey(doc.getId(), binding.activityKey());
             return attachments.saveAndFlush(EduResourceAttachment.of(
                     doc.getId(),
                     binding.activityKey(),
@@ -321,7 +321,7 @@ public class LearningResourceServiceImpl implements LearningResourceService {
     }
 
     private void requireRoom(EduClassDoc doc, String activityKey, int adding) {
-        if (attachments.countByClassDocIdAndActivityKey(doc.getId(), activityKey) + adding > MAX_PER_SECTION)
+        if (attachments.countByDayPlanIdAndActivityKey(doc.getId(), activityKey) + adding > MAX_PER_SECTION)
             throw GlobalException.of(ApiCode.RESOURCE_SECTION_FULL, MAX_PER_SECTION);
     }
 
@@ -350,7 +350,7 @@ public class LearningResourceServiceImpl implements LearningResourceService {
         try {
             EduClassDoc doc = classDocs.requireDayAccess(user, docKey, true);
             Map<Long, EduResourceAttachment> rows =
-                    attachments.findAllByClassDocIdAndActivityKey(doc.getId(), request.activityKey()).stream()
+                    attachments.findAllByDayPlanIdAndActivityKey(doc.getId(), request.activityKey()).stream()
                             .collect(Collectors.toMap(EduResourceAttachment::getId, Function.identity()));
             // EDU-82: phải gửi đủ đúng các dòng gắn đang có của mục; người khác vừa gắn/gỡ thì bắt tải lại
             if (request.ids().size() != rows.size() || !rows.keySet().containsAll(request.ids()))
@@ -437,7 +437,7 @@ public class LearningResourceServiceImpl implements LearningResourceService {
 
     private EduResourceAttachment requireAttachment(EduClassDoc doc, Long id) {
         return attachments
-                .findByIdAndClassDocId(id, doc.getId())
+                .findByIdAndDayPlanId(id, doc.getId())
                 .orElseThrow(() -> GlobalException.of(ApiCode.LEARNING_RESOURCE_NOT_FOUND));
     }
 

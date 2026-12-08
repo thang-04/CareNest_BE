@@ -8,10 +8,13 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
-import jakarta.persistence.Table;
+import jakarta.persistence.Inheritance;
+import jakarta.persistence.InheritanceType;
+import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Version;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.Map;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -21,14 +24,15 @@ import org.hibernate.annotations.UpdateTimestamp;
 import org.hibernate.type.SqlTypes;
 
 /**
- * Tài liệu kế hoạch của lớp (EDU-12): chủ đề nhánh, kế hoạch chủ đề, giáo án tuần (kế hoạch tuần + 5 kế hoạch ngày).
- * Nội dung soạn, người duyệt và lịch sử lưu JSONB (chuỗi JSON ở tầng Java).
+ * Tài liệu kế hoạch của lớp (EDU-12). FEAT-185 phương án A (V237): mỗi loại một bảng riêng, lớp này chỉ gom cột
+ * duyệt dùng chung; truy vấn qua lớp cha là UNION các bảng con nên không khóa dòng trực tiếp (xem
+ * EduClassDocRepositoryImpl).
  */
 @Getter
 @Entity
-@Table(name = "edu_class_docs")
+@Inheritance(strategy = InheritanceType.TABLE_PER_CLASS)
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
-public class EduClassDoc {
+public abstract class EduClassDoc {
     public static final String BRANCH = "branch";
     public static final String THEME = "theme";
     public static final String WEEK = "week";
@@ -42,36 +46,33 @@ public class EduClassDoc {
         return BRANCH.equals(kind) || SEMESTER.equals(kind) ? BRANCH : THEME;
     }
 
+    public static final Map<String, Class<? extends EduClassDoc>> TYPES = Map.of(
+            BRANCH, EduBranchCalendar.class,
+            SEMESTER, EduSemesterPackage.class,
+            THEME, EduThemePlan.class,
+            DOSSIER, EduDayDossier.class,
+            WEEK, EduWeekPlan.class,
+            DAY, EduDayPlan.class);
+
     /** Gốc giữ trạng thái duyệt của cả gói/hồ sơ. */
     public static boolean isRoot(String kind) {
         return SEMESTER.equals(kind) || DOSSIER.equals(kind);
     }
 
+    // Một sequence chung cho 6 bảng: id không trùng giữa các loại (API, liên kết dùng id)
     @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    @GeneratedValue(strategy = GenerationType.SEQUENCE, generator = "edu_class_doc_id")
+    @SequenceGenerator(name = "edu_class_doc_id", sequenceName = "edu_class_doc_id_seq", allocationSize = 1)
     private Long id;
 
     @Column(name = "doc_key", nullable = false, length = 80)
     private String docKey;
-
-    @Column(nullable = false, length = 10)
-    private String kind;
 
     @Column(name = "classroom_id", nullable = false)
     private Long classroomId;
 
     @Column(name = "team_plan_id", nullable = false)
     private Long yearPlanId;
-
-    @Column(name = "theme_id")
-    private Long themeId;
-
-    @JdbcTypeCode(SqlTypes.SMALLINT)
-    @Column(name = "semester_no")
-    private Integer semesterNo;
-
-    @Column(name = "week_start")
-    private LocalDate weekStart;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
@@ -144,13 +145,19 @@ public class EduClassDoc {
             Long themeId,
             LocalDate weekStart,
             Long userId) {
-        EduClassDoc doc = new EduClassDoc();
+        EduClassDoc doc =
+                switch (kind) {
+                    case BRANCH -> new EduBranchCalendar();
+                    case SEMESTER -> new EduSemesterPackage();
+                    case THEME -> new EduThemePlan(themeId);
+                    case DOSSIER -> new EduDayDossier(themeId);
+                    case WEEK -> new EduWeekPlan(themeId, weekStart);
+                    case DAY -> new EduDayPlan(themeId, weekStart);
+                    default -> throw new IllegalArgumentException("kind=" + kind);
+                };
         doc.docKey = docKey;
-        doc.kind = kind;
         doc.classroomId = classroomId;
         doc.yearPlanId = yearPlanId;
-        doc.themeId = themeId;
-        doc.weekStart = weekStart;
         doc.status = EduClassDocStatus.DRAFT;
         doc.content = "{}";
         doc.approvals = "[]";
@@ -160,6 +167,20 @@ public class EduClassDoc {
         doc.reviewRound = 0;
         doc.lastAuthorId = userId;
         return doc;
+    }
+
+    public abstract String getKind();
+
+    public Long getThemeId() {
+        return null;
+    }
+
+    public LocalDate getWeekStart() {
+        return null;
+    }
+
+    public Integer getSemesterNo() {
+        return null;
     }
 
     public EduClassDocStatus publicStatus() {
@@ -223,7 +244,7 @@ public class EduClassDoc {
                 null,
                 null,
                 userId);
-        doc.semesterNo = semesterNo;
+        ((EduSemesterPackage) doc).semesterNo = semesterNo;
         return doc;
     }
 

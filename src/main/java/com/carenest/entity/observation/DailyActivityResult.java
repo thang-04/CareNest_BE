@@ -43,8 +43,9 @@ public class DailyActivityResult {
     @Column(name = "activity_key", nullable = false, length = 40)
     private String activityKey;
 
-    @Column(name = "class_doc_id", nullable = false)
-    private Long classDocId;
+    // V237: kết quả ghi theo kế hoạch tuần đã ban hành
+    @Column(name = "week_plan_id", nullable = false)
+    private Long weekPlanId;
 
     @Enumerated(EnumType.STRING)
     @Column(length = 20)
@@ -94,8 +95,8 @@ public class DailyActivityResult {
     }
 
     public void record(
-            Long classDocId, Participation participation, List<Long> met, List<Long> effort, List<Long> notMet) {
-        this.classDocId = classDocId;
+            Long weekPlanId, Participation participation, List<Long> met, List<Long> effort, List<Long> notMet) {
+        this.weekPlanId = weekPlanId;
         this.participation = participation;
         this.goalsMet = List.copyOf(met);
         this.goalsEffort = List.copyOf(effort);

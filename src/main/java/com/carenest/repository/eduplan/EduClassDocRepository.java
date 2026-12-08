@@ -1,16 +1,25 @@
 package com.carenest.repository.eduplan;
 
 import com.carenest.entity.eduplan.EduClassDoc;
-import jakarta.persistence.LockModeType;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
-import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
-public interface EduClassDocRepository extends JpaRepository<EduClassDoc, Long> {
+public interface EduClassDocRepository extends JpaRepository<EduClassDoc, Long>, EduClassDocLocking {
+
+    /** Loại tài liệu (kind) → bảng con; loại lạ ánh xạ thành rỗng (không khớp dòng nào). */
+    static List<Class<? extends EduClassDoc>> typesOf(Collection<String> kinds) {
+        List<Class<? extends EduClassDoc>> types = kinds.stream()
+                .map(EduClassDoc.TYPES::get)
+                .filter(java.util.Objects::nonNull)
+                .collect(java.util.stream.Collectors.toList());
+        // Tham số IN không được rỗng; lớp trừu tượng không có dòng nào nên không khớp
+        if (types.isEmpty()) types.add(com.carenest.entity.eduplan.EduThemeScopedClassDoc.class);
+        return types;
+    }
 
     List<EduClassDoc> findAllByClassroomIdInOrderByIdAsc(Collection<Long> classroomIds);
 
@@ -20,11 +29,20 @@ public interface EduClassDocRepository extends JpaRepository<EduClassDoc, Long> 
     List<EduClassDoc> findAllByClassroomIdInAndYearPlanIdIn(
             Collection<Long> classroomIds, Collection<Long> yearPlanIds);
 
-    List<EduClassDoc> findAllByClassroomIdInAndYearPlanIdInAndKindIn(
-            Collection<Long> classroomIds, Collection<Long> yearPlanIds, Collection<String> kinds);
+    @Query("select d from EduClassDoc d where d.classroomId in :classIds and d.yearPlanId in :planIds"
+            + " and type(d) in :types")
+    List<EduClassDoc> findAllByClassroomIdInAndYearPlanIdInAndTypeIn(
+            @Param("classIds") Collection<Long> classroomIds,
+            @Param("planIds") Collection<Long> yearPlanIds,
+            @Param("types") Collection<Class<? extends EduClassDoc>> types);
+
+    default List<EduClassDoc> findAllByClassroomIdInAndYearPlanIdInAndKindIn(
+            Collection<Long> classroomIds, Collection<Long> yearPlanIds, Collection<String> kinds) {
+        return findAllByClassroomIdInAndYearPlanIdInAndTypeIn(classroomIds, yearPlanIds, typesOf(kinds));
+    }
 
     // Danh sách gọn (edu-list-paging, Tiền 25/11/2026): lọc + phân trang ngay ở truy vấn; cờ all* = không lọc trường đó
-    String SUMMARY_WHERE = "d.classroomId in :classIds and (:allKinds = true or d.kind in :kinds)"
+    String SUMMARY_WHERE = "d.classroomId in :classIds and (:allKinds = true or type(d) in :types)"
             + " and (:allStatuses = true or d.status in :statuses)"
             + " and (:semesterNo is null or d.semesterNo = :semesterNo) and (:themeId is null or d.themeId = :themeId)";
 
@@ -33,15 +51,15 @@ public interface EduClassDocRepository extends JpaRepository<EduClassDoc, Long> 
             // Người không soạn lớp chỉ thấy hồ sơ đã ban hành hoặc đã từng ban hành (không thấy khung chưa ban hành)
             + " and (:allDocs = true or d.classroomId in :authorClassIds"
             + " or d.status = com.carenest.utils.enums.EduClassDocStatus.APPROVED"
-            + " or exists (select r.id from EduClassDocRelease r where r.classDocId = d.id))";
+            + " or exists (select r.id from EduClassDocRelease r where r.semesterPackageId = d.id or r.dayDossierId = d.id))";
 
     @Query(
             value = "select d from EduClassDoc d where " + SUMMARY_PAGE_WHERE,
             countQuery = "select count(d) from EduClassDoc d where " + SUMMARY_PAGE_WHERE)
-    org.springframework.data.domain.Page<EduClassDoc> findSummaryPage(
+    org.springframework.data.domain.Page<EduClassDoc> findSummaryPageByTypes(
             @Param("classIds") Collection<Long> classIds,
             @Param("allKinds") boolean allKinds,
-            @Param("kinds") Collection<String> kinds,
+            @Param("types") Collection<Class<? extends EduClassDoc>> types,
             @Param("allStatuses") boolean allStatuses,
             @Param("statuses") Collection<com.carenest.utils.enums.EduClassDocStatus> statuses,
             @Param("semesterNo") Integer semesterNo,
@@ -52,15 +70,55 @@ public interface EduClassDocRepository extends JpaRepository<EduClassDoc, Long> 
             @Param("authorClassIds") Collection<Long> authorClassIds,
             org.springframework.data.domain.Pageable pageable);
 
+    default org.springframework.data.domain.Page<EduClassDoc> findSummaryPage(
+            Collection<Long> classIds,
+            boolean allKinds,
+            Collection<String> kinds,
+            boolean allStatuses,
+            Collection<com.carenest.utils.enums.EduClassDocStatus> statuses,
+            Integer semesterNo,
+            Long themeId,
+            boolean allPlans,
+            Collection<Long> excludedPlanIds,
+            boolean allDocs,
+            Collection<Long> authorClassIds,
+            org.springframework.data.domain.Pageable pageable) {
+        return findSummaryPageByTypes(
+                classIds,
+                allKinds,
+                typesOf(kinds),
+                allStatuses,
+                statuses,
+                semesterNo,
+                themeId,
+                allPlans,
+                excludedPlanIds,
+                allDocs,
+                authorClassIds,
+                pageable);
+    }
+
     @Query("select d from EduClassDoc d where " + SUMMARY_WHERE + " order by d.id asc")
-    List<EduClassDoc> findSummaryCandidates(
+    List<EduClassDoc> findSummaryCandidatesByTypes(
             @Param("classIds") Collection<Long> classIds,
             @Param("allKinds") boolean allKinds,
-            @Param("kinds") Collection<String> kinds,
+            @Param("types") Collection<Class<? extends EduClassDoc>> types,
             @Param("allStatuses") boolean allStatuses,
             @Param("statuses") Collection<com.carenest.utils.enums.EduClassDocStatus> statuses,
             @Param("semesterNo") Integer semesterNo,
             @Param("themeId") Long themeId);
+
+    default List<EduClassDoc> findSummaryCandidates(
+            Collection<Long> classIds,
+            boolean allKinds,
+            Collection<String> kinds,
+            boolean allStatuses,
+            Collection<com.carenest.utils.enums.EduClassDocStatus> statuses,
+            Integer semesterNo,
+            Long themeId) {
+        return findSummaryCandidatesByTypes(
+                classIds, allKinds, typesOf(kinds), allStatuses, statuses, semesterNo, themeId);
+    }
 
     @Query(
             "select distinct d.yearPlanId from EduClassDoc d where d.classroomId in :classIds and d.yearPlanId is not null")
@@ -68,43 +126,19 @@ public interface EduClassDocRepository extends JpaRepository<EduClassDoc, Long> 
 
     Optional<EduClassDoc> findByDocKey(String docKey);
 
-    List<EduClassDoc> findAllByKindInAndStatusIn(
-            Collection<String> kinds, Collection<com.carenest.utils.enums.EduClassDocStatus> statuses);
-
-    // Gửi / duyệt kế hoạch giáo dục ngày đổi trạng thái nhiều tài liệu một lúc: khóa dòng để hai người duyệt không
-    // chồng nhau
-    @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("select d from EduClassDoc d where d.docKey = :docKey")
-    Optional<EduClassDoc> findForUpdateByDocKey(@Param("docKey") String docKey);
-
-    @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("select d from EduClassDoc d where d.id = :id")
-    Optional<EduClassDoc> findForUpdateById(@Param("id") Long id);
-
-    @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("select d from EduClassDoc d where d.id in :ids order by d.id asc")
-    List<EduClassDoc> findAllByIdInForUpdateOrderByIdAsc(@Param("ids") Collection<Long> ids);
-
-    @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("select d from EduClassDoc d where d.status in :statuses order by d.id asc")
-    List<EduClassDoc> findAllByStatusInForUpdateOrderByIdAsc(
+    @Query("select d from EduClassDoc d where type(d) in :types and d.status in :statuses")
+    List<EduClassDoc> findAllByTypeInAndStatusIn(
+            @Param("types") Collection<Class<? extends EduClassDoc>> types,
             @Param("statuses") Collection<com.carenest.utils.enums.EduClassDocStatus> statuses);
 
-    @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("select d from EduClassDoc d where d.yearPlanId = :yearPlanId order by d.id asc")
-    List<EduClassDoc> findAllByYearPlanIdForUpdateOrderByIdAsc(@Param("yearPlanId") Long yearPlanId);
-
-    @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query(
-            "select d from EduClassDoc d where d.classroomId = :classroomId and d.yearPlanId = :yearPlanId and (d.themeId = :themeId or (:themeId is null and d.themeId is null)) order by d.id asc")
-    List<EduClassDoc> findAllByDossierForUpdateOrderByIdAsc(
-            @Param("classroomId") Long classroomId,
-            @Param("yearPlanId") Long yearPlanId,
-            @Param("themeId") Long themeId);
+    default List<EduClassDoc> findAllByKindInAndStatusIn(
+            Collection<String> kinds, Collection<com.carenest.utils.enums.EduClassDocStatus> statuses) {
+        return findAllByTypeInAndStatusIn(typesOf(kinds), statuses);
+    }
 
     // EDU-100: giáo án đã ghi kết quả hoạt động (đánh giá sau dạy) thì không xóa theo nhánh
     @Query(
-            value = "select exists(select 1 from daily_activity_results r where r.class_doc_id in (:ids))",
+            value = "select exists(select 1 from daily_activity_results r where r.week_plan_id in (:ids))",
             nativeQuery = true)
     boolean hasActivityResults(@Param("ids") Collection<Long> ids);
 }

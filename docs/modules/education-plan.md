@@ -223,6 +223,7 @@ Feature013 delivery08/11/2026 (EDU-60): đã có scope annual theo policy/status
 
 ## Mốc duyệt theo thời gian dạy (spec 003 — 10/11/2026, EDU-74)
 
+- **V237 (FEAT-185, 09/12/2026):** `edu_class_docs` tách thành 6 bảng (`edu_branch_calendars`, `edu_semester_packages`, `edu_theme_plans`, `edu_day_dossiers`, `edu_week_plans`, `edu_day_plans`); `kind` còn ở API/Java, không còn là cột. Java giữ lớp cha `EduClassDoc` (TABLE_PER_CLASS); truy vấn qua lớp cha là UNION nên không `@Lock` được — khóa dòng dùng `EduClassDocLocking` (đọc rồi `refresh(PESSIMISTIC_WRITE)` từng dòng theo id). SQL tay trong test dùng `support/ClassDocTables`.
 - Gốc gửi/duyệt mới trong `edu_class_docs` (V103): `semester` (kế hoạch giáo dục chủ đề, `sp_<lớp>_<kế hoạch tổ>_<1|2>`, chuỗi duyệt policy `branch`) và `dossier` (kế hoạch giáo dục ngày, `ds_<lớp>_<chủ đề>`, policy `theme`); `EduClassDoc.policyType/isRoot`. Thành viên (`theme`, `week`, `day`) mang cùng trạng thái gốc. Lịch nhánh (`branch`) không mang trạng thái duyệt; bản ban hành kế hoạch giáo dục chủ đề chụp tên nhánh các tuần của kỳ.
 - Giáo án ngày tách khỏi giáo án tuần: kind `day` (`dd_` + hậu tố của `wp_`) giữ `days`, `dayGoals`; `week` từ chối `days`/`dayGoals`. ~~`PUT /class-docs/{day,week}/{key}/adjustments` (EDU-27)~~ — bỏ ở spec 005.
 - ~~Cách gửi của chủ đề `theme.content.submitMode`~~ — bỏ ở spec 004 (EDU-75), BE bỏ qua nếu nhận được.

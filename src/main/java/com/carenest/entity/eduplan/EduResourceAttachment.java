@@ -17,7 +17,7 @@ public class EduResourceAttachment {
     private Long id;
 
     @Column(nullable = false)
-    private Long classDocId;
+    private Long dayPlanId;
 
     @Column(nullable = false, length = 180)
     private String activityKey;
@@ -41,7 +41,7 @@ public class EduResourceAttachment {
     public static EduResourceAttachment of(
             Long docId, String key, String label, Long itemId, int sortOrder, Long userId, Instant now) {
         EduResourceAttachment a = new EduResourceAttachment();
-        a.classDocId = docId;
+        a.dayPlanId = docId;
         a.activityKey = key;
         a.activityLabel = label;
         a.itemId = itemId;

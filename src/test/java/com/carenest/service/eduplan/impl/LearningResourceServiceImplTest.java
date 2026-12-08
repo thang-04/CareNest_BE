@@ -127,8 +127,7 @@ class LearningResourceServiceImplTest {
         // Gửi lại cùng khóa ⇒ trả dòng gắn cũ, không tạo học liệu mới
         var saved = EduResourceAttachment.of(8L, "2026-09-08#goc", "Hoạt động góc", 5L, 0, 7L, Instant.now());
         when(items.findByOwnerIdAndUploadRequestId(7L, key)).thenReturn(Optional.of(item));
-        when(attachments.findAllByClassDocIdAndActivityKey(8L, "2026-09-08#goc"))
-                .thenReturn(List.of(saved));
+        when(attachments.findAllByDayPlanIdAndActivityKey(8L, "2026-09-08#goc")).thenReturn(List.of(saved));
         assertThat(service.confirmUpload(teacher, KEY, request, key).itemId()).isEqualTo(5L);
         verify(library, times(1)).createFileItem(any(), any(), any(), any(), any(), any());
     }
@@ -152,7 +151,7 @@ class LearningResourceServiceImplTest {
     @Test
     void attachSameItemTwiceInSectionRejected() {
         when(library.requireOwned(teacher, 5L)).thenReturn(link(5L, 7L));
-        when(attachments.existsByClassDocIdAndActivityKeyAndItemId(8L, "2026-09-08#hoc", 5L))
+        when(attachments.existsByDayPlanIdAndActivityKeyAndItemId(8L, "2026-09-08#hoc", 5L))
                 .thenReturn(true);
         assertThatThrownBy(() -> service.attach(
                         teacher, KEY, new ResourceAttachRequest(List.of(5L), "2026-09-08#hoc", "Hoạt động học", null)))
@@ -164,7 +163,7 @@ class LearningResourceServiceImplTest {
     @Test
     void sectionHoldsAtMostTwentyResources() {
         when(library.requireOwned(teacher, 5L)).thenReturn(link(5L, 7L));
-        when(attachments.countByClassDocIdAndActivityKey(8L, "2026-09-08#hoc")).thenReturn(20L);
+        when(attachments.countByDayPlanIdAndActivityKey(8L, "2026-09-08#hoc")).thenReturn(20L);
         assertThatThrownBy(() -> service.attach(
                         teacher, KEY, new ResourceAttachRequest(List.of(5L), "2026-09-08#hoc", "Hoạt động học", null)))
                 .isInstanceOf(GlobalException.class)
@@ -177,7 +176,7 @@ class LearningResourceServiceImplTest {
         EduResourceAttachment a =
                 EduResourceAttachment.of(8L, "2026-09-08#hoc", "Hoạt động học", 5L, 0, 7L, Instant.now());
         ReflectionTestUtils.setField(a, "id", 30L);
-        when(attachments.findByIdAndClassDocId(30L, 8L)).thenReturn(Optional.of(a));
+        when(attachments.findByIdAndDayPlanId(30L, 8L)).thenReturn(Optional.of(a));
         service.detach(teacher, KEY, 30L);
         // EDU-85: học liệu trong kho và dòng gắn ở ngày khác còn nguyên
         verify(attachments).delete(a);
@@ -192,7 +191,7 @@ class LearningResourceServiceImplTest {
         EduResourceAttachment a =
                 EduResourceAttachment.of(8L, "2026-09-08#hoc", "Hoạt động học", 5L, 0, 99L, Instant.now());
         ReflectionTestUtils.setField(a, "id", 30L);
-        when(attachments.findByIdAndClassDocId(30L, 8L)).thenReturn(Optional.of(a));
+        when(attachments.findByIdAndDayPlanId(30L, 8L)).thenReturn(Optional.of(a));
         when(items.findById(5L)).thenReturn(Optional.of(item));
         when(assignments.findHomeroomTeacherIds(any(), any())).thenReturn(Map.of());
         assertThat(service.contentUrl(teacher, KEY, 30L).url())
@@ -235,8 +234,7 @@ class LearningResourceServiceImplTest {
     @Test
     void reorderSetsPositionsInGivenOrder() {
         EduResourceAttachment a = row(30L, 5L, 0), b = row(31L, 6L, 1), c = row(32L, 7L, 2);
-        when(attachments.findAllByClassDocIdAndActivityKey(8L, "2026-09-08#hoc"))
-                .thenReturn(List.of(a, b, c));
+        when(attachments.findAllByDayPlanIdAndActivityKey(8L, "2026-09-08#hoc")).thenReturn(List.of(a, b, c));
         service.reorder(teacher, KEY, new ResourceOrderRequest("2026-09-08#hoc", List.of(32L, 30L, 31L)));
         assertThat(List.of(c.getSortOrder(), a.getSortOrder(), b.getSortOrder()))
                 .containsExactly(0, 1, 2);
@@ -246,7 +244,7 @@ class LearningResourceServiceImplTest {
     @Test
     void reorderRejectsStaleList() {
         // EDU-82: người khác vừa gắn thêm ⇒ danh sách gửi lên thiếu một dòng
-        when(attachments.findAllByClassDocIdAndActivityKey(8L, "2026-09-08#hoc"))
+        when(attachments.findAllByDayPlanIdAndActivityKey(8L, "2026-09-08#hoc"))
                 .thenReturn(List.of(row(30L, 5L, 0), row(31L, 6L, 1)));
         assertThatThrownBy(
                         () -> service.reorder(teacher, KEY, new ResourceOrderRequest("2026-09-08#hoc", List.of(30L))))

@@ -24,8 +24,12 @@ public class EduClassDocRelease {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(name = "class_doc_id", nullable = false, updatable = false)
-    private Long classDocId;
+    // V237: bản phát hành của gói học kỳ hoặc hồ sơ giáo án ngày (đúng một cột có giá trị)
+    @Column(name = "semester_package_id", updatable = false)
+    private Long semesterPackageId;
+
+    @Column(name = "day_dossier_id", updatable = false)
+    private Long dayDossierId;
 
     @Column(name = "dossier_version", nullable = false, updatable = false)
     private Long dossierVersion;
@@ -41,13 +45,19 @@ public class EduClassDocRelease {
     private Instant releasedAt;
 
     public static EduClassDocRelease create(
-            Long classDocId, Long dossierVersion, String printSnapshot, Long approvedBy, Instant releasedAt) {
+            EduClassDoc root, Long dossierVersion, String printSnapshot, Long approvedBy, Instant releasedAt) {
         EduClassDocRelease release = new EduClassDocRelease();
-        release.classDocId = classDocId;
+        if (root instanceof EduSemesterPackage) release.semesterPackageId = root.getId();
+        else if (root instanceof EduDayDossier) release.dayDossierId = root.getId();
+        else throw new IllegalArgumentException("kind=" + root.getKind());
         release.dossierVersion = dossierVersion;
         release.printSnapshot = printSnapshot;
         release.approvedBy = approvedBy;
         release.releasedAt = releasedAt;
         return release;
+    }
+
+    public Long getClassDocId() {
+        return semesterPackageId != null ? semesterPackageId : dayDossierId;
     }
 }

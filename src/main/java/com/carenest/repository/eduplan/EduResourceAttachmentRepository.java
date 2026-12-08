@@ -9,19 +9,19 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface EduResourceAttachmentRepository extends JpaRepository<EduResourceAttachment, Long> {
-    List<EduResourceAttachment> findAllByClassDocIdOrderBySortOrderAscIdAsc(Long classDocId);
+    List<EduResourceAttachment> findAllByDayPlanIdOrderBySortOrderAscIdAsc(Long dayPlanId);
 
-    Optional<EduResourceAttachment> findByIdAndClassDocId(Long id, Long classDocId);
+    Optional<EduResourceAttachment> findByIdAndDayPlanId(Long id, Long dayPlanId);
 
-    boolean existsByClassDocIdAndActivityKeyAndItemId(Long classDocId, String activityKey, Long itemId);
+    boolean existsByDayPlanIdAndActivityKeyAndItemId(Long dayPlanId, String activityKey, Long itemId);
 
-    long countByClassDocIdAndActivityKey(Long classDocId, String activityKey);
+    long countByDayPlanIdAndActivityKey(Long dayPlanId, String activityKey);
 
     List<EduResourceAttachment> findAllByItemIdOrderByIdAsc(Long itemId);
 
     void deleteAllByItemId(Long itemId);
 
-    List<EduResourceAttachment> findAllByClassDocIdAndActivityKey(Long classDocId, String activityKey);
+    List<EduResourceAttachment> findAllByDayPlanIdAndActivityKey(Long dayPlanId, String activityKey);
 
     @Query("select a.itemId, count(a) from EduResourceAttachment a where a.itemId in :itemIds group by a.itemId")
     List<Object[]> countByItemIds(@Param("itemIds") Collection<Long> itemIds);
