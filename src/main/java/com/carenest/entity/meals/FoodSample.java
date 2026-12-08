@@ -3,27 +3,35 @@ package com.carenest.entity.meals;
 import com.carenest.utils.enums.FoodSampleDisposalStatus;
 import com.carenest.utils.enums.FoodSampleStatus;
 import com.carenest.utils.enums.MealSession;
+import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
-import jakarta.persistence.Convert;
+import jakarta.persistence.ElementCollection;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
+import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.OrderBy;
 import jakarta.persistence.Table;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import org.hibernate.annotations.CreationTimestamp;
-import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.annotations.Fetch;
+import org.hibernate.annotations.FetchMode;
 import org.hibernate.annotations.UpdateTimestamp;
-import org.hibernate.type.SqlTypes;
 
 /**
  * Bản lưu mẫu thức ăn của một điểm trường–ngày–bữa (NUT-21). Bếp ghi và sửa khi chưa duyệt; hủy mẫu là bước sau của
@@ -86,16 +94,12 @@ public class FoodSample {
     @Column(nullable = false, length = 500)
     private String note = "";
 
-    // Món đã lưu mẫu (cột bigint[]) thay cho bảng nối riêng; service kiểm món tồn tại trước khi ghi
-    @JdbcTypeCode(SqlTypes.ARRAY)
-    @Column(name = "dish_ids", nullable = false, columnDefinition = "bigint[]")
-    private List<Long> dishIds = List.of();
-
-    // Khối lượng, dụng cụ chứa, nhiệt độ từng món (Mẫu 5); bản ghi cũ là mảng rỗng
-    @Convert(converter = JsonListConverter.SampleDishDetails.class)
-    @JdbcTypeCode(SqlTypes.JSON)
-    @Column(name = "dish_details", nullable = false, columnDefinition = "jsonb")
-    private List<FoodSampleDishDetail> dishDetails = List.of();
+    // Món đã lưu mẫu kèm khối lượng, dụng cụ chứa, nhiệt độ (Mẫu 5); service kiểm món tồn tại trước khi ghi
+    @ElementCollection(fetch = FetchType.EAGER)
+    @Fetch(FetchMode.SUBSELECT)
+    @CollectionTable(name = "food_sample_dishes", joinColumns = @JoinColumn(name = "sample_id"))
+    @OrderBy("dishId")
+    private List<FoodSampleDishDetail> dishes = new ArrayList<>();
 
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
@@ -127,8 +131,8 @@ public class FoodSample {
     }
 
     /**
-     * {@code dishDetails} null ⇒ giữ ghi chú đã có (client cũ không gửi trường này), chỉ bỏ ghi chú của món không còn
-     * trong mẫu; khác null ⇒ thay toàn bộ.
+     * {@code dishDetails} null ⇒ giữ ghi chú đã có (client cũ không gửi trường này), chỉ bỏ món không còn trong mẫu;
+     * khác null ⇒ thay toàn bộ. Món chưa có ghi chú lưu chuỗi rỗng.
      */
     public void change(
             LocalDate sampleDate,
@@ -141,11 +145,22 @@ public class FoodSample {
         this.session = session;
         this.sampledAt = sampledAt;
         this.note = note;
-        this.dishIds = dishIds.stream().distinct().sorted().toList();
-        List<FoodSampleDishDetail> next = dishDetails == null ? this.dishDetails : dishDetails;
-        this.dishDetails = next.stream()
-                .filter(detail -> this.dishIds.contains(detail.dishId()))
-                .toList();
+        Map<Long, FoodSampleDishDetail> previous = (dishDetails == null ? List.copyOf(dishes) : dishDetails)
+                .stream().collect(Collectors.toMap(FoodSampleDishDetail::dishId, Function.identity(), (a, b) -> a));
+        this.dishes.clear();
+        dishIds.stream()
+                .distinct()
+                .sorted()
+                .map(dishId -> previous.getOrDefault(dishId, FoodSampleDishDetail.empty(dishId)))
+                .forEach(this.dishes::add);
+    }
+
+    public List<Long> getDishIds() {
+        return dishes.stream().map(FoodSampleDishDetail::dishId).toList();
+    }
+
+    public List<FoodSampleDishDetail> getDishDetails() {
+        return List.copyOf(dishes);
     }
 
     public Instant disposableFrom() {

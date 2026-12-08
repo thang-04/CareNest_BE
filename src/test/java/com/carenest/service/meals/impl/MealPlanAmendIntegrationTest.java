@@ -129,15 +129,13 @@ class MealPlanAmendIntegrationTest {
     void amendFutureDayKeepsPublishedAndRecordsHistory() {
         publishWeek();
 
-        MealPlanResponse amended =
-                mealPlanService.amendMealPlanDay(principal, MONDAY, WEDNESDAY, lunch("Đổi món", com));
+        MealPlanResponse amended = mealPlanService.amendMealPlanDay(principal, MONDAY, WEDNESDAY, lunch(com));
 
         assertThat(amended.status()).isEqualTo("PUBLISHED");
         assertThat(amended.revisionCount()).isEqualTo(1);
         assertThat(day(amended, WEDNESDAY).items())
                 .extracting(MealPlanResponse.Item::dishId)
                 .containsExactly(com);
-        assertThat(day(amended, WEDNESDAY).note()).isEqualTo("Đổi món");
         List<MealPlanRevisionResponse> revisions = mealPlanService.getMealPlanRevisions(vp, MONDAY);
         assertThat(revisions).singleElement().satisfies(r -> {
             assertThat(r.menuDate()).isEqualTo(WEDNESDAY);
@@ -150,7 +148,6 @@ class MealPlanAmendIntegrationTest {
             assertThat(r.after().items())
                     .extracting(MealPlanRevisionResponse.RevisionItem::dishName)
                     .containsExactly("Cơm");
-            assertThat(r.after().note()).isEqualTo("Đổi món");
         });
         assertThat(jdbc.queryForObject(
                         "SELECT count(*) FROM notifications WHERE type = 'MENU_CHANGED' AND user_id = ?",
@@ -170,7 +167,6 @@ class MealPlanAmendIntegrationTest {
                 MONDAY,
                 WEDNESDAY,
                 new MealPlanAmendRequest(
-                        "",
                         List.of(
                                 item(MealSession.LUNCH, com),
                                 item(MealSession.LUNCH, thit),
@@ -193,19 +189,19 @@ class MealPlanAmendIntegrationTest {
         assertThat(view.days())
                 .extracting(MealPlanResponse.Day::canAmend)
                 .containsExactly(false, true, true, false, false);
-        mealPlanService.amendMealPlanDay(principal, MONDAY, TUESDAY, lunch("", com));
+        mealPlanService.amendMealPlanDay(principal, MONDAY, TUESDAY, lunch(com));
 
         clock.set(TUESDAY, "08:45");
         assertThat(day(mealPlanService.getMealPlan(principal, MONDAY), TUESDAY).canAmend())
                 .isFalse();
         expectCode(
-                () -> mealPlanService.amendMealPlanDay(principal, MONDAY, TUESDAY, lunch("", thit)),
+                () -> mealPlanService.amendMealPlanDay(principal, MONDAY, TUESDAY, lunch(thit)),
                 ApiCode.MEAL_PLAN_DAY_LOCKED);
         expectCode(
-                () -> mealPlanService.amendMealPlanDay(principal, MONDAY, MONDAY, lunch("", thit)),
+                () -> mealPlanService.amendMealPlanDay(principal, MONDAY, MONDAY, lunch(thit)),
                 ApiCode.MEAL_PLAN_DAY_LOCKED);
         expectCode(
-                () -> mealPlanService.amendMealPlanDay(principal, MONDAY, THURSDAY, lunch("", thit)),
+                () -> mealPlanService.amendMealPlanDay(principal, MONDAY, THURSDAY, lunch(thit)),
                 ApiCode.MEAL_PLAN_DAY_LOCKED);
     }
 
@@ -214,18 +210,18 @@ class MealPlanAmendIntegrationTest {
     void rejectsInvalidAmend() {
         mealPlanService.saveMealPlan(principal, MONDAY, weekPlan());
         expectCode(
-                () -> mealPlanService.amendMealPlanDay(principal, MONDAY, WEDNESDAY, lunch("", com)),
+                () -> mealPlanService.amendMealPlanDay(principal, MONDAY, WEDNESDAY, lunch(com)),
                 ApiCode.MEAL_PLAN_NOT_PUBLISHED);
         BalancedWeek.balance(dayBalanceService, principal, MONDAY);
         mealPlanService.publishMealPlan(principal, MONDAY);
 
-        expectCode(() -> mealPlanService.amendMealPlanDay(vp, MONDAY, WEDNESDAY, lunch("", com)), ApiCode.FORBIDDEN);
+        expectCode(() -> mealPlanService.amendMealPlanDay(vp, MONDAY, WEDNESDAY, lunch(com)), ApiCode.FORBIDDEN);
         expectCode(
                 () -> mealPlanService.amendMealPlanDay(
                         principal,
                         MONDAY,
                         WEDNESDAY,
-                        new MealPlanAmendRequest("", List.of(item(MealSession.LUNCH, com)), " hết hàng ")),
+                        new MealPlanAmendRequest(List.of(item(MealSession.LUNCH, com)), " hết hàng ")),
                 ApiCode.MEAL_PLAN_REASON_REQUIRED);
         // Lý do quá 500 ký tự cũng trả 6093 (không phải lỗi chung 9001)
         expectCode(
@@ -233,7 +229,7 @@ class MealPlanAmendIntegrationTest {
                         principal,
                         MONDAY,
                         WEDNESDAY,
-                        new MealPlanAmendRequest("", List.of(item(MealSession.LUNCH, com)), "x".repeat(501))),
+                        new MealPlanAmendRequest(List.of(item(MealSession.LUNCH, com)), "x".repeat(501))),
                 ApiCode.MEAL_PLAN_REASON_REQUIRED);
         expectCode(
                 () -> mealPlanService.amendMealPlanDay(
@@ -241,7 +237,6 @@ class MealPlanAmendIntegrationTest {
                         MONDAY,
                         WEDNESDAY,
                         new MealPlanAmendRequest(
-                                "",
                                 List.of(
                                         item(MealSession.LUNCH, com),
                                         item(MealSession.LUNCH, thit),
@@ -250,10 +245,10 @@ class MealPlanAmendIntegrationTest {
                 ApiCode.MEAL_PLAN_AMEND_NO_CHANGE);
         jdbc.update("UPDATE dishes SET status = 'INACTIVE' WHERE id = ?", banh);
         expectCode(
-                () -> mealPlanService.amendMealPlanDay(principal, MONDAY, WEDNESDAY, lunch("", banh)),
+                () -> mealPlanService.amendMealPlanDay(principal, MONDAY, WEDNESDAY, lunch(banh)),
                 ApiCode.MEAL_PLAN_DISH_INACTIVE);
         expectCode(
-                () -> mealPlanService.amendMealPlanDay(principal, MONDAY, MONDAY.plusDays(5), lunch("", com)),
+                () -> mealPlanService.amendMealPlanDay(principal, MONDAY, MONDAY.plusDays(5), lunch(com)),
                 ApiCode.MEAL_PLAN_DATE_INVALID);
         assertThat(mealPlanService.getMealPlanRevisions(principal, MONDAY)).isEmpty();
     }
@@ -266,7 +261,7 @@ class MealPlanAmendIntegrationTest {
         // Trưa cơm 60 g gạo × 10 suất
         assertThat(riceDemand(TUESDAY)).isEqualByComparingTo("600");
 
-        mealPlanService.amendMealPlanDay(principal, MONDAY, TUESDAY, lunch("", thit));
+        mealPlanService.amendMealPlanDay(principal, MONDAY, TUESDAY, lunch(thit));
 
         assertThat(riceDemand(TUESDAY)).isEqualByComparingTo("0");
     }
@@ -284,20 +279,19 @@ class MealPlanAmendIntegrationTest {
             days.add(new MealPlanRequest.DayInput(
                     MONDAY.plusDays(i),
                     false,
-                    "",
                     List.of(
                             item(MealSession.LUNCH, com),
                             item(MealSession.LUNCH, thit),
                             item(MealSession.AFTERNOON, sua))));
         }
         for (int i = 3; i < 5; i++) {
-            days.add(new MealPlanRequest.DayInput(MONDAY.plusDays(i), true, "Nghỉ", List.of()));
+            days.add(new MealPlanRequest.DayInput(MONDAY.plusDays(i), true, List.of()));
         }
         return new MealPlanRequest(days);
     }
 
-    private static MealPlanAmendRequest lunch(String note, long dishId) {
-        return new MealPlanAmendRequest(note, List.of(item(MealSession.LUNCH, dishId)), REASON);
+    private static MealPlanAmendRequest lunch(long dishId) {
+        return new MealPlanAmendRequest(List.of(item(MealSession.LUNCH, dishId)), REASON);
     }
 
     private static MealPlanRequest.ItemInput item(MealSession session, long dishId) {
@@ -343,10 +337,6 @@ class MealPlanAmendIntegrationTest {
                         + name
                         + "', 'OTHER', 'g', 'kg', 1000, 20000, " + kcal + ", " + p + ", " + l + ", " + g + ", 'TEST', '"
                         + storage + "', '" + origin + "') RETURNING id");
-        jdbc.update(
-                "INSERT INTO food_prices (food_id, price, effective_from, reason)"
-                        + " SELECT id, unit_price, DATE '2000-01-01', 'Giá ban đầu' FROM foods WHERE id = ?",
-                foodId);
         return foodId;
     }
 

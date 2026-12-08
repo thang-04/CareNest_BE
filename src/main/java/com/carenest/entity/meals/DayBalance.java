@@ -2,7 +2,6 @@ package com.carenest.entity.meals;
 
 import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
-import jakarta.persistence.Convert;
 import jakarta.persistence.ElementCollection;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
@@ -20,8 +19,6 @@ import java.util.List;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
-import org.hibernate.annotations.JdbcTypeCode;
-import org.hibernate.type.SqlTypes;
 
 /** Bản cân đối khẩu phần một ngày cho cả trường; {@code round} 1 theo số trẻ dự kiến, 2 theo suất đã chốt. */
 @Getter
@@ -54,10 +51,9 @@ public class DayBalance {
     @Column(name = "saved_at", nullable = false)
     private Instant savedAt;
 
-    @Convert(converter = JsonListConverter.BalanceCounts.class)
-    @JdbcTypeCode(SqlTypes.JSON)
-    @Column(nullable = false, columnDefinition = "jsonb")
-    private List<DayBalanceCount> counts = List.of();
+    @ElementCollection
+    @CollectionTable(name = "day_balance_counts", joinColumns = @JoinColumn(name = "day_balance_id"))
+    private List<DayBalanceCount> counts = new ArrayList<>();
 
     @ElementCollection
     @CollectionTable(name = "day_balance_lines", joinColumns = @JoinColumn(name = "day_balance_id"))
@@ -77,7 +73,8 @@ public class DayBalance {
             BigDecimal newRoundingStep,
             Long userId,
             Instant at) {
-        counts = List.copyOf(newCounts);
+        counts.clear();
+        counts.addAll(newCounts);
         lines.clear();
         lines.addAll(newLines);
         roundingStep = newRoundingStep;

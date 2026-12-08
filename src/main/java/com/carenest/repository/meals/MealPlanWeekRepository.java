@@ -6,6 +6,7 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.EntityGraph;
+import org.springframework.data.jpa.repository.EntityGraph.EntityGraphType;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
@@ -13,14 +14,14 @@ import org.springframework.data.repository.query.Param;
 
 public interface MealPlanWeekRepository extends JpaRepository<MealPlanWeek, Long> {
 
-    // Ngày nghỉ/ghi chú nằm trong cột jsonb của tuần; lấy kèm món một lần
-    @EntityGraph(attributePaths = "items")
+    // Lấy kèm món một lần; LOAD để các ngày của tuần (meal_plan_days) vẫn nạp cùng tuần như khai báo EAGER
+    @EntityGraph(attributePaths = "items", type = EntityGraphType.LOAD)
     Optional<MealPlanWeek> findByWeekStart(LocalDate weekStart);
 
     List<MealPlanWeek> findByWeekStartBetweenOrderByWeekStartAsc(LocalDate from, LocalDate to);
 
     // Kỳ dự trù hàng tươi ≤ 31 ngày (≤ 6 tuần): lấy kèm món một lần
-    @EntityGraph(attributePaths = "items")
+    @EntityGraph(attributePaths = "items", type = EntityGraphType.LOAD)
     List<MealPlanWeek> findWithDaysByWeekStartBetweenOrderByWeekStartAsc(LocalDate from, LocalDate to);
 
     // Tuần chưa qua có chứa món: hộp xác nhận ngừng dùng món liệt kê nơi đang dùng

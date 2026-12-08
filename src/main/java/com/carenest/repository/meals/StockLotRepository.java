@@ -22,19 +22,16 @@ public interface StockLotRepository extends JpaRepository<StockLot, Long> {
     Long lockCampus(@Param("campusId") Long campusId);
 
     /**
-     * Số lô đã vào kho của điểm trường (phiếu đã xác nhận, kể cả lô hết tồn) trong các thực phẩm và số lô cho trước; phiếu
-     * đã hủy không tính để nhập lại đúng số lô. {@code lotNos} đã chuyển chữ thường, so khớp không phân biệt hoa thường.
+     * Số lô đã vào kho của điểm trường (phiếu đã xác nhận, kể cả lô hết tồn) trong các số lô cho trước, bất kể thực phẩm;
+     * phiếu đã hủy không tính để nhập lại đúng số lô. {@code lotNos} đã chuyển chữ thường, so khớp không phân biệt hoa thường.
      */
     @Query(
             value = "select l.food_id as foodId, l.lot_no as lotNo from stock_receipt_lines l "
-                    + "join stock_documents r on r.id = l.receipt_id "
+                    + "join stock_receipts r on r.id = l.receipt_id "
                     + "where r.campus_id = :campusId and r.status = 'CONFIRMED' "
-                    + "and l.food_id in (:foodIds) and lower(l.lot_no) in (:lotNos)",
+                    + "and lower(l.lot_no) in (:lotNos)",
             nativeQuery = true)
-    List<LotKey> findConfirmedLotKeys(
-            @Param("campusId") Long campusId,
-            @Param("foodIds") Collection<Long> foodIds,
-            @Param("lotNos") Collection<String> lotNos);
+    List<LotKey> findConfirmedLotKeys(@Param("campusId") Long campusId, @Param("lotNos") Collection<String> lotNos);
 
     interface LotKey {
         Long getFoodId();

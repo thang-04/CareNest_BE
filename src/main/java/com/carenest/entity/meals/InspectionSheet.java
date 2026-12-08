@@ -107,6 +107,18 @@ public class InspectionSheet {
         this.updatedAt = at;
     }
 
+    /** Ghi lý do khi lưu biên bản của ngày đã qua (INS-05); tự lưu lặp cùng người, cùng lý do thì không ghi thêm dòng. */
+    public void recordPastEdit(InspectionEvent event) {
+        InspectionEvent last = history.isEmpty() ? null : history.get(history.size() - 1);
+        boolean repeated = last != null
+                && InspectionEvent.PAST_EDITED.equals(last.action())
+                && java.util.Objects.equals(last.actorId(), event.actorId())
+                && java.util.Objects.equals(last.note(), event.note());
+        if (!repeated) {
+            this.history = append(event);
+        }
+    }
+
     /** Ký: khóa biên bản, chụp {@code snapshotRows} (dòng đầy đủ gồm ô hệ thống lúc ký) và ghi lịch sử. */
     public void sign(
             InspectionSignature signature, InspectionEvent event, List<Map<String, Object>> snapshotRows, Instant at) {

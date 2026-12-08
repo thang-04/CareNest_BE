@@ -122,11 +122,6 @@ class DryStockIntegrationTest {
         for (int i = 0; i < 5; i++) {
             LocalDate day = MONDAY.plusDays(i);
             jdbc.update(
-                    "UPDATE meal_plans SET days = days || jsonb_build_array("
-                            + "jsonb_build_object('date', ?::date, 'off', false, 'note', '')) WHERE id = ?",
-                    day,
-                    week);
-            jdbc.update(
                     "INSERT INTO meal_plan_items (week_id, menu_date, session, menu_block, dish_id)"
                             + " VALUES (?, ?, 'LUNCH', 'KINDERGARTEN', ?)",
                     week,
@@ -186,11 +181,8 @@ class DryStockIntegrationTest {
                 ApiCode.STOCK_FOOD_NOT_OF_SUPPLIER);
 
         // Giá hợp đồng chuyển sang NCC khác sau khi lập nháp: xác nhận phải chặn
-        jdbc.update(
-                "INSERT INTO food_prices (food_id, supplier_id, price, effective_from, reason)"
-                        + " VALUES (?, ?, 21000, DATE '2001-01-01', 'Doi NCC')",
-                rice,
-                other);
+        jdbc.update("UPDATE foods SET supplier_id = ?, unit_price = 21000 WHERE id = ?", other, rice);
+        entityManager.clear();
         expectCode(() -> receiptService.confirmReceipt(principal, draft.id()), ApiCode.STOCK_FOOD_NOT_OF_SUPPLIER);
     }
 
@@ -236,8 +228,15 @@ class DryStockIntegrationTest {
 
     @Test
     @DisplayName(
-            "Số lô: không trùng trong phiếu, không trùng lô đã vào kho cùng thực phẩm; phiếu hủy và thực phẩm khác thì được")
-    void lotNoMustBeUniquePerFoodInCampus() {
+            "Số lô: không trùng trong phiếu, không trùng lô đã vào kho của điểm trường kể cả khác thực phẩm; phiếu hủy thì được")
+    void lotNoMustBeUniqueInCampus() {
+        long sticky = food("NEP", "Gạo nếp", "DRY", "0");
+        // Hai thực phẩm khác nhau cũng không được chung số lô trong một phiếu
+        expectCode(
+                () -> receiptService.createReceipt(
+                        principal,
+                        request(line(rice, "L2", "2027-01-01", "500"), line(sticky, "l2", "2027-02-01", "500"))),
+                ApiCode.STOCK_LOT_NO_DUPLICATED_IN_RECEIPT);
         // Trùng ngay trong phiếu, kể cả khác hoa thường
         expectCode(
                 () -> receiptService.createReceipt(
@@ -249,6 +248,10 @@ class DryStockIntegrationTest {
         // Cùng thực phẩm, cùng số lô đã vào kho: báo lỗi ở bước lưu nháp
         expectCode(
                 () -> receiptService.createReceipt(principal, request(line(rice, "l-dup", "2027-02-01", "300"))),
+                ApiCode.STOCK_LOT_NO_EXISTS);
+        // Thực phẩm khác dùng số lô đã vào kho cũng bị chặn
+        expectCode(
+                () -> receiptService.createReceipt(principal, request(line(sticky, "L-DUP", "2027-02-01", "300"))),
                 ApiCode.STOCK_LOT_NO_EXISTS);
         // Số lô khác thì được
         StockReceiptResponse next = confirmReceipt(line(rice, "L-DUP-2", "2027-02-01", "300"));
@@ -467,10 +470,7 @@ class DryStockIntegrationTest {
                         + name + "', 'GRAIN', 'g', 'kg', 1000, 20000, 350, 7, 1, 77, 'TEST', " + wastePct + ", '"
                         + storage
                         + "', 'PLANT') RETURNING id");
-        jdbc.update(
-                "INSERT INTO food_prices (food_id, supplier_id, price, effective_from, reason)" + " SELECT id, "
-                        + supplier + ", unit_price, DATE '2000-01-01', 'Giá ban đầu' FROM foods WHERE id = ?",
-                foodId);
+        jdbc.update("UPDATE foods SET supplier_id = " + supplier + " WHERE id = ?", foodId);
         return foodId;
     }
 

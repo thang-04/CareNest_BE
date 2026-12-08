@@ -70,11 +70,10 @@ class InspectionConcurrencyIntegrationTest {
                 Set.of(CareNestRole.VICE_PRINCIPAL),
                 Set.of(Permission.FOOD_SAFETY_APPROVE),
                 Set.of());
-        // INS-05: ngày đã qua cần HT duyệt mở; phép thử này nói về tranh chấp lưu lần đầu nên dùng ngày hôm nay của
-        // đồng hồ BE
+        // Ngày hôm nay của đồng hồ BE: ngày đã qua còn cần lý do (INS-05), không liên quan tranh chấp lưu lần đầu
         LocalDate day = LocalDate.now(clock);
-        InspectionSaveRequest request =
-                new InspectionSaveRequest(0, Map.of(), List.of(Map.of("key", "sample:1", "qualityNote", "Mẫu đạt")));
+        InspectionSaveRequest request = new InspectionSaveRequest(
+                0, Map.of(), List.of(Map.of("key", "sample:1", "qualityNote", "Mẫu đạt")), null);
 
         CountDownLatch ready = new CountDownLatch(2);
         CountDownLatch go = new CountDownLatch(1);
