@@ -714,15 +714,14 @@ class EduWorkflowServiceIntegrationTest {
         other.publish(fixture.vp().userId(), "[]", 1L, "{}", "{\"proof\":true}", clock.instant());
         classDocRepository.saveAndFlush(other);
         root.publish(fixture.vp().userId(), "[]", 1L, "{}", "{\"proof\":true}", clock.instant());
-        var dossier = publishDossier(
-                fixture.classId(), fixture.planId(), themes.get(0), fixture.vp().userId());
+        var semester = publishFirstSemester(fixture, future);
         entityManager.flush();
         long otherVersion = other.getVersion();
         var body = mapper.createObjectNode();
         body.put("classId", fixture.classId())
                 .put("yearPlanId", fixture.planId())
                 .put("themeId", themes.get(0));
-        body.put("environment", "Môi trường mới");
+        body.put("envIn", "Môi trường mới");
         // Spec 004 Q3: bản đã ban hành không sửa thẳng
         assertThatThrownBy(() -> classDocs.saveClassDoc(
                         fixture.teacher(), "theme", root.getDocKey(), body, root.getVersion(), null))
@@ -731,10 +730,10 @@ class EduWorkflowServiceIntegrationTest {
                 .isEqualTo(ApiCode.CLASS_DOC_LOCKED);
         classDocs.actOnClassDoc(
                 fixture.teacher(),
-                "dossier",
-                dossier.getDocKey(),
+                "semester",
+                semester.getDocKey(),
                 new com.carenest.dto.eduplan.ClassDocActionRequest("revise", null),
-                dossier.getVersion());
+                semester.getVersion());
         entityManager.flush();
         var result =
                 classDocs.saveClassDoc(fixture.teacher(), "theme", root.getDocKey(), body, root.getVersion(), null);
@@ -769,31 +768,27 @@ class EduWorkflowServiceIntegrationTest {
         root.publish(fixture.vp().userId(), "[]", 1L, "{}", "{}", clock.instant());
         week.publish(fixture.vp().userId(), "[]", 1L, "{}", "{}", clock.instant());
         classDocRepository.saveAndFlush(week);
-        var dossier = publishDossier(
-                fixture.classId(),
-                fixture.planId(),
-                root.getThemeId(),
-                fixture.vp().userId());
+        var semester = publishFirstSemester(fixture, start);
         var body = mapper.createObjectNode();
         body.put("classId", fixture.classId())
                 .put("yearPlanId", fixture.planId())
                 .put("themeId", root.getThemeId())
-                .put("weekStart", start.toString())
-                .put("prep", "Mới");
+                .put("weekStart", start.toString());
+        body.putObject("prep").put("teacher", "Mới");
         assertThatThrownBy(() -> classDocs.saveClassDoc(
-                        fixture.teacher(), "week", week.getDocKey(), body, week.getVersion(), dossier.getVersion()))
+                        fixture.teacher(), "week", week.getDocKey(), body, week.getVersion(), semester.getVersion()))
                 .isInstanceOf(GlobalException.class)
                 .extracting("apiCode")
                 .isEqualTo(ApiCode.CLASS_DOC_LOCKED);
         classDocs.actOnClassDoc(
                 fixture.teacher(),
-                "dossier",
-                dossier.getDocKey(),
+                "semester",
+                semester.getDocKey(),
                 new com.carenest.dto.eduplan.ClassDocActionRequest("revise", null),
-                dossier.getVersion());
+                semester.getVersion());
         entityManager.flush();
         var saved = classDocs.saveClassDoc(
-                fixture.teacher(), "week", week.getDocKey(), body, week.getVersion(), dossier.getVersion());
+                fixture.teacher(), "week", week.getDocKey(), body, week.getVersion(), semester.getVersion());
         assertThat(saved.path("status").asString()).isEqualTo("DRAFT");
         var branch = classDocRepository
                 .findByDocKey("bp_" + fixture.classId() + "_" + fixture.planId())
@@ -802,23 +797,15 @@ class EduWorkflowServiceIntegrationTest {
                 "{\"names\":{\"" + start + "\":\"Nhánh mới\"}}",
                 fixture.teacher().userId());
         entityManager.flush();
-        classDocRepository.saveAndFlush(EduClassDoc.create(
-                "dd_" + fixture.classId() + "_" + start,
-                "day",
-                fixture.classId(),
-                fixture.planId(),
-                root.getThemeId(),
-                start,
-                fixture.teacher().userId()));
         classDocs.actOnClassDoc(
                 fixture.teacher(),
-                "dossier",
-                dossier.getDocKey(),
+                "semester",
+                semester.getDocKey(),
                 new com.carenest.dto.eduplan.ClassDocActionRequest("submit", null),
-                dossier.getVersion());
+                semester.getVersion());
         entityManager.flush();
         assertThatThrownBy(() -> classDocs.saveClassDoc(
-                        fixture.teacher(), "week", week.getDocKey(), body, week.getVersion(), dossier.getVersion()))
+                        fixture.teacher(), "week", week.getDocKey(), body, week.getVersion(), semester.getVersion()))
                 .isInstanceOf(GlobalException.class)
                 .extracting("apiCode")
                 .isEqualTo(ApiCode.CLASS_DOC_LOCKED);
@@ -829,18 +816,14 @@ class EduWorkflowServiceIntegrationTest {
         var fixture = classFixture(true, true);
         var root = classDocRepository.findByDocKey(fixture.themeKey()).orElseThrow();
         root.publish(fixture.vp().userId(), "[]", 1L, "{}", "{\"proof\":true}", clock.instant());
-        publishDossier(
-                fixture.classId(),
-                fixture.planId(),
-                root.getThemeId(),
-                fixture.vp().userId());
+        publishFirstSemester(fixture, LocalDate.now(clock));
         jdbc.update("UPDATE edu_themes SET start_date=? WHERE id=?", LocalDate.now(clock), root.getThemeId());
         entityManager.flush();
         var body = mapper.createObjectNode();
         body.put("classId", fixture.classId())
                 .put("yearPlanId", fixture.planId())
                 .put("themeId", root.getThemeId())
-                .put("environment", "Sai");
+                .put("envIn", "Sai");
         assertThatThrownBy(() -> classDocs.saveClassDoc(
                         fixture.teacher(), "theme", root.getDocKey(), body, root.getVersion(), null))
                 .isInstanceOf(GlobalException.class)
@@ -909,21 +892,27 @@ class EduWorkflowServiceIntegrationTest {
                 .isEqualTo(ApiCode.CONCURRENT_UPDATE);
     }
 
-    /** Kế hoạch giáo dục ngày đã ban hành: gốc APPROVED + một bản ban hành (spec 003). */
-    private EduClassDoc publishDossier(Long classId, Long planId, Long themeId, Long approver) {
-        String key = "ds_" + classId + "_" + themeId;
-        var dossier = classDocRepository
-                .findByDocKey(key)
-                .orElseGet(() -> EduClassDoc.create(key, "dossier", classId, planId, themeId, null, approver));
-        dossier.publish(approver, "[]", 1L, "{}", "{\"proof\":true}", clock.instant());
-        dossier = classDocRepository.saveAndFlush(dossier);
+    private EduClassDoc publishFirstSemester(ClassFixture fixture, LocalDate start) {
         jdbc.update(
-                "INSERT INTO edu_class_doc_releases(day_dossier_id,dossier_version,print_snapshot,approved_by,released_at) "
-                        + "VALUES (?,?,'{\"members\":[]}'::jsonb,?,now())",
-                dossier.getId(),
-                dossier.getVersion(),
-                approver);
-        return dossier;
+                "UPDATE school_years SET start_date=least(start_date, ?), end_date=greatest(end_date, ?),"
+                        + " semester1_start=?, semester1_end=?, semester2_start=?, semester2_end=?"
+                        + " WHERE id=(SELECT school_year_id FROM classrooms WHERE id=?)",
+                start,
+                start.plusDays(13),
+                start,
+                start.plusDays(4),
+                start.plusDays(7),
+                start.plusDays(13),
+                fixture.classId());
+        var semester = EduClassDoc.createSemester(
+                fixture.classId(), fixture.planId(), 1, fixture.teacher().userId());
+        semester.publish(fixture.vp().userId(), "[]", 1L, "{}", "{\"proof\":true}", clock.instant());
+        classDocRepository.saveAndFlush(semester);
+        jdbc.update(
+                "INSERT INTO edu_class_doc_releases(semester_package_id,dossier_version,print_snapshot,approved_by,released_at)"
+                        + " VALUES (?,?,'{\"members\":[]}'::jsonb,?,now())",
+                semester.getId(), semester.getVersion(), fixture.vp().userId());
+        return semester;
     }
 
     private record ClassFixture(
