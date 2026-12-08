@@ -911,7 +911,9 @@ class EduWorkflowServiceIntegrationTest {
         jdbc.update(
                 "INSERT INTO edu_class_doc_releases(semester_package_id,dossier_version,print_snapshot,approved_by,released_at)"
                         + " VALUES (?,?,'{\"members\":[]}'::jsonb,?,now())",
-                semester.getId(), semester.getVersion(), fixture.vp().userId());
+                semester.getId(),
+                semester.getVersion(),
+                fixture.vp().userId());
         return semester;
     }
 

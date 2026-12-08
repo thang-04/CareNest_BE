@@ -40,14 +40,24 @@ public final class ClassDocTables {
         jdbc.update(
                 "INSERT INTO edu_theme_plans (doc_key, classroom_id, team_plan_id, theme_id, created_by, updated_by)"
                         + " VALUES (?, ?, ?, ?, ?, ?)",
-                "tp_" + classroom + "_" + theme, classroom, plan, theme, author, author);
+                "tp_" + classroom + "_" + theme,
+                classroom,
+                plan,
+                theme,
+                author,
+                author);
     }
 
     public static void insertDayDossier(JdbcTemplate jdbc, long classroom, long plan, long theme, long author) {
         jdbc.update(
                 "INSERT INTO edu_day_dossiers (doc_key, classroom_id, team_plan_id, theme_id, created_by, updated_by)"
                         + " VALUES (?, ?, ?, ?, ?, ?)",
-                "ds_" + classroom + "_" + theme, classroom, plan, theme, author, author);
+                "ds_" + classroom + "_" + theme,
+                classroom,
+                plan,
+                theme,
+                author,
+                author);
     }
 
     /** Bảng theo tiền tố doc_key (bp_, sp_, tp_, ds_, wp_, dd_). */

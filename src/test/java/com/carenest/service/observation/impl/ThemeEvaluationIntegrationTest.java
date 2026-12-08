@@ -3,7 +3,6 @@ package com.carenest.service.observation.impl;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.carenest.support.ClassDocTables;
 import com.carenest.dto.observation.ThemeEvaluationDtos.CellInput;
 import com.carenest.dto.observation.ThemeEvaluationDtos.ChildRow;
 import com.carenest.dto.observation.ThemeEvaluationDtos.ThemeEvaluationRequest;
@@ -17,6 +16,7 @@ import com.carenest.security.CurrentUser;
 import com.carenest.service.observation.ChildEvaluationService;
 import com.carenest.service.observation.ThemeEvaluationService;
 import com.carenest.service.observation.YearEndSheetService;
+import com.carenest.support.ClassDocTables;
 import com.carenest.utils.ApiCode;
 import com.carenest.utils.enums.CareNestRole;
 import com.carenest.utils.enums.EvaluationPeriodType;
@@ -1180,7 +1180,9 @@ class ThemeEvaluationIntegrationTest {
                 .extracting(g -> g.goalNo())
                 .containsExactly((short) 1, (short) 3);
 
-        jdbc.update("UPDATE edu_theme_plans SET status = 'APPROVED' WHERE classroom_id=? AND team_plan_id=9002 AND theme_id=9201", classA);
+        jdbc.update(
+                "UPDATE edu_theme_plans SET status = 'APPROVED' WHERE classroom_id=? AND team_plan_id=9002 AND theme_id=9201",
+                classA);
         entityManager.clear();
 
         assertThat(service.get(teacher, classA, 9201L).goals())

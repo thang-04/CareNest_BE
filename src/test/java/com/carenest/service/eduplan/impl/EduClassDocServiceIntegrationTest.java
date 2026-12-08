@@ -530,7 +530,8 @@ class EduClassDocServiceIntegrationTest {
         // hành (FR-005)
         service.saveClassDoc(
                 teacher, "theme", themeKey, theme(theme1), versionOf(themeKey), rootVersionOf("theme", theme(theme1)));
-        assertErrorCode(() -> act(teacher, "theme", themeKey, submit()), ApiCode.SEMESTER_PACKAGE_NOT_RELEASED);
+        // EDU-98 (Tiền 09/12/2026): hồ sơ chủ đề chỉ được tạo khi gói học kỳ ban hành ⇒ trước đó chưa có hồ sơ để gửi
+        assertErrorCode(() -> act(teacher, "theme", themeKey, submit()), ApiCode.CLASS_DOC_NOT_FOUND);
 
         approveBranch();
         service.saveClassDoc(
@@ -1033,9 +1034,8 @@ class EduClassDocServiceIntegrationTest {
     }
 
     @Test
-    @DisplayName(
-            "Spec 901 FR-004, FR-011: V128 đổi nhãn chủ đề cũ thành nhãn tự thêm theo dòng gắn (tên, năm học); gỡ là mất")
-    void v128ConvertsThemeTagsToAttachmentTags() throws Exception {
+    @DisplayName("EDU-87: gắn học liệu ở giáo án ngày tự thêm nhãn chủ đề (tên, năm học, dòng gắn); gỡ dòng gắn là mất nhãn")
+    void attachingResourceAddsThemeTagRemovedOnDetach() {
         approveBranch();
         String dayKey = "dd_" + classId + "_2026-09-07";
         ObjectNode day = base();
@@ -1043,40 +1043,29 @@ class EduClassDocServiceIntegrationTest {
         day.put("weekStart", "2026-09-07");
         day.putArray("days").addObject().put("date", "2026-09-07");
         service.saveClassDoc(teacher, "day", dayKey, day, -1L, rootVersionOf("day", day));
+        String themeName =
+                jdbc.queryForObject("SELECT name FROM edu_themes WHERE id=?", String.class, Long.valueOf(theme1));
         var saved = learningResources.addLink(
                 teacher,
                 dayKey,
                 new com.carenest.dto.eduplan.ResourceLinkRequest(
-                        "https://youtu.be/dQw4w9WgXcQ", null, "2026-09-07#hoc", "Hoạt động học", null));
-        // Như dữ liệu V126: một nhãn chủ đề không tên, không gắn dòng gắn
-        jdbc.update(
-                "INSERT INTO edu_resource_item_tags (item_id, kind, ref_id) VALUES (?, 'THEME', ?)",
-                saved.itemId(),
-                Long.valueOf(theme1));
-        String script = new String(
-                getClass()
-                        .getResourceAsStream("/db/migration/V128__edu_resource_personal_library.sql")
-                        .readAllBytes(),
-                java.nio.charset.StandardCharsets.UTF_8);
-        String data = script.substring(script.indexOf("-- 3."), script.indexOf("-- 4."));
-        for (String sql : data.split(";\\s*\\n")) if (!sql.isBlank()) jdbc.execute(sql);
+                        "https://youtu.be/dQw4w9WgXcQ",
+                        null,
+                        "2026-09-07#hoc",
+                        "Hoạt động học",
+                        new com.carenest.dto.eduplan.ResourceTagsRequest(Long.valueOf(theme1), themeName, List.of())));
         var tags = jdbc.queryForList(
                 "SELECT t.name, t.school_year_id, t.attachment_id FROM edu_resource_item_tags t WHERE t.item_id=?",
                 saved.itemId());
-        String themeName =
-                jdbc.queryForObject("SELECT name FROM edu_themes WHERE id=?", String.class, Long.valueOf(theme1));
         assertThat(tags).singleElement().satisfies(t -> {
             assertThat(t.get("name")).isEqualTo(themeName);
             assertThat(t.get("school_year_id")).isNotNull();
             assertThat(t.get("attachment_id")).isEqualTo(saved.id());
         });
-        // EDU-87: gỡ dòng gắn ⇒ nhãn tự thêm mất theo
         learningResources.detach(teacher, dayKey, saved.id());
         assertThat(jdbc.queryForObject(
                         "SELECT count(*) FROM edu_resource_item_tags WHERE item_id=?", Long.class, saved.itemId()))
                 .isZero();
-        assertThat(jdbc.queryForObject("SELECT to_regclass('edu_learning_resources') IS NULL", Boolean.class))
-                .isTrue();
     }
 
     @Autowired
@@ -1903,9 +1892,10 @@ class EduClassDocServiceIntegrationTest {
         assertErrorCode(
                 () -> service.saveClassDoc(teacher, "day", dayKey, day, -1L, versionOf(ds)),
                 ApiCode.DAY_PLAN_SEMESTER_NOT_RELEASED);
+        // EDU-98 (Tiền 09/12/2026): gói học kỳ chưa ban hành thì chưa có hồ sơ chủ đề
         assertErrorCode(
                 () -> service.actOnClassDoc(teacher, "dossier", ds, submit(), versionOf(ds)),
-                ApiCode.SEMESTER_PACKAGE_NOT_RELEASED);
+                ApiCode.CLASS_DOC_NOT_FOUND);
     }
 
     @Test
@@ -2121,9 +2111,10 @@ class EduClassDocServiceIntegrationTest {
     void overdueDigestIsSentOnceToActivePrincipal() {
         String theme = String.valueOf(jdbc.queryForObject(
                 "SELECT id FROM edu_themes WHERE team_plan_id=? AND start_date='2026-10-26'", Long.class, plan.id()));
+        // Đặt ngày học kỳ trước khi lưu: test chạy trong một transaction, năm học đã nạp sẽ không thấy UPDATE bằng SQL
+        semesterOneEndsAfterToday();
         String themeKey = "tp_" + classId + "_" + theme;
         service.saveClassDoc(teacher, "theme", themeKey, theme(theme), versionOf(themeKey), null);
-        semesterOneEndsAfterToday();
         approveBranch();
         enableDeadlines();
         // Dời ngày bắt đầu chủ đề về trước hôm nay (22/10) ⇒ kế hoạch giáo dục ngày quá hạn
@@ -2152,9 +2143,10 @@ class EduClassDocServiceIntegrationTest {
     void nearDeadlineReminderIsSentOnce() {
         String near = String.valueOf(jdbc.queryForObject(
                 "SELECT id FROM edu_themes WHERE team_plan_id=? AND start_date='2026-10-26'", Long.class, plan.id()));
+        // Đặt ngày học kỳ trước khi lưu: test chạy trong một transaction, năm học đã nạp sẽ không thấy UPDATE bằng SQL
+        semesterOneEndsAfterToday();
         String themeKey = "tp_" + classId + "_" + near;
         service.saveClassDoc(teacher, "theme", themeKey, theme(near), versionOf(themeKey), null);
-        semesterOneEndsAfterToday();
         approveBranch();
         enableDeadlines();
         String dossierKey = "ds_" + classId + "_" + near;

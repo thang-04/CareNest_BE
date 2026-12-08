@@ -417,8 +417,8 @@ class EduReviewRoundIntegrationTest {
     }
 
     @Test
-    @DisplayName("EDU-54: đổi thứ tự sau duyệt giữ người duyệt của vai trò cuối khi hoàn tất")
-    void completingEarlierStepUsesActualFinalRolePublisher() {
+    @DisplayName("EDU-54, EDU-21: đổi thứ tự sau duyệt, người ban hành là người bấm duyệt hoàn tất")
+    void completingAfterReorderRecordsActualIssuerAsPublisher() {
         var submitted = createAndSubmitSamplePlan();
         var partial = yearPlanService.issueYearPlan(
                 vicePrincipal,
@@ -443,7 +443,8 @@ class EduReviewRoundIntegrationTest {
         assertThat(workflowService
                         .publisherOf(yearPlanRepository.findById(current.id()).orElseThrow())
                         .userId())
-                .isEqualTo(vicePrincipal.userId());
+                // EDU-54, EDU-21 (Tiền 08/12/2026): người ban hành lấy từ lịch sử = người bấm duyệt cuối của lượt
+                .isEqualTo(principal.userId());
     }
 
     @Test
