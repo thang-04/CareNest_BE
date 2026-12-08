@@ -5232,30 +5232,6 @@ paths:
           description: OK
       tags:
       - edu-ai-controller
-  /api/education-plans/ai/class-docs/day/{docKey}/edit:
-    post:
-      operationId: editDay
-      parameters:
-      - in: path
-        name: docKey
-        required: true
-        schema:
-          type: string
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/EditDay"
-        required: true
-      responses:
-        "200":
-          content:
-            '*/*':
-              schema:
-                $ref: "#/components/schemas/ResponseJsonDayEdit"
-          description: OK
-      tags:
-      - edu-ai-controller
   /api/education-plans/ai/feedback:
     post:
       operationId: logFeedback
@@ -13276,17 +13252,6 @@ components:
           type: boolean
         met:
           type: boolean
-    CellChange:
-      type: object
-      properties:
-        after:
-          type: string
-        before:
-          type: string
-        label:
-          type: string
-        path:
-          type: string
     CellInput:
       type: object
       properties:
@@ -15955,13 +15920,6 @@ components:
         date:
           type: string
           format: date
-    DayEdit:
-      type: object
-      properties:
-        changes:
-          type: array
-          items:
-            $ref: "#/components/schemas/CellChange"
     DayHealth:
       type: object
       properties:
@@ -16822,20 +16780,6 @@ components:
           format: date
         sameCampus:
           type: boolean
-    EditDay:
-      type: object
-      properties:
-        dayIndex:
-          type: integer
-          format: int32
-          maximum: 6
-          minimum: 0
-        prompt:
-          type: string
-          maxLength: 500
-          minLength: 0
-      required:
-      - prompt
     EduAiFailedDomainResponse:
       type: object
       properties:
@@ -25533,19 +25477,6 @@ components:
           format: int32
         data:
           $ref: "#/components/schemas/DayBoardResponse"
-        desc:
-          type: string
-        errorCode:
-          type: integer
-          format: int32
-    ResponseJsonDayEdit:
-      type: object
-      properties:
-        code:
-          type: integer
-          format: int32
-        data:
-          $ref: "#/components/schemas/DayEdit"
         desc:
           type: string
         errorCode:

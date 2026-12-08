@@ -3,7 +3,6 @@ package com.carenest.service.eduplan.impl;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -13,7 +12,6 @@ import com.carenest.dto.eduplan.EduAiRequest;
 import com.carenest.dto.eduplan.EduAiResponse;
 import com.carenest.dto.eduplan.EduConfigResponse;
 import com.carenest.dto.eduplan.YearPlanDetailResponse;
-import com.carenest.entity.eduplan.EduClassDoc;
 import com.carenest.exception.GlobalException;
 import com.carenest.integration.ai.AiClientException;
 import com.carenest.integration.ai.AiGateway;
@@ -237,44 +235,6 @@ class EduAiServiceImplTest {
                         user, new EduAiRequest.Activities("Gia đình", goals, null, "viết ngắn")))
                 .extracting("apiCode")
                 .isEqualTo(ApiCode.BAD_REQUEST);
-    }
-
-    @Test
-    void editDayReturnsOnlyKnownChangedCells() {
-        EduClassDoc day = mock(EduClassDoc.class);
-        when(day.getContent()).thenReturn("""
-                        {"days":[{"date":"2026-09-07","sections":{"hoc":{"aims":"Trẻ biết bài thơ","prep":"",
-                        "rows":[{"title":"Ổn định","teacher":"Cô hát","child":"","note":""}]}}}]}""");
-        when(docs.requireDayAccess(eq(user), eq("dd_1"), eq(true))).thenReturn(day);
-        aiReturns("""
-                {"changes":[{"path":"days.0.sections.hoc.aims","after":"Trẻ đọc thuộc bài thơ"},
-                {"path":"days.0.sections.hoc.rows.0.teacher","after":"Cô hát"},
-                {"path":"days.9.sections.hoc.aims","after":"Ô lạ"}]}""");
-        var out = service.editDay(user, "dd_1", new EduAiRequest.EditDay("đổi mục đích"));
-        assertThat(out.changes()).hasSize(1);
-        assertThat(out.changes().getFirst().before()).isEqualTo("Trẻ biết bài thơ");
-        assertThat(out.changes().getFirst().label()).contains("Thứ 2 07/09").contains("Mục đích");
-    }
-
-    @Test
-    void editDayKeepsToTheOpenDayAndMasksChildNames() {
-        EduClassDoc day = mock(EduClassDoc.class);
-        when(day.getClassroomId()).thenReturn(3L);
-        when(day.getContent()).thenReturn("""
-                        {"days":[{"date":"2026-09-07","sections":{"hoc":{"aims":"Thứ hai","prep":"","rows":[]}}},
-                        {"date":"2026-09-08","sections":{"hoc":{"aims":"Thứ ba","prep":"","rows":[]}}}]}""");
-        when(docs.requireDayAccess(eq(user), eq("dd_1"), eq(true))).thenReturn(day);
-        when(childNames.childNames(any(), any())).thenReturn(List.of("Nguyễn Gia An"));
-        aiReturns("""
-                {"changes":[{"path":"days.0.sections.hoc.aims","after":"Đổi thứ hai"},
-                {"path":"days.1.sections.hoc.aims","after":"Đổi thứ ba"}]}""");
-        var out = service.editDay(user, "dd_1", new EduAiRequest.EditDay("Gia An thích thơ", 1));
-        assertThat(out.changes())
-                .extracting(EduAiResponse.CellChange::path)
-                .containsExactly("days.1.sections.hoc.aims");
-        org.mockito.ArgumentCaptor<AiRequest> request = org.mockito.ArgumentCaptor.forClass(AiRequest.class);
-        verify(ai).complete(request.capture());
-        assertThat(request.getValue().userPrompt()).contains("Thứ ba").doesNotContain("days.0.", "Gia An");
     }
 
     @Test

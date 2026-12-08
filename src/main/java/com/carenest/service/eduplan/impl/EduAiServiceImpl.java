@@ -3,7 +3,6 @@ package com.carenest.service.eduplan.impl;
 import com.carenest.dto.eduplan.EduAiRequest;
 import com.carenest.dto.eduplan.EduAiResponse;
 import com.carenest.dto.eduplan.YearPlanDetailResponse;
-import com.carenest.entity.eduplan.EduClassDoc;
 import com.carenest.exception.GlobalException;
 import com.carenest.integration.ai.AiClientException;
 import com.carenest.integration.ai.AiGateway;
@@ -26,8 +25,6 @@ import com.carenest.utils.enums.EduPlanLevel;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.time.format.DateTimeFormatter;
-import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -63,20 +60,6 @@ public class EduAiServiceImpl implements EduAiService {
             "Bạn là giáo viên mầm non Việt Nam giàu kinh nghiệm, soạn kế hoạch giáo dục theo Chương trình Giáo dục mầm non."
                     + " Viết tiếng Việt chuẩn, ngắn gọn, phù hợp lứa tuổi. Không bịa mục tiêu, không nhắc tên trẻ."
                     + " Chỉ trả về JSON đúng khung được yêu cầu, không thêm chữ nào ngoài JSON.";
-    private static final List<String> SECTIONS = List.of("hoc", "ngoai_troi", "goc", "chieu");
-    private static final Map<String, String> SECTION_LABELS = Map.of(
-            "hoc", "Hoạt động học",
-            "ngoai_troi", "Hoạt động ngoài trời",
-            "goc", "Hoạt động góc",
-            "chieu", "Hoạt động chiều");
-    private static final Map<String, String> FIELD_LABELS = Map.of(
-            "aims", "Mục đích",
-            "prep", "Chuẩn bị",
-            "title", "Tên hoạt động",
-            "teacher", "Hoạt động của cô",
-            "child", "Hoạt động của trẻ",
-            "note", "Ghi chú");
-    private static final DateTimeFormatter DAY_MONTH = DateTimeFormatter.ofPattern("dd/MM");
     private static final int REQUEST_MAX = 500;
     private static final int FROM_MAX = 120;
     // EDU-103: luật gán theo thiết kế đã chạy thử (gán nhầm tệ hơn bỏ sót; lễ hội phải đúng tên)
@@ -271,47 +254,6 @@ public class EduAiServiceImpl implements EduAiService {
     /** So tên hoạt động không phân biệt hoa thường, khoảng trắng (EDU-114). */
     static String sameName(String name) {
         return name.trim().replaceAll("\\s+", " ").toLowerCase(Locale.ROOT);
-    }
-
-    @Override
-    public EduAiResponse.DayEdit editDay(CurrentUser currentUser, String docKey, EduAiRequest.EditDay request) {
-        String logPrefix = LOG_PREFIX + "|editDay|userId=" + currentUser.userId();
-        log.info("{}|START", logPrefix);
-        try {
-            // Người soạn, giáo án còn sửa được; khóa nhả ngay sau khi kiểm, không giữ trong lúc chờ AI
-            EduClassDoc day = classDocService.requireDayAccess(currentUser, docKey, true);
-            Map<String, Cell> cells = cells(day);
-            // Chỉ ngày đang mở (Tiền 08/12/2026): AI chỉ thấy và chỉ được đổi ô của ngày đó
-            if (request.dayIndex() != null)
-                cells.keySet().removeIf(path -> !path.startsWith("days." + request.dayIndex() + "."));
-            StringBuilder p = new StringBuilder("Giáo viên yêu cầu: \"")
-                    .append(ChildNameMask.mask(
-                            request.prompt().strip(), childNames.childNames(day.getClassroomId(), LocalDate.now())))
-                    .append("\"\nSửa giáo án theo yêu cầu, chỉ đổi những ô cần đổi, giữ mục tiêu đã gắn."
-                            + " Các ô hiện có (đường dẫn | tên ô | nội dung):\n");
-            cells.forEach((path, c) -> p.append(path)
-                    .append(" | ")
-                    .append(c.label())
-                    .append(" | ")
-                    .append(c.text())
-                    .append('\n'));
-            p.append("Trả về {\"changes\":[{\"path\":\"...\",\"after\":\"...\"}]}.");
-            JsonNode out = ask("edu-day-edit", p.toString());
-            List<EduAiResponse.CellChange> changes = new ArrayList<>();
-            Set<String> done = new HashSet<>();
-            for (JsonNode c : out.path("changes")) {
-                String path = c.path("path").asString("");
-                Cell cell = cells.get(path);
-                String after = clip(c.path("after").asString(""), TEXT_MAX);
-                if (cell == null || after.equals(cell.text()) || !done.add(path)) continue;
-                changes.add(new EduAiResponse.CellChange(path, cell.label(), cell.text(), after));
-            }
-            log.info("{}|END", logPrefix);
-            return new EduAiResponse.DayEdit(changes);
-        } catch (RuntimeException ex) {
-            log.warn("{}|ERROR|type={}", logPrefix, ex.getClass().getSimpleName());
-            throw ex;
-        }
     }
 
     @Override
@@ -628,50 +570,6 @@ public class EduAiServiceImpl implements EduAiService {
 
     private static <T> List<T> nullSafe(List<T> list) {
         return list == null ? List.of() : list;
-    }
-
-    private record Cell(String label, String text) {}
-
-    /** Ô chữ của giáo án ngày theo đường dẫn: mục đích, chuẩn bị, từng dòng tiến hành của 4 mục mỗi ngày. */
-    private Map<String, Cell> cells(EduClassDoc day) {
-        Map<String, Cell> cells = new LinkedHashMap<>();
-        JsonNode days = objectMapper
-                .readTree(day.getContent() == null ? "{}" : day.getContent())
-                .path("days");
-        for (int i = 0; i < days.size(); i++) {
-            JsonNode d = days.get(i);
-            if (!d.path("sections").isObject()) continue;
-            String when = dayLabel(d.path("date").asString(""));
-            for (String s : SECTIONS) {
-                JsonNode sec = d.path("sections").path(s);
-                String base = "days." + i + ".sections." + s;
-                String head = when + " · " + SECTION_LABELS.get(s);
-                for (String f : List.of("aims", "prep"))
-                    cells.put(
-                            base + "." + f,
-                            new Cell(
-                                    head + " · " + FIELD_LABELS.get(f),
-                                    sec.path(f).asString("")));
-                JsonNode rows = sec.path("rows");
-                for (int j = 0; j < rows.size(); j++)
-                    for (String f : List.of("title", "teacher", "child", "note"))
-                        cells.put(
-                                base + ".rows." + j + "." + f,
-                                new Cell(
-                                        head + " · dòng " + (j + 1) + " · " + FIELD_LABELS.get(f),
-                                        rows.get(j).path(f).asString("")));
-            }
-        }
-        return cells;
-    }
-
-    private static String dayLabel(String iso) {
-        try {
-            LocalDate d = LocalDate.parse(iso);
-            return "Thứ " + (d.getDayOfWeek().getValue() + 1) + " " + DAY_MONTH.format(d);
-        } catch (DateTimeParseException ex) {
-            return iso;
-        }
     }
 
     /** Gọi AI chế độ JSON; tắt/lỗi/hết giờ/JSON hỏng ⇒ 8001/8002 (AI-03), dữ liệu của giáo viên giữ nguyên. */

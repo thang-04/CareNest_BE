@@ -2,7 +2,6 @@ package com.carenest.dto.eduplan;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
-import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -90,14 +89,6 @@ public final class EduAiRequest {
 
     public record ClassGoal(
             @NotNull Long id, @Size(max = 20) List<@Size(max = 1000) String> lines, Integer lineIndex) {}
-
-    public record EditDay(
-            @NotBlank @Size(max = 500) String prompt,
-            @Min(0) @Max(6) Integer dayIndex) {
-        public EditDay(String prompt) {
-            this(prompt, null);
-        }
-    }
 
     /** EDU-103: yêu cầu tổ trưởng gõ cho từng chủ đề (không bắt buộc); nội dung BE tự đọc từ kế hoạch. */
     @Schema(name = "EduAiThemeContentMapRequest")
