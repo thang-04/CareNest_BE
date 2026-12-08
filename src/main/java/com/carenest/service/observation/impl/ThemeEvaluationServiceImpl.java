@@ -301,6 +301,9 @@ public class ThemeEvaluationServiceImpl implements ThemeEvaluationService {
             List<StoredCell> manual = overrides(base, request.cells(), cls);
             // Xác nhận: lưu cả bảng (kết quả tính + ô sửa tay) để sau này kế hoạch hay đánh giá ngày đổi cũng không đổi
             Matrix finalMatrix = base.withManual(manual);
+            if (finalMatrix.cells().values().stream().allMatch(v -> v.met() == null)) {
+                throw GlobalException.of(ApiCode.THEME_EVALUATION_NO_RESULTS);
+            }
             List<StoredCell> all = new ArrayList<>();
             finalMatrix.cells.forEach((k, v) -> all.add(new StoredCell(k.childId(), k.goal(), v.met(), v.manual())));
             evaluation.confirm(writeCells(all), note(request), currentUser.userId(), rules.now());
@@ -974,7 +977,11 @@ public class ThemeEvaluationServiceImpl implements ThemeEvaluationService {
         Matrix matrix = matrixOf(cls, theme, saved, revise);
         LocalDate today = rules.today();
         boolean confirmed = saved != null && saved.isConfirmed() && !revise;
+        // OBS-27: quá hạn thì màn chỉ xem, không cho đổi ô rồi mới báo lỗi lúc lưu
+        boolean writable =
+                evaluationDeadlineService.isWritable(cls, EvaluationLockKind.THEME, String.valueOf(theme.getLineage()));
         boolean canEdit = !confirmed
+                && writable
                 && user.hasPermission(Permission.ASSESSMENT_RECORD)
                 && rules.canRecordPeriod(user, cls)
                 && cls.yearStatus() == SchoolYearStatus.ACTIVE
@@ -1070,6 +1077,7 @@ public class ThemeEvaluationServiceImpl implements ThemeEvaluationService {
                 PASS_PERCENT,
                 canEdit,
                 !confirmed
+                        && writable
                         && !goals.isEmpty()
                         && user.hasPermission(Permission.ASSESSMENT_CONFIRM)
                         && rules.canRecordPeriod(user, cls)

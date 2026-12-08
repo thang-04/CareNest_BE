@@ -123,6 +123,11 @@ class ThemeEvaluationIntegrationTest {
 
     @BeforeEach
     void setUp() {
+        org.mockito.Mockito.when(evaluationDeadlineService.isWritable(
+                        org.mockito.ArgumentMatchers.any(),
+                        org.mockito.ArgumentMatchers.any(),
+                        org.mockito.ArgumentMatchers.any()))
+                .thenReturn(true);
         long campus = insertId("INSERT INTO campuses (code, name, is_main) VALUES ('CS-T', 'T', TRUE) RETURNING id");
         long ag3 = jdbc.queryForObject("SELECT id FROM age_groups WHERE code = 'ag-3'", Long.class);
         long ag2 = jdbc.queryForObject("SELECT id FROM age_groups WHERE code = 'ag-2'", Long.class);
@@ -542,6 +547,19 @@ class ThemeEvaluationIntegrationTest {
                         Long.class,
                         classA))
                 .isZero();
+    }
+
+    @Test
+    @DisplayName("OBS-27: chủ đề quá hạn thì màn chỉ xem")
+    void overdueThemeIsReadOnly() {
+        org.mockito.Mockito.when(evaluationDeadlineService.isWritable(
+                        org.mockito.ArgumentMatchers.any(),
+                        org.mockito.ArgumentMatchers.any(),
+                        org.mockito.ArgumentMatchers.any()))
+                .thenReturn(false);
+        ThemeEvaluationResponse view = service.get(teacher, classA, 9201L);
+        assertThat(view.canEdit()).isFalse();
+        assertThat(view.canConfirm()).isFalse();
     }
 
     @Test

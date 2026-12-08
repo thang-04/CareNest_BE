@@ -313,6 +313,7 @@ public class ChildEvaluationServiceImpl implements ChildEvaluationService {
             }
             Instant at = rules.now();
             // Cuối năm: chốt phiếu đánh giá sự phát triển (OBS-28) trước khi đổi trạng thái
+            yearEndSheetService.checkConfirmable(ev);
             yearEndSheetService.freeze(ev);
             ev.confirm(text, currentUser.userId(), at);
             evaluationRepository.saveAndFlush(ev);
@@ -693,8 +694,8 @@ public class ChildEvaluationServiceImpl implements ChildEvaluationService {
         return weeks;
     }
 
-    private static int rate(int part, int total) {
-        return total == 0 ? 0 : Math.round(part * 100f / total);
+    private static Integer rate(int part, int total) {
+        return total == 0 ? null : Math.round(part * 100f / total);
     }
 
     private Map<Long, Integer> ageFromMonths() {

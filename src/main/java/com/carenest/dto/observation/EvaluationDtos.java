@@ -136,9 +136,9 @@ public final class EvaluationDtos {
             int completed,
             int notCompleted,
             int unmarked,
-            int completedRate) {}
+            Integer completedRate) {}
 
-    public record ProgramTotals(int children, int completed, int notCompleted, int unmarked, int completedRate) {}
+    public record ProgramTotals(int children, int completed, int notCompleted, int unmarked, Integer completedRate) {}
 
     public record ProgramCompletionResponse(List<Long> campusIds, List<ProgramRow> rows, ProgramTotals totals) {}
 
