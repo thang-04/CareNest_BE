@@ -17991,6 +17991,8 @@ components:
         date:
           type: string
           format: date
+        menuMissing:
+          type: boolean
         "off":
           type: boolean
         planStatus:
@@ -20191,6 +20193,8 @@ components:
             additionalProperties: {}
         saved:
           type: boolean
+        signBlockedReason:
+          type: string
         signature:
           $ref: "#/components/schemas/Signature"
         status:
