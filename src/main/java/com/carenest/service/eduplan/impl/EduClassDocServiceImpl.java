@@ -1363,7 +1363,9 @@ public class EduClassDocServiceImpl implements EduClassDocService {
             EduClassDoc root = null;
             if (!EduClassDoc.BRANCH.equals(kind)) {
                 String rootKey = containerKey(kind, classId, plan.getId(), themeId, planDocs, year);
-                root = rootKey == null ? null : classDocRepository.findForUpdateByDocKey(rootKey).orElse(null);
+                root = rootKey == null
+                        ? null
+                        : classDocRepository.findForUpdateByDocKey(rootKey).orElse(null);
                 if (EduClassDoc.DAY.equals(kind) && root == null) {
                     requireCanCreate(kind, classId, plan.getId(), themeId, weekStart);
                     requireReleasedSemesterForDay(classId, plan.getId(), themeId, planDocs, year, false);
@@ -3306,7 +3308,11 @@ public class EduClassDocServiceImpl implements EduClassDocService {
     }
 
     private void requireReleasedSemesterForDay(
-            Long classId, Long planId, Long themeId, List<EduClassDoc> docs, SchoolYearDetailResponse year,
+            Long classId,
+            Long planId,
+            Long themeId,
+            List<EduClassDoc> docs,
+            SchoolYearDetailResponse year,
             boolean hasDossier) {
         int semester = EduSemesters.of(year, themeStart(themeId, docs))
                 .orElseThrow(() -> GlobalException.of(ApiCode.THEME_SEMESTER_UNKNOWN));
