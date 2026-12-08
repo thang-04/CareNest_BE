@@ -82,6 +82,12 @@ erDiagram
     edu_team_plans ||--o{ edu_day_dossiers : team_plan_id
     edu_team_plans ||--o{ edu_week_plans : team_plan_id
     edu_team_plans ||--o{ edu_day_plans : team_plan_id
+    edu_semester_packages |o--o{ edu_theme_plans : semester_package_id
+    edu_theme_plans ||--o| edu_day_dossiers : class_team_theme
+    edu_theme_plans ||--o{ edu_week_plans : class_team_theme
+    edu_theme_plans ||--o{ edu_day_plans : class_team_theme
+    edu_week_plans ||--o| edu_day_plans : class_team_theme_week
+    edu_day_dossiers ||--o{ edu_day_plans : class_team_theme
     edu_semester_packages |o--o{ edu_class_doc_releases : semester_package_id
     edu_day_dossiers |o--o{ edu_class_doc_releases : day_dossier_id
     edu_day_plans ||--o{ edu_resource_attachments : day_plan_id

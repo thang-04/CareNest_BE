@@ -279,10 +279,9 @@ class EduDocumentAuthorIntegrationTest {
         classDocRepository.saveAndFlush(branch);
         classDocRepository.saveAndFlush(com.carenest.entity.eduplan.EduClassDoc.create(
                 "tp_" + classId + "_" + themeId, "theme", classId, yearPlan.id(), themeId, null, teacher1.userId()));
-        // EDU-98: kế hoạch tổ ban hành đã tạo sẵn hồ sơ chủ đề cho lớp
-        if (classDocRepository.findByDocKey(themeKey).isEmpty())
-            classDocRepository.saveAndFlush(com.carenest.entity.eduplan.EduClassDoc.create(
-                    themeKey, "dossier", classId, yearPlan.id(), themeId, null, teacher1.userId()));
+        assertThat(classDocRepository.findByDocKey(themeKey)).isEmpty();
+        classDocRepository.saveAndFlush(com.carenest.entity.eduplan.EduClassDoc.create(
+                themeKey, "dossier", classId, yearPlan.id(), themeId, null, teacher1.userId()));
         // EDU-80: kế hoạch giáo dục ngày chỉ gửi được khi mọi MT của chủ đề được xếp vào ngày dạy
         String goalIds = String.join(
                 ",",

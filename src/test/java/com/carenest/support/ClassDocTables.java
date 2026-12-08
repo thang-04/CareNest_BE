@@ -1,6 +1,7 @@
 package com.carenest.support;
 
 import java.util.Map;
+import org.springframework.jdbc.core.JdbcTemplate;
 
 /** V237: tài liệu lớp nằm ở 6 bảng; test viết SQL tay dùng lớp này để chọn đúng bảng. */
 public final class ClassDocTables {
@@ -33,6 +34,20 @@ public final class ClassDocTables {
         String table = BY_KIND.get(kind);
         if (table == null) throw new IllegalArgumentException("kind=" + kind);
         return table;
+    }
+
+    public static void insertThemePlan(JdbcTemplate jdbc, long classroom, long plan, long theme, long author) {
+        jdbc.update(
+                "INSERT INTO edu_theme_plans (doc_key, classroom_id, team_plan_id, theme_id, created_by, updated_by)"
+                        + " VALUES (?, ?, ?, ?, ?, ?)",
+                "tp_" + classroom + "_" + theme, classroom, plan, theme, author, author);
+    }
+
+    public static void insertDayDossier(JdbcTemplate jdbc, long classroom, long plan, long theme, long author) {
+        jdbc.update(
+                "INSERT INTO edu_day_dossiers (doc_key, classroom_id, team_plan_id, theme_id, created_by, updated_by)"
+                        + " VALUES (?, ?, ?, ?, ?, ?)",
+                "ds_" + classroom + "_" + theme, classroom, plan, theme, author, author);
     }
 
     /** Bảng theo tiền tố doc_key (bp_, sp_, tp_, ds_, wp_, dd_). */

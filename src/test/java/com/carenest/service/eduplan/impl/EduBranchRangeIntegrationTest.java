@@ -2,6 +2,7 @@ package com.carenest.service.eduplan.impl;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.carenest.support.ClassDocTables;
 import com.carenest.dto.eduplan.ClassCalendarPreviewRequest;
 import com.carenest.dto.eduplan.YearPlanEditRequest;
 import com.carenest.dto.eduplan.YearPlanRequest;
@@ -287,6 +288,8 @@ class EduBranchRangeIntegrationTest {
                         branch(b, themeId, "2026-11-09", "2026-11-13", "Nhánh B")),
                 -1L,
                 null);
+        ClassDocTables.insertThemePlan(jdbc, classroomId, teamPlanId, themeId, teacher.userId());
+        ClassDocTables.insertDayDossier(jdbc, classroomId, teamPlanId, themeId, teacher.userId());
         for (String prefix : List.of("wp_", "dd_"))
             jdbc.update(
                     "INSERT INTO " + com.carenest.support.ClassDocTables.of(prefix)

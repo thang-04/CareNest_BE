@@ -3,6 +3,7 @@ package com.carenest.service.observation.impl;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.carenest.support.ClassDocTables;
 import com.carenest.dto.observation.ThemeEvaluationDtos.CellInput;
 import com.carenest.dto.observation.ThemeEvaluationDtos.ChildRow;
 import com.carenest.dto.observation.ThemeEvaluationDtos.ThemeEvaluationRequest;
@@ -184,6 +185,7 @@ class ThemeEvaluationIntegrationTest {
         tick(9303, goal3, 9202);
         doc = insertId("INSERT INTO edu_branch_calendars (doc_key, classroom_id, team_plan_id, created_by, updated_by)"
                 + " VALUES ('branch-t', " + classA + ", 9001, " + owner + ", " + owner + ") RETURNING id");
+        ClassDocTables.insertThemePlan(jdbc, classA, 9002, 9201, owner);
         // V237: kết quả hoạt động trỏ kế hoạch tuần
         weekDoc = insertId("INSERT INTO edu_week_plans (doc_key, classroom_id, team_plan_id, theme_id, week_start,"
                 + " created_by, updated_by) VALUES ('week-t', " + classA + ", 9002, 9201, '2026-09-07', " + owner
@@ -1170,17 +1172,15 @@ class ThemeEvaluationIntegrationTest {
                 "SELECT id FROM edu_plan_goals WHERE team_plan_id = 9002 AND goal_no = 4", Long.class);
         // Lớp bỏ MT 3, thêm MT 4; bản còn nháp thì chưa áp
         jdbc.update(
-                "INSERT INTO edu_theme_plans (doc_key, classroom_id, team_plan_id, theme_id, status, content,"
-                        + " created_by, updated_by) VALUES ('theme-t', ?, 9002, 9201, 'DRAFT', ?::jsonb, ?, ?)",
-                classA,
+                "UPDATE edu_theme_plans SET content=?::jsonb, updated_by=? WHERE classroom_id=? AND team_plan_id=9002 AND theme_id=9201",
                 "{\"customTicks\":{\"" + goal2 + "\":false,\"" + goal3 + "\":true}}",
                 teacher.userId(),
-                teacher.userId());
+                classA);
         assertThat(service.get(teacher, classA, 9201L).goals())
                 .extracting(g -> g.goalNo())
                 .containsExactly((short) 1, (short) 3);
 
-        jdbc.update("UPDATE edu_theme_plans SET status = 'APPROVED' WHERE doc_key = 'theme-t'");
+        jdbc.update("UPDATE edu_theme_plans SET status = 'APPROVED' WHERE classroom_id=? AND team_plan_id=9002 AND theme_id=9201", classA);
         entityManager.clear();
 
         assertThat(service.get(teacher, classA, 9201L).goals())

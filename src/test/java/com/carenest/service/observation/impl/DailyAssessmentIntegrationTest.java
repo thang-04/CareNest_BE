@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
+import com.carenest.support.ClassDocTables;
 import com.carenest.dto.attendance.DailyHealthRequest;
 import com.carenest.dto.attendance.SaveAttendanceRequest;
 import com.carenest.dto.observation.AssessmentDayUnlockRequest;
@@ -213,6 +214,8 @@ class DailyAssessmentIntegrationTest {
                 + "\"hoc.1\":[{\"id\":\"p1\",\"goalId\":\"" + goal1 + "\"}],"
                 + "\"hoc.2\":[{\"id\":\"p2\",\"goalId\":\"" + goal1 + "\"},{\"id\":\"p3\",\"goalId\":\"" + goal2
                 + "\"}]}}";
+        ClassDocTables.insertThemePlan(jdbc, classA, plan, theme, principal.userId());
+        ClassDocTables.insertDayDossier(jdbc, classA, plan, theme, principal.userId());
         weekDoc = insertId("INSERT INTO edu_week_plans (doc_key, classroom_id, team_plan_id, theme_id, "
                 + "week_start, status, content, created_by, updated_by) VALUES ('w-a', " + classA + ", "
                 + plan + ", " + theme + ", '2026-10-26', 'APPROVED', '" + content + "'::jsonb, "
@@ -1055,6 +1058,8 @@ class DailyAssessmentIntegrationTest {
                 + "WHERE id = (SELECT theme_id FROM edu_week_plans WHERE id = " + weekDoc + ") RETURNING id");
         String content =
                 "{\"picks\":{\"hoc.2\":[{\"goalId\":\"" + copiedGoal + "\"},{\"goalId\":\"" + addedGoal + "\"}]}}";
+        ClassDocTables.insertThemePlan(jdbc, classA, nextPlan, nextTheme, principal.userId());
+        ClassDocTables.insertDayDossier(jdbc, classA, nextPlan, nextTheme, principal.userId());
         long nextDoc = insertId("INSERT INTO edu_week_plans "
                 + "(doc_key, classroom_id, team_plan_id, theme_id, week_start, status, content, created_by, updated_by, source_doc_id) "
                 + "SELECT 'w-a-v2', classroom_id, " + nextPlan + ", " + nextTheme

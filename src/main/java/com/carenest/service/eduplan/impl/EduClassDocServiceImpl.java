@@ -1362,10 +1362,13 @@ public class EduClassDocServiceImpl implements EduClassDocService {
             // thì khóa
             EduClassDoc root = null;
             if (!EduClassDoc.BRANCH.equals(kind)) {
-                root = classDocRepository
-                        .findForUpdateByDocKey(containerKey(kind, classId, plan.getId(), themeId, planDocs, year))
-                        .orElse(null);
-                if (!EduClassDoc.THEME.equals(kind)) {
+                String rootKey = containerKey(kind, classId, plan.getId(), themeId, planDocs, year);
+                root = rootKey == null ? null : classDocRepository.findForUpdateByDocKey(rootKey).orElse(null);
+                if (EduClassDoc.DAY.equals(kind) && root == null) {
+                    requireCanCreate(kind, classId, plan.getId(), themeId, weekStart);
+                    requireReleasedSemesterForDay(classId, plan.getId(), themeId, planDocs, year);
+                }
+                if (!EduClassDoc.THEME.equals(kind) && rootKey != null) {
                     if (expectedRootVersion == null)
                         throw GlobalException.of(ApiCode.REQUIRED_FIELD_MISSING, "X-Dossier-Version");
                     if (root == null) throw GlobalException.of(ApiCode.THEME_PLAN_NOT_SAVED);
@@ -1396,18 +1399,8 @@ public class EduClassDocServiceImpl implements EduClassDocService {
                     throw GlobalException.of(ApiCode.CONCURRENT_UPDATE);
                 }
                 requireCanCreate(kind, cls.id(), plan.getId(), themeId, weekStart);
-                // EDU-118: giáo án ngày mới chỉ soạn khi kế hoạch giáo dục chủ đề của học kỳ chứa chủ đề đã ban
-                // hành;
-                // bản đã lưu trước vẫn sửa được
-                if (EduClassDoc.DAY.equals(kind)) {
-                    String blocked = dayComposeBlocked(classId, plan.getId(), themeId, planDocs, year);
-                    if ("SEMESTER_UNKNOWN".equals(blocked)) throw GlobalException.of(ApiCode.THEME_SEMESTER_UNKNOWN);
-                    if (blocked != null)
-                        throw GlobalException.of(
-                                ApiCode.DAY_PLAN_SEMESTER_NOT_RELEASED,
-                                EduSemesters.of(year, themeStart(themeId, planDocs))
-                                        .orElseThrow());
-                }
+                if (EduClassDoc.DAY.equals(kind))
+                    requireReleasedSemesterForDay(classId, plan.getId(), themeId, planDocs, year);
                 entity = EduClassDoc.create(
                         docKey, kind, classId, plan.getId(), themeId, weekStart, currentUser.userId());
                 String sourceKey = doc.path("sourceDocKey").asString("").trim();
@@ -3249,7 +3242,7 @@ public class EduClassDocServiceImpl implements EduClassDocService {
 
     /**
      * Spec 004 (cố định): giáo án ngày ⇒ kế hoạch giáo dục ngày; kế hoạch chủ đề/tuần ⇒ kế hoạch giáo dục chủ đề của chủ đề.
-     * Năm chưa cấu hình học kỳ thì chưa có gói ⇒ kế hoạch chủ đề/tuần tạm đi theo kế hoạch giáo dục ngày.
+     * Năm chưa cấu hình học kỳ thì kế hoạch chủ đề/tuần chưa có gói để gửi duyệt.
      */
     String containerKey(
             String kind,
@@ -3310,6 +3303,16 @@ public class EduClassDocServiceImpl implements EduClassDocService {
                 .findFirst()
                 .map(sp -> !releasesOfRoot(sp).isEmpty())
                 .orElse(false);
+    }
+
+    private void requireReleasedSemesterForDay(
+            Long classId, Long planId, Long themeId, List<EduClassDoc> docs, SchoolYearDetailResponse year) {
+        String blocked = dayComposeBlocked(classId, planId, themeId, docs, year);
+        if ("SEMESTER_UNKNOWN".equals(blocked)) throw GlobalException.of(ApiCode.THEME_SEMESTER_UNKNOWN);
+        if (blocked != null)
+            throw GlobalException.of(
+                    ApiCode.DAY_PLAN_SEMESTER_NOT_RELEASED,
+                    EduSemesters.of(year, themeStart(themeId, docs)).orElseThrow());
     }
 
     /** EDU-118: lý do chưa soạn được giáo án ngày mới của chủ đề (null = soạn được). */

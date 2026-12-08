@@ -74,7 +74,7 @@ class EduWorkflowConcurrencyIntegrationTest {
     AccountService accounts;
 
     @Test
-    void themeApprovalExcludesConcurrentWeekMutation() throws Exception {
+    void semesterApprovalExcludesConcurrentWeekMutation() throws Exception {
         String suffix = UUID.randomUUID().toString().substring(0, 12);
         CurrentUser principal = user("week-principal" + suffix, CareNestRole.PRINCIPAL);
         CurrentUser author = user("week-author" + suffix, CareNestRole.TEACHER);
@@ -105,9 +105,13 @@ class EduWorkflowConcurrencyIntegrationTest {
         long theme = id(
                 "INSERT INTO edu_themes(team_plan_id,sort_order,name,abbr,start_date,end_date,festivals,note) VALUES (?,1,'Synthetic','S','2026-09-07','2026-09-11','','') RETURNING id",
                 plan);
-        String rootKey = "ds_" + classroom + "_" + theme;
+        jdbc.update(
+                "UPDATE school_years SET semester1_start='2026-01-01', semester1_end='2026-09-30',"
+                        + " semester2_start='2026-10-01', semester2_end='2026-12-31' WHERE id=?",
+                year);
+        String rootKey = "sp_" + classroom + "_" + plan + "_1";
         String weekKey = "wp_" + classroom + "_2026-09-07";
-        // Spec 003: kế hoạch giáo dục ngày là gốc duyệt; kế hoạch chủ đề là thành viên
+        // EDU-98: kế hoạch tuần cùng được khóa khi duyệt gói học kỳ.
         jdbc.update(
                 "INSERT INTO edu_theme_plans(doc_key,classroom_id,team_plan_id,theme_id,status,created_by,updated_by,review_round) VALUES (?,?,?,?,'REVIEW',?,?,1)",
                 "tp_" + classroom + "_" + theme,
@@ -117,11 +121,10 @@ class EduWorkflowConcurrencyIntegrationTest {
                 author.userId(),
                 author.userId());
         jdbc.update(
-                "INSERT INTO edu_day_dossiers(doc_key,classroom_id,team_plan_id,theme_id,status,created_by,updated_by,review_round) VALUES (?,?,?,?,'REVIEW',?,?,1)",
+                "INSERT INTO edu_semester_packages(doc_key,classroom_id,team_plan_id,semester_no,status,created_by,updated_by,review_round) VALUES (?,?,?,1,'REVIEW',?,?,1)",
                 rootKey,
                 classroom,
                 plan,
-                theme,
                 author.userId(),
                 author.userId());
         jdbc.update(
@@ -144,7 +147,7 @@ class EduWorkflowConcurrencyIntegrationTest {
             Future<?> approval = pool.submit(() -> new TransactionTemplate(transactions).execute(status -> {
                 classDocs.actOnClassDoc(
                         leader,
-                        "dossier",
+                        "semester",
                         rootKey,
                         new com.carenest.dto.eduplan.ClassDocActionRequest("approve", null),
                         0L);

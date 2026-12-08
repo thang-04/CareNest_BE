@@ -1706,7 +1706,6 @@ class EduClassDocServiceIntegrationTest {
                 branch(names("2026-09-07", "2026-09-21", "2026-09-28")),
                 versionOf(branchKey),
                 null);
-        // EDU-98 (Tiền 29/11/2026): hồ sơ tạo sẵn quá hạn khóa ngay ⇒ dựng dữ liệu trước rồi mới bật hạn chót
         enableDeadlines();
         String semester = "sp_" + classId + "_" + plan.id() + "_1";
         entityManager.flush();
@@ -1771,7 +1770,6 @@ class EduClassDocServiceIntegrationTest {
                 branch(names("2026-09-07", "2026-09-21", "2026-09-28")),
                 versionOf(branchKey),
                 null);
-        // EDU-98 (Tiền 29/11/2026): hồ sơ tạo sẵn quá hạn khóa ngay ⇒ dựng dữ liệu trước rồi mới bật hạn chót
         enableDeadlines();
         String semester = "sp_" + classId + "_" + plan.id() + "_1";
         entityManager.flush();
@@ -1918,7 +1916,6 @@ class EduClassDocServiceIntegrationTest {
         String key = "bp_" + classId + "_" + plan.id();
         service.saveClassDoc(
                 teacher, "branch", key, branch(names("2026-09-07", "2026-09-21", "2026-09-28")), versionOf(key), null);
-        // EDU-98 (Tiền 29/11/2026): hồ sơ tạo sẵn quá hạn khóa ngay ⇒ dựng dữ liệu trước rồi mới bật hạn chót
         enableDeadlines();
         String sp = "sp_" + classId + "_" + plan.id() + "_1";
         service.actOnClassDoc(principal, "semester", sp, extend("Lớp mới nhận", "2026-10-28"), versionOf(sp));
@@ -1961,7 +1958,6 @@ class EduClassDocServiceIntegrationTest {
         String key = "bp_" + classId + "_" + plan.id();
         service.saveClassDoc(
                 teacher, "branch", key, branch(names("2026-09-07", "2026-09-21", "2026-09-28")), versionOf(key), null);
-        // EDU-98 (Tiền 29/11/2026): hồ sơ tạo sẵn quá hạn khóa ngay ⇒ dựng dữ liệu trước rồi mới bật hạn chót
         enableDeadlines();
         String sp = "sp_" + classId + "_" + plan.id() + "_1";
         service.actOnClassDoc(principal, "semester", sp, extend("Lớp mới nhận", "2026-10-28"), versionOf(sp));
@@ -2127,7 +2123,8 @@ class EduClassDocServiceIntegrationTest {
                 "SELECT id FROM edu_themes WHERE team_plan_id=? AND start_date='2026-10-26'", Long.class, plan.id()));
         String themeKey = "tp_" + classId + "_" + theme;
         service.saveClassDoc(teacher, "theme", themeKey, theme(theme), versionOf(themeKey), null);
-        // EDU-98 (Tiền 29/11/2026): hồ sơ tạo sẵn quá hạn khóa ngay ⇒ dựng dữ liệu trước rồi mới bật hạn chót
+        semesterOneEndsAfterToday();
+        approveBranch();
         enableDeadlines();
         // Dời ngày bắt đầu chủ đề về trước hôm nay (22/10) ⇒ kế hoạch giáo dục ngày quá hạn
         jdbc.update("UPDATE edu_themes SET start_date='2026-10-20' WHERE id=?", Long.valueOf(theme));
@@ -2157,7 +2154,8 @@ class EduClassDocServiceIntegrationTest {
                 "SELECT id FROM edu_themes WHERE team_plan_id=? AND start_date='2026-10-26'", Long.class, plan.id()));
         String themeKey = "tp_" + classId + "_" + near;
         service.saveClassDoc(teacher, "theme", themeKey, theme(near), versionOf(themeKey), null);
-        // EDU-98 (Tiền 29/11/2026): hồ sơ tạo sẵn quá hạn khóa ngay ⇒ dựng dữ liệu trước rồi mới bật hạn chót
+        semesterOneEndsAfterToday();
+        approveBranch();
         enableDeadlines();
         String dossierKey = "ds_" + classId + "_" + near;
         ObjectNode dossier = service.getClassDocs(teacher, schoolYear).themeDossiers().stream()

@@ -179,6 +179,7 @@ class EduClassDocDayComposeTest {
 
     @Test
     void newDayPlanIsBlockedWhenTheClassHasNoSemesterPlanYet() {
+        classDocs.removeIf(d -> EduClassDoc.DOSSIER.equals(d.getKind()));
         assertRejected(SEM1_THEME, SEM1_WEEK, ApiCode.DAY_PLAN_SEMESTER_NOT_RELEASED)
                 .hasMessage("Kế hoạch giáo dục chủ đề của học kỳ 1 chưa được duyệt");
     }
@@ -220,6 +221,7 @@ class EduClassDocDayComposeTest {
 
     @Test
     void yearWithoutSemesterConfigCannotPlaceThemeInSemester() {
+        classDocs.removeIf(d -> EduClassDoc.DOSSIER.equals(d.getKind()));
         schoolYear(false);
 
         assertRejected(SEM1_THEME, SEM1_WEEK, ApiCode.THEME_SEMESTER_UNKNOWN)
@@ -260,17 +262,18 @@ class EduClassDocDayComposeTest {
     }
 
     private void saveDay(Long themeId, LocalDate week, Long version) {
-        EduClassDoc dossier = classDocs.stream()
+        Long dossierVersion = classDocs.stream()
                 .filter(d -> d.getDocKey().equals("ds_1_" + themeId))
+                .map(EduClassDoc::getVersion)
                 .findFirst()
-                .orElseThrow();
+                .orElse(null);
         ObjectNode body = mapper.createObjectNode()
                 .put("classId", String.valueOf(CLASS_ID))
                 .put("yearPlanId", String.valueOf(PLAN_ID))
                 .put("themeId", String.valueOf(themeId))
                 .put("weekStart", week.toString());
         service.saveClassDoc(
-                teacher, EduClassDoc.DAY, "dd_1_" + week, body, version == null ? -1L : version, dossier.getVersion());
+                teacher, EduClassDoc.DAY, "dd_1_" + week, body, version == null ? -1L : version, dossierVersion);
     }
 
     private void schoolYear(boolean semesters) {
