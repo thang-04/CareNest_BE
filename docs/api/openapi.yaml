@@ -16825,6 +16825,11 @@ components:
     EditDay:
       type: object
       properties:
+        dayIndex:
+          type: integer
+          format: int32
+          maximum: 6
+          minimum: 0
         prompt:
           type: string
           maxLength: 500
@@ -21026,6 +21031,9 @@ components:
           type: string
           maxLength: 200
           minLength: 0
+        classId:
+          type: integer
+          format: int64
         goals:
           type: array
           items:
@@ -21034,6 +21042,10 @@ components:
             minLength: 0
           maxItems: 30
           minItems: 0
+        request:
+          type: string
+          maxLength: 500
+          minLength: 0
         steps:
           type: array
           items:

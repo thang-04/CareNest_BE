@@ -140,6 +140,16 @@ public class EduAiServiceImpl implements EduAiService {
                     .append(join(request.topics()))
                     .append("\nMục tiêu: ")
                     .append(join(request.goals()));
+            // Ô "Yêu cầu cho AI" (Tiền 08/12/2026): chỉ người soạn của lớp, che tên trẻ trước khi gửi AI
+            if (request.request() != null && !request.request().isBlank()) {
+                if (request.classId() == null) throw GlobalException.of(ApiCode.BAD_REQUEST);
+                classDocService.requireThemeAuthor(currentUser, request.classId());
+                p.append(
+                                "\nYêu cầu của giáo viên (làm theo, nhưng không bỏ mục tiêu và không đề xuất điều không hợp trẻ"
+                                        + " mầm non): ")
+                        .append(ChildNameMask.mask(
+                                request.request().strip(), childNames.childNames(request.classId(), LocalDate.now())));
+            }
             // RAG bước c: bài dạy mẫu gần nhất làm tham khảo (EDU-113)
             List<EduRagRetriever.Hit> refs = references(
                     activity + " " + nz(request.subject()) + " " + join(request.topics()) + " " + join(request.goals()),
@@ -271,8 +281,12 @@ public class EduAiServiceImpl implements EduAiService {
             // Người soạn, giáo án còn sửa được; khóa nhả ngay sau khi kiểm, không giữ trong lúc chờ AI
             EduClassDoc day = classDocService.requireDayAccess(currentUser, docKey, true);
             Map<String, Cell> cells = cells(day);
+            // Chỉ ngày đang mở (Tiền 08/12/2026): AI chỉ thấy và chỉ được đổi ô của ngày đó
+            if (request.dayIndex() != null)
+                cells.keySet().removeIf(path -> !path.startsWith("days." + request.dayIndex() + "."));
             StringBuilder p = new StringBuilder("Giáo viên yêu cầu: \"")
-                    .append(request.prompt())
+                    .append(ChildNameMask.mask(
+                            request.prompt().strip(), childNames.childNames(day.getClassroomId(), LocalDate.now())))
                     .append("\"\nSửa giáo án theo yêu cầu, chỉ đổi những ô cần đổi, giữ mục tiêu đã gắn."
                             + " Các ô hiện có (đường dẫn | tên ô | nội dung):\n");
             cells.forEach((path, c) -> p.append(path)

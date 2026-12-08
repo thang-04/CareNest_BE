@@ -257,6 +257,54 @@ class EduAiServiceImplTest {
     }
 
     @Test
+    void editDayKeepsToTheOpenDayAndMasksChildNames() {
+        EduClassDoc day = mock(EduClassDoc.class);
+        when(day.getClassroomId()).thenReturn(3L);
+        when(day.getContent()).thenReturn("""
+                        {"days":[{"date":"2026-09-07","sections":{"hoc":{"aims":"Thứ hai","prep":"","rows":[]}}},
+                        {"date":"2026-09-08","sections":{"hoc":{"aims":"Thứ ba","prep":"","rows":[]}}}]}""");
+        when(docs.requireDayAccess(eq(user), eq("dd_1"), eq(true))).thenReturn(day);
+        when(childNames.childNames(any(), any())).thenReturn(List.of("Nguyễn Gia An"));
+        aiReturns("""
+                {"changes":[{"path":"days.0.sections.hoc.aims","after":"Đổi thứ hai"},
+                {"path":"days.1.sections.hoc.aims","after":"Đổi thứ ba"}]}""");
+        var out = service.editDay(user, "dd_1", new EduAiRequest.EditDay("Gia An thích thơ", 1));
+        assertThat(out.changes())
+                .extracting(EduAiResponse.CellChange::path)
+                .containsExactly("days.1.sections.hoc.aims");
+        org.mockito.ArgumentCaptor<AiRequest> request = org.mockito.ArgumentCaptor.forClass(AiRequest.class);
+        verify(ai).complete(request.capture());
+        assertThat(request.getValue().userPrompt()).contains("Thứ ba").doesNotContain("days.0.", "Gia An");
+    }
+
+    @Test
+    void lessonStepsFollowTeacherRequest() {
+        when(childNames.childNames(any(), any())).thenReturn(List.of("Nguyễn Gia An"));
+        aiReturns("{\"rows\":[{\"teacher\":\"Cô đọc thơ\",\"child\":\"Trẻ nghe\"}]}");
+        service.suggestLessonSteps(
+                user,
+                new EduAiRequest.LessonSteps(
+                        "Văn học",
+                        List.of("Thơ"),
+                        List.of(),
+                        "Hoạt động học",
+                        List.of("Bước 1"),
+                        3L,
+                        "Gia An cần ngắn"));
+        verify(docs).requireThemeAuthor(user, 3L);
+        org.mockito.ArgumentCaptor<AiRequest> request = org.mockito.ArgumentCaptor.forClass(AiRequest.class);
+        verify(ai).complete(request.capture());
+        assertThat(request.getValue().userPrompt())
+                .contains("Yêu cầu của giáo viên", "cần ngắn")
+                .doesNotContain("Gia An");
+        assertThatThrownBy(() -> service.suggestLessonSteps(
+                        user,
+                        new EduAiRequest.LessonSteps("Văn học", List.of(), List.of(), null, null, null, "viết ngắn")))
+                .extracting("apiCode")
+                .isEqualTo(ApiCode.BAD_REQUEST);
+    }
+
+    @Test
     void aiOffOrBrokenJsonGivesServiceUnavailable() {
         when(ai.isAvailable(any())).thenReturn(false);
         assertThatThrownBy(() -> service.ask("t", "p"))
