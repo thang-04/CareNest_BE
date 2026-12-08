@@ -137,6 +137,13 @@ GROUP BY c.campus_id, c.day, x.today
 HAVING sum(c.present) > 0
    AND (c.day < x.today OR sum(c.enrolled - c.present - c.absent) = 0);
 
+-- Sổ ngày đã qua còn chưa xác nhận (người dùng mở Sổ báo ăn trước khi seed chạy tới ngày đó, sổ tự tổng hợp) ⇒ xóa để
+-- chốt lại bên dưới như mọi ngày: tổng hợp 08:30 → PHT xác nhận → trừ kho → kiểm nhận lần 2 → lưu mẫu. Dòng sổ và lịch
+-- sử xóa theo (ON DELETE CASCADE); sổ chờ chưa trừ kho nên không có bút toán phải đảo
+DELETE FROM meal_counts mc
+USING k3_count_days cd, k3_ctx x
+WHERE mc.campus_id = cd.campus_id AND mc.date = cd.day AND cd.day < x.today AND mc.status <> 'CONFIRMED';
+
 -- Tổng hợp lúc chốt 08:30, PHT cơ sở xác nhận một lần cho mọi bữa của cơ sở trong ngày
 INSERT INTO meal_counts (campus_id, school_year_id, date, session, status, needs_reconfirmation, aggregated_at,
                          confirmed_by, confirmed_at, confirmed_by_role, created_at, updated_at)
@@ -324,6 +331,8 @@ BEGIN
                                    FROM stock_receipt_lines l
                                    JOIN stock_receipts r ON r.id = l.receipt_id AND r.status = 'CONFIRMED'
                                        AND r.campus_id = c.campus_id
+                                       -- Bù ngày cũ không xuất từ lô nhập sau ngày ăn (giống StockLedgerServiceImpl)
+                                       AND r.received_date <= d.day
                                    LEFT JOIN stock_movements m ON m.lot_id = l.id
                                    WHERE l.food_id = f.food_id AND l.expiry_date >= d.day
                                    GROUP BY l.id, l.expiry_date
@@ -682,12 +691,19 @@ CROSS JOIN k3_ctx x
 WHERE i.menu_date > x.today
 ON CONFLICT (balance_date, round) DO NOTHING;
 
+-- Sĩ số đang học theo điểm trường × nhóm tuổi tính thẳng từ lớp (k3_fc_counts chỉ có tuần đã công bố ⇒ tuần nháp
+-- từng không có sĩ số, màn cân đối hiện 0 trẻ)
 INSERT INTO day_balance_counts (day_balance_id, campus_id, age_group_id, children)
-SELECT b.id, c.campus_id, c.age_group_id, c.enrolled
+SELECT b.id, cl.campus_id, cl.age_group_id, count(e.child_id)::int
 FROM day_balances b
-JOIN k3_fc_counts c ON c.week_start = b.balance_date - (EXTRACT(ISODOW FROM b.balance_date)::int - 1)
+CROSS JOIN k3_ctx x
+JOIN k3_staff st ON TRUE
+JOIN classrooms cl ON cl.campus_id = st.campus_id AND cl.school_year_id = x.year_id
+LEFT JOIN enrollments e ON e.classroom_id = cl.id AND e.valid_from <= LEAST(b.balance_date, x.today)
+    AND (e.valid_to IS NULL OR e.valid_to >= LEAST(b.balance_date, x.today))
 WHERE b.round = 1
-  AND NOT EXISTS (SELECT 1 FROM day_balance_counts x WHERE x.day_balance_id = b.id)
+  AND NOT EXISTS (SELECT 1 FROM day_balance_counts c WHERE c.day_balance_id = b.id)
+GROUP BY b.id, cl.campus_id, cl.age_group_id
 ON CONFLICT DO NOTHING;
 
 INSERT INTO day_balance_lines (day_balance_id, age_group_id, session, dish_id, food_id, base_grams, grams, waste_pct,

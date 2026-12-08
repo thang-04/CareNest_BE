@@ -118,6 +118,12 @@ FROM (
     GROUP BY g.child_id, g.parent_id, g.grp) s
 CROSS JOIN d3_ctx x;
 
+-- Trẻ đã được điểm danh khác "Vắng có phép" (người test, Dev Mode) trong khoảng nghỉ ⇒ không chèn đơn, tránh bé có đơn
+-- nghỉ cả ngày mà vẫn Có mặt. Ngày chưa điểm danh của chuỗi đó do GV ghi như thường
+DELETE FROM d3_leave l
+WHERE EXISTS (SELECT 1 FROM attendance_records r
+              WHERE r.child_id = l.child_id AND r.date BETWEEN l.from_date AND l.to_date AND r.status <> 'EXCUSED');
+
 INSERT INTO leave_requests (child_id, from_date, to_date, reason, created_by, created_at)
 SELECT l.child_id, l.from_date, l.to_date, l.reason, l.parent_id, l.created_at
 FROM d3_leave l
@@ -140,7 +146,12 @@ FROM d3_att a
 WHERE a.kind = 'past' AND a.status = 'PRESENT' AND a.parent_id IS NOT NULL AND NOT a.late AND NOT a.early
   AND abs(hashtext('lc:' || a.code || ':' || a.day)::bigint) % 250 = 0
   AND NOT EXISTS (
-      SELECT 1 FROM leave_requests q WHERE q.child_id = a.child_id AND a.day BETWEEN q.from_date AND q.to_date);
+      SELECT 1 FROM leave_requests q WHERE q.child_id = a.child_id AND a.day BETWEEN q.from_date AND q.to_date)
+  -- Đơn hủy trước khi cô điểm danh: bỏ qua nếu bé đã có bản ghi điểm danh sớm hơn giờ hủy
+  AND NOT EXISTS (
+      SELECT 1 FROM attendance_records r
+      WHERE r.child_id = a.child_id AND r.date = a.day
+        AND r.recorded_at <= (a.day + TIME '06:15' + ((a.late_roll % 60) * INTERVAL '1 minute')) AT TIME ZONE 'Asia/Ho_Chi_Minh');
 
 -- 2. Mở lại ngày điểm danh (ATT-08): mỗi lớp một lần (lớp thứ k theo tên: 1 + 2k ngày học trước hôm nay) do PHT điểm
 -- trường (đôi khi HT) mở để cô sửa một bé đến sau giờ chốt; vài lần thu hồi sớm sau khi cô sửa xong. Thêm một lần đang mở (hạn tới mai) ở Lớp Mầm 2
