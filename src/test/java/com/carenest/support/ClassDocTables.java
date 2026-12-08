@@ -11,7 +11,7 @@ public final class ClassDocTables {
             "theme", "edu_theme_plans",
             "dossier", "edu_day_dossiers",
             "week", "edu_week_plans",
-            "day", "edu_day_plans");
+            "day", "edu_day_plan_weeks");
 
     private static final Map<String, String> BY_PREFIX =
             Map.of("bp_", "branch", "sp_", "semester", "tp_", "theme", "ds_", "dossier", "wp_", "week", "dd_", "day");
@@ -26,7 +26,7 @@ public final class ClassDocTables {
             + " UNION ALL SELECT " + COMMON + ", 'theme', theme_id, NULL, NULL FROM edu_theme_plans"
             + " UNION ALL SELECT " + COMMON + ", 'dossier', theme_id, NULL, NULL FROM edu_day_dossiers"
             + " UNION ALL SELECT " + COMMON + ", 'week', theme_id, week_start, NULL FROM edu_week_plans"
-            + " UNION ALL SELECT " + COMMON + ", 'day', theme_id, week_start, NULL FROM edu_day_plans)";
+            + " UNION ALL SELECT " + COMMON + ", 'day', theme_id, week_start, NULL FROM edu_day_plan_weeks)";
 
     private ClassDocTables() {}
 

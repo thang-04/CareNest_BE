@@ -4,9 +4,9 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Table;
 import java.time.LocalDate;
 
-/** Giáo án 5 ngày của một tuần; content.week = kế hoạch tuần GVCN sửa (EDU-79). */
+/** V239: view ghép các dòng ngày thành bản tuần cho luồng duyệt và API (EDU-79, EDU-98). */
 @Entity
-@Table(name = "edu_day_plans")
+@Table(name = "edu_day_plan_weeks")
 public class EduDayPlan extends EduWeekScopedClassDoc {
     protected EduDayPlan() {}
 

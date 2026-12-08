@@ -1574,7 +1574,7 @@ class EduClassDocServiceIntegrationTest {
             String[] parts = key.split("_");
             for (var row : jdbc.queryForList(
                     "SELECT doc_key, week_start::text AS ws FROM edu_week_plans w WHERE classroom_id=? "
-                            + "AND theme_id=? AND NOT EXISTS (SELECT 1 FROM edu_day_plans d WHERE d.doc_key='dd_' || "
+                            + "AND theme_id=? AND NOT EXISTS (SELECT 1 FROM edu_day_plan_weeks d WHERE d.doc_key='dd_' || "
                             + "substring(w.doc_key FROM 4))",
                     Long.valueOf(parts[1]),
                     Long.valueOf(parts[2]))) {
@@ -1998,7 +1998,7 @@ class EduClassDocServiceIntegrationTest {
         act(leader, "theme", themeKey, approve());
         act(vicePrincipal, "theme", themeKey, approve());
         assertThat(jdbc.queryForObject(
-                        "SELECT count(*) FROM edu_day_plans WHERE status='APPROVED' AND classroom_id=?",
+                        "SELECT count(*) FROM edu_day_plan_weeks WHERE status='APPROVED' AND classroom_id=?",
                         Long.class,
                         classId))
                 .isEqualTo(2L);

@@ -1366,7 +1366,7 @@ public class EduClassDocServiceImpl implements EduClassDocService {
                 root = rootKey == null ? null : classDocRepository.findForUpdateByDocKey(rootKey).orElse(null);
                 if (EduClassDoc.DAY.equals(kind) && root == null) {
                     requireCanCreate(kind, classId, plan.getId(), themeId, weekStart);
-                    requireReleasedSemesterForDay(classId, plan.getId(), themeId, planDocs, year);
+                    requireReleasedSemesterForDay(classId, plan.getId(), themeId, planDocs, year, false);
                 }
                 if (!EduClassDoc.THEME.equals(kind) && rootKey != null) {
                     if (expectedRootVersion == null)
@@ -1400,7 +1400,7 @@ public class EduClassDocServiceImpl implements EduClassDocService {
                 }
                 requireCanCreate(kind, cls.id(), plan.getId(), themeId, weekStart);
                 if (EduClassDoc.DAY.equals(kind))
-                    requireReleasedSemesterForDay(classId, plan.getId(), themeId, planDocs, year);
+                    requireReleasedSemesterForDay(classId, plan.getId(), themeId, planDocs, year, true);
                 entity = EduClassDoc.create(
                         docKey, kind, classId, plan.getId(), themeId, weekStart, currentUser.userId());
                 String sourceKey = doc.path("sourceDocKey").asString("").trim();
@@ -3306,13 +3306,12 @@ public class EduClassDocServiceImpl implements EduClassDocService {
     }
 
     private void requireReleasedSemesterForDay(
-            Long classId, Long planId, Long themeId, List<EduClassDoc> docs, SchoolYearDetailResponse year) {
-        String blocked = dayComposeBlocked(classId, planId, themeId, docs, year);
-        if ("SEMESTER_UNKNOWN".equals(blocked)) throw GlobalException.of(ApiCode.THEME_SEMESTER_UNKNOWN);
-        if (blocked != null)
-            throw GlobalException.of(
-                    ApiCode.DAY_PLAN_SEMESTER_NOT_RELEASED,
-                    EduSemesters.of(year, themeStart(themeId, docs)).orElseThrow());
+            Long classId, Long planId, Long themeId, List<EduClassDoc> docs, SchoolYearDetailResponse year,
+            boolean hasDossier) {
+        int semester = EduSemesters.of(year, themeStart(themeId, docs))
+                .orElseThrow(() -> GlobalException.of(ApiCode.THEME_SEMESTER_UNKNOWN));
+        if (!hasDossier || !semesterReleased(classId, planId, themeId, docs, year, false))
+            throw GlobalException.of(ApiCode.DAY_PLAN_SEMESTER_NOT_RELEASED, semester);
     }
 
     /** EDU-118: lý do chưa soạn được giáo án ngày mới của chủ đề (null = soạn được). */

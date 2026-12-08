@@ -222,7 +222,7 @@ class DailyAssessmentIntegrationTest {
                 + principal.userId() + ", " + principal.userId() + ") RETURNING id");
         // Spec 003 FR-008: chỉ chấm theo tuần có cả giáo án ngày đã ban hành (kế hoạch giáo dục ngày)
         jdbc.update(
-                "INSERT INTO edu_day_plans (doc_key, classroom_id, team_plan_id, theme_id, week_start, status, content, "
+                "INSERT INTO edu_day_plan_weeks (doc_key, classroom_id, team_plan_id, theme_id, week_start, status, content, "
                         + "created_by, updated_by) SELECT 'd-a', classroom_id, team_plan_id, theme_id, week_start, status, '{}'::jsonb, "
                         + "created_by, updated_by FROM edu_week_plans WHERE id = " + weekDoc);
     }
@@ -1066,7 +1066,7 @@ class DailyAssessmentIntegrationTest {
                 + ", week_start, status, '" + content + "'::jsonb, created_by, updated_by, id "
                 + "FROM edu_week_plans WHERE id = " + weekDoc + " RETURNING id");
         jdbc.update(
-                "INSERT INTO edu_day_plans (doc_key, classroom_id, team_plan_id, theme_id, week_start, status, content, "
+                "INSERT INTO edu_day_plan_weeks (doc_key, classroom_id, team_plan_id, theme_id, week_start, status, content, "
                         + "created_by, updated_by) SELECT 'd-a-v2', classroom_id, team_plan_id, theme_id, week_start, status, '{}'::jsonb, "
                         + "created_by, updated_by FROM edu_week_plans WHERE id = " + nextDoc);
         entityManager.clear();

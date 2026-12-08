@@ -185,6 +185,13 @@ class EduClassDocDayComposeTest {
     }
 
     @Test
+    void themeAddedAfterReleaseWaitsForItsOwnDossier() {
+        semesterPackage(1, EduClassDocStatus.DRAFT, true);
+        classDocs.removeIf(d -> EduClassDoc.DOSSIER.equals(d.getKind()));
+        assertRejected(SEM1_THEME, SEM1_WEEK, ApiCode.DAY_PLAN_SEMESTER_NOT_RELEASED);
+    }
+
+    @Test
     void releasedSemesterOpensNewDayPlansOfItsThemes() {
         semesterPackage(1, EduClassDocStatus.APPROVED, true);
 

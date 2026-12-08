@@ -435,7 +435,7 @@ SELECT DISTINCT ON (w.classroom_id, w.week_start) w.id AS doc_id, w.classroom_id
 FROM edu_week_plans w
 JOIN d05_class c ON c.classroom_id = w.classroom_id
 JOIN LATERAL (
-    SELECT x.content FROM edu_day_plans x
+    SELECT x.content FROM edu_day_plan_weeks x
     WHERE x.classroom_id = w.classroom_id AND x.team_plan_id = w.team_plan_id
       AND x.week_start = w.week_start AND (x.status = 'APPROVED' OR x.history::text LIKE '%"revise_future"%')
     ORDER BY x.id LIMIT 1
