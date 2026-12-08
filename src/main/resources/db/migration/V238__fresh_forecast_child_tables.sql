@@ -24,16 +24,32 @@ CREATE TABLE fresh_forecast_dry_orders (
 );
 CREATE INDEX idx_fresh_forecast_dry_orders_food ON fresh_forecast_dry_orders (food_id);
 
+-- Mảng JSON cũ không có khóa ngoại: nhóm tuổi/thực phẩm có thể đã bị xóa sau khi lập bản dự trù (vd. seed dev dọn
+-- nhóm tuổi không còn tham chiếu). Chỉ chuyển dòng còn đối tượng tồn tại, mỗi đối tượng một dòng (giữ dòng đầu),
+-- rồi đánh lại sort_order liên tục theo thứ tự cũ.
 INSERT INTO fresh_forecast_counts (forecast_id, sort_order, age_group_id, enrolled_count, expected_count)
-SELECT f.id, c.ord - 1, (c.item ->> 'ageGroupId')::BIGINT,
-       coalesce((c.item ->> 'enrolledCount')::INTEGER, 0), coalesce((c.item ->> 'expectedCount')::INTEGER, 0)
-FROM fresh_forecasts f
-CROSS JOIN LATERAL jsonb_array_elements(f.counts) WITH ORDINALITY AS c (item, ord);
+SELECT forecast_id, row_number() OVER (PARTITION BY forecast_id ORDER BY ord) - 1, age_group_id, enrolled_count, expected_count
+FROM (
+    SELECT DISTINCT ON (f.id, ag.id) f.id AS forecast_id, c.ord, ag.id AS age_group_id,
+           greatest(coalesce((c.item ->> 'enrolledCount')::INTEGER, 0), 0) AS enrolled_count,
+           greatest(coalesce((c.item ->> 'expectedCount')::INTEGER, 0), 0) AS expected_count
+    FROM fresh_forecasts f
+    CROSS JOIN LATERAL jsonb_array_elements(coalesce(f.counts, '[]'::jsonb)) WITH ORDINALITY AS c (item, ord)
+    JOIN age_groups ag ON ag.id = (c.item ->> 'ageGroupId')::BIGINT
+    ORDER BY f.id, ag.id, c.ord
+) counts;
 
 INSERT INTO fresh_forecast_dry_orders (forecast_id, sort_order, food_id, quantity)
-SELECT f.id, d.ord - 1, (d.item ->> 'foodId')::BIGINT, (d.item ->> 'quantity')::NUMERIC(14, 2)
-FROM fresh_forecasts f
-CROSS JOIN LATERAL jsonb_array_elements(f.dry_order) WITH ORDINALITY AS d (item, ord);
+SELECT forecast_id, row_number() OVER (PARTITION BY forecast_id ORDER BY ord) - 1, food_id, quantity
+FROM (
+    SELECT DISTINCT ON (f.id, fd.id) f.id AS forecast_id, d.ord, fd.id AS food_id,
+           (d.item ->> 'quantity')::NUMERIC(14, 2) AS quantity
+    FROM fresh_forecasts f
+    CROSS JOIN LATERAL jsonb_array_elements(coalesce(f.dry_order, '[]'::jsonb)) WITH ORDINALITY AS d (item, ord)
+    JOIN foods fd ON fd.id = (d.item ->> 'foodId')::BIGINT
+    WHERE (d.item ->> 'quantity')::NUMERIC(14, 2) > 0
+    ORDER BY f.id, fd.id, d.ord
+) dry_orders;
 
 ALTER TABLE fresh_forecasts DROP COLUMN counts;
 ALTER TABLE fresh_forecasts DROP COLUMN dry_order;
