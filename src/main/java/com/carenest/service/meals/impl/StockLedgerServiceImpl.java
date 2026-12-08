@@ -264,6 +264,7 @@ public class StockLedgerServiceImpl implements StockLedgerService {
                             row.getMealDate(),
                             row.getShortfallQty(),
                             StockMovementType.SHORTFALL_DEDUCT,
+                            LocalDate.now(clock),
                             receiptId,
                             userId);
                     if (taken.signum() == 0) {
@@ -296,7 +297,7 @@ public class StockLedgerServiceImpl implements StockLedgerService {
             // Lần đầu suất ngày được chốt là trừ; các lần sau (xác nhận lại) là điều chỉnh
             StockMovementType type = existing == null ? StockMovementType.DEDUCT : StockMovementType.ADJUST;
             BigDecimal need = wanted.subtract(current);
-            BigDecimal taken = takeFromLots(campusId, foodId, date, need, type, null, null);
+            BigDecimal taken = takeFromLots(campusId, foodId, date, need, type, null, null, null);
             shortfall = shortfall.add(need.subtract(taken));
         } else {
             BigDecimal release = current.subtract(wanted);
@@ -308,18 +309,25 @@ public class StockLedgerServiceImpl implements StockLedgerService {
         demandRepository.save(row);
     }
 
-    /** Trừ tối đa {@code amount} theo lô hết hạn trước; bỏ qua lô đã hết hạn trước ngày ăn. Trả về lượng đã trừ. */
+    /**
+     * Trừ tối đa {@code amount} theo lô hết hạn trước; bỏ qua lô đã hết hạn trước ngày ăn và lô nhập sau
+     * {@code receivedBy} (null = ngày ghi bút toán). Trả về lượng đã trừ.
+     */
     private BigDecimal takeFromLots(
             Long campusId,
             Long foodId,
             LocalDate mealDate,
             BigDecimal amount,
             StockMovementType type,
+            LocalDate receivedBy,
             Long receiptId,
             Long userId) {
         Posting posting = posting(campusId, mealDate);
+        // Chốt suất muộn ngày cũ không xuất từ lô nhập sau ngày ghi bút toán; bù phần thiếu dùng cả lô vừa nhập
+        LocalDate latestReceipt = receivedBy == null ? posting.postedOn() : receivedBy;
         List<StockLot> lots = lotRepository.findByCampusIdAndFoodIdOrderByExpiryDateAscIdAsc(campusId, foodId).stream()
                 .filter(lot -> !lot.getExpiryDate().isBefore(mealDate))
+                .filter(lot -> !lot.getReceivedDate().isAfter(latestReceipt))
                 .toList();
         Map<Long, BigDecimal> balances = balances(lots);
         BigDecimal remaining = amount;

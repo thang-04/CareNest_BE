@@ -314,6 +314,37 @@ class DryStockIntegrationTest {
     }
 
     @Test
+    @DisplayName("NUT-11: chốt suất muộn cho ngày đã qua không trừ lô nhập sau ngày ăn; thiếu thì ghi phần thiếu")
+    void lateConfirmSkipsLotsReceivedAfterMealDate() {
+        confirmReceipt(line(rice, "L-OLD", "2027-01-01", "300"));
+        // Thứ Ba sau ngày ăn mới nhập lô hạn sớm hơn; suất thứ Hai chốt muộn hôm đó
+        LocalDate tuesday = MONDAY.plusDays(1);
+        CLOCK.set(tuesday, LocalTime.of(8, 0));
+        receiptService.confirmReceipt(
+                principal,
+                receiptService
+                        .createReceipt(
+                                principal,
+                                new StockReceiptRequest(
+                                        campus,
+                                        supplier,
+                                        tuesday,
+                                        "",
+                                        List.of(line(rice, "L-NEW", "2026-12-01", "1000"))))
+                        .id());
+        confirmServings(10); // 750 g
+
+        ledgerService.syncDay(campus, MONDAY);
+
+        assertThat(movements(StockMovementType.DEDUCT))
+                .extracting(StockMovementResponse::lotNo, m -> m.quantity().intValue())
+                .containsExactly(tuple("L-OLD", -300));
+        assertThat(ledgerService.getShortfalls(principal, campus))
+                .singleElement()
+                .satisfies(s -> assertThat(s.shortfallQty()).isEqualByComparingTo("450"));
+    }
+
+    @Test
     @DisplayName("NUT-11, ATT-07: xác nhận lại chỉ ghi chênh lệch — tăng trừ thêm, giảm trả lại lô vừa trừ")
     void reconfirmWritesOnlyDelta() {
         confirmReceipt(line(rice, "L-SOON", "2026-12-01", "500"), line(rice, "L-LATE", "2027-01-01", "1000"));
