@@ -107,6 +107,13 @@ class AttendanceDayRules {
                 .orElse(AttendanceCutoff.DEFAULT_LATEST_ARRIVAL);
     }
 
+    /** ATT-01c: giờ mở đón trẻ theo lịch sinh hoạt ngày. */
+    LocalTime dropoffOpenFrom(Long schoolYearId, LocalDate date) {
+        return attendanceCutoffService
+                .findDropoffOpenFrom(schoolYearId, date)
+                .orElse(AttendanceCutoff.DEFAULT_DROPOFF_OPEN_FROM);
+    }
+
     /** ATT-05b: giờ bắt đầu buổi chiều theo lịch sinh hoạt ngày. */
     LocalTime afternoonStart(Long schoolYearId, LocalDate date) {
         return attendanceCutoffService
