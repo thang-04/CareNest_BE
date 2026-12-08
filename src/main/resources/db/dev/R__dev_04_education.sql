@@ -277,7 +277,7 @@ JOIN (VALUES
 INSERT INTO edu_year_plans (code, school_year_id, age_group_id, title, description, status, owner_id, owner_title,
     sent_by, sent_at, issued_by, issued_at, created_at, updated_at, content_revision, version_no, source_plan_id,
     review_round, approvals, applied_policy_revision, completion_policy, print_snapshot, published_by,
-    completion_mode, completed_at, author_tracking_since, author_coverage)
+    completed_at)
 SELECT y.code, c.sy_id, y.ag_id, y.title, y.description, 'APPROVED', c.vpb_id, 'Phó hiệu trưởng',
        c.vpb_id, y.sent_at, NULL, NULL, y.created_at, y.approved_at, 6, y.version_no,
        (SELECT p.id FROM edu_year_plans p WHERE p.school_year_id = c.sy_id AND p.age_group_id = y.ag_id
@@ -293,7 +293,7 @@ SELECT y.code, c.sy_id, y.ag_id, y.title, y.description, 'APPROVED', c.vpb_id, '
            'slots', jsonb_build_array(
                jsonb_build_object('roleKey', 'CREATOR', 'label', 'Người soạn', 'names', jsonb_build_array(c.vpb_name)),
                jsonb_build_object('roleKey', 'PRINCIPAL', 'label', 'Hiệu trưởng', 'names', jsonb_build_array(c.hp_name)))),
-       c.hp_id, 'HUMAN_APPROVAL', y.approved_at, y.created_at, 'COMPLETE'
+       c.hp_id, y.approved_at
 FROM _e_yp y CROSS JOIN _e_ctx c
 WHERE y.version_no = 1 AND NOT EXISTS (SELECT 1 FROM edu_year_plans p
                   WHERE p.school_year_id = c.sy_id AND p.age_group_id = y.ag_id AND p.version_no = y.version_no AND NOT p.disabled)
@@ -303,7 +303,7 @@ ORDER BY y.version_no, y.ag_id;
 INSERT INTO edu_year_plans (code, school_year_id, age_group_id, title, description, status, owner_id, owner_title,
     sent_by, sent_at, issued_by, issued_at, created_at, updated_at, content_revision, version_no, source_plan_id,
     review_round, approvals, applied_policy_revision, completion_policy, print_snapshot, published_by,
-    completion_mode, completed_at, author_tracking_since, author_coverage)
+    completed_at)
 SELECT y.code, c.sy_id, y.ag_id, y.title, y.description, CASE WHEN y.review THEN 'REVIEW' ELSE 'APPROVED' END,
        c.vpb_id, 'Phó hiệu trưởng', c.vpb_id, y.sent_at, NULL, NULL, y.created_at, COALESCE(y.approved_at, y.sent_at),
        CASE WHEN y.review THEN 4 ELSE 6 END, y.version_no,
@@ -323,8 +323,7 @@ SELECT y.code, c.sy_id, y.ag_id, y.title, y.description, CASE WHEN y.review THEN
            'slots', jsonb_build_array(
                jsonb_build_object('roleKey', 'CREATOR', 'label', 'Người soạn', 'names', jsonb_build_array(c.vpb_name)),
                jsonb_build_object('roleKey', 'PRINCIPAL', 'label', 'Hiệu trưởng', 'names', jsonb_build_array(c.hp_name)))) END,
-       CASE WHEN NOT y.review THEN c.hp_id END, CASE WHEN NOT y.review THEN 'HUMAN_APPROVAL' END, y.approved_at,
-       y.created_at, 'COMPLETE'
+       CASE WHEN NOT y.review THEN c.hp_id END, y.approved_at
 FROM _e_yp y CROSS JOIN _e_ctx c
 WHERE y.version_no = 2 AND NOT EXISTS (SELECT 1 FROM edu_year_plans p
                   WHERE p.school_year_id = c.sy_id AND p.age_group_id = y.ag_id AND p.version_no = y.version_no AND NOT p.disabled)
@@ -504,8 +503,7 @@ JOIN (VALUES
 INSERT INTO edu_team_plans (code, school_year_id, age_group_id, title, description, status, curriculum_source_plan_id,
     previous_source_plan_id, legacy_team_without_source, version_no, source_plan_id, owner_id,
     owner_title, sent_by, sent_at, issued_by, issued_at, review_round, approvals, applied_policy_revision,
-    completion_policy, print_snapshot, published_by, completion_mode, completed_at, author_tracking_since,
-    author_coverage, content_revision, created_at, updated_at)
+    completion_policy, print_snapshot, published_by, completed_at, content_revision, created_at, updated_at)
 SELECT t.team_code, c.sy_id, t.ag_id, 'Kế hoạch giáo dục tổ ' || t.short_name,
        'Phân bổ nội dung giáo dục vào các chủ đề cho các lớp ' || lower(t.short_name) || ' hai cơ sở.',
        'APPROVED', t.source_id, t.prev_source_id, false, 1, NULL, t.tl_id, 'Tổ trưởng',
@@ -521,7 +519,7 @@ SELECT t.team_code, c.sy_id, t.ag_id, 'Kế hoạch giáo dục tổ ' || t.shor
            'slots', jsonb_build_array(
                jsonb_build_object('roleKey', 'CREATOR', 'label', 'Người soạn', 'names', jsonb_build_array(t.tl_name)),
                jsonb_build_object('roleKey', 'VICE_PRINCIPAL', 'label', 'Phó Hiệu trưởng', 'names', jsonb_build_array(c.vpb_name)))),
-       c.vpb_id, 'HUMAN_APPROVAL', t.approved_at, t.created_at, 'COMPLETE', 9, t.created_at, t.approved_at
+       c.vpb_id, t.approved_at, 9, t.created_at, t.approved_at
 FROM _e_team t CROSS JOIN _e_ctx c
 CROSS JOIN LATERAL (SELECT CASE WHEN t.sent2 IS NULL THEN 1 ELSE 2 END AS n) rr
 WHERE NOT EXISTS (SELECT 1 FROM edu_team_plans p WHERE p.school_year_id = c.sy_id AND p.age_group_id = t.ag_id)
@@ -661,13 +659,9 @@ CROSS JOIN LATERAL (VALUES
 WHERE e.at IS NOT NULL
   AND NOT EXISTS (SELECT 1 FROM edu_plan_events x WHERE x.team_plan_id = t.team_id AND x.action = e.action AND x.occurred_at = e.at);
 
-INSERT INTO edu_document_authors (user_id, origin, first_authored_at, last_authored_at, school_year_plan_id)
-SELECT c.vpb_id, 'CREATOR', y.created_at, y.sent_at, y.plan_id FROM _e_yp y CROSS JOIN _e_ctx c
-ON CONFLICT (school_year_plan_id, user_id) WHERE school_year_plan_id IS NOT NULL DO NOTHING;
-
-INSERT INTO edu_document_authors (user_id, origin, first_authored_at, last_authored_at, team_plan_id)
-SELECT t.tl_id, 'CONTENT_WRITE', t.created_at + interval '2 hours', COALESCE(t.sent2, t.sent1), t.team_id FROM _e_team t
-ON CONFLICT (team_plan_id, user_id) WHERE team_plan_id IS NOT NULL DO NOTHING;
+-- EDU-54 (Tiền 08/12/2026): người soạn cuối; seed coi người tạo là người soạn cuối
+UPDATE edu_year_plans SET last_author_id = owner_id WHERE last_author_id IS NULL;
+UPDATE edu_team_plans SET last_author_id = owner_id WHERE last_author_id IS NULL;
 
 -- ===== Hồ sơ lớp (edu_class_docs): lịch nhánh, gói học kỳ (kế hoạch chủ đề + kế hoạch tuần), hồ sơ chủ đề (kế hoạch ngày) =====
 -- Ngày làm việc gần nhất trước hôm nay (d1), trước nữa (d2, d3) cho các bước gửi/duyệt đang dở
@@ -1096,7 +1090,7 @@ WHERE w.sem_state = 'APPROVED'
 
 -- Lịch nhánh của lớp (Lịch lớp v2): lấy nguyên chủ đề và mẫu nhánh của tổ; không mang trạng thái duyệt
 INSERT INTO edu_class_docs (doc_key, kind, classroom_id, status, content, approvals, history, created_by, updated_by,
-    created_at, updated_at, version, review_round, author_tracking_since, author_coverage, team_plan_id)
+    created_at, updated_at, version, review_round, team_plan_id)
 SELECT 'bp_' || cl.class_id || '_' || cl.team_id, 'branch', cl.class_id, 'DRAFT',
        jsonb_build_object('schemaVersion', 2,
            'themeSchedules', (SELECT jsonb_agg(jsonb_build_object('themeId', tt.theme_id, 'startDate', tt.start_d::text,
@@ -1113,7 +1107,7 @@ SELECT 'bp_' || cl.class_id || '_' || cl.team_id, 'branch', cl.class_id, 'DRAFT'
                               WHERE w.team_id = cl.team_id AND w.note IS NOT NULL), '{}'::jsonb)),
        '[]'::jsonb, '[]'::jsonb, cl.hr_id, cl.hr_id,
        timestamptz '2026-08-24 08:00+07' + cl.rk * interval '7 minutes', timestamptz '2026-08-26 16:00+07' + cl.rk * interval '5 minutes',
-       4, 0, timestamptz '2026-08-24 08:00+07' + cl.rk * interval '7 minutes', 'COMPLETE', cl.team_id
+       4, 0, cl.team_id
 FROM _e_cls cl CROSS JOIN _e_ctx c
 ORDER BY cl.rk
 ON CONFLICT DO NOTHING;
@@ -1121,11 +1115,11 @@ ON CONFLICT DO NOTHING;
 -- Gốc gói học kỳ / hồ sơ chủ đề
 INSERT INTO edu_class_docs (doc_key, kind, classroom_id, theme_id, semester_no, status, content, approvals, history,
     created_by, updated_by, created_at, updated_at, version, sign_chain, review_round, applied_policy_revision,
-    completion_policy, print_snapshot, completion_mode, completed_at, author_tracking_since, author_coverage, team_plan_id)
+    completion_policy, print_snapshot, completed_at, team_plan_id)
 SELECT r.doc_key, r.kind, r.class_id, r.theme_id, r.sem_no, r.status, '{}'::jsonb, r.approvals, r.history,
        cl.hr_id, r.last_by, r.created_at, r.last_at, r.version, r.sign_chain, r.review_round, r.policy_rev,
-       r.completion_policy, r.print_snapshot, CASE WHEN r.status = 'APPROVED' THEN 'HUMAN_APPROVAL' END,
-       CASE WHEN r.status = 'APPROVED' THEN r.last_at END, r.created_at, 'COMPLETE', cl.team_id
+       r.completion_policy, r.print_snapshot,
+       CASE WHEN r.status = 'APPROVED' THEN r.last_at END, cl.team_id
 FROM _e_root r JOIN _e_cls cl ON cl.class_id = r.class_id
 WHERE r.kind = 'semester'
 ORDER BY cl.rk, r.sem_no
@@ -1134,11 +1128,11 @@ ON CONFLICT DO NOTHING;
 -- Hồ sơ chủ đề chỉ có khi kế hoạch chủ đề có (ensureRoots): gói học kỳ chứa nó đúng trạng thái dự kiến hoặc đã có bản soạn
 INSERT INTO edu_class_docs (doc_key, kind, classroom_id, theme_id, semester_no, status, content, approvals, history,
     created_by, updated_by, created_at, updated_at, version, sign_chain, review_round, applied_policy_revision,
-    completion_policy, print_snapshot, completion_mode, completed_at, author_tracking_since, author_coverage, team_plan_id)
+    completion_policy, print_snapshot, completed_at, team_plan_id)
 SELECT r.doc_key, r.kind, r.class_id, r.theme_id, r.sem_no, r.status, '{}'::jsonb, r.approvals, r.history,
        cl.hr_id, r.last_by, r.created_at, r.last_at, r.version, r.sign_chain, r.review_round, r.policy_rev,
-       r.completion_policy, r.print_snapshot, CASE WHEN r.status = 'APPROVED' THEN 'HUMAN_APPROVAL' END,
-       CASE WHEN r.status = 'APPROVED' THEN r.last_at END, r.created_at, 'COMPLETE', cl.team_id
+       r.completion_policy, r.print_snapshot,
+       CASE WHEN r.status = 'APPROVED' THEN r.last_at END, cl.team_id
 FROM _e_root r JOIN _e_cls cl ON cl.class_id = r.class_id
 JOIN _e_tt tt ON tt.theme_id = r.theme_id
 JOIN _e_root sr ON sr.doc_key = 'sp_' || cl.class_id || '_' || cl.team_id || '_' || tt.sem_no
@@ -1151,13 +1145,12 @@ ON CONFLICT DO NOTHING;
 -- Thành viên mang cùng trạng thái, người duyệt, lịch sử của gốc (actOnClassDoc cập nhật cả gốc và thành viên)
 INSERT INTO edu_class_docs (doc_key, kind, classroom_id, theme_id, week_start, status, content, approvals, history,
     created_by, updated_by, created_at, updated_at, version, sign_chain, review_round, applied_policy_revision,
-    completion_policy, print_snapshot, completion_mode, completed_at, author_tracking_since, author_coverage, team_plan_id)
+    completion_policy, print_snapshot, completed_at, team_plan_id)
 SELECT d.doc_key, d.kind, d.class_id, d.theme_id, d.week_start, r.status, d.content, r.approvals, r.history,
        d.created_by, CASE WHEN r.review_round > 0 THEN r.last_by ELSE d.created_by END,
        d.created_at, GREATEST(d.created_at, r.last_at), CASE WHEN r.review_round > 0 THEN 2 ELSE 1 END,
        r.sign_chain, r.review_round, r.policy_rev, r.completion_policy, r.print_snapshot,
-       CASE WHEN r.status = 'APPROVED' THEN 'HUMAN_APPROVAL' END, CASE WHEN r.status = 'APPROVED' THEN r.last_at END,
-       d.created_at, 'COMPLETE', d.team_id
+       CASE WHEN r.status = 'APPROVED' THEN r.last_at END, d.team_id
 FROM _e_doc d JOIN _e_root r ON r.doc_key = d.root_key
 -- Chạy lại ngày sau: gốc đã có ở trạng thái khác (người dùng đã thao tác) thì không thêm thành viên lệch trạng thái
 JOIN edu_class_docs rd ON rd.doc_key = r.doc_key AND rd.status = r.status AND rd.review_round = r.review_round
@@ -1185,15 +1178,8 @@ JOIN edu_class_docs rd ON rd.doc_key = r.doc_key
 WHERE r.status = 'APPROVED' AND rd.status = 'APPROVED' AND r.approver IS NOT NULL
 ON CONFLICT (class_doc_id, dossier_version) DO NOTHING;
 
--- Người soạn (loại trừ khỏi người duyệt): GVCN tạo lịch nhánh, kế hoạch chủ đề, tuần, ngày
-INSERT INTO edu_document_authors (class_doc_id, user_id, origin, first_authored_at, last_authored_at)
-SELECT x.id, x.created_by, 'CREATOR', x.created_at,
-       CASE WHEN x.review_round > 0 AND x.history <> '[]'::jsonb
-            THEN LEAST(x.updated_at, (x.history -> 0 ->> 'at')::timestamptz) ELSE x.updated_at END
-FROM edu_class_docs x
-WHERE x.kind IN ('branch', 'theme', 'week', 'day')
-  AND x.doc_key IN (SELECT doc_key FROM _e_doc UNION ALL SELECT 'bp_' || class_id || '_' || team_id FROM _e_cls)
-ON CONFLICT (class_doc_id, user_id) WHERE class_doc_id IS NOT NULL DO NOTHING;
+-- EDU-54 (Tiền 08/12/2026): người soạn cuối của tài liệu lớp = GVCN tạo
+UPDATE edu_class_docs SET last_author_id = created_by WHERE last_author_id IS NULL;
 
 -- ===== Kho học liệu cá nhân (spec 901): chỉ liên kết YouTube / Google Docs, không tệp S3, chưa gắn giáo án =====
 CREATE TEMP TABLE _e_res_def (no int, title text, link text, sort int);

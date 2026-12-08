@@ -18,7 +18,6 @@ import com.carenest.repository.eduplan.EduResourceAttachmentRepository;
 import com.carenest.repository.eduplan.EduResourceItemRepository;
 import com.carenest.security.CurrentUser;
 import com.carenest.service.eduplan.EduClassDocService;
-import com.carenest.service.eduplan.EduWorkflowService;
 import com.carenest.service.eduplan.ResourceLibraryService;
 import com.carenest.service.organization.ClassroomService;
 import com.carenest.service.organization.StaffAssignmentService;
@@ -61,16 +60,7 @@ class LearningResourceServiceImplTest {
     void setUp() {
         when(transactions.getTransaction(any())).thenReturn(mock(TransactionStatus.class));
         service = new LearningResourceServiceImpl(
-                docs,
-                attachments,
-                items,
-                library,
-                assignments,
-                storage,
-                Clock.systemUTC(),
-                mock(EduWorkflowService.class),
-                classrooms,
-                transactions);
+                docs, attachments, items, library, assignments, storage, Clock.systemUTC(), classrooms, transactions);
         // EDU-81: học liệu gắn kế hoạch giáo dục ngày
         doc = EduClassDoc.create(KEY, "day", 1L, 3L, 2L, LocalDate.of(2026, 9, 7), 7L);
         ReflectionTestUtils.setField(doc, "id", 8L);

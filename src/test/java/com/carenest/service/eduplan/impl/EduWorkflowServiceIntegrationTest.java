@@ -61,9 +61,9 @@ class EduWorkflowServiceIntegrationTest {
         long ageId = jdbc.queryForObject("SELECT id FROM age_groups WHERE code='ag-3'", Long.class);
 
         EduPlan yearPlan = legacyDraft("WF-P1", yearId, ageId, "Kế hoạch năm thử", "Mô tả", ownerId, "TL", now);
+        yearPlan.recordAuthor(coauthorId);
         yearPlanRepository.saveAndFlush(yearPlan);
 
-        workflowService.recordAuthor(yearPlan.getId(), null, coauthorId, "CONTENT_WRITE", now);
         Set<Long> yearAuthors = workflowService.getAuthorUserIdsForYearPlan(yearPlan.getId());
         assertThat(yearAuthors).contains(ownerId, coauthorId);
 
@@ -87,10 +87,9 @@ class EduWorkflowServiceIntegrationTest {
 
         EduClassDoc weekDoc = EduClassDoc.create(
                 "week-doc-01", "week", classroom, yearPlan.getId(), themeId, LocalDate.of(2026, 9, 7), coauthorId);
-        classDocRepository.saveAndFlush(weekDoc);
-
         long weekAuthorId = createAccount("wf-week-author");
-        workflowService.recordAuthor(null, weekDoc.getId(), weekAuthorId, "CONTENT_WRITE", now);
+        weekDoc.recordAuthor(weekAuthorId);
+        classDocRepository.saveAndFlush(weekDoc);
 
         Set<Long> dossierAuthors = workflowService.getUnionAuthorUserIdsForDossier(themeDoc);
         assertThat(dossierAuthors).contains(ownerId, coauthorId, weekAuthorId);

@@ -44,7 +44,7 @@ import tools.jackson.databind.ObjectMapper;
  * - Policy change giữ nguyên round và approvals của round hiện tại.
  * - Trả lại (reject) về DRAFT, sau đó sửa và gửi lại bắt đầu round mới (round + 1) và reset approvals về rỗng.
  * - Tạo phiên bản mới (createVersion) khởi tạo document mới với reviewRound = 0 và approvals = [].
- * - Policy change làm cho tất cả các reviewer trong chuỗi mới đều đã được duyệt trước đó -> auto completion với completionMode = "POLICY_CHANGE" và không tạo fake approval.
+ * - Policy change làm cho tất cả các reviewer trong chuỗi mới đều đã được duyệt trước đó -> auto completion và không tạo fake approval.
  */
 @SpringBootTest
 @Testcontainers
@@ -675,7 +675,6 @@ class EduReviewRoundIntegrationTest {
         // ReconcilePending đã chạy tự động trong updatePolicy
         EduPlan reloaded = yearPlanRepository.findById(submitted.id()).orElseThrow();
         assertThat(reloaded.publicStatus()).isEqualTo(EduPlanStatus.APPROVED);
-        assertThat(reloaded.getCompletionMode()).isEqualTo("POLICY_CHANGE");
         assertThat(reloaded.getCompletedAt()).isNotNull();
         assertThat(reloaded.getPublishedBy()).isEqualTo(vicePrincipal.userId());
         assertThat(reloaded.getContentRevision()).isGreaterThan(approvedByVp.revision());
@@ -731,7 +730,6 @@ class EduReviewRoundIntegrationTest {
         assertThat(completed.getIssuedBy()).isNull();
         assertThat(completed.getApprovals()).contains(principal.fullName());
         assertThat(completed.getReviewRound()).isEqualTo(approved.review().round());
-        assertThat(completed.getCompletionMode()).isEqualTo("POLICY_CHANGE");
     }
 
     private CurrentUser user(String username, CareNestRole... roles) {

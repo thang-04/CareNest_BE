@@ -8,7 +8,6 @@ import com.carenest.dto.eduplan.YearPlanDetailResponse;
 import com.carenest.dto.eduplan.YearPlanEditRequest;
 import com.carenest.dto.eduplan.YearPlanRequest;
 import com.carenest.exception.GlobalException;
-import com.carenest.repository.eduplan.EduDocumentAuthorRepository;
 import com.carenest.security.CurrentUser;
 import com.carenest.service.eduplan.EduClassDocService;
 import com.carenest.service.eduplan.EduWorkflowService;
@@ -68,9 +67,6 @@ class EduDocumentAuthorIntegrationTest {
 
     @Autowired
     private EduWorkflowService workflowService;
-
-    @Autowired
-    private EduDocumentAuthorRepository authorRepository;
 
     @Autowired
     private JdbcTemplate jdbc;

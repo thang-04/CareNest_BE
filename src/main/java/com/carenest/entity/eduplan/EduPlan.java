@@ -130,17 +130,12 @@ public abstract class EduPlan {
     @Column(name = "published_by")
     protected Long publishedBy;
 
-    @Column(name = "completion_mode", length = 50)
-    protected String completionMode;
-
     @Column(name = "completed_at")
     protected Instant completedAt;
 
-    @Column(name = "author_tracking_since", nullable = false)
-    protected Instant authorTrackingSince;
-
-    @Column(name = "author_coverage", nullable = false, length = 50)
-    protected String authorCoverage = "COMPLETE";
+    // EDU-54/EDU-21: người soạn cuối = người lưu nội dung gần nhất
+    @Column(name = "last_author_id")
+    protected Long lastAuthorId;
 
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
@@ -186,8 +181,7 @@ public abstract class EduPlan {
         plan.status = EduPlanStatus.DRAFT;
         plan.reviewRound = 0;
         plan.approvals = "[]";
-        plan.authorTrackingSince = now;
-        plan.authorCoverage = "COMPLETE";
+        plan.lastAuthorId = ownerId;
         plan.updatedAt = now;
         return plan;
     }
@@ -218,6 +212,14 @@ public abstract class EduPlan {
     public void recordSave(UUID requestId) {
         this.lastSaveRequestId = requestId;
         this.contentRevision++;
+    }
+
+    public void recordAuthor(Long userId) {
+        this.lastAuthorId = userId;
+    }
+
+    public Long lastAuthorOrOwner() {
+        return lastAuthorId != null ? lastAuthorId : ownerId;
     }
 
     public void updateInfo(String title, String description, Instant now) {
@@ -274,7 +276,6 @@ public abstract class EduPlan {
         this.status = EduPlanStatus.APPROVED;
         this.publishedBy = publisherId;
         this.completedAt = now;
-        this.completionMode = "HUMAN_APPROVAL";
         this.approvals = approvals != null ? approvals : "[]";
         this.appliedPolicyRevision = policyRevision;
         this.completionPolicy = completionPolicy;
@@ -300,7 +301,6 @@ public abstract class EduPlan {
         this.issuedAt = now;
         this.publishedBy = userId;
         this.completedAt = now;
-        this.completionMode = "HUMAN_APPROVAL";
         this.updatedAt = now;
     }
 
@@ -322,7 +322,6 @@ public abstract class EduPlan {
             String completionPolicy,
             String printSnapshot,
             Long publishedBy,
-            String completionMode,
             Instant completedAt,
             Instant now) {
         this.status = status;
@@ -332,17 +331,13 @@ public abstract class EduPlan {
         this.completionPolicy = completionPolicy;
         this.printSnapshot = printSnapshot;
         this.publishedBy = publishedBy;
-        this.completionMode = completionMode;
         this.completedAt = completedAt;
         this.updatedAt = now;
     }
 
-    public void backfillLegacySnapshot(String printSnapshot, String authorCoverage, Instant now) {
+    public void backfillLegacySnapshot(String printSnapshot, Instant now) {
         if (this.printSnapshot == null || this.printSnapshot.isBlank()) {
             this.printSnapshot = printSnapshot;
-        }
-        if (this.authorCoverage == null) {
-            this.authorCoverage = authorCoverage;
         }
         this.updatedAt = now;
     }

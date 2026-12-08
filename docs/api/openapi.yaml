@@ -17007,16 +17007,9 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/ApprovalItem"
-        authorCoverage:
-          type: string
-        authorTrackingSince:
-          type: string
-          format: date-time
         completedAt:
           type: string
           format: date-time
-        completionMode:
-          type: string
         completionPolicy: {}
         policyRevision:
           type: integer

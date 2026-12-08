@@ -1190,7 +1190,6 @@ class EduClassDocServiceIntegrationTest {
         EduPlan update = EduPlan.createVersion(source, source.getCode() + "-V2", leader.userId(), "Tổ trưởng", now);
         update.initializeSave(java.util.UUID.randomUUID());
         update = planRepository.saveAndFlush(update);
-        workflow.recordAuthor(update.getId(), null, leader.userId(), "CREATOR", now);
         org.springframework.test.util.ReflectionTestUtils.invokeMethod(
                 org.springframework.test.util.AopTestUtils.getTargetObject(yearPlanService),
                 "copyContent",

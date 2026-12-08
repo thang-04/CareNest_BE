@@ -272,7 +272,7 @@ class EduConfigServiceIntegrationTest {
         String approvalsJson = "[{\"userId\":" + approver1
                 + ",\"name\":\"Approver 1\",\"roleKey\":\"TEAM_LEADER\",\"round\":1,\"at\":\"" + now
                 + "\",\"note\":\"OK\"}]";
-        plan.updateWorkflowState(EduPlanStatus.REVIEW, 1, approvalsJson, 1L, null, null, null, null, null, now);
+        plan.updateWorkflowState(EduPlanStatus.REVIEW, 1, approvalsJson, 1L, null, null, null, null, now);
         yearPlanRepository.saveAndFlush(plan);
 
         // Đổi policy: creators TEACHER, reviewers year thành [TEAM_LEADER, VICE_PRINCIPAL, PRINCIPAL]
@@ -300,7 +300,7 @@ class EduConfigServiceIntegrationTest {
     }
 
     @Test
-    @DisplayName("T016: Hoàn tất do đổi policy chuyển status APPROVED với completionMode=POLICY_CHANGE")
+    @DisplayName("T016: Hoàn tất do đổi policy chuyển status APPROVED ")
     void savePolicyProspectiveCompletionByPolicyChange() {
         Instant now = clock.instant();
         long ownerId = account("owner-pc", "Owner PC", "TEACHER", "ACTIVE");
@@ -330,7 +330,7 @@ class EduConfigServiceIntegrationTest {
         String approvalsJson =
                 "[{\"userId\":" + leaderId + ",\"name\":\"Leader PC\",\"roleKey\":\"TEAM_LEADER\",\"round\":1,\"at\":\""
                         + now + "\",\"note\":\"Duyệt\"}]";
-        plan.updateWorkflowState(EduPlanStatus.REVIEW, 1, approvalsJson, 2L, null, null, null, null, null, now);
+        plan.updateWorkflowState(EduPlanStatus.REVIEW, 1, approvalsJson, 2L, null, null, null, null, now);
         yearPlanRepository.saveAndFlush(plan);
         // Thêm mục tiêu để thỏa mãn điều kiện sẵn sàng ban hành (PLAN_GOAL_REQUIRED)
         jdbc.update(
@@ -354,7 +354,6 @@ class EduConfigServiceIntegrationTest {
 
         EduPlan reloaded = yearPlanRepository.findById(plan.getId()).orElseThrow();
         assertThat(reloaded.getStatus()).isEqualTo(EduPlanStatus.APPROVED);
-        assertThat(reloaded.getCompletionMode()).isEqualTo("POLICY_CHANGE");
     }
 
     @Test
@@ -388,7 +387,7 @@ class EduConfigServiceIntegrationTest {
         String approvalsJson =
                 "[{\"userId\":" + leaderId + ",\"name\":\"Leader RB\",\"roleKey\":\"TEAM_LEADER\",\"round\":1,\"at\":\""
                         + now + "\",\"note\":\"Duyệt\"}]";
-        plan.updateWorkflowState(EduPlanStatus.REVIEW, 1, approvalsJson, 2L, null, null, null, null, null, now);
+        plan.updateWorkflowState(EduPlanStatus.REVIEW, 1, approvalsJson, 2L, null, null, null, null, now);
         plan.updateInfo("", "Mô tả", now); // Tiêu đề rỗng vi phạm validation
         yearPlanRepository.saveAndFlush(plan);
 

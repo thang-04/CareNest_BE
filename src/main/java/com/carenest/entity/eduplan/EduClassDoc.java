@@ -129,17 +129,12 @@ public class EduClassDoc {
     @Column(name = "print_snapshot", columnDefinition = "jsonb")
     private String printSnapshot;
 
-    @Column(name = "completion_mode", length = 50)
-    private String completionMode;
-
     @Column(name = "completed_at")
     private Instant completedAt;
 
-    @Column(name = "author_tracking_since", nullable = false)
-    private Instant authorTrackingSince;
-
-    @Column(name = "author_coverage", nullable = false, length = 50)
-    private String authorCoverage = "COMPLETE";
+    // EDU-54/EDU-21: người soạn cuối = người lưu nội dung gần nhất (duyệt/trả lại không đổi)
+    @Column(name = "last_author_id")
+    private Long lastAuthorId;
 
     public static EduClassDoc create(
             String docKey,
@@ -163,8 +158,7 @@ public class EduClassDoc {
         doc.createdBy = userId;
         doc.updatedBy = userId;
         doc.reviewRound = 0;
-        doc.authorTrackingSince = Instant.now();
-        doc.authorCoverage = "COMPLETE";
+        doc.lastAuthorId = userId;
         return doc;
     }
 
@@ -196,7 +190,6 @@ public class EduClassDoc {
         this.appliedPolicyRevision = appliedPolicyRevision;
         this.completionPolicy = completionPolicy;
         this.printSnapshot = printSnapshot;
-        this.completionMode = "MANUAL";
         this.completedAt = completedAt;
         this.updatedBy = userId;
     }
@@ -210,6 +203,15 @@ public class EduClassDoc {
     public void changeContent(String content, Long userId) {
         this.content = content;
         this.updatedBy = userId;
+        this.lastAuthorId = userId;
+    }
+
+    public void recordAuthor(Long userId) {
+        this.lastAuthorId = userId;
+    }
+
+    public Long lastAuthorOrCreator() {
+        return lastAuthorId != null ? lastAuthorId : createdBy;
     }
 
     public static EduClassDoc createSemester(Long classroomId, Long yearPlanId, int semesterNo, Long userId) {
@@ -257,7 +259,6 @@ public class EduClassDoc {
             Long appliedPolicyRevision,
             String completionPolicy,
             String printSnapshot,
-            String completionMode,
             Instant completedAt,
             Long userId) {
         this.status = status;
@@ -267,17 +268,13 @@ public class EduClassDoc {
         this.appliedPolicyRevision = appliedPolicyRevision;
         this.completionPolicy = completionPolicy;
         this.printSnapshot = printSnapshot;
-        this.completionMode = completionMode;
         this.completedAt = completedAt;
         this.updatedBy = userId;
     }
 
-    public void backfillLegacySnapshot(String printSnapshot, String authorCoverage, Long userId) {
+    public void backfillLegacySnapshot(String printSnapshot, Long userId) {
         if (this.printSnapshot == null || this.printSnapshot.isBlank()) {
             this.printSnapshot = printSnapshot;
-        }
-        if (this.authorCoverage == null) {
-            this.authorCoverage = authorCoverage;
         }
         // Tạo bù lúc khởi động không có người sửa: giữ người sửa cũ (updated_by NOT NULL)
         if (userId != null) {

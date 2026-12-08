@@ -5,12 +5,10 @@ import com.carenest.dto.eduplan.EduWorkflowPolicyResponse;
 import com.carenest.dto.organization.ClassroomInfoResponse;
 import com.carenest.dto.organization.StaffAssignmentSummaryResponse;
 import com.carenest.entity.eduplan.EduClassDoc;
-import com.carenest.entity.eduplan.EduDocumentAuthor;
 import com.carenest.entity.eduplan.EduPlan;
 import com.carenest.entity.eduplan.EduSettings;
 import com.carenest.exception.GlobalException;
 import com.carenest.repository.eduplan.EduClassDocRepository;
-import com.carenest.repository.eduplan.EduDocumentAuthorRepository;
 import com.carenest.repository.eduplan.EduPlanRepository;
 import com.carenest.repository.eduplan.EduSettingsRepository;
 import com.carenest.security.CurrentUser;
@@ -35,12 +33,12 @@ import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.EnumMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -64,7 +62,6 @@ public class EduWorkflowServiceImpl implements EduWorkflowService {
     private final EduPlanRepository yearPlanRepository;
     private final EduTeamUpdateGenerator teamUpdates;
     private final EduClassDocRepository classDocRepository;
-    private final EduDocumentAuthorRepository authorRepository;
     private final StaffAssignmentService staffAssignmentService;
     private final AccountService accountService;
     private final EduPlanAccessPolicy accessPolicy;
@@ -220,46 +217,17 @@ public class EduWorkflowServiceImpl implements EduWorkflowService {
     }
 
     @Override
-    @Transactional
-    public void recordAuthor(Long yearPlanId, Long classDocId, Long userId, String origin, Instant now) {
-        String logPrefix = LOG_PREFIX + "|recordAuthor|userId=" + userId;
-        log.info("{}|START", logPrefix);
-        try {
-            if (yearPlanId != null) {
-                Optional<EduDocumentAuthor> existing = authorRepository.findByYearPlanIdAndUserId(yearPlanId, userId);
-                if (existing.isPresent()) {
-                    existing.get().touch(now);
-                    authorRepository.save(existing.get());
-                } else {
-                    var author = EduDocumentAuthor.forYearPlan(yearPlanId, userId, origin, now);
-                    author.initializeOwner(
-                            yearPlanRepository.findById(yearPlanId).orElseThrow());
-                    authorRepository.save(author);
-                }
-            } else if (classDocId != null) {
-                Optional<EduDocumentAuthor> existing = authorRepository.findByClassDocIdAndUserId(classDocId, userId);
-                if (existing.isPresent()) {
-                    existing.get().touch(now);
-                    authorRepository.save(existing.get());
-                } else {
-                    authorRepository.save(EduDocumentAuthor.forClassDoc(classDocId, userId, origin, now));
-                }
-            }
-            log.info("{}|END", logPrefix);
-        } catch (RuntimeException ex) {
-            log.warn("{}|ERROR|type={}", logPrefix, ex.getClass().getSimpleName());
-            throw ex;
-        }
-    }
-
-    @Override
     @Transactional(readOnly = true, isolation = org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
     public Set<Long> getAuthorUserIdsForYearPlan(Long yearPlanId) {
         String logPrefix = LOG_PREFIX + "|getAuthorUserIdsForYearPlan";
         log.info("{}|START", logPrefix);
         try {
-            Set<Long> ids = new HashSet<>(authorRepository.findUserIdsByYearPlanId(yearPlanId));
-            yearPlanRepository.findById(yearPlanId).ifPresent(p -> ids.add(p.getOwnerId()));
+            // EDU-54 (Tiền 08/12/2026): người soạn = người tạo + người soạn cuối
+            Set<Long> ids = new HashSet<>();
+            yearPlanRepository.findById(yearPlanId).ifPresent(p -> {
+                ids.add(p.getOwnerId());
+                ids.add(p.lastAuthorOrOwner());
+            });
             var result = Set.copyOf(ids);
             log.info("{}|END", logPrefix);
             return result;
@@ -275,10 +243,9 @@ public class EduWorkflowServiceImpl implements EduWorkflowService {
         // Gọi theo từng hồ sơ chủ đề khi dựng danh sách: không log START/END
         String logPrefix = LOG_PREFIX + "|getUnionAuthorUserIdsForDossier";
         try {
-            Set<Long> docIds = new HashSet<>();
-            docIds.add(doc.getId());
             Set<Long> userIds = new HashSet<>();
             userIds.add(doc.getCreatedBy());
+            userIds.add(doc.lastAuthorOrCreator());
 
             if (doc.getThemeId() != null) {
                 Long themeId = doc.getThemeId();
@@ -287,14 +254,13 @@ public class EduWorkflowServiceImpl implements EduWorkflowService {
                             doc.getClassroomId(), doc.getYearPlanId());
                     for (EduClassDoc d : siblingDocs) {
                         if (Objects.equals(d.getThemeId(), themeId)) {
-                            docIds.add(d.getId());
                             userIds.add(d.getCreatedBy());
+                            userIds.add(d.lastAuthorOrCreator());
                         }
                     }
                 }
             }
 
-            userIds.addAll(authorRepository.findUserIdsByClassDocIdIn(docIds));
             return Set.copyOf(userIds);
         } catch (RuntimeException ex) {
             log.warn("{}|ERROR|type={}", logPrefix, ex.getClass().getSimpleName());
@@ -447,12 +413,7 @@ public class EduWorkflowServiceImpl implements EduWorkflowService {
                     List<Approval> approvals = parseApprovals(plan.getApprovals());
                     RolePolicy policy = loadPolicy(plan.workflowKey());
                     String printSnap = buildPrintSnapshot(
-                            plan.workflowKey(),
-                            revision,
-                            approvals,
-                            policy,
-                            now,
-                            getAuthorUserIdsForYearPlan(plan.getId()));
+                            plan.workflowKey(), revision, approvals, policy, now, Set.of(plan.lastAuthorOrOwner()));
                     var vpApproval = approvals.stream()
                             .filter(a -> a.round() == plan.getReviewRound()
                                     && a.roleKey() == Role.VICE_PRINCIPAL
@@ -479,7 +440,6 @@ public class EduWorkflowServiceImpl implements EduWorkflowService {
                                     .filter(Objects::nonNull)
                                     .findFirst()
                                     .orElseThrow(),
-                            "POLICY_CHANGE",
                             now,
                             now);
                 } else {
@@ -491,7 +451,6 @@ public class EduWorkflowServiceImpl implements EduWorkflowService {
                             plan.getCompletionPolicy(),
                             plan.getPrintSnapshot(),
                             plan.getPublishedBy(),
-                            plan.getCompletionMode(),
                             plan.getCompletedAt(),
                             now);
                 }
@@ -541,8 +500,8 @@ public class EduWorkflowServiceImpl implements EduWorkflowService {
                 if (!eval.complete() && Objects.equals(doc.getAppliedPolicyRevision(), revision)) continue;
                 if (eval.complete()) {
                     List<Approval> approvals = parseApprovals(doc.getApprovals());
-                    String printSnap =
-                            buildPrintSnapshot(doc.getKind(), revision, approvals, currentPolicy, now, excludedAuthors);
+                    String printSnap = buildPrintSnapshot(
+                            doc.getKind(), revision, approvals, currentPolicy, now, Set.of(doc.lastAuthorOrCreator()));
                     doc.updateWorkflowState(
                             EduClassDocStatus.APPROVED,
                             doc.getReviewRound(),
@@ -551,7 +510,6 @@ public class EduWorkflowServiceImpl implements EduWorkflowService {
                             revision,
                             settings.getWorkflowPolicy(),
                             printSnap,
-                            "POLICY_CHANGE",
                             now,
                             userId != null ? userId : doc.getUpdatedBy());
                 } else {
@@ -563,7 +521,6 @@ public class EduWorkflowServiceImpl implements EduWorkflowService {
                             revision,
                             doc.getCompletionPolicy(),
                             doc.getPrintSnapshot(),
-                            doc.getCompletionMode(),
                             doc.getCompletedAt(),
                             userId != null ? userId : doc.getUpdatedBy());
                 }
@@ -588,12 +545,8 @@ public class EduWorkflowServiceImpl implements EduWorkflowService {
         docs.forEach(d -> byId.put(d.getId(), d));
         Map<Long, Set<Long>> authors = new java.util.HashMap<>();
         byId.values()
-                .forEach(d -> authors.computeIfAbsent(d.getId(), ignored -> new HashSet<>())
-                        .add(d.getCreatedBy()));
-        for (EduDocumentAuthor author : authorRepository.findAllByClassDocIdIn(byId.keySet())) {
-            authors.computeIfAbsent(author.getClassDocId(), ignored -> new HashSet<>())
-                    .add(author.getUserId());
-        }
+                .forEach(d -> authors.put(
+                        d.getId(), new HashSet<>(Arrays.asList(d.getCreatedBy(), d.lastAuthorOrCreator()))));
         Map<Long, Set<Long>> result = new java.util.HashMap<>();
         for (EduClassDoc doc : docs) {
             Set<Long> union = new HashSet<>(authors.get(doc.getId()));
@@ -680,12 +633,9 @@ public class EduWorkflowServiceImpl implements EduWorkflowService {
                             "year",
                             plan.getUpdatedAt() != null ? plan.getUpdatedAt() : now,
                             legacyYearApprovals(plan),
-                            getAuthorUserIdsForYearPlan(plan.getId()),
+                            Set.of(plan.lastAuthorOrOwner()),
                             null);
-                    plan.backfillLegacySnapshot(snapshot, "LEGACY_BASELINE", now);
-                    modified = true;
-                } else if (plan.getAuthorCoverage() == null) {
-                    plan.backfillLegacySnapshot(plan.getPrintSnapshot(), "LEGACY_BASELINE", now);
+                    plan.backfillLegacySnapshot(snapshot, now);
                     modified = true;
                 }
                 if (modified) {
@@ -704,12 +654,9 @@ public class EduWorkflowServiceImpl implements EduWorkflowService {
                             doc.getKind(),
                             doc.getUpdatedAt() != null ? doc.getUpdatedAt() : now,
                             parseApprovals(doc.getApprovals()),
-                            getUnionAuthorUserIdsForDossier(doc),
+                            Set.of(doc.lastAuthorOrCreator()),
                             doc.getSignChain());
-                    doc.backfillLegacySnapshot(snapshot, "LEGACY_BASELINE", null);
-                    modified = true;
-                } else if (doc.getAuthorCoverage() == null) {
-                    doc.backfillLegacySnapshot(doc.getPrintSnapshot(), "LEGACY_BASELINE", null);
+                    doc.backfillLegacySnapshot(snapshot, null);
                     modified = true;
                 }
                 if (modified) {
@@ -1072,9 +1019,6 @@ public class EduWorkflowServiceImpl implements EduWorkflowService {
             RolePolicy policy,
             Evaluation evaluation,
             String approvalsJson,
-            String authorCoverage,
-            Instant authorTrackingSince,
-            String completionMode,
             Instant completedAt,
             String completionPolicyJson,
             String printSnapshotJson) {
@@ -1101,9 +1045,6 @@ public class EduWorkflowServiceImpl implements EduWorkflowService {
                     roles,
                     waitingRole,
                     approvalItems,
-                    authorCoverage,
-                    authorTrackingSince,
-                    completionMode,
                     completedAt,
                     completionPolicyObj,
                     printSnapshotObj);

@@ -48,7 +48,6 @@ public class LearningResourceServiceImpl implements LearningResourceService {
     private final StaffAssignmentService assignments;
     private final FileStorage storage;
     private final Clock clock;
-    private final EduWorkflowService workflow;
     private final com.carenest.service.organization.ClassroomService classrooms;
     private final org.springframework.transaction.PlatformTransactionManager transactionManager;
 
@@ -220,7 +219,6 @@ public class LearningResourceServiceImpl implements LearningResourceService {
                 EduResourceItem item = library.createFileItem(user, ageGroupOf(doc), stored, name, title, requestId);
                 EduResourceAttachment saved = saveAttachment(user, doc, binding, item.getId());
                 library.tagAttachment(item.getId(), saved.getId(), schoolYearOf(doc), tags);
-                workflow.recordAuthor(null, doc.getId(), user.userId(), "CONTENT_WRITE", clock.instant());
                 return new UploadCommit(response(doc, saved, item), true);
             });
         } catch (RuntimeException ex) {
@@ -299,7 +297,6 @@ public class LearningResourceServiceImpl implements LearningResourceService {
                     return response(doc, saved, item);
                 })
                 .toList();
-        workflow.recordAuthor(null, doc.getId(), user.userId(), "CONTENT_WRITE", clock.instant());
         return out;
     }
 
@@ -338,7 +335,6 @@ public class LearningResourceServiceImpl implements LearningResourceService {
             // EDU-85: gỡ khỏi mục chỉ xóa dòng gắn; học liệu trong kho và ở ngày khác còn nguyên
             attachments.delete(requireAttachment(doc, id));
             attachments.flush();
-            workflow.recordAuthor(null, doc.getId(), user.userId(), "CONTENT_WRITE", clock.instant());
             log.info("{}|END", p);
         } catch (RuntimeException ex) {
             log.warn("{}|ERROR|type={}", p, ex.getClass().getSimpleName());
@@ -362,7 +358,6 @@ public class LearningResourceServiceImpl implements LearningResourceService {
             for (int i = 0; i < request.ids().size(); i++)
                 rows.get(request.ids().get(i)).moveTo(i);
             attachments.saveAllAndFlush(rows.values());
-            workflow.recordAuthor(null, doc.getId(), user.userId(), "CONTENT_WRITE", clock.instant());
             log.info("{}|END", p);
         } catch (RuntimeException ex) {
             log.warn("{}|ERROR|type={}", p, ex.getClass().getSimpleName());

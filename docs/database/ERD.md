@@ -102,14 +102,10 @@ erDiagram
     edu_curriculum_goals |o--o{ edu_plan_goals : source
     edu_goal_contents ||--o{ edu_content_theme_ticks : ticks
     edu_themes ||--o{ edu_content_theme_ticks : ticks
-    edu_year_plans |o--o{ edu_document_authors : "ledger"
-    edu_team_plans |o--o{ edu_document_authors : "ledger"
-    edu_class_docs |o--o{ edu_document_authors : "ledger"
-    user_accounts ||--o{ edu_document_authors : "authored by"
 ```
 
 Schema đích V97 chỉ kiểm trên scratch; chưa áp dụng DB đang dùng. Header năm/tổ có ID từ `edu_plan_id_seq` chung, self-source trong từng bảng, không cột plan_level. Ba bảng cây dùng `edu_plan_rows_seq`; FK cha ghép với mỗi school_year_plan_id/team_plan_id và domain_id, giữ deferred semantics. FK goal→group kiểm sub_domain_key để sub của goal và group khớp kể cả NULL. Cấp cha tùy chọn theo user 29/10/2026; không đổi rows/kind API. Chi tiết: [ADR-0021](../decisions/ADR-0021-year-plan-goal-hierarchy.md).
-Sổ cái `edu_document_authors` (V87, V88) theo dõi người soạn thực tế qua đúng một FK giữa `edu_year_plans`, `edu_team_plans` và `edu_class_docs` để ngăn tự duyệt (EDU-54).
+Người soạn (EDU-54, V235): mỗi hồ sơ chỉ lưu người tạo (`created_by`/`owner_id`) và người soạn cuối (`last_author_id`); bảng `edu_document_authors` đã xóa.
 ## child — tiếp nhận trẻ, phụ huynh trên hồ sơ, khai báo sức khỏe (V63)
 
 ```mermaid

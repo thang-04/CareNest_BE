@@ -478,7 +478,6 @@ public class EduYearPlanServiceImpl implements EduYearPlanService {
                 // age_group_id)
                 throw GlobalException.withCause(ApiCode.YEAR_PLAN_EXISTS, ex);
             }
-            eduWorkflowService.recordAuthor(plan.getId(), null, currentUser.userId(), "CREATOR", now);
             if (curriculumSource == null) {
                 saveContent(plan, request);
                 saveTemplates(plan, request);
@@ -521,7 +520,7 @@ public class EduYearPlanServiceImpl implements EduYearPlanService {
                     && !request.reviewedSourceItemIds().isEmpty()) {
                 teamService.resolveOnSave(plan, request.reviewedSourceItemIds(), currentUser.userId());
             }
-            eduWorkflowService.recordAuthor(plan.getId(), null, currentUser.userId(), "CONTENT_WRITE", now);
+            plan.recordAuthor(currentUser.userId());
             plan.recordSave(edit.requestId());
 
             YearPlanDetailResponse response = toDetail(currentUser, plan);
@@ -716,7 +715,7 @@ public class EduYearPlanServiceImpl implements EduYearPlanService {
                         .map(EduSettings::getWorkflowRevision)
                         .orElse(1L);
                 String snapshotJson = eduWorkflowService.buildPrintSnapshot(
-                        plan.workflowKey(), rev, approvals, policy, now, excludedAuthors);
+                        plan.workflowKey(), rev, approvals, policy, now, Set.of(plan.lastAuthorOrOwner()));
                 String policyJson;
                 try {
                     policyJson = objectMapper.writeValueAsString(policy);
@@ -834,12 +833,7 @@ public class EduYearPlanServiceImpl implements EduYearPlanService {
                     plan.getReviewRound()));
             long rev = eduWorkflowService.getPolicyRevision();
             String snapshotJson = eduWorkflowService.buildPrintSnapshot(
-                    plan.workflowKey(),
-                    rev,
-                    approvals,
-                    policy,
-                    now,
-                    eduWorkflowService.getAuthorUserIdsForYearPlan(plan.getId()));
+                    plan.workflowKey(), rev, approvals, policy, now, Set.of(plan.lastAuthorOrOwner()));
             plan.publish(
                     currentUser.userId(),
                     null,
@@ -1195,7 +1189,6 @@ public class EduYearPlanServiceImpl implements EduYearPlanService {
                 // Hai người cùng tạo: bản sau vấp unique phiên bản mở / số phiên bản
                 throw GlobalException.withCause(ApiCode.YEAR_PLAN_OPEN_VERSION_EXISTS, ex, "khác");
             }
-            eduWorkflowService.recordAuthor(plan.getId(), null, currentUser.userId(), "CREATOR", now);
             copyContent(nextCurriculum == null ? source.getId() : nextCurriculum.getId(), plan.getId());
             recordEvent(
                     plan,
@@ -2553,9 +2546,6 @@ public class EduYearPlanServiceImpl implements EduYearPlanService {
                 policy,
                 eval,
                 plan.getApprovals(),
-                plan.getAuthorCoverage(),
-                plan.getAuthorTrackingSince(),
-                plan.getCompletionMode(),
                 plan.getCompletedAt(),
                 plan.getCompletionPolicy(),
                 plan.getPrintSnapshot());

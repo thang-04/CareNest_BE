@@ -1561,15 +1561,13 @@ public class EduClassDocServiceImpl implements EduClassDocService {
                 }
             }
             entity.changeContent(objectMapper.writeValueAsString(nextContent), currentUser.userId());
-            if (root != null) root.touchDossier(clock.instant());
+            if (root != null) {
+                root.touchDossier(clock.instant());
+                // EDU-21: người soạn cuối của gói/hồ sơ = người lưu thành viên gần nhất
+                root.recordAuthor(currentUser.userId());
+            }
             EduClassDoc saved = classDocRepository.saveAndFlush(entity);
             ensureRoots(classId, plan.getId(), year, currentUser.userId());
-            eduWorkflowService.recordAuthor(
-                    null,
-                    saved.getId(),
-                    currentUser.userId(),
-                    current.isEmpty() ? "CREATOR" : "CONTENT_WRITE",
-                    clock.instant());
             ObjectNode response = toNode(currentUser, saved);
             log.info("{}|END", logPrefix);
             return response;
@@ -1731,12 +1729,7 @@ public class EduClassDocServiceImpl implements EduClassDocService {
             String completionPolicy = objectMapper.writeValueAsString(policy);
             String snapshot = next == EduClassDocStatus.APPROVED
                     ? eduWorkflowService.buildPrintSnapshot(
-                            kind,
-                            revision,
-                            approvals,
-                            policy,
-                            at,
-                            eduWorkflowService.getUnionAuthorUserIdsForDossier(doc))
+                            kind, revision, approvals, policy, at, Set.of(doc.lastAuthorOrCreator()))
                     : null;
             for (EduClassDoc member : all) {
                 ArrayNode history = readArray(member.getHistory());
@@ -1767,7 +1760,6 @@ public class EduClassDocServiceImpl implements EduClassDocService {
                         revision,
                         next == EduClassDocStatus.APPROVED ? completionPolicy : null,
                         snapshot,
-                        next == EduClassDocStatus.APPROVED ? "HUMAN_APPROVAL" : null,
                         next == EduClassDocStatus.APPROVED ? at : null,
                         currentUser.userId());
                 member.touchDossier(at);
@@ -2929,9 +2921,6 @@ public class EduClassDocServiceImpl implements EduClassDocService {
                         policy,
                         evaluation,
                         doc.getApprovals(),
-                        doc.getAuthorCoverage(),
-                        doc.getAuthorTrackingSince(),
-                        doc.getCompletionMode(),
                         doc.getCompletedAt(),
                         doc.getCompletionPolicy(),
                         doc.getPrintSnapshot())));
@@ -3391,7 +3380,6 @@ public class EduClassDocServiceImpl implements EduClassDocService {
                     member.getAppliedPolicyRevision(),
                     member.getCompletionPolicy(),
                     member.getPrintSnapshot(),
-                    member.getCompletionMode(),
                     member.getCompletedAt(),
                     user.userId());
         }
@@ -3607,7 +3595,6 @@ public class EduClassDocServiceImpl implements EduClassDocService {
                     member.getAppliedPolicyRevision(),
                     null,
                     snapshot == null ? null : snapshot.toString(),
-                    "HUMAN_APPROVAL",
                     release.getReleasedAt(),
                     user.userId());
             member.touchDossier(at);
@@ -3645,7 +3632,6 @@ public class EduClassDocServiceImpl implements EduClassDocService {
                     "[]",
                     objectMapper.writeValueAsString(history),
                     member.getAppliedPolicyRevision(),
-                    null,
                     null,
                     null,
                     null,
@@ -3826,7 +3812,6 @@ public class EduClassDocServiceImpl implements EduClassDocService {
                     "[]",
                     history.toString(),
                     d.getAppliedPolicyRevision(),
-                    null,
                     null,
                     null,
                     null,
