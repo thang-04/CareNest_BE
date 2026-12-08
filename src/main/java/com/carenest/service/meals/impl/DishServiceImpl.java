@@ -13,6 +13,7 @@ import com.carenest.mapper.meals.NutritionCatalogMapper;
 import com.carenest.repository.meals.DishRepository;
 import com.carenest.repository.meals.FoodRepository;
 import com.carenest.repository.meals.MealPlanWeekRepository;
+import com.carenest.repository.meals.MenuTemplateSetRepository;
 import com.carenest.security.CurrentUser;
 import com.carenest.service.meals.DishService;
 import com.carenest.service.meals.FoodPriceService;
@@ -56,6 +57,7 @@ public class DishServiceImpl implements DishService {
     private static final BigDecimal HUNDRED = BigDecimal.valueOf(100);
 
     private final DishRepository dishRepository;
+    private final MenuTemplateSetRepository menuTemplateSetRepository;
     private final MealPlanWeekRepository mealPlanWeekRepository;
     private final FoodRepository foodRepository;
     private final AgeGroupService ageGroupService;
@@ -282,18 +284,26 @@ public class DishServiceImpl implements DishService {
     }
 
     private DishDetailResponse toDetail(Dish dish) {
-        return toDetail(dish, List.of());
+        return toDetail(dish, new Usage(List.of(), List.of()));
     }
 
-    // Tuần thực đơn đang dùng món: chỉ tính ở chi tiết một món (danh sách không cần, tránh truy vấn theo từng món)
-    private List<DishDetailResponse.WeekUsage> usageOf(Dish dish) {
+    // Nơi món đang dùng: chỉ tính ở chi tiết một món (danh sách không cần, tránh truy vấn theo từng món)
+    private Usage usageOf(Dish dish) {
+        List<DishDetailResponse.TemplateUsage> templates =
+                menuTemplateSetRepository.findUsingDish(dish.getId(), CatalogStatus.ACTIVE).stream()
+                        .map(set -> new DishDetailResponse.TemplateUsage(set.getId(), set.getName()))
+                        .toList();
         LocalDate thisMonday = LocalDate.now(clock).with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
-        return mealPlanWeekRepository.findFromWeekUsingDish(dish.getId(), thisMonday).stream()
-                .map(week -> new DishDetailResponse.WeekUsage(week.getWeekStart(), week.getStatus()))
-                .toList();
+        List<DishDetailResponse.WeekUsage> weeks =
+                mealPlanWeekRepository.findFromWeekUsingDish(dish.getId(), thisMonday).stream()
+                        .map(week -> new DishDetailResponse.WeekUsage(week.getWeekStart(), week.getStatus()))
+                        .toList();
+        return new Usage(templates, weeks);
     }
 
-    private DishDetailResponse toDetail(Dish dish, List<DishDetailResponse.WeekUsage> usedInWeeks) {
+    private record Usage(List<DishDetailResponse.TemplateUsage> templates, List<DishDetailResponse.WeekUsage> weeks) {}
+
+    private DishDetailResponse toDetail(Dish dish, Usage usage) {
         List<DishDetailResponse.Ingredient> ingredients = dish.getIngredients().stream()
                 .map(item -> new DishDetailResponse.Ingredient(
                         item.getFood().getId(),
@@ -327,7 +337,8 @@ public class DishServiceImpl implements DishService {
                 ingredients,
                 nutrition,
                 allergenResponses,
-                usedInWeeks);
+                usage.templates(),
+                usage.weeks());
     }
 
     /**

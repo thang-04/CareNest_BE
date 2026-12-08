@@ -15,11 +15,13 @@ import com.carenest.entity.meals.Dish;
 import com.carenest.entity.meals.DishIngredient;
 import com.carenest.entity.meals.Food;
 import com.carenest.entity.meals.MealPlanWeek;
+import com.carenest.entity.meals.MenuTemplateSet;
 import com.carenest.exception.GlobalException;
 import com.carenest.mapper.meals.NutritionCatalogMapper;
 import com.carenest.repository.meals.DishRepository;
 import com.carenest.repository.meals.FoodRepository;
 import com.carenest.repository.meals.MealPlanWeekRepository;
+import com.carenest.repository.meals.MenuTemplateSetRepository;
 import com.carenest.security.CurrentUser;
 import com.carenest.service.meals.FoodPriceService;
 import com.carenest.service.meals.FoodPriceService.FoodPriceBook;
@@ -32,6 +34,7 @@ import com.carenest.utils.enums.FoodGroup;
 import com.carenest.utils.enums.FoodOrigin;
 import com.carenest.utils.enums.FoodStorage;
 import com.carenest.utils.enums.FoodUnit;
+import com.carenest.utils.enums.MenuBlock;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
@@ -56,9 +59,11 @@ class DishServiceImplTest {
 
     private final DishRepository dishRepository = mock(DishRepository.class);
     private final FoodPriceService foodPriceService = mock(FoodPriceService.class);
+    private final MenuTemplateSetRepository menuTemplateSetRepository = mock(MenuTemplateSetRepository.class);
     private final MealPlanWeekRepository mealPlanWeekRepository = mock(MealPlanWeekRepository.class);
     private final DishServiceImpl service = new DishServiceImpl(
             dishRepository,
+            menuTemplateSetRepository,
             mealPlanWeekRepository,
             mock(FoodRepository.class),
             mock(AgeGroupService.class),
@@ -189,14 +194,21 @@ class DishServiceImplTest {
     }
 
     @Test
-    @DisplayName("Chi tiết món liệt kê tuần thực đơn chưa qua có món")
+    @DisplayName("Chi tiết món liệt kê thực đơn mẫu đang dùng và tuần chưa qua có món")
     void detailListsWhereDishIsUsed() {
         stubDish(DishIngredient.create(food("Gạo tẻ", RICE), NURSERY, bd("50")));
+        MenuTemplateSet template = MenuTemplateSet.create(1L);
+        template.changeInfo("Mẫu mùa đông", "Đông", MenuBlock.NURSERY, 1L);
+        given(menuTemplateSetRepository.findUsingDish(DISH_ID, CatalogStatus.ACTIVE))
+                .willReturn(List.of(template));
         given(mealPlanWeekRepository.findFromWeekUsingDish(DISH_ID, LocalDate.of(2026, 11, 16)))
                 .willReturn(List.of(MealPlanWeek.draft(LocalDate.of(2026, 11, 30), 1L)));
 
         DishDetailResponse dish = service.getDish(DISH_ID);
 
+        assertThat(dish.usedInTemplates())
+                .extracting(DishDetailResponse.TemplateUsage::name)
+                .containsExactly("Mẫu mùa đông");
         assertThat(dish.usedInWeeks())
                 .extracting(DishDetailResponse.WeekUsage::weekStart)
                 .containsExactly(LocalDate.of(2026, 11, 30));

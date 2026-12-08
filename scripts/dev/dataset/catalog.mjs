@@ -542,7 +542,7 @@ export function renderCatalog(rows, { check = true } = {}) {
   w();
 
   w('-- 5. Vòng thực đơn 4 tuần của bộ dữ liệu dev (nhà trẻ 3 bữa, mẫu giáo 2 bữa theo age_groups.meal_sessions).');
-  w('-- Không còn bảng thực đơn mẫu: R__dev_03_kitchen.sql đọc vòng này qua hàm để điền món cho thực đơn tuần.');
+  w('-- R__dev_03_kitchen.sql đọc vòng này qua hàm để điền món cho thực đơn tuần; bộ thực đơn mẫu (5b) dựng từ cùng vòng.');
   w('CREATE OR REPLACE FUNCTION dev_menu_rotation()');
   w('    RETURNS TABLE (menu_block TEXT, week_no INT, weekday INT, session TEXT, dish_code TEXT, sort_order INT)');
   w('    LANGUAGE sql IMMUTABLE AS $$');
@@ -550,6 +550,22 @@ export function renderCatalog(rows, { check = true } = {}) {
   w(TEMPLATE_SETS.flatMap(([, block]) => templateItems(block).map(([wk, wd, ss, dish, so]) =>
     `    ('${block}', ${wk}, ${wd}, '${ss}', '${dish}', ${so})`)).join(',\n'));
   w('$$;');
+  w();
+  w('-- 5b. Bộ thực đơn mẫu 4 tuần (NUT-13) dựng từ vòng trên; chỉ thêm khi chưa có theo tên, món chỉ thêm cho bộ còn trống');
+  w('INSERT INTO menu_template_sets (name, season_label, menu_block, status, created_at, updated_at)');
+  w("SELECT v.name, 'Năm học 2026-2027', v.block, 'ACTIVE', TIMESTAMPTZ '2026-08-25 10:00+07', TIMESTAMPTZ '2026-08-25 10:00+07'");
+  w('FROM (VALUES');
+  w(TEMPLATE_SETS.map(([name, block]) => `    (${q(name)}, ${q(block)})`).join(',\n'));
+  w(') AS v (name, block)');
+  w('WHERE NOT EXISTS (SELECT 1 FROM menu_template_sets s WHERE s.name = v.name);');
+  w();
+  w('INSERT INTO menu_template_items (set_id, week_no, weekday, session, dish_id, sort_order)');
+  w('SELECT s.id, r.week_no, r.weekday, r.session, d.id, r.sort_order');
+  w('FROM dev_menu_rotation() r');
+  w('JOIN menu_template_sets s ON s.menu_block = r.menu_block');
+  w(`    AND s.name IN (${TEMPLATE_SETS.map(([name]) => q(name)).join(', ')})`);
+  w('JOIN dishes d ON d.code = r.dish_code');
+  w('WHERE NOT EXISTS (SELECT 1 FROM menu_template_items i WHERE i.set_id = s.id);');
   return { sql: sql.join('\n'), foods, dishes, stats, warnings };
 }
 

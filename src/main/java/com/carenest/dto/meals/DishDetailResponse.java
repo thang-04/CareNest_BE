@@ -20,7 +20,11 @@ public record DishDetailResponse(
         List<Ingredient> ingredients,
         List<AgeGroupNutrition> nutritionByAgeGroup,
         List<AllergenResponse> allergens,
+        List<TemplateUsage> usedInTemplates,
         List<WeekUsage> usedInWeeks) {
+
+    /** Thực đơn mẫu đang dùng có chứa món (chỉ có ở chi tiết một món, danh sách trả rỗng). */
+    public record TemplateUsage(Long id, String name) {}
 
     /** Tuần thực đơn chưa qua có chứa món (chỉ có ở chi tiết một món, danh sách trả rỗng). */
     public record WeekUsage(LocalDate weekStart, MealPlanStatus status) {}

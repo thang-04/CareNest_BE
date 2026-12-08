@@ -887,7 +887,7 @@ FROM (VALUES
 WHERE NOT EXISTS (SELECT 1 FROM suppliers s WHERE s.name = v.name);
 
 -- 5. Vòng thực đơn 4 tuần của bộ dữ liệu dev (nhà trẻ 3 bữa, mẫu giáo 2 bữa theo age_groups.meal_sessions).
--- Không còn bảng thực đơn mẫu: R__dev_03_kitchen.sql đọc vòng này qua hàm để điền món cho thực đơn tuần.
+-- R__dev_03_kitchen.sql đọc vòng này qua hàm để điền món cho thực đơn tuần; bộ thực đơn mẫu (5b) dựng từ cùng vòng.
 CREATE OR REPLACE FUNCTION dev_menu_rotation()
     RETURNS TABLE (menu_block TEXT, week_no INT, weekday INT, session TEXT, dish_code TEXT, sort_order INT)
     LANGUAGE sql IMMUTABLE AS $$
@@ -1153,3 +1153,20 @@ VALUES
     ('KINDERGARTEN', 4, 5, 'AFTERNOON', 'M402', 0),
     ('KINDERGARTEN', 4, 5, 'AFTERNOON', 'M505', 1)
 $$;
+
+-- 5b. Bộ thực đơn mẫu 4 tuần (NUT-13) dựng từ vòng trên; chỉ thêm khi chưa có theo tên, món chỉ thêm cho bộ còn trống
+INSERT INTO menu_template_sets (name, season_label, menu_block, status, created_at, updated_at)
+SELECT v.name, 'Năm học 2026-2027', v.block, 'ACTIVE', TIMESTAMPTZ '2026-08-25 10:00+07', TIMESTAMPTZ '2026-08-25 10:00+07'
+FROM (VALUES
+    ('Thực đơn 4 tuần năm học 2026-2027 - Nhà trẻ', 'NURSERY'),
+    ('Thực đơn 4 tuần năm học 2026-2027 - Mẫu giáo', 'KINDERGARTEN')
+) AS v (name, block)
+WHERE NOT EXISTS (SELECT 1 FROM menu_template_sets s WHERE s.name = v.name);
+
+INSERT INTO menu_template_items (set_id, week_no, weekday, session, dish_id, sort_order)
+SELECT s.id, r.week_no, r.weekday, r.session, d.id, r.sort_order
+FROM dev_menu_rotation() r
+JOIN menu_template_sets s ON s.menu_block = r.menu_block
+    AND s.name IN ('Thực đơn 4 tuần năm học 2026-2027 - Nhà trẻ', 'Thực đơn 4 tuần năm học 2026-2027 - Mẫu giáo')
+JOIN dishes d ON d.code = r.dish_code
+WHERE NOT EXISTS (SELECT 1 FROM menu_template_items i WHERE i.set_id = s.id);

@@ -752,7 +752,7 @@ paths:
       tags:
       - announcement-template-controller
     post:
-      operationId: createTemplate
+      operationId: createTemplate_1
       requestBody:
         content:
           application/json:
@@ -788,7 +788,7 @@ paths:
       tags:
       - announcement-template-controller
     put:
-      operationId: updateTemplate
+      operationId: updateTemplate_1
       parameters:
       - in: path
         name: templateId
@@ -9532,6 +9532,120 @@ paths:
           description: OK
       tags:
       - meal-plan-controller
+  /api/nutrition/menu-templates:
+    get:
+      operationId: getTemplates
+      parameters:
+      - in: query
+        name: block
+        required: false
+        schema:
+          type: string
+          enum:
+          - NURSERY
+          - KINDERGARTEN
+      - in: query
+        name: status
+        required: false
+        schema:
+          type: string
+          enum:
+          - ACTIVE
+          - INACTIVE
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ResponseJsonListMenuTemplateResponse"
+          description: OK
+      tags:
+      - menu-template-controller
+    post:
+      operationId: createTemplate
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MenuTemplateRequest"
+        required: true
+      responses:
+        "201":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ResponseJsonMenuTemplateResponse"
+          description: Created
+      tags:
+      - menu-template-controller
+  /api/nutrition/menu-templates/{templateId}:
+    get:
+      operationId: getTemplate
+      parameters:
+      - in: path
+        name: templateId
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ResponseJsonMenuTemplateResponse"
+          description: OK
+      tags:
+      - menu-template-controller
+    put:
+      operationId: updateTemplate
+      parameters:
+      - in: path
+        name: templateId
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MenuTemplateRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ResponseJsonMenuTemplateResponse"
+          description: OK
+      tags:
+      - menu-template-controller
+  /api/nutrition/menu-templates/{templateId}/status:
+    patch:
+      operationId: changeTemplateStatus
+      parameters:
+      - in: path
+        name: templateId
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CatalogStatusRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ResponseJsonMenuTemplateResponse"
+          description: OK
+      tags:
+      - menu-template-controller
   /api/nutrition/stock/days/{date}/sync:
     post:
       operationId: resyncDay
@@ -16244,6 +16358,10 @@ components:
           enum:
           - ACTIVE
           - INACTIVE
+        usedInTemplates:
+          type: array
+          items:
+            $ref: "#/components/schemas/TemplateUsage"
         usedInWeeks:
           type: array
           items:
@@ -21225,6 +21343,77 @@ components:
             $ref: "#/components/schemas/SupplierCost"
         totalCost:
           type: number
+    MenuTemplateRequest:
+      type: object
+      properties:
+        block:
+          type: string
+          enum:
+          - NURSERY
+          - KINDERGARTEN
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Item"
+          maxItems: 600
+          minItems: 0
+        name:
+          type: string
+          maxLength: 100
+          minLength: 0
+        seasonLabel:
+          type: string
+          maxLength: 50
+          minLength: 0
+      required:
+      - block
+      - items
+      - name
+    MenuTemplateResponse:
+      type: object
+      properties:
+        ageGroupIds:
+          type: array
+          items:
+            type: integer
+            format: int64
+        block:
+          type: string
+          enum:
+          - NURSERY
+          - KINDERGARTEN
+        canEdit:
+          type: boolean
+        dishCount:
+          type: integer
+          format: int32
+        id:
+          type: integer
+          format: int64
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Item"
+        name:
+          type: string
+        seasonLabel:
+          type: string
+        sessions:
+          type: array
+          items:
+            type: string
+            enum:
+            - MORNING
+            - LUNCH
+            - AFTERNOON
+        status:
+          type: string
+          enum:
+          - ACTIVE
+          - INACTIVE
+        updatedAt:
+          type: string
+          format: date-time
     Mistake:
       type: object
       properties:
@@ -26280,6 +26469,21 @@ components:
         errorCode:
           type: integer
           format: int32
+    ResponseJsonListMenuTemplateResponse:
+      type: object
+      properties:
+        code:
+          type: integer
+          format: int32
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/MenuTemplateResponse"
+        desc:
+          type: string
+        errorCode:
+          type: integer
+          format: int32
     ResponseJsonListNotificationRuleResponse:
       type: object
       properties:
@@ -26772,6 +26976,19 @@ components:
           format: int32
         data:
           $ref: "#/components/schemas/MenuStatisticsResponse"
+        desc:
+          type: string
+        errorCode:
+          type: integer
+          format: int32
+    ResponseJsonMenuTemplateResponse:
+      type: object
+      properties:
+        code:
+          type: integer
+          format: int32
+        data:
+          $ref: "#/components/schemas/MenuTemplateResponse"
         desc:
           type: string
         errorCode:
@@ -29714,6 +29931,14 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/Leader"
+    TemplateUsage:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        name:
+          type: string
     ThemeEvaluationRequest:
       type: object
       properties:
