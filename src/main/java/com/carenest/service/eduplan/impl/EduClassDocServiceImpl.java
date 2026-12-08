@@ -1786,6 +1786,8 @@ public class EduClassDocServiceImpl implements EduClassDocService {
                                 semesterCalendar(doc, planDocs, year)),
                         currentUser.userId(),
                         at));
+            if (next == EduClassDocStatus.APPROVED && EduClassDoc.SEMESTER.equals(kind))
+                createDossiersOfRelease(all, planDocs, today);
             notifyAfterAction(currentUser, doc, cls, request.action(), next, note, today);
             ObjectNode response = toNode(currentUser, doc);
             log.info("{}|END", logPrefix);
@@ -2295,23 +2297,13 @@ public class EduClassDocServiceImpl implements EduClassDocService {
                     if (empty > 0) throw GlobalException.of(ApiCode.BRANCH_WEEKS_UNNAMED, empty);
                 }),
                 new SubmitCheck("weeklyLessons", "Đủ giáo án ngày cho mọi tuần của chủ đề", () -> {
-                    // Năm chưa cấu hình học kỳ: kế hoạch chủ đề/tuần tạm nằm trong kế hoạch giáo dục ngày
-                    boolean planParts =
-                            EduSemesters.of(year, themeStart(themeId, docs)).isEmpty();
-                    if (planParts
-                            && docs.stream()
-                                    .noneMatch(d ->
-                                            EduClassDoc.THEME.equals(d.getKind()) && themeId.equals(d.getThemeId())))
-                        throw GlobalException.of(ApiCode.THEME_PLAN_NOT_SAVED);
                     List<TeachingWeek> themeWeeks = weeks.get();
                     List<String> missing = new ArrayList<>();
                     for (int i = 0; i < themeWeeks.size(); i++) {
                         LocalDate start = themeWeeks.get(i).start();
-                        boolean hasWeek = docs.stream()
-                                .anyMatch(d -> EduClassDoc.WEEK.equals(d.getKind()) && start.equals(d.getWeekStart()));
                         boolean hasDay = docs.stream()
                                 .anyMatch(d -> EduClassDoc.DAY.equals(d.getKind()) && start.equals(d.getWeekStart()));
-                        if ((planParts && !hasWeek) || !hasDay) missing.add("nhánh " + (i + 1));
+                        if (!hasDay) missing.add("nhánh " + (i + 1));
                     }
                     if (!missing.isEmpty())
                         throw GlobalException.of(ApiCode.WEEKLY_LESSONS_MISSING, String.join(", ", missing));
@@ -3259,7 +3251,7 @@ public class EduClassDocServiceImpl implements EduClassDocService {
      * Spec 004 (cố định): giáo án ngày ⇒ kế hoạch giáo dục ngày; kế hoạch chủ đề/tuần ⇒ kế hoạch giáo dục chủ đề của chủ đề.
      * Năm chưa cấu hình học kỳ thì chưa có gói ⇒ kế hoạch chủ đề/tuần tạm đi theo kế hoạch giáo dục ngày.
      */
-    private String containerKey(
+    String containerKey(
             String kind,
             Long classId,
             Long planId,
@@ -3267,10 +3259,11 @@ public class EduClassDocServiceImpl implements EduClassDocService {
             List<EduClassDoc> docs,
             SchoolYearDetailResponse year) {
         if (themeId == null || EduClassDoc.isRoot(kind) || EduClassDoc.BRANCH.equals(kind)) return null;
-        if (!EduClassDoc.DAY.equals(kind)) {
-            var no = EduSemesters.of(year, themeStart(themeId, docs));
-            if (no.isPresent()) return semesterKey(classId, planId, no.get());
-        }
+        // EDU-98 (09/12/2026): KH chủ đề/tuần chỉ thuộc gói học kỳ; năm chưa cấu hình học kỳ ⇒ không có gói
+        if (!EduClassDoc.DAY.equals(kind))
+            return EduSemesters.of(year, themeStart(themeId, docs))
+                    .map(no -> semesterKey(classId, planId, no))
+                    .orElse(null);
         return dossierKey(classId, themeId);
     }
 
@@ -3521,22 +3514,37 @@ public class EduClassDocServiceImpl implements EduClassDocService {
                 .orElse(null);
     }
 
-    /** Tạo gốc còn thiếu: kế hoạch giáo dục ngày cho mỗi kế hoạch chủ đề, kế hoạch giáo dục chủ đề khi năm đã cấu hình học kỳ. */
-    private void ensureRoots(Long classId, Long planId, SchoolYearDetailResponse year, Long userId) {
-        List<EduClassDoc> docs = classDocRepository.findAllByClassroomIdAndYearPlanId(classId, planId);
-        Set<String> keys = docs.stream().map(EduClassDoc::getDocKey).collect(Collectors.toSet());
-        List<EduClassDoc> created = new ArrayList<>();
-        docs.stream()
-                .filter(d ->
-                        EduClassDoc.THEME.equals(d.getKind()) && !keys.contains(dossierKey(classId, d.getThemeId())))
-                .forEach(d -> created.add(EduClassDoc.create(
-                        dossierKey(classId, d.getThemeId()),
+    /**
+     * EDU-98 (Tiền 09/12/2026): gói học kỳ ban hành ⇒ tạo hồ sơ chủ đề cho mỗi kế hoạch chủ đề trong gói chưa có hồ sơ.
+     * Người tạo là GV phụ trách chính hiện hành, lớp chưa có thì người soạn cuối của kế hoạch chủ đề.
+     */
+    void createDossiersOfRelease(List<EduClassDoc> members, List<EduClassDoc> planDocs, LocalDate today) {
+        Set<String> keys = planDocs.stream().map(EduClassDoc::getDocKey).collect(Collectors.toSet());
+        List<EduClassDoc> themes = members.stream()
+                .filter(d -> EduClassDoc.THEME.equals(d.getKind())
+                        && !keys.contains(dossierKey(d.getClassroomId(), d.getThemeId())))
+                .toList();
+        if (themes.isEmpty()) return;
+        Map<Long, Long> homerooms = staffAssignmentService.findHomeroomTeacherIds(
+                themes.stream().map(EduClassDoc::getClassroomId).distinct().toList(), today);
+        classDocRepository.saveAllAndFlush(themes.stream()
+                .map(t -> EduClassDoc.create(
+                        dossierKey(t.getClassroomId(), t.getThemeId()),
                         EduClassDoc.DOSSIER,
-                        classId,
-                        planId,
-                        d.getThemeId(),
+                        t.getClassroomId(),
+                        t.getYearPlanId(),
+                        t.getThemeId(),
                         null,
-                        userId)));
+                        homerooms.getOrDefault(t.getClassroomId(), t.lastAuthorOrCreator())))
+                .toList());
+    }
+
+    /** Tạo gói học kỳ còn thiếu khi năm đã cấu hình học kỳ; hồ sơ chủ đề tạo khi gói học kỳ ban hành (EDU-98, 09/12/2026). */
+    private void ensureRoots(Long classId, Long planId, SchoolYearDetailResponse year, Long userId) {
+        Set<String> keys = classDocRepository.findAllByClassroomIdAndYearPlanId(classId, planId).stream()
+                .map(EduClassDoc::getDocKey)
+                .collect(Collectors.toSet());
+        List<EduClassDoc> created = new ArrayList<>();
         if (EduSemesters.configured(year))
             for (int no = 1; no <= 2; no++)
                 if (!keys.contains(semesterKey(classId, planId, no)))

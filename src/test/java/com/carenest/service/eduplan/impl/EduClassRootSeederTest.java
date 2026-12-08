@@ -13,10 +13,8 @@ import com.carenest.dto.organization.ClassroomInfoResponse;
 import com.carenest.dto.organization.SchoolYearDetailResponse;
 import com.carenest.entity.eduplan.EduClassDoc;
 import com.carenest.entity.eduplan.EduPlan;
-import com.carenest.entity.eduplan.EduTheme;
 import com.carenest.repository.eduplan.EduClassDocRepository;
 import com.carenest.repository.eduplan.EduPlanRepository;
-import com.carenest.repository.eduplan.EduThemeRepository;
 import com.carenest.service.organization.ClassroomService;
 import com.carenest.service.organization.SchoolYearService;
 import com.carenest.service.organization.StaffAssignmentService;
@@ -40,7 +38,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 
-/** EDU-98 (Tiền 29/11/2026): kế hoạch tổ ban hành ⇒ tạo sẵn gói học kỳ và hồ sơ chủ đề cho lớp của nhóm tuổi. */
+/** EDU-98 (Tiền 09/12/2026): kế hoạch tổ ban hành ⇒ chỉ tạo sẵn gói học kỳ; hồ sơ chủ đề tạo khi gói học kỳ ban hành. */
 @ExtendWith(MockitoExtension.class)
 @MockitoSettings(strictness = Strictness.LENIENT)
 class EduClassRootSeederTest {
@@ -53,9 +51,6 @@ class EduClassRootSeederTest {
 
     @Mock
     private EduPlanRepository planRepository;
-
-    @Mock
-    private EduThemeRepository themeRepository;
 
     @Mock
     private ClassroomService classroomService;
@@ -76,8 +71,6 @@ class EduClassRootSeederTest {
     void setUp() {
         when(classroomService.findYearClassrooms(YEAR))
                 .thenReturn(List.of(classroom(1L, AGE), classroom(2L, AGE), classroom(3L, 11L)));
-        List<EduTheme> themes = List.of(theme(7L), theme(8L));
-        when(themeRepository.findAllByYearPlanIdOrderBySortOrderAsc(PLAN)).thenReturn(themes);
         when(schoolYearService.findSchoolYearDetail(YEAR)).thenReturn(Optional.of(year(true)));
         when(clock.getZone()).thenReturn(ZoneOffset.UTC);
         when(clock.instant()).thenReturn(Instant.parse("2026-11-29T10:00:00Z"));
@@ -86,32 +79,41 @@ class EduClassRootSeederTest {
     }
 
     @Test
-    void publishedTeamPlanCreatesSemestersAndDossiersForEveryClassOfTheAgeGroup() {
+    void publishedTeamPlanCreatesOnlySemesterPackagesForEveryClassOfTheAgeGroup() {
         when(classDocRepository.findAllByClassroomIdAndYearPlanId(any(), any())).thenReturn(List.of());
 
         EduPlan plan = plan(EduPlanLevel.TEAM, EduPlanStatus.APPROVED, 1);
         int created = seeder.seed(plan);
 
-        assertThat(created).isEqualTo(8);
+        assertThat(created).isEqualTo(4);
         // Người tạo là GV phụ trách chính của lớp (tính là tác giả), không phải tổ trưởng soạn kế hoạch tổ
         assertThat(saved()).allMatch(d -> d.getCreatedBy().equals(d.getClassroomId() == 1L ? 5L : 6L));
         assertThat(saved())
                 .extracting(EduClassDoc::getDocKey)
-                .containsExactlyInAnyOrder(
-                        "sp_1_50_1", "sp_1_50_2", "ds_1_7", "ds_1_8", "sp_2_50_1", "sp_2_50_2", "ds_2_7", "ds_2_8");
+                .containsExactlyInAnyOrder("sp_1_50_1", "sp_1_50_2", "sp_2_50_1", "sp_2_50_2");
     }
 
     @Test
-    void existingRootsAreKeptAndSemestersSkippedWhenYearHasNoSemesterDates() {
-        when(schoolYearService.findSchoolYearDetail(YEAR)).thenReturn(Optional.of(year(false)));
-        EduClassDoc existing = EduClassDoc.create("ds_1_7", EduClassDoc.DOSSIER, 1L, PLAN, 7L, null, 5L);
+    void existingPackagesAreKept() {
+        EduClassDoc existing = EduClassDoc.createSemester(1L, PLAN, 1, 5L);
         when(classDocRepository.findAllByClassroomIdAndYearPlanId(1L, PLAN)).thenReturn(List.of(existing));
         when(classDocRepository.findAllByClassroomIdAndYearPlanId(2L, PLAN)).thenReturn(List.of());
 
-        EduPlan plan = plan(EduPlanLevel.TEAM, EduPlanStatus.APPROVED, 1);
-        seeder.seed(plan);
+        seeder.seed(plan(EduPlanLevel.TEAM, EduPlanStatus.APPROVED, 1));
 
-        assertThat(saved()).extracting(EduClassDoc::getDocKey).containsExactlyInAnyOrder("ds_1_8", "ds_2_7", "ds_2_8");
+        assertThat(saved())
+                .extracting(EduClassDoc::getDocKey)
+                .containsExactlyInAnyOrder("sp_1_50_2", "sp_2_50_1", "sp_2_50_2");
+    }
+
+    @Test
+    void nothingIsCreatedWhenYearHasNoSemesterDates() {
+        when(schoolYearService.findSchoolYearDetail(YEAR)).thenReturn(Optional.of(year(false)));
+        when(classDocRepository.findAllByClassroomIdAndYearPlanId(any(), any())).thenReturn(List.of());
+
+        assertThat(seeder.seed(plan(EduPlanLevel.TEAM, EduPlanStatus.APPROVED, 1)))
+                .isZero();
+        verify(classDocRepository, never()).saveAllAndFlush(anyList());
     }
 
     @Test
@@ -165,12 +167,6 @@ class EduClassRootSeederTest {
         when(plan.getCreatedBy()).thenReturn(9L);
         when(plan.getVersionNo()).thenReturn(version);
         return plan;
-    }
-
-    private static EduTheme theme(Long id) {
-        EduTheme theme = mock(EduTheme.class);
-        when(theme.getId()).thenReturn(id);
-        return theme;
     }
 
     private static ClassroomInfoResponse classroom(Long id, Long ageGroup) {
