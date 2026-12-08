@@ -344,7 +344,8 @@ public class EduYearPlanServiceImpl implements EduYearPlanService {
                 planIds.isEmpty() ? Map.of() : toCountMap(goalRepository.countGoalsByPlan(planIds));
         Map<Long, Long> themeCounts = planIds.isEmpty() ? Map.of() : toCountMap(themeRepository.countByPlan(planIds));
         Map<Long, String> names = accountService.findFullNames(plans.stream()
-                .flatMap(p -> Stream.of(p.getOwnerId(), p.getSentBy(), p.getIssuedBy(), p.getPublishedBy()))
+                .flatMap(p -> Stream.of(
+                        p.getOwnerId(), p.getLastAuthorId(), p.getSentBy(), p.getIssuedBy(), p.getPublishedBy()))
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet()));
         Map<Long, String> schoolYearNames = schoolStructureService.findSchoolYears().stream()
@@ -2231,7 +2232,12 @@ public class EduYearPlanServiceImpl implements EduYearPlanService {
         Long publisherId = plan.getPublishedBy() != null ? plan.getPublishedBy() : plan.getIssuedBy();
         Instant publishedAt = plan.getCompletedAt() != null ? plan.getCompletedAt() : plan.getIssuedAt();
         Map<Long, String> names = accountService.findFullNames(Stream.concat(
-                        Stream.of(plan.getOwnerId(), plan.getSentBy(), plan.getIssuedBy(), plan.getPublishedBy()),
+                        Stream.of(
+                                plan.getOwnerId(),
+                                plan.getLastAuthorId(),
+                                plan.getSentBy(),
+                                plan.getIssuedBy(),
+                                plan.getPublishedBy()),
                         visibleChain.stream()
                                 .flatMap(p -> Stream.of(p.getOwnerId(), p.getIssuedBy(), p.getPublishedBy())))
                 .filter(Objects::nonNull)
@@ -2319,7 +2325,8 @@ public class EduYearPlanServiceImpl implements EduYearPlanService {
                                         || ACTION_RETURN.equals(action))
                                 .reduce((first, second) -> second)
                                 .filter(ACTION_RETURN::equals)
-                                .isPresent());
+                                .isPresent(),
+                mapper.toLastAuthor(plan, names));
     }
 
     private static boolean isDeadlineEvent(EduPlanEvent event) {

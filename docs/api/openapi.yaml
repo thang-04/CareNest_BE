@@ -31936,6 +31936,8 @@ components:
           format: int64
         issued:
           $ref: "#/components/schemas/PlanActorResponse"
+        lastAuthor:
+          $ref: "#/components/schemas/PlanActorResponse"
         lastReturnNote:
           type: string
         newItems:
@@ -32276,6 +32278,8 @@ components:
           type: integer
           format: int64
         issued:
+          $ref: "#/components/schemas/PlanActorResponse"
+        lastAuthor:
           $ref: "#/components/schemas/PlanActorResponse"
         owner:
           $ref: "#/components/schemas/PlanActorResponse"

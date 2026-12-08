@@ -50,7 +50,9 @@ public record YearPlanDetailResponse(
         List<ReviewItem> reviewItems,
         List<NewItem> newItems,
         TimeLock timeLock,
-        boolean returned) {
+        boolean returned,
+        // EDU-21 (Tiền 08/12/2026): người soạn cuối, hiện ở cột/ô Người soạn
+        PlanActorResponse lastAuthor) {
 
     /** Spec 004: hạn = ngày bắt đầu năm học; khóa từ ngày đó tới khi Hiệu trưởng mở khóa. */
     public record TimeLock(
@@ -192,7 +194,8 @@ public record YearPlanDetailResponse(
                 List.of(),
                 List.of(),
                 null,
-                false);
+                false,
+                null);
     }
 
     public YearPlanDetailResponse(

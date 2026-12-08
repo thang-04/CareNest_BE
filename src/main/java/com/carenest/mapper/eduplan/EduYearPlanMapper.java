@@ -64,7 +64,13 @@ public class EduYearPlanMapper {
                 plan.getCurriculumSourcePlanId(),
                 plan.sourceMode(),
                 timeLock,
-                returned);
+                returned,
+                toLastAuthor(plan, userNames));
+    }
+
+    public PlanActorResponse toLastAuthor(EduPlan plan, Map<Long, String> userNames) {
+        Long id = plan.lastAuthorOrOwner();
+        return new PlanActorResponse(id, userNames.get(id), null, null);
     }
 
     public PlanActorResponse toOwner(EduPlan plan, Map<Long, String> userNames) {

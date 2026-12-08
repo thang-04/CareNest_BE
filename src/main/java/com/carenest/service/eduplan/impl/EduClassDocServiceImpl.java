@@ -104,7 +104,9 @@ public class EduClassDocServiceImpl implements EduClassDocService {
             // GV phụ trách chính hiện hành theo lớp, nạp một lần cho cả danh sách (tránh truy vấn mỗi hồ sơ)
             Map<Long, Long> homerooms,
             // Hiệu trưởng xem quá hạn: mọi hồ sơ hiện đủ nhưng chỉ đọc
-            boolean viewOnly) {}
+            boolean viewOnly,
+            // EDU-21: tên người soạn cuối, nạp một lần cho cả danh sách
+            Map<Long, String> authorNames) {}
 
     private static final String ACTION_SUBMIT = "submit";
     private static final String ACTION_APPROVE = "approve";
@@ -1141,7 +1143,11 @@ public class EduClassDocServiceImpl implements EduClassDocService {
                     classroomService.findOpenedDates(classIds),
                     new HashMap<>(),
                     homerooms,
-                    viewOnly);
+                    viewOnly,
+                    accountService.findFullNames(docs.stream()
+                            .map(EduClassDoc::lastAuthorOrCreator)
+                            .filter(Objects::nonNull)
+                            .collect(Collectors.toSet())));
             ClassDocsResponse response = new ClassDocsResponse(
                     deadlineBoard
                             ? List.of()
@@ -2882,6 +2888,12 @@ public class EduClassDocServiceImpl implements EduClassDocService {
         }
         node.set("approvals", readArray(doc.getApprovals()));
         node.set("history", readArray(doc.getHistory()));
+        Long lastAuthor = doc.lastAuthorOrCreator();
+        if (lastAuthor != null)
+            node.put(
+                    "lastAuthorName",
+                    (context == null ? accountService.findFullNames(List.of(lastAuthor)) : context.authorNames())
+                            .get(lastAuthor));
         EduPlan cachedPlan = context == null ? null : context.plans().get(doc.getYearPlanId());
         if (context == null) {
             yearPlanRepository
