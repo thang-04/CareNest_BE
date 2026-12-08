@@ -251,6 +251,12 @@ public class ThemeEvaluationServiceImpl implements ThemeEvaluationService {
             ThemeRow theme = findTheme(cls, request.themeId());
             ThemeEvaluation evaluation = editable(currentUser, cls, theme, Permission.ASSESSMENT_RECORD, false);
             Matrix matrix = matrixOf(cls, theme, evaluation);
+            // OBS-38: chủ đề chưa kết thúc thì kết quả còn theo đánh giá hằng ngày, chỉ lưu được lưu ý
+            if (request.cells() != null
+                    && !request.cells().isEmpty()
+                    && rules.today().isBefore(theme.getEndDate())) {
+                throw GlobalException.of(ApiCode.THEME_CELLS_LOCKED_UNTIL_END);
+            }
             evaluation.save(
                     writeCells(overrides(matrix, request.cells(), cls)),
                     note(request),
@@ -1013,7 +1019,9 @@ public class ThemeEvaluationServiceImpl implements ThemeEvaluationService {
                         result,
                         v != null && v.manual(),
                         matrix.auto().get(key),
-                        canEdit && canEditCell(matrix, key, currentChildren, history)));
+                        canEdit
+                                && !today.isBefore(theme.getEndDate())
+                                && canEditCell(matrix, key, currentChildren, history)));
                 if (result != null) {
                     int[] counts = perGoal.computeIfAbsent(goal.getLineage(), k -> new int[2]);
                     counts[1]++;

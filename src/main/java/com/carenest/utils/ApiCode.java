@@ -1067,6 +1067,7 @@ public enum ApiCode {
     DAY_PLAN_SEMESTER_NOT_RELEASED(
             7415, HttpStatus.CONFLICT, "Kế hoạch giáo dục chủ đề của học kỳ {0} chưa được duyệt"),
     THEME_SEMESTER_UNKNOWN(7416, HttpStatus.CONFLICT, "Chưa xác định được học kỳ của chủ đề"),
+    THEME_CELLS_LOCKED_UNTIL_END(7420, HttpStatus.CONFLICT, "Sửa được kết quả từ ngày kết thúc chủ đề"),
     THEME_EVALUATION_NO_RESULTS(7417, HttpStatus.CONFLICT, "Chưa có kết quả mục tiêu nào, chưa xác nhận được"),
     YEAR_END_NO_GOALS(
             7418, HttpStatus.CONFLICT, "Chưa có kế hoạch năm học được duyệt với mục tiêu, chưa xác nhận được"),
