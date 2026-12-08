@@ -735,8 +735,7 @@ public enum ApiCode {
     FRESH_CHECK_HANDLING_INVALID(6145, HttpStatus.BAD_REQUEST, "Xử lý chênh lệch {0} chưa hợp lệ: {1}"),
     FRESH_FORECAST_BALANCE_MISSING(
             6146, HttpStatus.CONFLICT, "Chưa cân đối khẩu phần lần 1 ngày {0}, cân đối xong mới lập được bản dự trù"),
-    FOOD_PRICE_DATE_PAST(
-            6096, HttpStatus.BAD_REQUEST, "Ngày bắt đầu hợp đồng phải từ hôm nay trở đi"),
+    FOOD_PRICE_DATE_PAST(6096, HttpStatus.BAD_REQUEST, "Ngày bắt đầu hợp đồng phải từ hôm nay trở đi"),
     FOOD_PRICE_REASON_REQUIRED(
             6099, HttpStatus.BAD_REQUEST, "Nhà cung cấp đang trong hạn hợp đồng: cần ghi lý do đổi giá (số phụ lục)"),
     SUPPLIER_INACTIVE(6101, HttpStatus.CONFLICT, "Nhà cung cấp đã ngừng hoạt động"),

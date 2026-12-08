@@ -117,8 +117,8 @@ class FoodPriceIntegrationTest {
     @Test
     @DisplayName("NUT-27: đổi giá khi NCC còn hạn hợp đồng phải ghi lý do; hết hạn thì không bắt")
     void reasonRequiredWithinContract() {
-        assertThatThrownBy(() -> foodPriceService.changePrice(
-                        vicePrincipal, rice, oldSupplier, new BigDecimal("19000"), " "))
+        assertThatThrownBy(() ->
+                        foodPriceService.changePrice(vicePrincipal, rice, oldSupplier, new BigDecimal("19000"), " "))
                 .extracting(ex -> ((GlobalException) ex).getApiCode())
                 .isEqualTo(ApiCode.FOOD_PRICE_REASON_REQUIRED);
         jdbc.update("UPDATE suppliers SET contract_end = ? WHERE id = ?", today.minusDays(1), oldSupplier);

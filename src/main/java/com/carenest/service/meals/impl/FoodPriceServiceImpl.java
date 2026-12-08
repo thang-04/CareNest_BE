@@ -199,8 +199,8 @@ public class FoodPriceServiceImpl implements FoodPriceService {
 
     private FoodPriceBook toBook(List<Food> foods) {
         Map<Long, FoodPriceBook.Entry> entries = new HashMap<>();
-        foods.forEach(food -> entries.put(
-                food.getId(), new FoodPriceBook.Entry(food.getSupplierId(), food.getUnitPrice())));
+        foods.forEach(
+                food -> entries.put(food.getId(), new FoodPriceBook.Entry(food.getSupplierId(), food.getUnitPrice())));
         List<Long> supplierIds = foods.stream()
                 .map(Food::getSupplierId)
                 .filter(Objects::nonNull)
@@ -219,7 +219,8 @@ public class FoodPriceServiceImpl implements FoodPriceService {
     }
 
     private Map<Long, String> supplierNames(Long... ids) {
-        List<Long> wanted = java.util.Arrays.stream(ids).filter(Objects::nonNull).distinct().toList();
+        List<Long> wanted =
+                java.util.Arrays.stream(ids).filter(Objects::nonNull).distinct().toList();
         if (wanted.isEmpty()) {
             return Map.of();
         }

@@ -129,8 +129,7 @@ class MealPlanAmendIntegrationTest {
     void amendFutureDayKeepsPublishedAndRecordsHistory() {
         publishWeek();
 
-        MealPlanResponse amended =
-                mealPlanService.amendMealPlanDay(principal, MONDAY, WEDNESDAY, lunch(com));
+        MealPlanResponse amended = mealPlanService.amendMealPlanDay(principal, MONDAY, WEDNESDAY, lunch(com));
 
         assertThat(amended.status()).isEqualTo("PUBLISHED");
         assertThat(amended.revisionCount()).isEqualTo(1);

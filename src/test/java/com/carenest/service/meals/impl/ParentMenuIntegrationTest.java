@@ -572,8 +572,8 @@ class ParentMenuIntegrationTest {
     }
 
     private long week(LocalDate monday, String status) {
-        long week = insertId("INSERT INTO meal_plans (week_start, status, published_at) VALUES ('" + monday
-                + "', '" + status + "', " + ("PUBLISHED".equals(status) ? "now()" : "NULL") + ") RETURNING id");
+        long week = insertId("INSERT INTO meal_plans (week_start, status, published_at) VALUES ('" + monday + "', '"
+                + status + "', " + ("PUBLISHED".equals(status) ? "now()" : "NULL") + ") RETURNING id");
         return week;
     }
 

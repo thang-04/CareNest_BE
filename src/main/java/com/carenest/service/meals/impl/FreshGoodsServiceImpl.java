@@ -262,11 +262,10 @@ public class FreshGoodsServiceImpl implements FreshGoodsService {
                                     ? suggestedDryOrder(dryLines)
                                     : validatedDryOrder(request.dryOrder()));
             FreshForecast saved = forecastRepository.save(calculated.forecast());
-            FreshForecastResponse response =
-                    toResponse(
-                            currentUser,
-                            new Calculated(saved, calculated.days(), calculated.ageGroups(), calculated.counts()),
-                            dryLines);
+            FreshForecastResponse response = toResponse(
+                    currentUser,
+                    new Calculated(saved, calculated.days(), calculated.ageGroups(), calculated.counts()),
+                    dryLines);
             log.info("{}|forecastId={}|END", logPrefix, saved.getId());
             return response;
         } catch (RuntimeException ex) {

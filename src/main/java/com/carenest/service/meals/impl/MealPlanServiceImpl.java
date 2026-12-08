@@ -246,8 +246,7 @@ public class MealPlanServiceImpl implements MealPlanService {
             }
             MealPlanDay wanted = toDays(
                             weekStart,
-                            new MealPlanRequest(List.of(
-                                    new MealPlanRequest.DayInput(date, false, request.items()))),
+                            new MealPlanRequest(List.of(new MealPlanRequest.DayInput(date, false, request.items()))),
                             false)
                     .stream()
                     .filter(d -> d.getMenuDate().equals(date))

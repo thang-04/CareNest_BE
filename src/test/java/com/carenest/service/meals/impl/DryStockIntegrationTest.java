@@ -470,9 +470,7 @@ class DryStockIntegrationTest {
                         + name + "', 'GRAIN', 'g', 'kg', 1000, 20000, 350, 7, 1, 77, 'TEST', " + wastePct + ", '"
                         + storage
                         + "', 'PLANT') RETURNING id");
-        jdbc.update(
-                "UPDATE foods SET supplier_id = " + supplier + " WHERE id = ?",
-                foodId);
+        jdbc.update("UPDATE foods SET supplier_id = " + supplier + " WHERE id = ?", foodId);
         return foodId;
     }
 

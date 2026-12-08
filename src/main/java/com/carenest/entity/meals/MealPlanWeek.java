@@ -89,7 +89,9 @@ public class MealPlanWeek {
 
     /** Các ngày học của tuần (thứ Hai–thứ Sáu) theo ngày tăng dần, kèm món của từng ngày. */
     public List<MealPlanDay> getDays() {
-        return IntStream.range(0, SCHOOL_DAYS).mapToObj(i -> toDay(weekStart.plusDays(i))).toList();
+        return IntStream.range(0, SCHOOL_DAYS)
+                .mapToObj(i -> toDay(weekStart.plusDays(i)))
+                .toList();
     }
 
     public Optional<MealPlanDay> day(LocalDate date) {

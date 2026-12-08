@@ -396,7 +396,8 @@ public class FoodServiceImpl implements FoodService {
         return foodPriceService.book(ids).at(food.getId(), LocalDate.now(clock));
     }
 
-    // NUT-27: đổi giá hoặc NCC khi sửa thực phẩm áp dụng ngay và ghi lịch sử; lỗi lý do làm hỏng cả lần lưu (cùng giao dịch).
+    // NUT-27: đổi giá hoặc NCC khi sửa thực phẩm áp dụng ngay và ghi lịch sử; lỗi lý do làm hỏng cả lần lưu (cùng giao
+    // dịch).
     // Chi phí các ngày đã qua giữ nguyên nhờ bản cân đối và phiếu nhập đã lưu giá lúc lập.
     private void adjustPriceIfChanged(CurrentUser currentUser, Food food, FoodRequest request) {
         FoodPriceBook.PriceAt current = priceToday(food);

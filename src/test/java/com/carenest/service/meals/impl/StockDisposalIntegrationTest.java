@@ -100,9 +100,7 @@ class StockDisposalIntegrationTest {
                 "INSERT INTO foods (code, name, food_group, unit, purchase_unit, purchase_unit_size, unit_price,"
                         + " kcal, protein, lipid, glucid, nutrient_source, waste_pct, storage, origin) VALUES ('GAO', 'Gạo',"
                         + " 'GRAIN', 'g', 'kg', 1000, 20000, 350, 7, 1, 77, 'TEST', 0, 'DRY', 'PLANT') RETURNING id");
-        jdbc.update(
-                "UPDATE foods SET supplier_id = " + supplierA + ", unit_price = 20000 WHERE id = ?",
-                rice);
+        jdbc.update("UPDATE foods SET supplier_id = " + supplierA + ", unit_price = 20000 WHERE id = ?", rice);
         principal = user("principal", CareNestRole.PRINCIPAL);
         jdbc.update(
                 "INSERT INTO staff_assignments (user_id, staff_role, valid_from) VALUES (?, 'PRINCIPAL', '2026-01-01')",

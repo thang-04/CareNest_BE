@@ -132,7 +132,9 @@ class DayBalanceReader {
     // bố (tuần nháp thì ngày trống là chưa xếp món)
     private String offReasonOf(LocalDate date, MealPlanWeek week, MealPlanDay day) {
         if (schoolYearService.isSchoolDay(date)) {
-            return week != null && week.isPublished() && day != null && day.isOff() ? "Ngày nghỉ theo kế hoạch tuần" : null;
+            return week != null && week.isPublished() && day != null && day.isOff()
+                    ? "Ngày nghỉ theo kế hoạch tuần"
+                    : null;
         }
         if (date.getDayOfWeek() == java.time.DayOfWeek.SATURDAY || date.getDayOfWeek() == java.time.DayOfWeek.SUNDAY) {
             return "Cuối tuần";
@@ -198,7 +200,8 @@ class DayBalanceReader {
                 .distinct()
                 .sorted()
                 .toList();
-        return new Source(date, day, groups, dishes, foods, campusIds, saved, round, seed, offReasonOf(date, week, day));
+        return new Source(
+                date, day, groups, dishes, foods, campusIds, saved, round, seed, offReasonOf(date, week, day));
     }
 
     /**

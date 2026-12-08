@@ -91,7 +91,13 @@ public class FoodHistory {
     }
 
     public static FoodHistory priceChange(
-            Long foodId, Long userId, Instant changedAt, String field, String oldValue, String newValue, String reason) {
+            Long foodId,
+            Long userId,
+            Instant changedAt,
+            String field,
+            String oldValue,
+            String newValue,
+            String reason) {
         FoodHistory history = of(foodId, userId, changedAt, PRICE_ADJUSTED, field, oldValue, newValue);
         history.reason = reason == null || reason.isBlank() ? null : reason;
         return history;
