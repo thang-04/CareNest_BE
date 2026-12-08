@@ -13,7 +13,6 @@ import com.carenest.repository.meals.FoodSampleRepository;
 import com.carenest.repository.meals.InspectionSheetRepository;
 import com.carenest.security.CurrentUser;
 import com.carenest.security.authorization.CampusAccessPolicy;
-import com.carenest.service.meals.InspectionGrantService;
 import com.carenest.service.meals.InspectionService;
 import com.carenest.utils.ApiCode;
 import com.carenest.utils.enums.FoodSampleStatus;
@@ -25,12 +24,10 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.EnumMap;
-import java.util.EnumSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -50,7 +47,6 @@ public class InspectionServiceImpl implements InspectionService {
     private final FoodSampleRepository campusLookup;
     private final InspectionSkeleton skeleton;
     private final CampusAccessPolicy campusAccessPolicy;
-    private final InspectionGrantService grantService;
     private final Clock clock;
 
     @Override
@@ -68,19 +64,8 @@ public class InspectionServiceImpl implements InspectionService {
             for (InspectionTab tab : InspectionTab.values()) {
                 sheets.add(view(tab, saved.get(tab), campusId, day));
             }
-            InspectionDayResponse response = new InspectionDayResponse(
-                    campusId,
-                    day,
-                    canEdit(currentUser, campusId),
-                    sheets,
-                    grantService.dayApprovals(
-                            currentUser,
-                            campusId,
-                            day,
-                            sheets.stream()
-                                    .filter(sheet -> !sheet.rows().isEmpty())
-                                    .map(InspectionSheetResponse::tab)
-                                    .collect(Collectors.toCollection(() -> EnumSet.noneOf(InspectionTab.class)))));
+            InspectionDayResponse response =
+                    new InspectionDayResponse(campusId, day, canEdit(currentUser, campusId), sheets);
             log.info("{}|END", logPrefix);
             return response;
         } catch (RuntimeException ex) {
@@ -98,9 +83,9 @@ public class InspectionServiceImpl implements InspectionService {
         try {
             Instant now = clock.instant();
             requireWritable(currentUser, campusId, date);
+            // INS-05: ngày đã qua vẫn ghi được nhưng phải có lý do, lý do vào lịch sử biên bản
+            String pastReason = date.isBefore(LocalDate.now(clock)) ? requireReason(request.reason()) : null;
             InspectionSheet sheet = lockedSheet(campusId, date, tab);
-            // INS-05: ngày đã qua phải có quyền mở của HT (kiểm sau khi giữ khóa điểm trường)
-            grantService.requireOpenDay(campusId, date, tab);
             if (sheet != null && sheet.isSigned()) {
                 throw GlobalException.of(ApiCode.INSPECTION_SIGNED);
             }
@@ -113,6 +98,10 @@ public class InspectionServiceImpl implements InspectionService {
                 sheet = InspectionSheet.draft(campusId, date, tab, now);
             }
             sheet.saveDraft(cleanHeader(request.header()), rows, currentUser.userId(), now);
+            if (pastReason != null) {
+                sheet.recordPastEdit(new InspectionEvent(
+                        InspectionEvent.PAST_EDITED, currentUser.userId(), currentUser.fullName(), now, pastReason));
+            }
             InspectionSheet saved = sheetRepository.saveAndFlush(sheet);
             log.info("{}|version={}|END", logPrefix, saved.getDocVersion());
             return view(tab, saved, campusId, date);
@@ -132,7 +121,6 @@ public class InspectionServiceImpl implements InspectionService {
             Instant now = clock.instant();
             requireWritable(currentUser, campusId, date);
             InspectionSheet sheet = lockedSheet(campusId, date, tab);
-            grantService.requireOpenDay(campusId, date, tab);
             if (sheet == null || sheet.getSheetRows().isEmpty()) {
                 throw GlobalException.of(ApiCode.INSPECTION_NOT_SAVED);
             }
@@ -166,8 +154,6 @@ public class InspectionServiceImpl implements InspectionService {
                     InspectionEvent.SIGNED, currentUser.userId(), currentUser.fullName(), now, null);
             sheet.sign(signature, event, rows, now);
             sheetRepository.saveAndFlush(sheet);
-            // INS-05: ký xong đóng quyền mở của ngày cũ, sửa lại lần sau cần yêu cầu mới
-            grantService.consume(campusId, date, tab);
             log.info("{}|version={}|END", logPrefix, sheet.getDocVersion());
             return view(tab, sheet, campusId, date);
         } catch (RuntimeException ex) {
@@ -188,17 +174,11 @@ public class InspectionServiceImpl implements InspectionService {
         log.info("{}|START", logPrefix);
         try {
             Instant now = clock.instant();
-            // INS-04: sửa lại cần lý do; ngày đã qua còn cần quyền mở của HT (INS-05, kiểm sau khi giữ khóa)
+            // INS-04: sửa lại luôn cần lý do, kể cả ngày đã qua (INS-05)
             requireEdit(currentUser, campusId);
             requireCampus(campusId);
-            String reason = request == null || request.reason() == null
-                    ? ""
-                    : request.reason().strip();
-            if (reason.length() < MIN_REASON) {
-                throw GlobalException.of(ApiCode.INSPECTION_REASON_REQUIRED);
-            }
+            String reason = requireReason(request == null ? null : request.reason());
             InspectionSheet sheet = lockedSheet(campusId, date, tab);
-            grantService.requireOpenDay(campusId, date, tab);
             if (sheet == null || !sheet.isSigned()) {
                 throw GlobalException.of(ApiCode.INSPECTION_NOT_SIGNED);
             }
@@ -311,6 +291,14 @@ public class InspectionServiceImpl implements InspectionService {
         return sheetRepository
                 .findByCampusIdAndSheetDateAndTab(campusId, date, tab)
                 .orElse(null);
+    }
+
+    private static String requireReason(String raw) {
+        String reason = raw == null ? "" : raw.strip();
+        if (reason.length() < MIN_REASON) {
+            throw GlobalException.of(ApiCode.INSPECTION_REASON_REQUIRED);
+        }
+        return reason;
     }
 
     private void requireWritable(CurrentUser currentUser, Long campusId, LocalDate date) {

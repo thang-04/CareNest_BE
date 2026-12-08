@@ -122,11 +122,6 @@ class DryStockIntegrationTest {
         for (int i = 0; i < 5; i++) {
             LocalDate day = MONDAY.plusDays(i);
             jdbc.update(
-                    "UPDATE meal_plans SET days = days || jsonb_build_array("
-                            + "jsonb_build_object('date', ?::date, 'off', false, 'note', '')) WHERE id = ?",
-                    day,
-                    week);
-            jdbc.update(
                     "INSERT INTO meal_plan_items (week_id, menu_date, session, menu_block, dish_id)"
                             + " VALUES (?, ?, 'LUNCH', 'KINDERGARTEN', ?)",
                     week,
@@ -186,11 +181,8 @@ class DryStockIntegrationTest {
                 ApiCode.STOCK_FOOD_NOT_OF_SUPPLIER);
 
         // Giá hợp đồng chuyển sang NCC khác sau khi lập nháp: xác nhận phải chặn
-        jdbc.update(
-                "INSERT INTO food_prices (food_id, supplier_id, price, effective_from, reason)"
-                        + " VALUES (?, ?, 21000, DATE '2001-01-01', 'Doi NCC')",
-                rice,
-                other);
+        jdbc.update("UPDATE foods SET supplier_id = ?, unit_price = 21000 WHERE id = ?", other, rice);
+        entityManager.clear();
         expectCode(() -> receiptService.confirmReceipt(principal, draft.id()), ApiCode.STOCK_FOOD_NOT_OF_SUPPLIER);
     }
 
@@ -478,10 +470,7 @@ class DryStockIntegrationTest {
                         + name + "', 'GRAIN', 'g', 'kg', 1000, 20000, 350, 7, 1, 77, 'TEST', " + wastePct + ", '"
                         + storage
                         + "', 'PLANT') RETURNING id");
-        jdbc.update(
-                "INSERT INTO food_prices (food_id, supplier_id, price, effective_from, reason)" + " SELECT id, "
-                        + supplier + ", unit_price, DATE '2000-01-01', 'Giá ban đầu' FROM foods WHERE id = ?",
-                foodId);
+        jdbc.update("UPDATE foods SET supplier_id = " + supplier + " WHERE id = ?", foodId);
         return foodId;
     }
 

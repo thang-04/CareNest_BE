@@ -948,7 +948,7 @@ class FreshGoodsIntegrationTest {
     private BigDecimal stockBalance(long foodId) {
         return jdbc.queryForObject(
                 "SELECT COALESCE(SUM(m.quantity), 0) FROM stock_movements m JOIN stock_receipt_lines l ON l.id = m.lot_id"
-                        + " JOIN stock_documents r ON r.id = l.receipt_id WHERE r.campus_id = ? AND l.food_id = ?",
+                        + " JOIN stock_receipts r ON r.id = l.receipt_id WHERE r.campus_id = ? AND l.food_id = ?",
                 BigDecimal.class,
                 campus,
                 foodId);
@@ -1146,12 +1146,8 @@ class FreshGoodsIntegrationTest {
     }
 
     private void setOff(LocalDate date) {
-        jdbc.update(
-                "UPDATE meal_plans w SET days = (SELECT jsonb_agg(CASE WHEN (e ->> 'date')::date = ?"
-                        + " THEN jsonb_set(e, '{off}', 'true') ELSE e END) FROM jsonb_array_elements(w.days) e)"
-                        + " WHERE w.days @> jsonb_build_array(jsonb_build_object('date', ?::text))",
-                date,
-                date.toString());
+        // Ngày nghỉ = ngày không có món
+        jdbc.update("DELETE FROM meal_plan_items WHERE menu_date = ?", date);
     }
 
     private long insertCount(String status) {
@@ -1176,11 +1172,6 @@ class FreshGoodsIntegrationTest {
                 + status + "', " + ("PUBLISHED".equals(status) ? "now()" : "NULL") + ") RETURNING id");
         for (int i = 0; i < 5; i++) {
             LocalDate day = start.plusDays(i);
-            jdbc.update(
-                    "UPDATE meal_plans SET days = days || jsonb_build_array("
-                            + "jsonb_build_object('date', ?::date, 'off', false, 'note', '')) WHERE id = ?",
-                    day,
-                    week);
             for (long dish : dishes) {
                 jdbc.update(
                         "INSERT INTO meal_plan_items (week_id, menu_date, session, menu_block, dish_id)"
@@ -1199,10 +1190,6 @@ class FreshGoodsIntegrationTest {
                         + "', '" + name + "', 'OTHER', 'g', 'kg', 1000, 20000, 100, 5, 1, 10, 'TEST', " + wastePct
                         + ", '"
                         + storage + "', '" + origin + "') RETURNING id");
-        jdbc.update(
-                "INSERT INTO food_prices (food_id, price, effective_from, reason)"
-                        + " SELECT id, unit_price, DATE '2000-01-01', 'Giá ban đầu' FROM foods WHERE id = ?",
-                foodId);
         return foodId;
     }
 

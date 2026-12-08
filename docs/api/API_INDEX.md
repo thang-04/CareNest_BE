@@ -8,7 +8,7 @@ File sinh tự động từ `BE:docs/api/openapi.yaml`, không sửa tay. Sinh l
 
 Nguồn: repo CareNest_BE (bản đang làm việc)
 
-Tổng: 465 endpoint.
+Tổng: 456 endpoint.
 
 ```text
 GET /accounts · src/main/java/com/carenest/controller/account/AccountController.java#searchAccounts
@@ -299,13 +299,8 @@ POST /health-checks/{campaignId}/close · src/main/java/com/carenest/controller/
 POST /health-checks/{campaignId}/reopen · src/main/java/com/carenest/controller/health/HealthCheckController.java#reopenHealthCheck
 GET /health-checks/growth-report · src/main/java/com/carenest/controller/health/HealthCheckController.java#getGrowthReport
 GET /health-checks/schedule-warnings · src/main/java/com/carenest/controller/health/HealthCheckController.java#getScheduleWarnings
-GET /inspections/approvals · src/main/java/com/carenest/controller/meals/InspectionController.java#getApprovals
-POST /inspections/approvals/{approvalId}/approve · src/main/java/com/carenest/controller/meals/InspectionController.java#approveApproval
-POST /inspections/approvals/{approvalId}/reject · src/main/java/com/carenest/controller/meals/InspectionController.java#rejectApproval
-POST /inspections/approvals/{approvalId}/revoke · src/main/java/com/carenest/controller/meals/InspectionController.java#revokeApproval
 GET /inspections/day · src/main/java/com/carenest/controller/meals/InspectionController.java#getDay
 PUT /inspections/day/{tab} · src/main/java/com/carenest/controller/meals/InspectionController.java#saveSheet
-POST /inspections/day/{tab}/approvals · src/main/java/com/carenest/controller/meals/InspectionController.java#requestApproval
 POST /inspections/day/{tab}/reopen · src/main/java/com/carenest/controller/meals/InspectionController.java#reopenSheet
 POST /inspections/day/{tab}/sign · src/main/java/com/carenest/controller/meals/InspectionController.java#signSheet
 GET /leave-requests · src/main/java/com/carenest/controller/attendance/LeaveRequestController.java#searchLeaveRequests
@@ -369,10 +364,6 @@ GET /nutrition/foods/{foodId} · src/main/java/com/carenest/controller/meals/Nut
 PUT /nutrition/foods/{foodId} · src/main/java/com/carenest/controller/meals/NutritionFoodController.java#updateFood
 GET /nutrition/foods/{foodId}/dishes · src/main/java/com/carenest/controller/meals/NutritionFoodController.java#getFoodDishes
 GET /nutrition/foods/{foodId}/history · src/main/java/com/carenest/controller/meals/NutritionFoodController.java#getFoodHistory
-GET /nutrition/foods/{foodId}/prices · src/main/java/com/carenest/controller/meals/NutritionFoodController.java#getFoodPrices
-POST /nutrition/foods/{foodId}/prices · src/main/java/com/carenest/controller/meals/NutritionFoodController.java#adjustFoodPrice
-DELETE /nutrition/foods/{foodId}/prices/{priceId} · src/main/java/com/carenest/controller/meals/NutritionFoodController.java#deleteFoodPrice
-PUT /nutrition/foods/{foodId}/prices/{priceId} · src/main/java/com/carenest/controller/meals/NutritionFoodController.java#updateFoodPrice
 PATCH /nutrition/foods/{foodId}/status · src/main/java/com/carenest/controller/meals/NutritionFoodController.java#changeFoodStatus
 POST /nutrition/foods/import · src/main/java/com/carenest/controller/meals/NutritionFoodController.java#importFoods
 GET /nutrition/fresh-checks · src/main/java/com/carenest/controller/meals/FreshGoodsController.java#getChecks

@@ -11,7 +11,7 @@ Bổ sung cho `meal-management.md` (luồng) và `BUSINESS_RULES.md` (NUT-*, ATT
 | Nhóm | Mục | Ghi chú |
 | --- | --- | --- |
 | Bán trú hôm nay | (một trang) | Việc của ngày theo điểm trường: suất đã chốt chưa, kho thiếu, kiểm nhận, mẫu chờ duyệt, ảnh bữa, thực đơn tuần sau đã công bố chưa |
-| Thực đơn & dinh dưỡng | Kế hoạch tuần & công bố · Bộ thực đơn mẫu | Cân đối dinh dưỡng là tab trong kế hoạch tuần, không thành mục riêng |
+| Thực đơn & dinh dưỡng | Kế hoạch tuần & công bố | Cân đối dinh dưỡng là tab trong kế hoạch tuần, không thành mục riêng |
 | Vận hành bếp | Sổ suất ăn · Bếp hôm nay (xem như bếp thấy) · Bản dự trù hàng tươi · Kiểm nhận hàng tươi | "Sổ suất ăn" chuyển từ nhóm Điểm danh sang đây cho PHT/HT (xác nhận suất là việc mảng dinh dưỡng — NUT-02) |
 | Kho thực phẩm | Tồn kho khô theo lô · Phiếu nhập · Lịch sử nhập/trừ · Phần thiếu chờ bổ sung | Chỉ kho khô; hàng tươi không cộng kho (NUT-12) |
 | An toàn thực phẩm | Duyệt lưu/hủy mẫu · In nhãn & biểu mẫu · Ảnh bữa | |
@@ -39,7 +39,6 @@ App: **bếp** — Hôm nay, Lưu mẫu, Ảnh bữa. **GV** — điểm danh (b
 | --- | --- | --- | --- | --- |
 | Bán trú hôm nay (Web) | Danh sách việc theo điểm trường × ngày, mỗi việc một nút tới màn xử lý | Suất, kho, kiểm nhận, mẫu, ảnh, trạng thái thực đơn tuần sau | — (chỉ đọc) | PHT, HT |
 | Kế hoạch tuần & công bố (Web) | Lưới ngày × bữa × khối; sao tuần từ bộ mẫu; AI nháp; kiểm tự động; tab cân đối; công bố cả tuần | Món, cấu hình nhóm tuổi, số trẻ dị ứng theo chất | Tuần DRAFT → PUBLISHED | PHT có `MENU_MANAGE`; người khác xem |
-| Bộ thực đơn mẫu (Web) | Bộ 4 tuần có nhãn mùa, theo khối nhà trẻ / mẫu giáo | Món | Bộ mẫu | như trên |
 | Sổ suất ăn (Web) | Xem/xác nhận/xác nhận lại theo điểm trường × bữa × lớp | Điểm danh đã khóa | Suất CONFIRMED, lịch sử | PHT điểm trường, HT |
 | Bếp hôm nay (App bếp; Web xem) | Thực đơn ngày, suất lớp × bữa, định lượng tổng điểm trường, cảnh báo và số trẻ dị ứng theo món × lớp, nhãn "Mới" khi xác nhận lại | Thực đơn tuần, suất | — | Bếp (TK); PHT/HT xem |
 | Bản dự trù (Web) | Chọn kỳ, điểm trường, thực đơn; sĩ số dự kiến điền sẵn, sửa; in danh sách đặt hàng | Thực đơn tuần, sĩ số đang học | Bản dự trù | PHT có `STOCK_MANAGE` |
@@ -145,7 +144,7 @@ Căn cứ: SCH-06, NUT-11, NUT-13, NUT-16, AUTH-05, AUTH-22.
 | FE: bếp dùng Web | Bếp chỉ App | AUTH-21 |
 | FE: xuất kho, bếp chọn lô | Trừ tự động, lịch sử nhập/trừ | NUT-11 |
 | FE: hàng tươi bếp ghi, PHT duyệt | PHT ghi 2 lần | NUT-12 |
-| FE: thực đơn mẫu một ngày; thực đơn thay thế nguyên ngày theo nhóm tuổi | Bộ 4 tuần có nhãn mùa | NUT-13, NUT-23 |
+| FE: thực đơn mẫu một ngày; thực đơn thay thế nguyên ngày theo nhóm tuổi | Bỏ thực đơn mẫu (05/12/2026); lập thẳng kế hoạch tuần | NUT-13, NUT-23 |
 | FE: trạng thái chuẩn bị, bàn giao | Bỏ; bàn giao là việc ngoài hệ thống | NUT-14, NUT-15 REMOVED |
 | Quyền bán trú theo role cứng (`only(VP_ONLY…)` ở FE) | Mã quyền ở mục 4, cấu hình qua ma trận | AUTH-10, AUTH-20 |
 | "Sổ báo ăn" trong nhóm Điểm danh | Chuyển sang Vận hành bếp cho PHT/HT; GV vẫn điểm danh ở nhóm Điểm danh | NUT-02 |

@@ -31,7 +31,7 @@ public record MealPlanResponse(
     public record Block(MenuBlock block, List<MealSession> sessions, List<Long> ageGroupIds) {}
 
     /** {@code canAmend}: tuần đã công bố và người xem sửa ngoại lệ được ngày này (NUT-08, P-39). */
-    public record Day(LocalDate date, boolean off, String note, List<Item> items, boolean canAmend) {}
+    public record Day(LocalDate date, boolean off, List<Item> items, boolean canAmend) {}
 
     public record Item(MealSession session, MenuBlock block, Long dishId, String dishName, DishType dishType) {}
 

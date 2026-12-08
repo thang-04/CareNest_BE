@@ -571,34 +571,34 @@ WHERE NOT EXISTS (
       SELECT 1 FROM guardian_phone_change_requests r WHERE r.guardian_id = p.guardian_id AND r.status = 'PENDING'))
 ORDER BY p.ord;
 
--- 8. SMS tài khoản phụ huynh: kích hoạt lúc liên kết tài khoản (số = tên đăng nhập lúc đó); vài tin lỗi được cấp lại
--- mật khẩu sáng hôm sau; tin đổi tên đăng nhập sau khi duyệt đổi SĐT
-INSERT INTO parent_sms_logs (user_id, phone, purpose, status, sent_at)
-SELECT u.id, COALESCE(pc.old_phone, u.username), 'ACTIVATION',
-       CASE WHEN abs(hashtext('sm:' || u.id)::bigint) % 50 = 0 THEN 'FAILED' ELSE 'SENT' END,
-       l.linked_at + (abs(hashtext('st:' || u.id)::bigint) % 20) * INTERVAL '1 minute'
-FROM user_accounts u
-JOIN LATERAL (SELECT min(g.linked_at) AS linked_at FROM child_guardians g WHERE g.user_id = u.id) l
-    ON l.linked_at IS NOT NULL
-LEFT JOIN guardian_phone_change_requests pc ON pc.user_id = u.id AND pc.status = 'APPROVED'
-WHERE u.primary_role = 'PARENT'
-  AND NOT EXISTS (SELECT 1 FROM parent_sms_logs s WHERE s.user_id = u.id AND s.purpose = 'ACTIVATION');
-
-INSERT INTO parent_sms_logs (user_id, phone, purpose, status, sent_at)
-SELECT s.user_id, s.phone, 'PASSWORD_RESET', 'SENT',
-       ((s.sent_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date + 1 + TIME '08:20') AT TIME ZONE 'Asia/Ho_Chi_Minh'
-FROM parent_sms_logs s
-WHERE s.purpose = 'ACTIVATION' AND s.status = 'FAILED'
-  AND NOT EXISTS (SELECT 1 FROM parent_sms_logs x WHERE x.user_id = s.user_id AND x.purpose = 'PASSWORD_RESET');
-
-INSERT INTO parent_sms_logs (user_id, phone, purpose, status, sent_at)
-SELECT pc.user_id, pc.new_phone, 'USERNAME_CHANGED', 'SENT', pc.decided_at + INTERVAL '1 minute'
-FROM guardian_phone_change_requests pc
-JOIN d3_pc p ON p.guardian_id = pc.guardian_id AND p.new_phone = pc.new_phone
-WHERE pc.status = 'APPROVED' AND pc.user_id IS NOT NULL
-  AND NOT EXISTS (
-      SELECT 1 FROM parent_sms_logs x
-      WHERE x.user_id = pc.user_id AND x.purpose = 'USERNAME_CHANGED' AND x.phone = pc.new_phone);
+-- 8. Lần gửi SMS tài khoản gần nhất của phụ huynh (L-15): kích hoạt lúc liên kết tài khoản; vài tin lỗi được cấp lại
+-- mật khẩu sáng hôm sau; tin đổi tên đăng nhập sau khi duyệt đổi SĐT. Chỉ ghi cho tài khoản chưa có lần gửi.
+WITH activation AS (
+    SELECT u.id AS user_id,
+           CASE WHEN abs(hashtext('sm:' || u.id)::bigint) % 50 = 0 THEN 'FAILED' ELSE 'SENT' END AS status,
+           l.linked_at + (abs(hashtext('st:' || u.id)::bigint) % 20) * INTERVAL '1 minute' AS sent_at
+    FROM user_accounts u
+    JOIN LATERAL (SELECT min(g.linked_at) AS linked_at FROM child_guardians g WHERE g.user_id = u.id) l
+        ON l.linked_at IS NOT NULL
+    WHERE u.primary_role = 'PARENT'),
+sms AS (
+    SELECT user_id, status, sent_at FROM activation
+    UNION ALL
+    SELECT a.user_id, 'SENT',
+           ((a.sent_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date + 1 + TIME '08:20') AT TIME ZONE 'Asia/Ho_Chi_Minh'
+    FROM activation a
+    WHERE a.status = 'FAILED'
+    UNION ALL
+    SELECT pc.user_id, 'SENT', pc.decided_at + INTERVAL '1 minute'
+    FROM guardian_phone_change_requests pc
+    JOIN d3_pc p ON p.guardian_id = pc.guardian_id AND p.new_phone = pc.new_phone
+    WHERE pc.status = 'APPROVED' AND pc.user_id IS NOT NULL),
+latest AS (
+    SELECT DISTINCT ON (user_id) user_id, status, sent_at FROM sms ORDER BY user_id, sent_at DESC)
+UPDATE user_accounts u
+SET last_sms_status = l.status, last_sms_at = l.sent_at
+FROM latest l
+WHERE l.user_id = u.id AND u.last_sms_at IS NULL;
 
 -- 9. Thông báo theo đúng nơi code tạo ra
 -- Bé đã được đón (PCK-04): mỗi tài khoản phụ huynh của trẻ; ngày cũ phần lớn đã đọc, 3 ngày gần nhất phần lớn chưa đọc

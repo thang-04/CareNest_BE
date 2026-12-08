@@ -40,11 +40,11 @@ FULL JOIN stock_daily_demands d ON d.campus_id = r.campus_id AND d.meal_date = r
 WHERE r.qty IS DISTINCT FROM d.required_qty
 UNION ALL
 SELECT 'receipt_line_without_receipt_movement', count(*) FROM stock_receipt_lines l
-JOIN stock_documents r ON r.id = l.receipt_id AND r.status = 'CONFIRMED'
+JOIN stock_receipts r ON r.id = l.receipt_id AND r.status = 'CONFIRMED'
 WHERE NOT EXISTS (SELECT 1 FROM stock_movements m WHERE m.lot_id = l.id AND m.movement_type = 'RECEIPT' AND m.quantity = l.quantity)
 UNION ALL
 SELECT 'deduct_from_draft_or_expired_lot', count(*) FROM stock_movements m
-JOIN stock_receipt_lines l ON l.id = m.lot_id JOIN stock_documents r ON r.id = l.receipt_id
+JOIN stock_receipt_lines l ON l.id = m.lot_id JOIN stock_receipts r ON r.id = l.receipt_id
 WHERE m.movement_type = 'DEDUCT' AND (r.status <> 'CONFIRMED' OR l.expiry_date < m.meal_date OR r.campus_id <> m.campus_id)
 UNION ALL
 SELECT 'week_not_published_until_next_week', count(*) FROM ctx
@@ -52,19 +52,16 @@ CROSS JOIN LATERAL generate_series(DATE '2026-09-07', ctx.monday + 7, INTERVAL '
 WHERE NOT EXISTS (SELECT 1 FROM meal_plans w WHERE w.week_start = g::date AND w.status = 'PUBLISHED'
                     AND EXISTS (SELECT 1 FROM meal_plan_items i WHERE i.week_id = w.id))
 UNION ALL
-SELECT 'week_days_json_invalid', count(*) FROM meal_plans w
-WHERE w.kind = 'WEEK'
-  AND (jsonb_array_length(w.days) <> 5
-   OR EXISTS (SELECT 1 FROM jsonb_array_elements(w.days) e
-              WHERE (e ->> 'date')::date NOT BETWEEN w.week_start AND w.week_start + 4
-                 OR NOT (e ? 'off') OR NOT (e ? 'note')))
+SELECT 'week_days_invalid', count(*) FROM meal_plans w
+WHERE EXISTS (SELECT 1 FROM meal_plan_items i
+              WHERE i.week_id = w.id AND i.menu_date NOT BETWEEN w.week_start AND w.week_start + 4)
 UNION ALL
 SELECT 'published_day_session_without_dish', count(*) FROM meal_plans w
-CROSS JOIN LATERAL jsonb_array_elements(w.days) e
+JOIN (SELECT DISTINCT week_id, menu_date FROM meal_plan_items) e ON e.week_id = w.id
 CROSS JOIN (VALUES ('NURSERY', 'MORNING'), ('NURSERY', 'LUNCH'), ('NURSERY', 'AFTERNOON'),
                    ('KINDERGARTEN', 'LUNCH'), ('KINDERGARTEN', 'AFTERNOON')) b (block, session)
-WHERE w.status = 'PUBLISHED' AND NOT (e ->> 'off')::boolean
-  AND NOT EXISTS (SELECT 1 FROM meal_plan_items i WHERE i.week_id = w.id AND i.menu_date = (e ->> 'date')::date
+WHERE w.status = 'PUBLISHED'
+  AND NOT EXISTS (SELECT 1 FROM meal_plan_items i WHERE i.week_id = w.id AND i.menu_date = e.menu_date
                     AND i.menu_block = b.block AND i.session = b.session)
 UNION ALL
 SELECT 'past_school_day_without_confirmed_count', count(*) FROM school_days d CROSS JOIN served s
@@ -87,7 +84,7 @@ WHERE (SELECT count(*) FROM meal_count_history h WHERE h.meal_count_id = mc.id A
 UNION ALL
 SELECT 'fresh_forecast_missing_next_week', count(*) FROM ctx CROSS JOIN campuses c
 WHERE c.code IN ('CS-A', 'CS-B') AND NOT EXISTS (SELECT 1 FROM fresh_forecasts f
-        WHERE f.campus_id = c.id AND f.period_from = ctx.monday + 7 AND jsonb_array_length(f.counts) > 0
+        WHERE f.campus_id = c.id AND f.period_from = ctx.monday + 7
           AND EXISTS (SELECT 1 FROM fresh_forecast_lines l WHERE l.forecast_id = f.id))
 UNION ALL
 SELECT 'fresh_check_without_lines', count(*) FROM fresh_checks c
@@ -104,7 +101,8 @@ WHERE NOT EXISTS (SELECT 1 FROM fresh_forecast_lines f WHERE f.forecast_id = c.f
                     AND f.menu_date = c.check_date AND f.food_id = l.food_id AND f.quantity = l.expected_qty)
 UNION ALL
 SELECT 'food_sample_dish_details_invalid', count(*) FROM food_samples s
-WHERE cardinality(s.dish_ids) = 0 OR jsonb_array_length(s.dish_details) <> cardinality(s.dish_ids)
+WHERE NOT EXISTS (SELECT 1 FROM food_sample_dishes d WHERE d.sample_id = s.id)
+   OR EXISTS (SELECT 1 FROM food_sample_dishes d WHERE d.sample_id = s.id AND (d.weight = '' OR d.temperature = ''))
 UNION ALL
 SELECT 'food_sample_disposed_before_24h', count(*) FROM food_samples s
 WHERE s.disposed_at IS NOT NULL AND s.disposed_at < s.sampled_at + INTERVAL '24 hours'

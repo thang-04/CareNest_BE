@@ -315,7 +315,10 @@ class ParentMenuIntegrationTest {
                 year,
                 MONDAY.plusDays(2),
                 MONDAY.plusDays(2));
-        jdbc.update("UPDATE meal_plans SET days = jsonb_set(days, '{3,off}', 'true') WHERE week_start = ?", MONDAY);
+        jdbc.update(
+                "DELETE FROM meal_plan_items i USING meal_plans w"
+                        + " WHERE i.week_id = w.id AND w.week_start = ? AND i.menu_date = w.week_start + 3",
+                MONDAY);
         photo(campusA, MONDAY.plusDays(2), "LUNCH");
 
         List<ParentMenuDay> days =
@@ -423,7 +426,10 @@ class ParentMenuIntegrationTest {
                 year,
                 MONDAY.plusDays(2),
                 MONDAY.plusDays(2));
-        jdbc.update("UPDATE meal_plans SET days = jsonb_set(days, '{3,off}', 'true') WHERE week_start = ?", MONDAY);
+        jdbc.update(
+                "DELETE FROM meal_plan_items i USING meal_plans w"
+                        + " WHERE i.week_id = w.id AND w.week_start = ? AND i.menu_date = w.week_start + 3",
+                MONDAY);
         jdbc.update("UPDATE enrollments SET valid_from = ? WHERE child_id = ?", MONDAY, child);
 
         assertPhotoNotFound(storedPhoto(campusB, MONDAY, "LUNCH"));
@@ -543,9 +549,14 @@ class ParentMenuIntegrationTest {
     private long food(String code, String name, String allergenCodes) {
         long foodId = insertId(
                 "INSERT INTO foods (code, name, food_group, unit, purchase_unit, purchase_unit_size, unit_price,"
-                        + " kcal, protein, lipid, glucid, nutrient_source, waste_pct, storage, origin, allergen_codes)"
+                        + " kcal, protein, lipid, glucid, nutrient_source, waste_pct, storage, origin)"
                         + " VALUES ('" + code + "', '" + name + "', 'OTHER', 'g', 'kg', 1000, 20000, 100, 5, 1, 10,"
-                        + " 'TEST', 0, 'FRESH', 'PLANT', '" + allergenCodes + "') RETURNING id");
+                        + " 'TEST', 0, 'FRESH', 'PLANT') RETURNING id");
+        for (String allergen : allergenCodes.split(",")) {
+            if (!allergen.isBlank()) {
+                jdbc.update("INSERT INTO food_allergens (food_id, allergen_code) VALUES (?, ?)", foodId, allergen);
+            }
+        }
         return foodId;
     }
 
@@ -563,13 +574,6 @@ class ParentMenuIntegrationTest {
     private long week(LocalDate monday, String status) {
         long week = insertId("INSERT INTO meal_plans (week_start, status, published_at) VALUES ('" + monday + "', '"
                 + status + "', " + ("PUBLISHED".equals(status) ? "now()" : "NULL") + ") RETURNING id");
-        for (int i = 0; i < 5; i++) {
-            jdbc.update(
-                    "UPDATE meal_plans SET days = days || jsonb_build_array("
-                            + "jsonb_build_object('date', ?::date, 'off', false, 'note', '')) WHERE id = ?",
-                    monday.plusDays(i),
-                    week);
-        }
         return week;
     }
 

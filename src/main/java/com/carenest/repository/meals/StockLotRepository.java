@@ -27,7 +27,7 @@ public interface StockLotRepository extends JpaRepository<StockLot, Long> {
      */
     @Query(
             value = "select l.food_id as foodId, l.lot_no as lotNo from stock_receipt_lines l "
-                    + "join stock_documents r on r.id = l.receipt_id "
+                    + "join stock_receipts r on r.id = l.receipt_id "
                     + "where r.campus_id = :campusId and r.status = 'CONFIRMED' "
                     + "and lower(l.lot_no) in (:lotNos)",
             nativeQuery = true)
