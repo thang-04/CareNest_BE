@@ -448,6 +448,7 @@ public enum ApiCode {
     ATTENDANCE_LOCKED(4007, HttpStatus.CONFLICT, "Điểm danh và báo ăn đã khóa sau {0}"),
     CHILD_LIST_MISMATCH(4008, HttpStatus.BAD_REQUEST, "Danh sách trẻ đã thay đổi, tải lại trang rồi điểm danh lại"),
     UNLOCK_ACCESS_DENIED(4009, HttpStatus.FORBIDDEN, "Bạn không có quyền mở lại điểm danh"),
+    UNLOCK_NO_TEACHER(4045, HttpStatus.CONFLICT, "Lớp không có giáo viên ngày này, chưa mở lại được điểm danh"),
     ATTENDANCE_UNLOCK_NOT_FOUND(4010, HttpStatus.NOT_FOUND, "Không tìm thấy lần mở lại điểm danh"),
     UNLOCK_YEAR_NOT_ACTIVE(4011, HttpStatus.CONFLICT, "Chỉ mở lại lớp thuộc năm học đang hoạt động"),
     UNLOCK_DATE_OUT_OF_RANGE(4012, HttpStatus.BAD_REQUEST, "Chọn một ngày học từ đầu năm học đến hôm nay"),
@@ -1066,6 +1067,12 @@ public enum ApiCode {
     DAY_PLAN_SEMESTER_NOT_RELEASED(
             7415, HttpStatus.CONFLICT, "Kế hoạch giáo dục chủ đề của học kỳ {0} chưa được duyệt"),
     THEME_SEMESTER_UNKNOWN(7416, HttpStatus.CONFLICT, "Chưa xác định được học kỳ của chủ đề"),
+    THEME_CELLS_LOCKED_UNTIL_END(7420, HttpStatus.CONFLICT, "Sửa được kết quả từ ngày kết thúc chủ đề"),
+    THEME_EVALUATION_NO_RESULTS(7417, HttpStatus.CONFLICT, "Chưa có kết quả mục tiêu nào, chưa xác nhận được"),
+    YEAR_END_NO_GOALS(
+            7418, HttpStatus.CONFLICT, "Chưa có kế hoạch năm học được duyệt với mục tiêu, chưa xác nhận được"),
+    YEAR_END_NO_RESULTS(
+            7419, HttpStatus.CONFLICT, "Lớp chưa có kết quả đánh giá chủ đề nào, chưa xác nhận được cuối năm"),
 
     // ========== 80xx AI & TỆP ==========
     AI_SERVICE_UNAVAILABLE(8001, HttpStatus.SERVICE_UNAVAILABLE, "Trợ lý AI đang không khả dụng, vui lòng thử lại sau"),

@@ -1299,6 +1299,15 @@ class DailyAssessmentIntegrationTest {
                 "UPDATE classrooms SET age_group_id = (SELECT id FROM age_groups WHERE code = 'ag-5' LIMIT 1) WHERE id IN (?, ?)",
                 classA,
                 classB);
+        // Xác nhận cuối năm cần mục tiêu năm của nhóm tuổi và lớp đã chốt ít nhất một chủ đề
+        long ag5 = jdbc.queryForObject("SELECT id FROM age_groups WHERE code = 'ag-5' LIMIT 1", Long.class);
+        long plan5 = insertId(
+                "INSERT INTO edu_team_plans (legacy_team_without_source, code, school_year_id, age_group_id, title, status, owner_id)"
+                        + " SELECT true, 'KH-5T', school_year_id, " + ag5 + ", 'KH 5-6', 'APPROVED', "
+                        + principal.userId() + " FROM classrooms WHERE id = " + classA + " RETURNING id");
+        goal(plan5, jdbc.queryForObject("SELECT id FROM edu_domains ORDER BY sort_order LIMIT 1", Long.class), 1, "MT");
+        confirmedTheme(classA);
+        confirmedTheme(classB);
         entityManager.clear();
         var old = evaluations.list(teacherA, year, null, classA, null).stream()
                 .filter(e -> e.childId().equals(child1))
@@ -1338,6 +1347,15 @@ class DailyAssessmentIntegrationTest {
                 .satisfies(r -> assertThat(r.completed()).isZero());
     }
 
+    private void confirmedTheme(long classId) {
+        jdbc.update(
+                "INSERT INTO theme_evaluations (classroom_id, campus_id, school_year_id, theme_id, theme_name, start_date,"
+                        + " end_date, cells, confirmed_by, confirmed_at, updated_at) SELECT id, campus_id, school_year_id,"
+                        + " 990, 'Chủ đề', '2026-09-07', '2026-09-25', '[]', ?, now(), now() FROM classrooms WHERE id = ?",
+                teacherA.userId(),
+                classId);
+    }
+
     @Autowired
     private com.carenest.service.organization.StaffAssignmentService staffAssignments;
 
@@ -1369,6 +1387,7 @@ class DailyAssessmentIntegrationTest {
                 .containsExactly(ag3);
 
         // Hoàn tất đánh giá cuối năm
+        confirmedTheme(classA);
         var row = evaluations.list(teacherA, yearType, null, classA, null).stream()
                 .filter(e -> e.childId().equals(child1))
                 .findFirst()
