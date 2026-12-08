@@ -8,9 +8,11 @@ import com.carenest.dto.meals.InspectionSignRequest;
 import com.carenest.entity.meals.InspectionEvent;
 import com.carenest.entity.meals.InspectionSheet;
 import com.carenest.entity.meals.InspectionSignature;
+import com.carenest.entity.meals.MealCount;
 import com.carenest.exception.GlobalException;
 import com.carenest.repository.meals.FoodSampleRepository;
 import com.carenest.repository.meals.InspectionSheetRepository;
+import com.carenest.repository.meals.MealCountRepository;
 import com.carenest.security.CurrentUser;
 import com.carenest.security.authorization.CampusAccessPolicy;
 import com.carenest.service.meals.InspectionService;
@@ -22,6 +24,7 @@ import com.carenest.utils.enums.Permission;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.LinkedHashMap;
@@ -46,6 +49,7 @@ public class InspectionServiceImpl implements InspectionService {
     private final InspectionSheetRepository sheetRepository;
     private final FoodSampleRepository campusLookup;
     private final InspectionSkeleton skeleton;
+    private final MealCountRepository mealCountRepository;
     private final CampusAccessPolicy campusAccessPolicy;
     private final Clock clock;
 
@@ -127,6 +131,10 @@ public class InspectionServiceImpl implements InspectionService {
             if (sheet.isSigned()) {
                 throw GlobalException.of(ApiCode.INSPECTION_SIGNED);
             }
+            if (signBlockedReason(tab, campusId, date) != null) {
+                throw GlobalException.of(
+                        ApiCode.INSPECTION_MEAL_COUNT_UNCONFIRMED, date.format(DateTimeFormatter.ofPattern("dd/MM")));
+            }
             // NUT-21/INS-02: sổ M5 soát toàn bộ mẫu của ngày ⇒ phải duyệt hết mẫu chờ của ngày trước khi ký
             if (tab == InspectionTab.SAMPLE) {
                 long pending =
@@ -206,7 +214,8 @@ public class InspectionServiceImpl implements InspectionService {
                     skeleton.rows(tab, campusId, date),
                     null,
                     List.of(),
-                    null);
+                    null,
+                    signBlockedReason(tab, campusId, date));
         }
         List<Map<String, Object>> rows = sheet.isSigned()
                 ? sheet.getSnapshot()
@@ -230,7 +239,21 @@ public class InspectionServiceImpl implements InspectionService {
                 sheet.getHistory().stream()
                         .map(e -> new InspectionSheetResponse.Event(e.action(), e.actorName(), e.at(), e.note()))
                         .toList(),
-                sheet.getUpdatedAt());
+                sheet.getUpdatedAt(),
+                sheet.isSigned() ? null : signBlockedReason(tab, campusId, date));
+    }
+
+    /**
+     * Biên bản chế biến, chia ăn ghi số suất đã chốt: sổ báo ăn của điểm trường–ngày phải xác nhận xong (không còn bữa chờ
+     * xác nhận) mới ký, nếu không biên bản chốt số suất 0 rồi lại khóa luôn việc xác nhận sổ (INS-03).
+     */
+    private String signBlockedReason(InspectionTab tab, Long campusId, LocalDate date) {
+        if (tab != InspectionTab.PROCESS && tab != InspectionTab.SERVE) {
+            return null;
+        }
+        List<MealCount> counts = mealCountRepository.findByCampusIdAndDate(campusId, date);
+        boolean confirmed = !counts.isEmpty() && counts.stream().allMatch(c -> c.isConfirmed() && !c.hasPending());
+        return confirmed ? null : "Sổ báo ăn ngày này chưa xác nhận, xác nhận suất ăn xong mới ký được biên bản";
     }
 
     /**

@@ -108,10 +108,23 @@ public class FreshGoodsServiceImpl implements FreshGoodsService {
     private final FoodPriceService foodPriceService;
     private final Clock clock;
 
-    /** Một ngày của kỳ: {@code day} null khi nghỉ hoặc chưa có thực đơn; {@code balanceMissing}: có bữa, chưa cân đối lần 1. */
-    private record DayInfo(LocalDate date, boolean off, String planStatus, MealPlanDay day, boolean balanceMissing) {
+    /**
+     * Một ngày của kỳ: {@code day} null khi nghỉ hoặc chưa có thực đơn; {@code menuMissing}: ngày học chưa có thực đơn (chưa
+     * biết có bữa gì nên không được coi như ngày nghỉ); {@code balanceMissing}: có bữa, chưa cân đối lần 1.
+     */
+    private record DayInfo(
+            LocalDate date,
+            boolean off,
+            String planStatus,
+            MealPlanDay day,
+            boolean menuMissing,
+            boolean balanceMissing) {
         DayInfo withBalanceMissing(boolean missing) {
-            return new DayInfo(date, off, planStatus, day, missing);
+            return new DayInfo(date, off, planStatus, day, menuMissing, missing);
+        }
+
+        boolean served() {
+            return day != null && !day.getItems().isEmpty();
         }
     }
 
@@ -589,7 +602,7 @@ public class FreshGoodsServiceImpl implements FreshGoodsService {
         List<DayInfo> days = new ArrayList<>();
         Map<LocalDate, DayDemand.Balanced> balancedByDate = new LinkedHashMap<>();
         for (DayInfo info : planDays(from, to)) {
-            boolean served = info.day() != null && !info.day().getItems().isEmpty();
+            boolean served = info.served();
             Optional<DayDemand.Balanced> balanced =
                     served ? dayDemand.of(info.date(), DayBalanceReader.ROUND_EXPECTED) : Optional.empty();
             balanced.ifPresent(b -> balancedByDate.put(info.date(), b));
@@ -602,8 +615,21 @@ public class FreshGoodsServiceImpl implements FreshGoodsService {
                 forecast, days, ageGroups, forecastCounts.of(request.campusId(), from, balancedByDate.values()));
     }
 
-    /** Ngày có bữa trong kỳ chưa cân đối khẩu phần lần 1 thì chưa lập được bản dự trù. */
+    /**
+     * Lập bản dự trù cần đủ đầu vào: mọi ngày học trong kỳ đã có thực đơn, kỳ có ít nhất một ngày có bữa và mọi ngày có bữa
+     * đã cân đối khẩu phần lần 1. Ngày chưa có thực đơn không được coi như ngày nghỉ.
+     */
     private static void requireBalanced(Calculated calculated) {
+        List<String> noMenu = calculated.days().stream()
+                .filter(DayInfo::menuMissing)
+                .map(day -> day.date().format(DAY_MONTH))
+                .toList();
+        if (!noMenu.isEmpty()) {
+            throw GlobalException.of(ApiCode.FRESH_FORECAST_MENU_MISSING, String.join(", ", noMenu));
+        }
+        if (calculated.days().stream().noneMatch(DayInfo::served)) {
+            throw GlobalException.of(ApiCode.FRESH_FORECAST_NO_MEAL_DAY);
+        }
         List<String> missing = calculated.days().stream()
                 .filter(DayInfo::balanceMissing)
                 .map(day -> day.date().format(DAY_MONTH))
@@ -625,8 +651,9 @@ public class FreshGoodsServiceImpl implements FreshGoodsService {
             MealPlanWeek week = weeks.get(date.with(DayOfWeek.MONDAY));
             MealPlanDay day = week == null ? null : week.day(date).orElse(null);
             boolean off = isWeekend(date) || (day != null && day.isOff());
+            boolean menuMissing = !off && (day == null || day.getItems().isEmpty());
             days.add(new DayInfo(
-                    date, off, week == null ? NONE : week.getStatus().name(), off ? null : day, false));
+                    date, off, week == null ? NONE : week.getStatus().name(), off ? null : day, menuMissing, false));
         }
         return days;
     }
@@ -696,7 +723,7 @@ public class FreshGoodsServiceImpl implements FreshGoodsService {
                         .toList(),
                 calculated.days().stream()
                         .map(day -> new FreshForecastResponse.FreshForecastDay(
-                                day.date(), day.off(), day.planStatus(), day.balanceMissing()))
+                                day.date(), day.off(), day.planStatus(), day.balanceMissing(), day.menuMissing()))
                         .toList(),
                 lines,
                 dryLines,
@@ -893,10 +920,13 @@ public class FreshGoodsServiceImpl implements FreshGoodsService {
             if (line.result() == null) {
                 throw handlingError(line.foodId(), "chọn đủ, thiếu hoặc thừa");
             }
-            // "Đủ" mà để trống số thực nhận ⇒ hiểu là đủ số cần nhận, tránh lưu NULL khó hiểu
-            BigDecimal received = line.receivedQty() != null
-                    ? line.receivedQty()
-                    : (line.result() == FreshCheckResult.ENOUGH ? need : null);
+            // "Đủ" mà để trống số thực nhận ⇒ hiểu là đủ số cần nhận; "Thiếu"/"Thừa" phải ghi số thực nhận, nếu không
+            // biên
+            // bản kiểm thực và lần 2 không biết đã nhận bao nhiêu
+            if (line.receivedQty() == null && line.result() != FreshCheckResult.ENOUGH) {
+                throw handlingError(line.foodId(), "ghi số thực nhận khi thiếu hoặc thừa");
+            }
+            BigDecimal received = line.receivedQty() != null ? line.receivedQty() : need;
             return FreshCheckLine.of(line.foodId(), supplierId, need, received, line.result(), note);
         }
         BigDecimal first = expected.round1Of(line.foodId());

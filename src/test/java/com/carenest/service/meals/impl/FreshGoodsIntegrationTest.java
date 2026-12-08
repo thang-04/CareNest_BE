@@ -304,7 +304,8 @@ class FreshGoodsIntegrationTest {
     }
 
     @Test
-    @DisplayName("NUT-07: tuần nháp cân đối rồi thì tính; tuần chưa có thực đơn không có dòng, không đòi cân đối")
+    @DisplayName(
+            "NUT-07: tuần nháp cân đối rồi thì tính; tuần chưa có thực đơn đánh dấu thiếu thực đơn, không lập được")
     void draftWeekCountsAndMissingMenuHasNoLines() {
         FreshForecastResponse draft =
                 freshService.previewForecast(principal, request(DRAFT_MONDAY, DRAFT_MONDAY.plusDays(6), null));
@@ -330,6 +331,10 @@ class FreshGoodsIntegrationTest {
         assertThat(none.lines()).isEmpty();
         assertThat(none.days()).extracting(d -> d.planStatus()).containsOnly("NONE");
         assertThat(none.days()).noneMatch(FreshForecastResponse.FreshForecastDay::balanceMissing);
+        assertThat(none.days()).allMatch(FreshForecastResponse.FreshForecastDay::menuMissing);
+        expectCode(
+                () -> freshService.createForecast(principal, request(NO_MENU_MONDAY, NO_MENU_MONDAY.plusDays(4), null)),
+                ApiCode.FRESH_FORECAST_MENU_MISSING);
     }
 
     @Test
@@ -433,7 +438,20 @@ class FreshGoodsIntegrationTest {
         assertThat(overwritten.rounds().getFirst().lines())
                 .extracting(l -> l.food().code(), l -> l.result(), l -> l.receivedQty())
                 .containsExactlyInAnyOrder(
-                        tuple("THIT", FreshCheckResult.OVER, null), tuple("RAU", FreshCheckResult.SHORT, null));
+                        tuple("THIT", FreshCheckResult.OVER, BigDecimal.ONE),
+                        tuple("RAU", FreshCheckResult.SHORT, BigDecimal.ONE));
+        // Thiếu mà để trống số thực nhận ⇒ từ chối, không lưu NULL để biên bản tự điền số cần nhận
+        expectCode(
+                () -> freshService.recordCheck(
+                        principal,
+                        campus,
+                        MONDAY,
+                        1,
+                        check(
+                                new FreshCheckRequest.FreshCheckLineInput(
+                                        pork, null, FreshCheckResult.SHORT, null, null),
+                                line(veg, FreshCheckResult.ENOUGH))),
+                ApiCode.FRESH_CHECK_HANDLING_INVALID);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM fresh_checks", Integer.class))
                 .isEqualTo(1);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM fresh_check_lines", Integer.class))
@@ -1141,8 +1159,10 @@ class FreshGoodsIntegrationTest {
         return new FreshCheckRequest.FreshCheckLineInput(foodId, null, null, null, null, FreshCheckHandling.KEEP, null);
     }
 
+    // Thiếu/thừa bắt buộc ghi số thực nhận; "Đủ" để trống ⇒ lấy số cần nhận
     private static FreshCheckRequest.FreshCheckLineInput line(long foodId, FreshCheckResult result) {
-        return new FreshCheckRequest.FreshCheckLineInput(foodId, null, result, null, null);
+        BigDecimal received = result == FreshCheckResult.ENOUGH ? null : BigDecimal.ONE;
+        return new FreshCheckRequest.FreshCheckLineInput(foodId, received, result, null, null);
     }
 
     private void setOff(LocalDate date) {

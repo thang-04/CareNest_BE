@@ -57,7 +57,7 @@ public class SchoolForecastServiceImpl implements SchoolForecastService {
                     .map(c -> campusForecast(user, c, date, from, to))
                     .toList();
             List<FreshForecastDay> days = from.datesUntil(to.plusDays(1))
-                    .map(d -> new FreshForecastDay(d, false, "NONE", false))
+                    .map(d -> new FreshForecastDay(d, false, "NONE", false, false))
                     .toList();
             SchoolForecastResponse response =
                     new SchoolForecastResponse(date, from, to, days, totalLines(campuses, from, to), campuses);
@@ -128,10 +128,18 @@ public class SchoolForecastServiceImpl implements SchoolForecastService {
         LocalDate start = from.isBefore(today) ? today : from;
         FreshForecastResponse preview =
                 freshGoodsService.previewForecast(user, new FreshForecastRequest(campus.id(), start, to, "", null));
+        boolean missingMenu = preview.days().stream().anyMatch(FreshForecastDay::menuMissing);
+        boolean noMealDay = preview.days().stream().allMatch(d -> d.off() || d.menuMissing());
         boolean missingBalance = preview.days().stream().anyMatch(FreshForecastDay::balanceMissing);
         String reason = !canCreate(user, campus.id())
                 ? "Chưa được giao quyền lập dự trù tại cơ sở này."
-                : missingBalance ? "Còn ngày chưa cân đối lần 1; cần lưu cân đối trước khi lập dự trù." : null;
+                : missingMenu
+                        ? "Còn ngày học chưa có thực đơn; cần lập thực đơn và cân đối lần 1 trước khi lập dự trù."
+                        : noMealDay
+                                ? "Kỳ dự trù không có ngày nào có bữa ăn."
+                                : missingBalance
+                                        ? "Còn ngày chưa cân đối lần 1; cần lưu cân đối trước khi lập dự trù."
+                                        : null;
         return new CampusForecast(campus.id(), campus.name(), false, reason == null, reason, preview);
     }
 
