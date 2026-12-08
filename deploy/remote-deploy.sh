@@ -47,7 +47,7 @@ wait_healthy() {
 
 # Mọi thao tác phá DB đi qua đây: DB phải thuộc đúng môi trường, dump phải nằm trong thư mục backup của môi trường
 restore_db() {
-  local db=$1 owner=$2 dump=$3 role_flag=()
+  local db=$1 owner=$2 dump=$3 role_flag=() toc ext want got list=/tmp/restore-$1.list
   case "$DEPLOY_ENV:$db" in
     dev:carenest_dev|dev:keycloak_dev) role_flag=(--role="$owner") ;;
     production:*_dev) die "refuse to restore dev database $db during production deploy" ;;
@@ -56,9 +56,26 @@ restore_db() {
   esac
   case "$dump" in "$BACKUP_DIR"/*) ;; *) die "refuse dump outside $BACKUP_DIR: $dump" ;; esac
   [ -s "$dump" ] || die "dump $dump is missing or empty"
+  toc=$(docker exec -i "$PG" pg_restore -l < "$dump") || { log "cannot read table of contents of $dump"; return 1; }
   pg_sql -d postgres -c "DROP DATABASE \"$db\" WITH (FORCE)" -c "CREATE DATABASE \"$db\" OWNER \"$owner\"" \
-    -c "REVOKE CONNECT ON DATABASE \"$db\" FROM PUBLIC"
-  docker exec -i "$PG" pg_restore -U "$PG_SUPER" -d "$db" --no-owner "${role_flag[@]}" < "$dump"
+    -c "REVOKE CONNECT ON DATABASE \"$db\" FROM PUBLIC" || return 1
+  # Extension (vd. vector) chỉ superuser tạo được; để pg_restore --role dev tự tạo thì lỗi và mất luôn bảng dùng kiểu của nó
+  while read -r ext; do
+    pg_sql -d "$db" -c "CREATE EXTENSION IF NOT EXISTS \"$ext\"" || { log "cannot create extension $ext in $db"; return 1; }
+  done < <(awk '$4 == "EXTENSION" { print $6 }' <<< "$toc")
+  # Bỏ mục EXTENSION và COMMENT ON EXTENSION khỏi danh sách restore: đã tạo ở trên, role dev không được comment extension
+  awk '!($4 == "EXTENSION" || ($4 == "COMMENT" && $6 == "EXTENSION"))' <<< "$toc" \
+    | docker exec -i "$PG" sh -c "cat > '$list'" || return 1
+  if ! docker exec -i "$PG" pg_restore -U "$PG_SUPER" -d "$db" --no-owner --exit-on-error -L "$list" "${role_flag[@]}" < "$dump"; then
+    docker exec "$PG" rm -f "$list" || true
+    log "pg_restore of $db stopped at the first error (see message above)"
+    return 1
+  fi
+  docker exec "$PG" rm -f "$list" || true
+  want=$(awk '$4 == "TABLE" && $5 != "DATA"' <<< "$toc" | wc -l)
+  got=$(pg_sql -d "$db" -c "select count(*) from pg_tables where schemaname not in ('pg_catalog', 'information_schema')") || return 1
+  if [ "$want" -ne "$got" ]; then log "restored $db has $got tables, dump $dump has $want"; return 1; fi
+  log "restored $db from $dump ($got tables)"
 }
 
 prune_backups() {
