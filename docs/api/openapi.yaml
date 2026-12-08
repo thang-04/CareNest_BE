@@ -9741,6 +9741,7 @@ paths:
           - ADJUST
           - SHORTFALL_DEDUCT
           - RECEIPT_CANCEL
+          - SUPPLIER_RETURN
           - WRITE_OFF
       - in: query
         name: page
@@ -9925,6 +9926,24 @@ paths:
               schema:
                 $ref: "#/components/schemas/ResponseJsonStockReceiptResponse"
           description: OK
+      tags:
+      - stock-controller
+  /api/nutrition/stock/returns:
+    post:
+      operationId: createReturn
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StockDisposalRequest"
+        required: true
+      responses:
+        "201":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ResponseJsonStockDisposalResponse"
+          description: Created
       tags:
       - stock-controller
   /api/nutrition/stock/shortfalls:
@@ -29341,6 +29360,9 @@ components:
           type: string
           maxLength: 500
           minLength: 0
+        supplierId:
+          type: integer
+          format: int64
       required:
       - campusId
       - lines
@@ -29365,11 +29387,21 @@ components:
         id:
           type: integer
           format: int64
+        kind:
+          type: string
+          enum:
+          - SUPPLIER_RETURN
+          - WRITE_OFF
         lines:
           type: array
           items:
             $ref: "#/components/schemas/DisposalLine"
         reason:
+          type: string
+        supplierId:
+          type: integer
+          format: int64
+        supplierName:
           type: string
     StockFoodRef:
       type: object
@@ -29463,6 +29495,7 @@ components:
           - ADJUST
           - SHORTFALL_DEDUCT
           - RECEIPT_CANCEL
+          - SUPPLIER_RETURN
           - WRITE_OFF
     StockReceiptCancelRequest:
       type: object

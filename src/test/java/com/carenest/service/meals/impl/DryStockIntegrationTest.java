@@ -117,7 +117,7 @@ class DryStockIntegrationTest {
                 dish,
                 pork,
                 ag3);
-        long week = insertId("INSERT INTO meal_plan_weeks (week_start, status, published_at) "
+        long week = insertId("INSERT INTO meal_plans (week_start, status, published_at) "
                 + "VALUES ('2026-11-09', 'PUBLISHED', now()) RETURNING id");
         for (int i = 0; i < 5; i++) {
             LocalDate day = MONDAY.plusDays(i);

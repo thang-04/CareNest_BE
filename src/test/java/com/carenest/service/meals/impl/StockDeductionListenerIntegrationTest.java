@@ -108,7 +108,7 @@ class StockDeductionListenerIntegrationTest {
                 dish,
                 rice,
                 ag3);
-        long week = insertId("INSERT INTO meal_plan_weeks (week_start, status, published_at)"
+        long week = insertId("INSERT INTO meal_plans (week_start, status, published_at)"
                 + " VALUES ('2026-10-19', 'PUBLISHED', now()) RETURNING id");
         LocalDate day = LocalDate.of(2026, 10, 21);
         jdbc.update(

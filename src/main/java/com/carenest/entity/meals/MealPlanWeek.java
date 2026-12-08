@@ -23,12 +23,14 @@ import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import org.hibernate.annotations.CreationTimestamp;
+import org.hibernate.annotations.SQLRestriction;
 import org.hibernate.annotations.UpdateTimestamp;
 
 /** Kế hoạch thực đơn một tuần (thứ 2–6) cho cả trường, theo khối (NUT-08, NUT-13). */
 @Getter
 @Entity
-@Table(name = "meal_plan_weeks")
+@Table(name = "meal_plans")
+@SQLRestriction("kind = 'WEEK'")
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class MealPlanWeek {
 
@@ -37,6 +39,10 @@ public class MealPlanWeek {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
+
+    /** Thực đơn tuần dùng chung bảng với bộ thực đơn mẫu ({@link MenuTemplateSet}). */
+    @Column(nullable = false, updatable = false, length = 10)
+    private String kind = "WEEK";
 
     @Column(name = "week_start", nullable = false)
     private LocalDate weekStart;

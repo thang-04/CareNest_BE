@@ -1168,7 +1168,7 @@ class FreshGoodsIntegrationTest {
 
     /** Thứ Hai–Sáu: bữa trưa khối mẫu giáo gồm cơm, thịt rim, rau xào. */
     private void week(LocalDate start, String status, long... dishes) {
-        long week = insertId("INSERT INTO meal_plan_weeks (week_start, status, published_at) VALUES ('" + start + "', '"
+        long week = insertId("INSERT INTO meal_plans (week_start, status, published_at) VALUES ('" + start + "', '"
                 + status + "', " + ("PUBLISHED".equals(status) ? "now()" : "NULL") + ") RETURNING id");
         for (int i = 0; i < 5; i++) {
             LocalDate day = start.plusDays(i);

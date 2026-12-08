@@ -10,5 +10,6 @@ public enum StockMovementType {
     ADJUST,
     SHORTFALL_DEDUCT,
     RECEIPT_CANCEL,
+    SUPPLIER_RETURN,
     WRITE_OFF
 }

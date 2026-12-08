@@ -316,7 +316,7 @@ class ParentMenuIntegrationTest {
                 MONDAY.plusDays(2),
                 MONDAY.plusDays(2));
         jdbc.update(
-                "DELETE FROM meal_plan_items i USING meal_plan_weeks w"
+                "DELETE FROM meal_plan_items i USING meal_plans w"
                         + " WHERE i.week_id = w.id AND w.week_start = ? AND i.menu_date = w.week_start + 3",
                 MONDAY);
         photo(campusA, MONDAY.plusDays(2), "LUNCH");
@@ -427,7 +427,7 @@ class ParentMenuIntegrationTest {
                 MONDAY.plusDays(2),
                 MONDAY.plusDays(2));
         jdbc.update(
-                "DELETE FROM meal_plan_items i USING meal_plan_weeks w"
+                "DELETE FROM meal_plan_items i USING meal_plans w"
                         + " WHERE i.week_id = w.id AND w.week_start = ? AND i.menu_date = w.week_start + 3",
                 MONDAY);
         jdbc.update("UPDATE enrollments SET valid_from = ? WHERE child_id = ?", MONDAY, child);
@@ -572,7 +572,7 @@ class ParentMenuIntegrationTest {
     }
 
     private long week(LocalDate monday, String status) {
-        long week = insertId("INSERT INTO meal_plan_weeks (week_start, status, published_at) VALUES ('" + monday
+        long week = insertId("INSERT INTO meal_plans (week_start, status, published_at) VALUES ('" + monday
                 + "', '" + status + "', " + ("PUBLISHED".equals(status) ? "now()" : "NULL") + ") RETURNING id");
         return week;
     }

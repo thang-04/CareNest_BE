@@ -21,12 +21,14 @@ import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import org.hibernate.annotations.CreationTimestamp;
+import org.hibernate.annotations.SQLRestriction;
 import org.hibernate.annotations.UpdateTimestamp;
 
 /** Bộ thực đơn mẫu 4 tuần (thứ 2–6) của một khối, có nhãn mùa (NUT-13). */
 @Getter
 @Entity
-@Table(name = "menu_template_sets")
+@Table(name = "meal_plans")
+@SQLRestriction("kind = 'TEMPLATE'")
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class MenuTemplateSet {
 
@@ -38,6 +40,8 @@ public class MenuTemplateSet {
     private Long id;
 
     /** Mẫu dùng chung bảng với thực đơn tuần ({@link MealPlanWeek}). */
+    @Column(nullable = false, updatable = false, length = 10)
+    private String kind = "TEMPLATE";
 
     @Column(nullable = false, length = 100)
     private String name;

@@ -552,20 +552,20 @@ export function renderCatalog(rows, { check = true } = {}) {
   w('$$;');
   w();
   w('-- 5b. Bộ thực đơn mẫu 4 tuần (NUT-13) dựng từ vòng trên; chỉ thêm khi chưa có theo tên, món chỉ thêm cho bộ còn trống');
-  w('INSERT INTO menu_template_sets (name, season_label, menu_block, status, created_at, updated_at)');
-  w("SELECT v.name, 'Năm học 2026-2027', v.block, 'ACTIVE', TIMESTAMPTZ '2026-08-25 10:00+07', TIMESTAMPTZ '2026-08-25 10:00+07'");
+  w('INSERT INTO meal_plans (kind, name, season_label, menu_block, status, created_at, updated_at)');
+  w("SELECT 'TEMPLATE', v.name, 'Năm học 2026-2027', v.block, 'ACTIVE', TIMESTAMPTZ '2026-08-25 10:00+07', TIMESTAMPTZ '2026-08-25 10:00+07'");
   w('FROM (VALUES');
   w(TEMPLATE_SETS.map(([name, block]) => `    (${q(name)}, ${q(block)})`).join(',\n'));
   w(') AS v (name, block)');
-  w('WHERE NOT EXISTS (SELECT 1 FROM menu_template_sets s WHERE s.name = v.name);');
+  w("WHERE NOT EXISTS (SELECT 1 FROM meal_plans s WHERE s.kind = 'TEMPLATE' AND s.name = v.name);");
   w();
-  w('INSERT INTO menu_template_items (set_id, week_no, weekday, session, dish_id, sort_order)');
+  w('INSERT INTO meal_plan_items (week_id, week_no, weekday, session, dish_id, sort_order)');
   w('SELECT s.id, r.week_no, r.weekday, r.session, d.id, r.sort_order');
   w('FROM dev_menu_rotation() r');
-  w('JOIN menu_template_sets s ON s.menu_block = r.menu_block');
+  w("JOIN meal_plans s ON s.kind = 'TEMPLATE' AND s.menu_block = r.menu_block");
   w(`    AND s.name IN (${TEMPLATE_SETS.map(([name]) => q(name)).join(', ')})`);
   w('JOIN dishes d ON d.code = r.dish_code');
-  w('WHERE NOT EXISTS (SELECT 1 FROM menu_template_items i WHERE i.set_id = s.id);');
+  w('WHERE NOT EXISTS (SELECT 1 FROM meal_plan_items i WHERE i.week_id = s.id);');
   return { sql: sql.join('\n'), foods, dishes, stats, warnings };
 }
 

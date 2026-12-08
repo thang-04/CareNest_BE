@@ -1155,18 +1155,18 @@ VALUES
 $$;
 
 -- 5b. Bộ thực đơn mẫu 4 tuần (NUT-13) dựng từ vòng trên; chỉ thêm khi chưa có theo tên, món chỉ thêm cho bộ còn trống
-INSERT INTO menu_template_sets (name, season_label, menu_block, status, created_at, updated_at)
-SELECT v.name, 'Năm học 2026-2027', v.block, 'ACTIVE', TIMESTAMPTZ '2026-08-25 10:00+07', TIMESTAMPTZ '2026-08-25 10:00+07'
+INSERT INTO meal_plans (kind, name, season_label, menu_block, status, created_at, updated_at)
+SELECT 'TEMPLATE', v.name, 'Năm học 2026-2027', v.block, 'ACTIVE', TIMESTAMPTZ '2026-08-25 10:00+07', TIMESTAMPTZ '2026-08-25 10:00+07'
 FROM (VALUES
     ('Thực đơn 4 tuần năm học 2026-2027 - Nhà trẻ', 'NURSERY'),
     ('Thực đơn 4 tuần năm học 2026-2027 - Mẫu giáo', 'KINDERGARTEN')
 ) AS v (name, block)
-WHERE NOT EXISTS (SELECT 1 FROM menu_template_sets s WHERE s.name = v.name);
+WHERE NOT EXISTS (SELECT 1 FROM meal_plans s WHERE s.kind = 'TEMPLATE' AND s.name = v.name);
 
-INSERT INTO menu_template_items (set_id, week_no, weekday, session, dish_id, sort_order)
+INSERT INTO meal_plan_items (week_id, week_no, weekday, session, dish_id, sort_order)
 SELECT s.id, r.week_no, r.weekday, r.session, d.id, r.sort_order
 FROM dev_menu_rotation() r
-JOIN menu_template_sets s ON s.menu_block = r.menu_block
+JOIN meal_plans s ON s.kind = 'TEMPLATE' AND s.menu_block = r.menu_block
     AND s.name IN ('Thực đơn 4 tuần năm học 2026-2027 - Nhà trẻ', 'Thực đơn 4 tuần năm học 2026-2027 - Mẫu giáo')
 JOIN dishes d ON d.code = r.dish_code
-WHERE NOT EXISTS (SELECT 1 FROM menu_template_items i WHERE i.set_id = s.id);
+WHERE NOT EXISTS (SELECT 1 FROM meal_plan_items i WHERE i.week_id = s.id);

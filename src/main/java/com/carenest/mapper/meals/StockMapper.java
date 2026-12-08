@@ -8,11 +8,11 @@ import com.carenest.dto.meals.StockReceiptResponse;
 import com.carenest.dto.meals.StockShortfallResponse;
 import com.carenest.entity.meals.Food;
 import com.carenest.entity.meals.StockDailyDemand;
+import com.carenest.entity.meals.StockDisposal;
 import com.carenest.entity.meals.StockLot;
 import com.carenest.entity.meals.StockMovement;
 import com.carenest.entity.meals.StockReceipt;
 import com.carenest.entity.meals.StockReceiptLine;
-import com.carenest.entity.meals.StockWriteOff;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.List;
@@ -78,16 +78,20 @@ public class StockMapper {
                 lot.getId(), lot.getLotNo(), toFoodRef(food), lot.getExpiryDate(), quantity);
     }
 
-    public StockDisposalResponse toResponse(StockWriteOff writeOff, List<StockDisposalResponse.DisposalLine> lines) {
+    public StockDisposalResponse toResponse(
+            StockDisposal disposal, String supplierName, List<StockDisposalResponse.DisposalLine> lines) {
         return new StockDisposalResponse(
-                writeOff.getId(),
-                writeOff.getCode(),
-                writeOff.getCampusId(),
-                writeOff.getWriteOffDate(),
-                writeOff.getReason(),
+                disposal.getId(),
+                disposal.getCode(),
+                disposal.getKind(),
+                disposal.getCampusId(),
+                disposal.getDisposalDate(),
+                disposal.getSupplierId(),
+                supplierName,
+                disposal.getReason(),
                 lines,
-                writeOff.getCreatedBy(),
-                writeOff.getCreatedAt());
+                disposal.getCreatedBy(),
+                disposal.getCreatedAt());
     }
 
     public StockLotResponse toResponse(StockLot lot, Food food, String supplierName, BigDecimal remaining) {
@@ -117,7 +121,7 @@ public class StockMapper {
                 movement.getMealDate(),
                 movement.getCorrectionFor(),
                 movement.getReceiptId(),
-                movement.getWriteOffId(),
+                movement.getDisposalId(),
                 movement.getReason(),
                 movement.getCreatedBy(),
                 movement.getCreatedAt());

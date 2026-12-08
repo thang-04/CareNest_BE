@@ -747,8 +747,13 @@ public enum ApiCode {
     // 6116–6124 từng thuộc luồng HT duyệt mở ghi biên bản ngày cũ (đã gỡ, INS-05); không cấp lại
     STOCK_DISPOSAL_LOT_NOT_FOUND(6129, HttpStatus.NOT_FOUND, "Không tìm thấy lô cần xuất kho ở điểm trường này"),
     STOCK_DISPOSAL_LOT_DUPLICATE(6130, HttpStatus.BAD_REQUEST, "Mỗi lô chỉ được chọn một lần trong phiếu xuất kho"),
-    // 6131, 6133, 6135 từng thuộc phiếu trả nhà cung cấp (đã gỡ); không cấp lại
+    STOCK_DISPOSAL_LOT_EXPIRED(
+            6131,
+            HttpStatus.BAD_REQUEST,
+            "Lô {0} đã hết hạn, không trả nhà cung cấp được: dùng Xuất kho (hết hạn, hư hỏng)"),
+    STOCK_DISPOSAL_SUPPLIER_MISMATCH(6133, HttpStatus.BAD_REQUEST, "Lô {0} không do nhà cung cấp đã chọn giao"),
     STOCK_DISPOSAL_QUANTITY_EXCEEDED(6134, HttpStatus.BAD_REQUEST, "Số lượng xuất của lô {0} vượt tồn của lô ({1})"),
+    STOCK_DISPOSAL_SUPPLIER_REQUIRED(6135, HttpStatus.BAD_REQUEST, "Chọn nhà cung cấp nhận hàng trả"),
     STOCK_DISPOSAL_REASON_TOO_SHORT(6136, HttpStatus.BAD_REQUEST, "Lý do xuất kho cần từ 3 ký tự"),
     STOCK_FOOD_NOT_OF_SUPPLIER(6137, HttpStatus.BAD_REQUEST, "Thực phẩm {0} không thuộc nhà cung cấp của phiếu nhập"),
     STOCK_LOT_NO_DUPLICATED_IN_RECEIPT(

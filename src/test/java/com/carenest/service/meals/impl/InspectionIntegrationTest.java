@@ -470,7 +470,7 @@ class InspectionIntegrationTest {
 
     /** Thứ Hai công bố: bữa trưa khối mẫu giáo đủ hai món, khối nhà trẻ chỉ món đầu. */
     private void week(long first, long second) {
-        long week = insertId("INSERT INTO meal_plan_weeks (week_start, status, published_at)" + " VALUES ('" + MONDAY
+        long week = insertId("INSERT INTO meal_plans (week_start, status, published_at)" + " VALUES ('" + MONDAY
                 + "', 'PUBLISHED', now()) RETURNING id");
         item(week, "KINDERGARTEN", first);
         item(week, "KINDERGARTEN", second);
