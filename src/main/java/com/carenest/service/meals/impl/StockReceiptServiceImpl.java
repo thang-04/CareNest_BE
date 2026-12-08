@@ -430,9 +430,15 @@ public class StockReceiptServiceImpl implements StockReceiptService {
         return food == null ? String.valueOf(foodId) : food.getName();
     }
 
-    // Thực phẩm của phiếu phải thuộc nhà cung cấp (giá hợp đồng còn hiệu lực tại ngày nhập)
+    // Nhà cung cấp phải còn hoạt động (phiếu nháp cũ có thể lưu trước khi NCC ngừng); thực phẩm phải thuộc nhà cung cấp
     private void checkFoodsOfSupplier(
             Long supplierId, LocalDate date, Collection<StockReceiptLine> lines, Map<Long, Food> foods) {
+        supplierRepository
+                .findById(supplierId)
+                .filter(supplier -> supplier.getStatus() != CatalogStatus.ACTIVE)
+                .ifPresent(supplier -> {
+                    throw GlobalException.of(ApiCode.SUPPLIER_INACTIVE);
+                });
         if (lines.isEmpty()) {
             return;
         }

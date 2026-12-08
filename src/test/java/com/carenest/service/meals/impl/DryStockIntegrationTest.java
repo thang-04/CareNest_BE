@@ -187,6 +187,17 @@ class DryStockIntegrationTest {
     }
 
     @Test
+    @DisplayName("Phiếu nháp lập trước khi nhà cung cấp ngừng hoạt động ⇒ xác nhận bị chặn")
+    void rejectsConfirmWhenSupplierInactive() {
+        StockReceiptResponse draft =
+                receiptService.createReceipt(principal, request(line(rice, "L1", "2026-12-01", "1000")));
+        jdbc.update("UPDATE suppliers SET status = 'INACTIVE' WHERE id = ?", supplier);
+        entityManager.clear();
+
+        expectCode(() -> receiptService.confirmReceipt(principal, draft.id()), ApiCode.SUPPLIER_INACTIVE);
+    }
+
+    @Test
     @DisplayName("NUT-11: xác nhận phiếu ⇒ mỗi dòng một lô + bút toán nhập; tồn sắp hạn dùng tăng dần; phiếu khóa sửa")
     void confirmCreatesLotsAndReceiptMovements() {
         StockReceiptResponse draft = receiptService.createReceipt(

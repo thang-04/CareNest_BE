@@ -61,7 +61,7 @@ class InspectionControllerTest {
     }
 
     private static InspectionSheetResponse sheet(InspectionTab tab, InspectionStatus status) {
-        return new InspectionSheetResponse(tab, status, 1, true, Map.of(), List.of(), null, List.of(), null);
+        return new InspectionSheetResponse(tab, status, 1, true, Map.of(), List.of(), null, List.of(), null, null);
     }
 
     @Test

@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -16,9 +17,11 @@ import com.carenest.dto.meals.InspectionSheetResponse;
 import com.carenest.dto.meals.InspectionSignRequest;
 import com.carenest.entity.meals.InspectionEvent;
 import com.carenest.entity.meals.InspectionSheet;
+import com.carenest.entity.meals.MealCount;
 import com.carenest.exception.GlobalException;
 import com.carenest.repository.meals.FoodSampleRepository;
 import com.carenest.repository.meals.InspectionSheetRepository;
+import com.carenest.repository.meals.MealCountRepository;
 import com.carenest.security.CurrentUser;
 import com.carenest.security.TestPermissions;
 import com.carenest.security.authorization.CampusAccessPolicy;
@@ -66,13 +69,25 @@ class InspectionServiceImplTest {
     @Mock
     private CampusAccessPolicy campusAccessPolicy;
 
+    @Mock
+    private MealCountRepository mealCountRepository;
+
     private final AtomicReference<InspectionSheet> stored = new AtomicReference<>();
     private InspectionServiceImpl service;
 
     @BeforeEach
     void setUp() {
         service = new InspectionServiceImpl(
-                sheetRepository, campusLookup, skeleton, campusAccessPolicy, Clock.fixed(NOW, ZoneOffset.UTC));
+                sheetRepository,
+                campusLookup,
+                skeleton,
+                mealCountRepository,
+                campusAccessPolicy,
+                Clock.fixed(NOW, ZoneOffset.UTC));
+        // Mặc định sổ báo ăn của ngày đã xác nhận để ký được M2/M3
+        MealCount confirmedCount = mock(MealCount.class);
+        lenient().when(confirmedCount.isConfirmed()).thenReturn(true);
+        lenient().when(mealCountRepository.findByCampusIdAndDate(CAMPUS, DAY)).thenReturn(List.of(confirmedCount));
         lenient().when(campusLookup.campusExists(CAMPUS)).thenReturn(true);
         lenient()
                 .when(campusAccessPolicy.canEditCampus(PHT, Permission.FOOD_SAFETY_APPROVE, CAMPUS))
@@ -283,6 +298,22 @@ class InspectionServiceImplTest {
 
         assertThat(service.sign(PHT, CAMPUS, DAY, InspectionTab.FRESH, null).status())
                 .isEqualTo(InspectionStatus.SIGNED);
+    }
+
+    @Test
+    @DisplayName("INS-03: sổ báo ăn chưa xác nhận hoặc chưa có ⇒ M2/M3 chưa ký được, nêu lý do")
+    void processAndServeNeedConfirmedMealCount() {
+        MealCount pending = mock(MealCount.class);
+        when(mealCountRepository.findByCampusIdAndDate(CAMPUS, DAY)).thenReturn(List.of(pending));
+        InspectionSheetResponse draft =
+                service.save(PHT, CAMPUS, DAY, InspectionTab.PROCESS, save(0, row("LUNCH:KINDERGARTEN:5", "PASS")));
+        assertThat(draft.signBlockedReason()).isNotNull();
+        assertThatThrownBy(() -> service.sign(PHT, CAMPUS, DAY, InspectionTab.PROCESS, null))
+                .satisfies(ex -> assertApiCode(ex, ApiCode.INSPECTION_MEAL_COUNT_UNCONFIRMED));
+
+        when(mealCountRepository.findByCampusIdAndDate(CAMPUS, DAY)).thenReturn(List.of());
+        assertThatThrownBy(() -> service.sign(PHT, CAMPUS, DAY, InspectionTab.PROCESS, null))
+                .satisfies(ex -> assertApiCode(ex, ApiCode.INSPECTION_MEAL_COUNT_UNCONFIRMED));
     }
 
     @Test

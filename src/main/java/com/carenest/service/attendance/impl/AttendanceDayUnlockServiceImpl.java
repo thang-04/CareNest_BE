@@ -130,19 +130,21 @@ public class AttendanceDayUnlockServiceImpl implements AttendanceDayUnlockServic
             if (rules.activeUnlock(cls.id(), date).isPresent()) {
                 throw GlobalException.of(ApiCode.UNLOCK_ALREADY_ACTIVE);
             }
+            // Không có giáo viên thì mở lại cũng không ai vào sửa được: chặn và báo người mở
+            List<Long> teacherIds = rules.dayTeacherIds(cls, date);
+            if (teacherIds.isEmpty()) {
+                throw GlobalException.of(ApiCode.UNLOCK_NO_TEACHER);
+            }
             AttendanceDayUnlock unlock = unlockRepository.save(AttendanceDayUnlock.create(
                     cls.id(), cls.campusId(), date, request.validUntil(), reason, currentUser.userId(), now));
             DayUnlockResponse response = rules.toUnlockView(unlock, cls.name());
             // ATT-08: báo GV dạy chính và người dạy thay đúng ngày được mở lại vào sửa điểm danh
-            List<Long> teacherIds = rules.dayTeacherIds(cls, date);
-            if (!teacherIds.isEmpty()) {
-                notificationService.notifyUsers(
-                        teacherIds,
-                        NotificationType.ATTENDANCE_DAY_UNLOCKED,
-                        "Mở lại điểm danh " + cls.name(),
-                        "Điểm danh ngày " + DMY.format(date) + " được mở lại để kiểm tra, sửa. Lý do: " + reason,
-                        null);
-            }
+            notificationService.notifyUsers(
+                    teacherIds,
+                    NotificationType.ATTENDANCE_DAY_UNLOCKED,
+                    "Mở lại điểm danh " + cls.name(),
+                    "Điểm danh ngày " + DMY.format(date) + " được mở lại để kiểm tra, sửa. Lý do: " + reason,
+                    null);
             eventPublisher.publishEvent(new AttendanceDayUnlockedEvent(
                     cls.id(), cls.campusId(), date, request.validUntil(), reason, currentUser.userId()));
             log.info("{}|END", logPrefix);
