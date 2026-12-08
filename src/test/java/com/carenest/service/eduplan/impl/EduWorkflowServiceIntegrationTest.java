@@ -500,7 +500,7 @@ class EduWorkflowServiceIntegrationTest {
         var published = yearPlans.publishByPrincipal(principal, annual.id(), "Ban hành", editContext(sent.revision()));
         var plan = yearPlanRepository.findById(published.id()).orElseThrow();
         assertThat(plan.getStatus()).isEqualTo(com.carenest.utils.enums.EduPlanStatus.APPROVED);
-        assertThat(plan.getPublishedBy()).isEqualTo(principal.userId());
+        assertThat(workflowService.publisherOf(plan).userId()).isEqualTo(principal.userId());
         assertThat(plan.getPrintSnapshot()).contains("PRINCIPAL").contains("pub-principal");
         assertThat(workflowService.parseApprovals(plan.getApprovals()))
                 .singleElement()
@@ -518,7 +518,7 @@ class EduWorkflowServiceIntegrationTest {
         var draftPublished = yearPlans.publishByPrincipal(principal, draft.id(), null, editContext(draft.revision()));
         var draftPlan = yearPlanRepository.findById(draftPublished.id()).orElseThrow();
         assertThat(draftPlan.getStatus()).isEqualTo(com.carenest.utils.enums.EduPlanStatus.APPROVED);
-        assertThat(draftPlan.getPublishedBy()).isEqualTo(principal.userId());
+        assertThat(workflowService.publisherOf(draftPlan).userId()).isEqualTo(principal.userId());
     }
 
     @Test
@@ -576,7 +576,7 @@ class EduWorkflowServiceIntegrationTest {
         assertThat(teams).hasSize(1);
         var team = teams.getFirst();
         assertThat(team.getStatus()).isEqualTo(com.carenest.utils.enums.EduPlanStatus.DRAFT);
-        assertThat(team.getOwnerId()).isEqualTo(fixture.leader().userId());
+        assertThat(team.getCreatedBy()).isEqualTo(fixture.leader().userId());
         assertThat(team.getCurriculumSourcePlanId()).isEqualTo(annual.id());
         var detail = yearPlans.getYearPlan(fixture.leader(), team.getId());
         assertThat(detail.permissions().canEdit()).isTrue();
@@ -593,7 +593,7 @@ class EduWorkflowServiceIntegrationTest {
         assertThat(yearPlanRepository.findAllByPlanLevelAndSchoolYearIdAndAgeGroupIdOrderByVersionNoAsc(
                         com.carenest.utils.enums.EduPlanLevel.TEAM, year, age))
                 .hasSize(1);
-        team.issue(fixture.vp().userId(), clock.instant());
+        team.issue(clock.instant());
         entityManager.flush();
         var version3 = yearPlans.createVersion(fixture.vp(), published2.id(), editContext(published2.revision()));
         var sent3 = yearPlans.submitYearPlan(fixture.vp(), version3.id(), null, editContext(version3.revision()));
@@ -952,7 +952,7 @@ class EduWorkflowServiceIntegrationTest {
                     vp.userId(),
                     campus);
         var plan = legacyDraft("WF-TEAM", year, age, "WF plan", "", teacher.userId(), "GV", Instant.now());
-        plan.issue(vp.userId(), Instant.now());
+        plan.issue(Instant.now());
         yearPlanRepository.saveAndFlush(plan);
         Long theme = null;
         for (int i = 0; i < 2; i++) {
@@ -1020,8 +1020,8 @@ class EduWorkflowServiceIntegrationTest {
             Long ownerId,
             String ownerTitle,
             java.time.Instant now) {
-        var plan = com.carenest.entity.eduplan.EduPlan.createDraft(
-                code, yearId, ageId, title, description, ownerId, ownerTitle, now);
+        var plan =
+                com.carenest.entity.eduplan.EduPlan.createDraft(code, yearId, ageId, title, description, ownerId, now);
         plan.initializePlanSource(com.carenest.utils.enums.EduPlanLevel.TEAM, null, true);
         return plan;
     }

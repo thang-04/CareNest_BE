@@ -162,7 +162,7 @@ class EduClassRootSeederTest {
         when(plan.getStatus()).thenReturn(status);
         when(plan.getSchoolYearId()).thenReturn(YEAR);
         when(plan.getAgeGroupId()).thenReturn(AGE);
-        when(plan.getOwnerId()).thenReturn(9L);
+        when(plan.getCreatedBy()).thenReturn(9L);
         when(plan.getVersionNo()).thenReturn(version);
         return plan;
     }

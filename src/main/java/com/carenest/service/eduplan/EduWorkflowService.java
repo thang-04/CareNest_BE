@@ -84,6 +84,9 @@ public interface EduWorkflowService {
 
     List<EduWorkflowPolicy.Approval> parseApprovals(String approvalsJson);
 
+    /** EDU-21 (Tiền 08/12/2026): người ban hành = người duyệt cuối của lượt đã ban hành, ngày = completedAt. */
+    com.carenest.dto.eduplan.PlanActorResponse publisherOf(EduPlan plan);
+
     String serializeApprovals(List<EduWorkflowPolicy.Approval> approvals);
 
     com.carenest.dto.eduplan.EduReviewStateResponse toReviewStateResponse(

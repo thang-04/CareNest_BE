@@ -225,8 +225,8 @@ public class EduWorkflowServiceImpl implements EduWorkflowService {
             // EDU-54 (Tiền 08/12/2026): người soạn = người tạo + người soạn cuối
             Set<Long> ids = new HashSet<>();
             yearPlanRepository.findById(yearPlanId).ifPresent(p -> {
-                ids.add(p.getOwnerId());
-                ids.add(p.lastAuthorOrOwner());
+                ids.add(p.getCreatedBy());
+                ids.add(p.lastAuthorOrCreator());
             });
             var result = Set.copyOf(ids);
             log.info("{}|END", logPrefix);
@@ -413,17 +413,7 @@ public class EduWorkflowServiceImpl implements EduWorkflowService {
                     List<Approval> approvals = parseApprovals(plan.getApprovals());
                     RolePolicy policy = loadPolicy(plan.workflowKey());
                     String printSnap = buildPrintSnapshot(
-                            plan.workflowKey(), revision, approvals, policy, now, Set.of(plan.lastAuthorOrOwner()));
-                    var vpApproval = approvals.stream()
-                            .filter(a -> a.round() == plan.getReviewRound()
-                                    && a.roleKey() == Role.VICE_PRINCIPAL
-                                    && !getAuthorUserIdsForYearPlan(plan.getId())
-                                            .contains(a.userId()))
-                            .findFirst()
-                            .orElse(null);
-                    plan.projectLegacyIssuer(
-                            vpApproval == null ? null : vpApproval.userId(),
-                            vpApproval == null ? null : vpApproval.at());
+                            plan.workflowKey(), revision, approvals, policy, now, Set.of(plan.lastAuthorOrCreator()));
                     plan.updateWorkflowState(
                             EduPlanStatus.APPROVED,
                             plan.getReviewRound(),
@@ -431,15 +421,6 @@ public class EduWorkflowServiceImpl implements EduWorkflowService {
                             revision,
                             settings.getWorkflowPolicy(),
                             printSnap,
-                            approvals.stream()
-                                    .filter(a -> a.round() == plan.getReviewRound()
-                                            && a.roleKey() == eval.completionRole()
-                                            && !getAuthorUserIdsForYearPlan(plan.getId())
-                                                    .contains(a.userId()))
-                                    .map(Approval::userId)
-                                    .filter(Objects::nonNull)
-                                    .findFirst()
-                                    .orElseThrow(),
                             now,
                             now);
                 } else {
@@ -450,7 +431,6 @@ public class EduWorkflowServiceImpl implements EduWorkflowService {
                             revision,
                             plan.getCompletionPolicy(),
                             plan.getPrintSnapshot(),
-                            plan.getPublishedBy(),
                             plan.getCompletedAt(),
                             now);
                 }
@@ -632,8 +612,8 @@ public class EduWorkflowServiceImpl implements EduWorkflowService {
                     String snapshot = legacySnapshot(
                             "year",
                             plan.getUpdatedAt() != null ? plan.getUpdatedAt() : now,
-                            legacyYearApprovals(plan),
-                            Set.of(plan.lastAuthorOrOwner()),
+                            parseApprovals(plan.getApprovals()),
+                            Set.of(plan.lastAuthorOrCreator()),
                             null);
                     plan.backfillLegacySnapshot(snapshot, now);
                     modified = true;
@@ -669,17 +649,6 @@ public class EduWorkflowServiceImpl implements EduWorkflowService {
             log.warn("{}|ERROR|type={}", logPrefix, ex.getClass().getSimpleName());
             throw ex;
         }
-    }
-
-    private List<Approval> legacyYearApprovals(EduPlan plan) {
-        var approvals = new ArrayList<>(parseApprovals(plan.getApprovals()));
-        if (plan.getIssuedBy() != null && approvals.stream().noneMatch(a -> a.roleKey() == Role.VICE_PRINCIPAL)) {
-            String name =
-                    accountService.findFullNames(Set.of(plan.getIssuedBy())).getOrDefault(plan.getIssuedBy(), "");
-            approvals.add(new Approval(
-                    plan.getIssuedBy(), name, Role.VICE_PRINCIPAL, plan.getIssuedAt(), "", plan.getReviewRound()));
-        }
-        return approvals;
     }
 
     private String legacySnapshot(String type, Instant at, List<Approval> approvals, Set<Long> authors, String chain) {
@@ -778,6 +747,18 @@ public class EduWorkflowServiceImpl implements EduWorkflowService {
             }
         }
         return roles;
+    }
+
+    @Override
+    public com.carenest.dto.eduplan.PlanActorResponse publisherOf(EduPlan plan) {
+        // Helper đọc gọi theo từng kế hoạch trong danh sách: không log START/END
+        if (plan.publicStatus() != EduPlanStatus.APPROVED) return null;
+        return parseApprovals(plan.getApprovals()).stream()
+                .filter(a -> a.round() == plan.getReviewRound() && a.userId() != null)
+                .reduce((first, second) -> second)
+                .map(a -> new com.carenest.dto.eduplan.PlanActorResponse(
+                        a.userId(), a.name(), null, plan.getCompletedAt()))
+                .orElse(null);
     }
 
     @Override

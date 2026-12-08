@@ -37,9 +37,9 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 
 /**
  * T048 [US3]: Producer compatibility tests cho edu workflow:
- * - actual publisher ở published_by/completed_at
+ * - người ban hành = người duyệt cuối trong approvals, ngày = completed_at (V236)
  * - DTO issued đúng người ban hành
- * - issued_by legacy chỉ lưu actual VP approval hoặc null nếu không có VP
+ * - PHT có duyệt thì nằm trong approvals
  * - Trạng thái cuối luôn là APPROVED.
  */
 @SpringBootTest
@@ -65,6 +65,9 @@ class EduWorkflowCompatibilityIntegrationTest {
 
     @Autowired
     private EduPlanRepository repository;
+
+    @Autowired
+    private com.carenest.service.eduplan.EduWorkflowService workflowService;
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -187,7 +190,7 @@ class EduWorkflowCompatibilityIntegrationTest {
 
     @Test
     @DisplayName(
-            "T048 [US3]: PHT duyệt và ban hành -> published_by = PHT, issued_by = PHT, completed_at != null, DTO issued = PHT, status = APPROVED")
+            "T048 [US3]: PHT duyệt và ban hành -> người ban hành = PHT, completed_at != null, DTO issued = PHT, status = APPROVED")
     void vicePrincipalReviewsAndPublishes() {
         // Cấu hình policy: TEAM_LEADER -> VICE_PRINCIPAL (mặc định)
         YearPlanDetailResponse draft = autoTeamPlan(leader3, ageGroup3);
@@ -209,14 +212,13 @@ class EduWorkflowCompatibilityIntegrationTest {
 
         EduPlan entity = repository.findById(draft.id()).orElseThrow();
         assertThat(entity.getStatus()).isEqualTo(EduPlanStatus.APPROVED);
-        assertThat(entity.getPublishedBy()).isEqualTo(vicePrincipal.userId());
-        assertThat(entity.getIssuedBy()).isEqualTo(vicePrincipal.userId());
+        assertThat(workflowService.publisherOf(entity).userId()).isEqualTo(vicePrincipal.userId());
         assertThat(entity.getCompletedAt()).isNotNull();
     }
 
     @Test
     @DisplayName(
-            "T048 [US3]: HT duyệt và ban hành thẳng (không qua PHT) -> published_by = HT, issued_by = null, completed_at != null, DTO issued = HT, status = APPROVED")
+            "T048 [US3]: HT duyệt và ban hành thẳng (không qua PHT) -> người ban hành = HT, không có PHT, completed_at != null, DTO issued = HT, status = APPROVED")
     void principalReviewsAndPublishesDirectlyWithoutVp() {
         // Cấu hình policy: TEAM_LEADER -> PRINCIPAL (chỉ HT duyệt)
         jdbc.update("UPDATE edu_settings SET workflow_policy = "
@@ -245,15 +247,16 @@ class EduWorkflowCompatibilityIntegrationTest {
 
         EduPlan entity = repository.findById(draft.id()).orElseThrow();
         assertThat(entity.getStatus()).isEqualTo(EduPlanStatus.APPROVED);
-        assertThat(entity.getPublishedBy()).isEqualTo(principal.userId());
-        // Vì không có Phó HT duyệt trong chuỗi, issued_by legacy phải là null
-        assertThat(entity.getIssuedBy()).isNull();
+        assertThat(workflowService.publisherOf(entity).userId()).isEqualTo(principal.userId());
+        // Không có Phó HT duyệt trong chuỗi
+        assertThat(workflowService.parseApprovals(entity.getApprovals()))
+                .noneMatch(a -> a.roleKey() == EduWorkflowPolicy.Role.VICE_PRINCIPAL);
         assertThat(entity.getCompletedAt()).isNotNull();
     }
 
     @Test
     @DisplayName(
-            "T048 [US3]: Chuỗi 2 bước PHT duyệt bước 1, HT ban hành bước 2 -> published_by = HT, issued_by = PHT, DTO issued = HT, status = APPROVED")
+            "T048 [US3]: Chuỗi 2 bước PHT duyệt bước 1, HT ban hành bước 2 -> người ban hành = HT, approvals có PHT, DTO issued = HT, status = APPROVED")
     void twoStepReviewVicePrincipalThenPrincipal() {
         // Cấu hình policy 2 bước: TEAM_LEADER -> [VICE_PRINCIPAL, PRINCIPAL]
         jdbc.update("UPDATE edu_settings SET workflow_policy = "
@@ -292,10 +295,11 @@ class EduWorkflowCompatibilityIntegrationTest {
 
         EduPlan entity = repository.findById(draft.id()).orElseThrow();
         assertThat(entity.getStatus()).isEqualTo(EduPlanStatus.APPROVED);
-        // published_by là actual publisher (HT)
-        assertThat(entity.getPublishedBy()).isEqualTo(principal.userId());
-        // issued_by legacy lưu PHT vì có PHT duyệt trong chuỗi
-        assertThat(entity.getIssuedBy()).isEqualTo(vicePrincipal.userId());
+        // Người ban hành = HT duyệt cuối; PHT vẫn có trong approvals
+        assertThat(workflowService.publisherOf(entity).userId()).isEqualTo(principal.userId());
+        assertThat(workflowService.parseApprovals(entity.getApprovals()))
+                .anyMatch(a -> a.roleKey() == EduWorkflowPolicy.Role.VICE_PRINCIPAL
+                        && vicePrincipal.userId().equals(a.userId()));
         assertThat(entity.getCompletedAt()).isNotNull();
     }
 

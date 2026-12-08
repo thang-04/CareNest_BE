@@ -64,7 +64,10 @@ public interface ThemeEvaluationRepository extends JpaRepository<ThemeEvaluation
     // PHT chuyên môn ban hành kế hoạch năm của nhóm tuổi (EDU-30): người ký "Phó hiệu trưởng" trên bản in
     @Query(
             value =
-                    "SELECT p.issued_by FROM edu_team_plans p WHERE p.school_year_id = :schoolYearId"
+                    // V236: người duyệt PHT lấy từ approvals (bỏ cột issued_by)
+                    "SELECT (SELECT CAST(a ->> 'userId' AS BIGINT) FROM jsonb_array_elements(p.approvals) a"
+                            + " WHERE a ->> 'roleKey' = 'VICE_PRINCIPAL' ORDER BY a ->> 'at' DESC LIMIT 1)"
+                            + " FROM edu_team_plans p WHERE p.school_year_id = :schoolYearId"
                             + " AND p.age_group_id = :ageGroupId AND p.status = 'APPROVED' ORDER BY p.version_no DESC, p.id DESC LIMIT 1",
             nativeQuery = true)
     Long findApprovedPlanIssuer(@Param("schoolYearId") Long schoolYearId, @Param("ageGroupId") Long ageGroupId);

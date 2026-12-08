@@ -378,7 +378,7 @@ class EduClassDocServiceIntegrationTest {
                 () -> service.previewBranchFile(teacher, classId, plan.id(), file), ApiCode.YEAR_PLAN_NOT_ISSUED);
         jdbc.update("UPDATE edu_team_plans SET status = 'APPROVED' WHERE id = ?", plan.id());
         jdbc.update(
-                "INSERT INTO edu_team_plans (code, school_year_id, age_group_id, version_no, source_plan_id, title, description, status, owner_id, content_revision, legacy_team_without_source, created_at, updated_at) SELECT code || '-V2', school_year_id, age_group_id, 2, id, title, description, 'APPROVED', owner_id, 0, true, now(), now() FROM edu_team_plans WHERE id = ?",
+                "INSERT INTO edu_team_plans (code, school_year_id, age_group_id, version_no, source_plan_id, title, description, status, created_by, content_revision, legacy_team_without_source, created_at, updated_at) SELECT code || '-V2', school_year_id, age_group_id, 2, id, title, description, 'APPROVED', created_by, 0, true, now(), now() FROM edu_team_plans WHERE id = ?",
                 plan.id());
         entityManager.clear();
         assertApiError(
@@ -416,7 +416,7 @@ class EduClassDocServiceIntegrationTest {
         service.saveClassDoc(teacher, "branch", key, content, versionOf(key), rootVersionOf("branch", content));
         act(teacher, "branch", key, submit());
         jdbc.update(
-                "INSERT INTO edu_team_plans (code, school_year_id, age_group_id, version_no, source_plan_id, title, description, status, owner_id, content_revision, legacy_team_without_source, created_at, updated_at) SELECT code || '-V2', school_year_id, age_group_id, 2, id, title, description, 'APPROVED', owner_id, 0, true, now(), now() FROM edu_team_plans WHERE id = ?",
+                "INSERT INTO edu_team_plans (code, school_year_id, age_group_id, version_no, source_plan_id, title, description, status, created_by, content_revision, legacy_team_without_source, created_at, updated_at) SELECT code || '-V2', school_year_id, age_group_id, 2, id, title, description, 'APPROVED', created_by, 0, true, now(), now() FROM edu_team_plans WHERE id = ?",
                 plan.id());
         entityManager.clear();
 
@@ -1187,7 +1187,7 @@ class EduClassDocServiceIntegrationTest {
     private YearPlanDetailResponse internalTeamUpdate(java.util.UUID session) {
         EduPlan source = planRepository.findById(plan.id()).orElseThrow();
         Instant now = Instant.parse("2026-10-22T03:00:00Z");
-        EduPlan update = EduPlan.createVersion(source, source.getCode() + "-V2", leader.userId(), "Tổ trưởng", now);
+        EduPlan update = EduPlan.createVersion(source, source.getCode() + "-V2", leader.userId(), now);
         update.initializeSave(java.util.UUID.randomUUID());
         update = planRepository.saveAndFlush(update);
         org.springframework.test.util.ReflectionTestUtils.invokeMethod(
@@ -1732,7 +1732,7 @@ class EduClassDocServiceIntegrationTest {
         assertThat(listed.get()).contains(semester);
 
         jdbc.update(
-                "INSERT INTO edu_team_plans (code, school_year_id, age_group_id, version_no, source_plan_id, title, description, status, owner_id, content_revision, legacy_team_without_source, created_at, updated_at) SELECT code || '-V2', school_year_id, age_group_id, 2, id, title, description, 'APPROVED', owner_id, 0, true, now(), now() FROM edu_team_plans WHERE id = ?",
+                "INSERT INTO edu_team_plans (code, school_year_id, age_group_id, version_no, source_plan_id, title, description, status, created_by, content_revision, legacy_team_without_source, created_at, updated_at) SELECT code || '-V2', school_year_id, age_group_id, 2, id, title, description, 'APPROVED', created_by, 0, true, now(), now() FROM edu_team_plans WHERE id = ?",
                 plan.id());
         entityManager.clear();
         assertThat(listed.get()).doesNotContain(semester);

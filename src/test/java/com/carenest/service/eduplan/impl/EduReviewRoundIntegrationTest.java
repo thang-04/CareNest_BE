@@ -364,7 +364,7 @@ class EduReviewRoundIntegrationTest {
         insertAssignment(author.userId(), "TEACHER", null, null, classroom);
         // Bản tổ tự tạo giao cho tổ trưởng; giao lại cho giáo viên để tổ trưởng vẫn là người duyệt
         Long teamId = autoTeamPlanId();
-        jdbc.update("UPDATE edu_team_plans SET owner_id=? WHERE id=?", author.userId(), teamId);
+        jdbc.update("UPDATE edu_team_plans SET created_by=? WHERE id=?", author.userId(), teamId);
         var created = yearPlanService.getYearPlan(author, teamId);
         var submitted = yearPlanService.submitYearPlan(
                 author,
@@ -440,7 +440,9 @@ class EduReviewRoundIntegrationTest {
         var current = yearPlanService.getYearPlan(principal, partial.id());
         yearPlanService.issueYearPlan(
                 principal, current.id(), "", new YearPlanEditRequest(null, current.revision(), UUID.randomUUID()));
-        assertThat(yearPlanRepository.findById(current.id()).orElseThrow().getPublishedBy())
+        assertThat(workflowService
+                        .publisherOf(yearPlanRepository.findById(current.id()).orElseThrow())
+                        .userId())
                 .isEqualTo(vicePrincipal.userId());
     }
 
@@ -676,7 +678,7 @@ class EduReviewRoundIntegrationTest {
         EduPlan reloaded = yearPlanRepository.findById(submitted.id()).orElseThrow();
         assertThat(reloaded.publicStatus()).isEqualTo(EduPlanStatus.APPROVED);
         assertThat(reloaded.getCompletedAt()).isNotNull();
-        assertThat(reloaded.getPublishedBy()).isEqualTo(vicePrincipal.userId());
+        assertThat(workflowService.publisherOf(reloaded).userId()).isEqualTo(vicePrincipal.userId());
         assertThat(reloaded.getContentRevision()).isGreaterThan(approvedByVp.revision());
         assertThat(jdbc.queryForObject(
                         "SELECT actor_id FROM edu_plan_events WHERE team_plan_id=? AND action='COMPLETED_BY_POLICY'",
@@ -726,8 +728,7 @@ class EduReviewRoundIntegrationTest {
         workflowService.savePolicy(
                 principal, new EduWorkflowPolicyRequest(workflowService.getPolicyRevision(), entries));
         var completed = yearPlanRepository.findById(submitted.id()).orElseThrow();
-        assertThat(completed.getPublishedBy()).isEqualTo(principal.userId());
-        assertThat(completed.getIssuedBy()).isNull();
+        assertThat(workflowService.publisherOf(completed).userId()).isEqualTo(principal.userId());
         assertThat(completed.getApprovals()).contains(principal.fullName());
         assertThat(completed.getReviewRound()).isEqualTo(approved.review().round());
     }

@@ -105,7 +105,7 @@ erDiagram
 ```
 
 Schema đích V97 chỉ kiểm trên scratch; chưa áp dụng DB đang dùng. Header năm/tổ có ID từ `edu_plan_id_seq` chung, self-source trong từng bảng, không cột plan_level. Ba bảng cây dùng `edu_plan_rows_seq`; FK cha ghép với mỗi school_year_plan_id/team_plan_id và domain_id, giữ deferred semantics. FK goal→group kiểm sub_domain_key để sub của goal và group khớp kể cả NULL. Cấp cha tùy chọn theo user 29/10/2026; không đổi rows/kind API. Chi tiết: [ADR-0021](../decisions/ADR-0021-year-plan-goal-hierarchy.md).
-Người soạn (EDU-54, V235): mỗi hồ sơ chỉ lưu người tạo (`created_by`/`owner_id`) và người soạn cuối (`last_author_id`); bảng `edu_document_authors` đã xóa.
+Người soạn (EDU-54, V235): mỗi hồ sơ chỉ lưu người tạo (`created_by`, V236 đổi tên từ `owner_id` ở kế hoạch năm/tổ) và người soạn cuối (`last_author_id`); bảng `edu_document_authors` đã xóa.
 ## child — tiếp nhận trẻ, phụ huynh trên hồ sơ, khai báo sức khỏe (V63)
 
 ```mermaid

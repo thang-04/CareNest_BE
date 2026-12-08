@@ -33,9 +33,9 @@ public class EduYearPlanMapper {
             com.carenest.dto.eduplan.EduReviewStateResponse review,
             YearPlanDetailResponse.Permissions permissions,
             YearPlanDetailResponse.TimeLock timeLock,
-            boolean returned) {
-        Long publisherId = plan.getPublishedBy() != null ? plan.getPublishedBy() : plan.getIssuedBy();
-        Instant publishedAt = plan.getCompletedAt() != null ? plan.getCompletedAt() : plan.getIssuedAt();
+            boolean returned,
+            PlanActorResponse sent,
+            PlanActorResponse published) {
         return new YearPlanSummaryResponse(
                 plan.getId(),
                 plan.getCode(),
@@ -48,8 +48,8 @@ public class EduYearPlanMapper {
                 goalCount,
                 themeCount,
                 toOwner(plan, userNames),
-                toActor(plan.getSentBy(), plan.getSentAt(), userNames),
-                toActor(publisherId, publishedAt, userNames),
+                sent,
+                published,
                 null,
                 plan.getCreatedAt(),
                 plan.getUpdatedAt(),
@@ -69,16 +69,18 @@ public class EduYearPlanMapper {
     }
 
     public PlanActorResponse toLastAuthor(EduPlan plan, Map<Long, String> userNames) {
-        Long id = plan.lastAuthorOrOwner();
+        Long id = plan.lastAuthorOrCreator();
         return new PlanActorResponse(id, userNames.get(id), null, null);
     }
 
     public PlanActorResponse toOwner(EduPlan plan, Map<Long, String> userNames) {
-        return new PlanActorResponse(plan.getOwnerId(), userNames.get(plan.getOwnerId()), plan.getOwnerTitle(), null);
+        return new PlanActorResponse(plan.getCreatedBy(), userNames.get(plan.getCreatedBy()), null, null);
     }
 
-    public PlanActorResponse toActor(Long userId, Instant at, Map<Long, String> userNames) {
-        return userId == null ? null : new PlanActorResponse(userId, userNames.get(userId), null, at);
+    public PlanActorResponse toSent(EduPlanEvent submit) {
+        return submit == null
+                ? null
+                : new PlanActorResponse(submit.getActorId(), submit.getActorName(), null, submit.getOccurredAt());
     }
 
     public YearPlanDetailResponse.Row toRow(

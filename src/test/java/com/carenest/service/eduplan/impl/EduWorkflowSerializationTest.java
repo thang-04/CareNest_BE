@@ -54,6 +54,27 @@ class EduWorkflowSerializationTest {
     }
 
     @Test
+    void publisherIsLastApproverOfReleasedRound() throws Exception {
+        // EDU-21 (V236): người ban hành lấy từ approvals của lượt đã ban hành, ngày = completedAt
+        String stored = "[{\"userId\":3,\"name\":\"PHT\",\"roleKey\":\"VICE_PRINCIPAL\",\"round\":1,"
+                + "\"at\":\"2026-12-01T02:00:00Z\",\"note\":\"\"},"
+                + "{\"userId\":2,\"name\":\"HT\",\"roleKey\":\"PRINCIPAL\",\"round\":1,"
+                + "\"at\":\"2026-12-02T02:00:00Z\",\"note\":\"\"}]";
+        when(objectMapper.readTree(stored)).thenReturn(new ObjectMapper().readTree(stored));
+        var now = Instant.parse("2026-12-02T02:00:00Z");
+        var plan = com.carenest.entity.eduplan.EduPlan.createDraft("KH", 1L, 2L, "KH", "", 9L, now);
+        plan.submit(now);
+        assertThat(service.publisherOf(plan)).isNull();
+
+        plan.publish(stored, 1L, null, null, now);
+
+        var publisher = service.publisherOf(plan);
+        assertThat(publisher.userId()).isEqualTo(2L);
+        assertThat(publisher.name()).isEqualTo("HT");
+        assertThat(publisher.at()).isEqualTo(now);
+    }
+
+    @Test
     void unknownApprovalRoleCannotBeSilentlyDiscarded() {
         String stored = "[{\"userId\":1,\"roleKey\":\"UNKNOWN\"}]";
         when(objectMapper.readTree(stored)).thenReturn(new ObjectMapper().readTree(stored));

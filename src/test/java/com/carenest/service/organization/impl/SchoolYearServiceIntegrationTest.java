@@ -411,7 +411,7 @@ class SchoolYearServiceIntegrationTest {
                 + campus + ", " + year + ", 'Lớp SP', " + ageGroup + ") RETURNING id");
         long plan = insertId(
                 "INSERT INTO edu_team_plans (legacy_team_without_source, code, school_year_id, age_group_id, title,"
-                        + " status, owner_id, version_no) VALUES (true, 'KH-SP', " + year + ", " + ageGroup
+                        + " status, created_by, version_no) VALUES (true, 'KH-SP', " + year + ", " + ageGroup
                         + ", 'KH', 'APPROVED', " + principal.userId() + ", 1) RETURNING id");
         jdbc.update(
                 "INSERT INTO edu_themes (team_plan_id, sort_order, name, start_date, end_date)"

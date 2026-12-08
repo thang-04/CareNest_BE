@@ -1636,20 +1636,20 @@ class EduYearPlanServiceIntegrationTest {
         service.submitYearPlan(vicePrincipal, annual.id(), "Gửi duyệt năm", edit(vicePrincipal, annual.id(), true));
         entityManager.flush();
         long priorAnnual = insertId(
-                "INSERT INTO edu_year_plans (code, school_year_id, age_group_id, title, status, owner_id) "
+                "INSERT INTO edu_year_plans (code, school_year_id, age_group_id, title, status, created_by) "
                         + "VALUES ('KHN-PRIOR', ?, ?, 'Kế hoạch năm trước', 'REVIEW', ?) RETURNING id",
                 priorYear,
                 ageGroup4,
                 vicePrincipal.userId());
         long priorSource = insertId(
-                "INSERT INTO edu_year_plans (code, school_year_id, age_group_id, title, status, owner_id) "
+                "INSERT INTO edu_year_plans (code, school_year_id, age_group_id, title, status, created_by) "
                         + "VALUES ('KHN-PRIOR-SOURCE', ?, ?, 'Nguồn đã ban hành', 'APPROVED', ?) RETURNING id",
                 priorYear,
                 ageGroup3,
                 vicePrincipal.userId());
         long priorTeam = insertId(
                 "INSERT INTO edu_team_plans "
-                        + "(code, school_year_id, age_group_id, title, status, owner_id, curriculum_source_plan_id) "
+                        + "(code, school_year_id, age_group_id, title, status, created_by, curriculum_source_plan_id) "
                         + "VALUES ('KHT-PRIOR', ?, ?, 'Kế hoạch tổ năm trước', 'REVIEW', ?, ?) RETURNING id",
                 priorYear,
                 ageGroup3,

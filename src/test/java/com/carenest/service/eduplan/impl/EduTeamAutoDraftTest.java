@@ -66,7 +66,7 @@ class EduTeamAutoDraftTest {
     void repeatedPublicationDoesNotCreateAnotherTeamAndOlderAnnualNeverRebasesBackwards() {
         Instant now = Instant.parse("2026-11-10T03:00:00Z");
         EduPlan annual = annual(now);
-        EduPlan team = EduPlan.createDraft("TEAM", 1L, 2L, "Tổ", "", 7L, "TT", now);
+        EduPlan team = EduPlan.createDraft("TEAM", 1L, 2L, "Tổ", "", 7L, now);
         team.initializePlanSource(EduPlanLevel.TEAM, annual.getId(), false);
         when(plans.findAllByPlanLevelAndSchoolYearIdAndAgeGroupIdOrderByVersionNoAsc(EduPlanLevel.SCHOOL_YEAR, 1L, 2L))
                 .thenReturn(List.of(annual));
@@ -94,10 +94,10 @@ class EduTeamAutoDraftTest {
         EduPlan later = annual(now);
         ReflectionTestUtils.setField(later, "id", 20L);
         ReflectionTestUtils.setField(later, "versionNo", 2);
-        EduPlan team = EduPlan.createDraft(EduPlanLevel.TEAM, "KHNH-2627-MGL", 1L, 2L, "Tổ", "", 7L, "TT", now);
+        EduPlan team = EduPlan.createDraft(EduPlanLevel.TEAM, "KHNH-2627-MGL", 1L, 2L, "Tổ", "", 7L, now);
         ReflectionTestUtils.setField(team, "id", 30L);
         team.initializePlanSource(EduPlanLevel.TEAM, annual.getId(), false);
-        team.issue(8L, now);
+        team.issue(now);
         when(plans.findAllByPlanLevelAndSchoolYearIdAndAgeGroupIdOrderByVersionNoAsc(EduPlanLevel.SCHOOL_YEAR, 1L, 2L))
                 .thenReturn(List.of(annual, later));
         when(plans.findAllByPlanLevelAndSchoolYearIdAndAgeGroupIdOrderByVersionNoAsc(EduPlanLevel.TEAM, 1L, 2L))
@@ -124,11 +124,11 @@ class EduTeamAutoDraftTest {
         EduPlan newer = annual(now);
         ReflectionTestUtils.setField(newer, "id", 20L);
         ReflectionTestUtils.setField(newer, "versionNo", 2);
-        EduPlan prior = EduPlan.createDraft(EduPlanLevel.TEAM, "TEAM", 1L, 2L, "Tổ", "", 7L, "TT", now);
+        EduPlan prior = EduPlan.createDraft(EduPlanLevel.TEAM, "TEAM", 1L, 2L, "Tổ", "", 7L, now);
         ReflectionTestUtils.setField(prior, "id", 30L);
         prior.initializePlanSource(EduPlanLevel.TEAM, annual.getId(), false);
-        prior.issue(8L, now);
-        EduTeamPlan open = (EduTeamPlan) EduPlan.createVersion(prior, "TEAM-V2", 7L, "TT", now);
+        prior.issue(now);
+        EduTeamPlan open = (EduTeamPlan) EduPlan.createVersion(prior, "TEAM-V2", 7L, now);
         ReflectionTestUtils.setField(open, "id", 31L);
         when(plans.findAllByPlanLevelAndSchoolYearIdAndAgeGroupIdOrderByVersionNoAsc(EduPlanLevel.SCHOOL_YEAR, 1L, 2L))
                 .thenReturn(List.of(annual, newer));
@@ -154,10 +154,10 @@ class EduTeamAutoDraftTest {
 
     private EduPlan annual(Instant now) {
         var annual = EduPlan.createDraft(
-                EduPlanLevel.SCHOOL_YEAR, "KHN-KHNH-2627-MGL", 1L, 2L, "Kế hoạch năm học", "", 9L, "PHT", now);
+                EduPlanLevel.SCHOOL_YEAR, "KHN-KHNH-2627-MGL", 1L, 2L, "Kế hoạch năm học", "", 9L, now);
         ReflectionTestUtils.setField(annual, "id", 10L);
         annual.initializePlanSource(EduPlanLevel.SCHOOL_YEAR, null, false);
-        annual.issue(8L, now);
+        annual.issue(now);
         return annual;
     }
 
@@ -165,10 +165,10 @@ class EduTeamAutoDraftTest {
     void firstPublishedAnnualAutomaticallyCreatesOneDraftAssignedToItsAgeGroupLeader() {
         Instant now = Instant.parse("2026-11-10T03:00:00Z");
         var annual = EduPlan.createDraft(
-                EduPlanLevel.SCHOOL_YEAR, "KHN-KHNH-2627-MGL", 1L, 2L, "Kế hoạch năm học", "Mô tả", 9L, "PHT", now);
+                EduPlanLevel.SCHOOL_YEAR, "KHN-KHNH-2627-MGL", 1L, 2L, "Kế hoạch năm học", "Mô tả", 9L, now);
         ReflectionTestUtils.setField(annual, "id", 10L);
         annual.initializePlanSource(EduPlanLevel.SCHOOL_YEAR, null, false);
-        annual.issue(8L, now);
+        annual.issue(now);
         when(plans.findAllByPlanLevelAndSchoolYearIdAndAgeGroupIdOrderByVersionNoAsc(EduPlanLevel.SCHOOL_YEAR, 1L, 2L))
                 .thenReturn(List.of(annual));
         when(plans.findAllByPlanLevelAndSchoolYearIdAndAgeGroupIdOrderByVersionNoAsc(EduPlanLevel.TEAM, 1L, 2L))
@@ -190,7 +190,7 @@ class EduTeamAutoDraftTest {
         var team = captor.getValue();
         assertThat(team.getPlanLevel()).isEqualTo(EduPlanLevel.TEAM);
         assertThat(team.getStatus()).isEqualTo(EduPlanStatus.DRAFT);
-        assertThat(team.getOwnerId()).isEqualTo(7L);
+        assertThat(team.getCreatedBy()).isEqualTo(7L);
         assertThat(team.getCurriculumSourcePlanId()).isEqualTo(10L);
         assertThat(team.getSchoolYearId()).isEqualTo(1L);
         assertThat(team.getAgeGroupId()).isEqualTo(2L);

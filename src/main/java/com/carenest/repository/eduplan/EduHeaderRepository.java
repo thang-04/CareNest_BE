@@ -22,7 +22,7 @@ public interface EduHeaderRepository<T extends EduPlan> extends JpaRepository<T,
 
     boolean existsBySchoolYearIdAndAgeGroupIdAndDisabledFalse(Long schoolYearId, Long ageGroupId);
 
-    Optional<T> findByOwnerIdAndCreatedRequestId(Long ownerId, UUID createdRequestId);
+    Optional<T> findByCreatedByAndCreatedRequestId(Long ownerId, UUID createdRequestId);
 
     boolean existsByCode(String code);
 

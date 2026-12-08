@@ -70,10 +70,10 @@ public class EduPlanRepository {
         return findAllByPlanLevelAndSchoolYearIdAndAgeGroupIdOrderByVersionNoAsc(EduPlanLevel.TEAM, year, age);
     }
 
-    public Optional<EduPlan> findByOwnerIdAndCreatedRequestId(Long owner, UUID request) {
-        return years.findByOwnerIdAndCreatedRequestId(owner, request)
+    public Optional<EduPlan> findByCreatedByAndCreatedRequestId(Long owner, UUID request) {
+        return years.findByCreatedByAndCreatedRequestId(owner, request)
                 .map(p -> (EduPlan) p)
-                .or(() -> teams.findByOwnerIdAndCreatedRequestId(owner, request)
+                .or(() -> teams.findByCreatedByAndCreatedRequestId(owner, request)
                         .filter(p -> !p.isDisabled())
                         .map(p -> (EduPlan) p));
     }

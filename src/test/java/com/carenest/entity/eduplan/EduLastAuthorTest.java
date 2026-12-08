@@ -36,13 +36,13 @@ class EduLastAuthorTest {
 
     @Test
     void planLastAuthorStaysAfterPublish() {
-        EduPlan plan = EduPlan.createDraft(EduPlanLevel.TEAM, "KHT-1", 1L, 2L, "KH tổ", "", 10L, "Tổ trưởng", NOW);
-        assertThat(plan.lastAuthorOrOwner()).isEqualTo(10L);
+        EduPlan plan = EduPlan.createDraft(EduPlanLevel.TEAM, "KHT-1", 1L, 2L, "KH tổ", "", 10L, NOW);
+        assertThat(plan.lastAuthorOrCreator()).isEqualTo(10L);
 
         plan.recordAuthor(12L);
-        plan.publish(99L, "[]", 1L, null, null, NOW);
+        plan.publish("[]", 1L, null, null, NOW);
 
         assertThat(plan.getLastAuthorId()).isEqualTo(12L);
-        assertThat(plan.getOwnerId()).isEqualTo(10L);
+        assertThat(plan.getCreatedBy()).isEqualTo(10L);
     }
 }

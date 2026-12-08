@@ -17,4 +17,12 @@ public interface EduPlanEventRepository extends JpaRepository<EduPlanEvent, Long
             order by e.occurredAt desc, e.id desc
             """)
     List<Object[]> findReviewTransitions(@Param("planIds") Collection<Long> planIds);
+
+    // EDU-21 (Tiền 08/12/2026): người gửi, ngày gửi lấy từ lượt gửi gần nhất
+    @Query("""
+            select e from EduPlanEvent e
+            where e.yearPlanId in :planIds and e.action = 'SUBMIT'
+            order by e.occurredAt desc, e.id desc
+            """)
+    List<EduPlanEvent> findSubmitsNewestFirst(@Param("planIds") Collection<Long> planIds);
 }

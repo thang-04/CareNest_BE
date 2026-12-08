@@ -3,6 +3,7 @@ package com.carenest.service.eduplan.impl;
 import com.carenest.config.EduPlanProperties;
 import com.carenest.dto.common.PageResponse;
 import com.carenest.dto.eduplan.CurriculumRef;
+import com.carenest.dto.eduplan.PlanActorResponse;
 import com.carenest.dto.eduplan.YearPlanChangesResponse;
 import com.carenest.dto.eduplan.YearPlanDetailResponse;
 import com.carenest.dto.eduplan.YearPlanEditRequest;
@@ -325,7 +326,14 @@ public class EduYearPlanServiceImpl implements EduYearPlanService {
                             .stream())
                     // EDU-93: người duyệt bước khác của chuỗi cũng thấy (chỉ xem, không có canApprove)
                     .filter(plan -> isCurrentApprover(currentUser, plan) || isChainReviewer(currentUser, plan))
-                    .sorted(Comparator.comparing(EduPlan::getSentAt, Comparator.nullsLast(Comparator.naturalOrder())))
+                    .toList();
+            Map<Long, EduPlanEvent> submits = latestSubmits(plans);
+            plans = plans.stream()
+                    .sorted(Comparator.comparing(
+                            (EduPlan p) -> submits.containsKey(p.getId())
+                                    ? submits.get(p.getId()).getOccurredAt()
+                                    : null,
+                            Comparator.nullsLast(Comparator.naturalOrder())))
                     .toList();
             List<YearPlanSummaryResponse> response =
                     plans.stream().map(summaryMapper(currentUser, plans)).toList();
@@ -344,8 +352,7 @@ public class EduYearPlanServiceImpl implements EduYearPlanService {
                 planIds.isEmpty() ? Map.of() : toCountMap(goalRepository.countGoalsByPlan(planIds));
         Map<Long, Long> themeCounts = planIds.isEmpty() ? Map.of() : toCountMap(themeRepository.countByPlan(planIds));
         Map<Long, String> names = accountService.findFullNames(plans.stream()
-                .flatMap(p -> Stream.of(
-                        p.getOwnerId(), p.getLastAuthorId(), p.getSentBy(), p.getIssuedBy(), p.getPublishedBy()))
+                .flatMap(p -> Stream.of(p.getCreatedBy(), p.getLastAuthorId()))
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet()));
         Map<Long, String> schoolYearNames = schoolStructureService.findSchoolYears().stream()
@@ -365,6 +372,7 @@ public class EduYearPlanServiceImpl implements EduYearPlanService {
                 .filter(p -> p.publicStatus() == EduPlanStatus.DRAFT)
                 .map(EduPlan::getId)
                 .collect(Collectors.toSet());
+        Map<Long, EduPlanEvent> submits = latestSubmits(plans);
         Map<Long, String> lastTransition = new HashMap<>();
         if (!draftIds.isEmpty()) {
             for (Object[] event : eventRepository.findReviewTransitions(draftIds)) {
@@ -383,7 +391,18 @@ public class EduYearPlanServiceImpl implements EduYearPlanService {
                 buildReviewState(plan),
                 permissionsOf(currentUser, plan, List.of(plan), null),
                 timeLockOf(currentUser, plan),
-                ACTION_RETURN.equals(lastTransition.get(plan.getId())));
+                ACTION_RETURN.equals(lastTransition.get(plan.getId())),
+                mapper.toSent(submits.get(plan.getId())),
+                eduWorkflowService.publisherOf(plan));
+    }
+
+    /** EDU-21: lượt gửi gần nhất của từng kế hoạch (thay cột sent_by/sent_at). */
+    private Map<Long, EduPlanEvent> latestSubmits(List<EduPlan> plans) {
+        Map<Long, EduPlanEvent> result = new HashMap<>();
+        if (plans.isEmpty()) return result;
+        for (EduPlanEvent e : eventRepository.findSubmitsNewestFirst(
+                plans.stream().map(EduPlan::getId).toList())) result.putIfAbsent(e.getYearPlanId(), e);
+        return result;
     }
 
     @Override
@@ -428,7 +447,7 @@ public class EduYearPlanServiceImpl implements EduYearPlanService {
             }
             requireEditContext(edit);
             Optional<EduPlan> retried =
-                    yearPlanRepository.findByOwnerIdAndCreatedRequestId(currentUser.userId(), edit.requestId());
+                    yearPlanRepository.findByCreatedByAndCreatedRequestId(currentUser.userId(), edit.requestId());
             if (retried.isPresent()) {
                 EduPlan previous = retried.get();
                 if (previous.isDisabled()) throw GlobalException.of(ApiCode.YEAR_PLAN_NOT_FOUND);
@@ -461,7 +480,6 @@ public class EduYearPlanServiceImpl implements EduYearPlanService {
                     request.title().trim(),
                     trimToEmpty(request.description()),
                     currentUser.userId(),
-                    actorTitle(currentUser),
                     now);
             EduPlan curriculumSource = null;
             if (request.planLevel() == EduPlanLevel.TEAM)
@@ -579,7 +597,7 @@ public class EduYearPlanServiceImpl implements EduYearPlanService {
             if (timeLock.locked(plan)) throw GlobalException.of(ApiCode.PLAN_TIME_LOCKED);
             requireReadyToIssue(plan);
 
-            plan.submit(currentUser.userId(), now);
+            plan.submit(now);
             plan.recordSave(null);
             yearPlanRepository.save(plan);
             // EDU-97: chụp hạn hiệu lực của lượt REVIEW, không hồi tố theo cấu hình sau này.
@@ -635,7 +653,7 @@ public class EduYearPlanServiceImpl implements EduYearPlanService {
                     .withDeadline(deadline);
             event.initializeOwner(plan);
             eventRepository.save(event);
-            Long owner = plan.getOwnerId();
+            Long owner = plan.getCreatedBy();
             if (owner != null && !owner.equals(currentUser.userId()))
                 notificationService.notifyUsers(
                         Set.of(owner),
@@ -716,39 +734,14 @@ public class EduYearPlanServiceImpl implements EduYearPlanService {
                         .map(EduSettings::getWorkflowRevision)
                         .orElse(1L);
                 String snapshotJson = eduWorkflowService.buildPrintSnapshot(
-                        plan.workflowKey(), rev, approvals, policy, now, Set.of(plan.lastAuthorOrOwner()));
+                        plan.workflowKey(), rev, approvals, policy, now, Set.of(plan.lastAuthorOrCreator()));
                 String policyJson;
                 try {
                     policyJson = objectMapper.writeValueAsString(policy);
                 } catch (Exception ex) {
                     throw new IllegalStateException("Cannot serialize publication policy", ex);
                 }
-                Long legacyVpUserId = approvals.stream()
-                        .filter(a -> a.roleKey() == EduWorkflowPolicy.Role.VICE_PRINCIPAL)
-                        .map(EduWorkflowPolicy.Approval::userId)
-                        .reduce((first, second) -> second)
-                        .orElse(null);
-                Instant legacyVpApprovedAt = approvals.stream()
-                        .filter(a -> a.roleKey() == EduWorkflowPolicy.Role.VICE_PRINCIPAL)
-                        .map(EduWorkflowPolicy.Approval::at)
-                        .reduce((first, second) -> second)
-                        .orElse(null);
-                plan.publish(
-                        approvals.stream()
-                                .filter(a -> a.round() == plan.getReviewRound()
-                                        && a.roleKey() == nextEval.completionRole()
-                                        && !excludedAuthors.contains(a.userId()))
-                                .map(EduWorkflowPolicy.Approval::userId)
-                                .filter(java.util.Objects::nonNull)
-                                .findFirst()
-                                .orElseThrow(),
-                        legacyVpUserId,
-                        legacyVpApprovedAt,
-                        updatedApprovalsJson,
-                        rev,
-                        policyJson,
-                        snapshotJson,
-                        now);
+                plan.publish(updatedApprovalsJson, rev, policyJson, snapshotJson, now);
                 yearPlanRepository.save(plan);
                 teamUpdates.updateAfterPublication(plan, now);
                 // EDU-98: kế hoạch tổ ban hành ⇒ hai danh sách hồ sơ lớp hiện ngay
@@ -814,7 +807,7 @@ public class EduYearPlanServiceImpl implements EduYearPlanService {
                 if (!isEditor(currentUser, plan)) throw GlobalException.of(ApiCode.YEAR_PLAN_SUBMIT_FORBIDDEN);
                 requireSession(currentUser, plan, edit, now);
                 if (timeLock.locked(plan)) throw GlobalException.of(ApiCode.PLAN_TIME_LOCKED);
-                plan.submit(currentUser.userId(), now);
+                plan.submit(now);
             } else if (plan.publicStatus() == EduPlanStatus.REVIEW) {
                 // EDU-110 (10): hồ sơ đang chờ theo chuỗi cũ, chuỗi loại này nay rỗng ⇒ HT ban hành
                 if (reviewDeadlineOf(plan).locked()) throw GlobalException.of(ApiCode.EDU_REVIEW_DEADLINE_PASSED);
@@ -834,11 +827,8 @@ public class EduYearPlanServiceImpl implements EduYearPlanService {
                     plan.getReviewRound()));
             long rev = eduWorkflowService.getPolicyRevision();
             String snapshotJson = eduWorkflowService.buildPrintSnapshot(
-                    plan.workflowKey(), rev, approvals, policy, now, Set.of(plan.lastAuthorOrOwner()));
+                    plan.workflowKey(), rev, approvals, policy, now, Set.of(plan.lastAuthorOrCreator()));
             plan.publish(
-                    currentUser.userId(),
-                    null,
-                    null,
                     eduWorkflowService.serializeApprovals(approvals),
                     rev,
                     objectMapper.writeValueAsString(policy),
@@ -1067,7 +1057,7 @@ public class EduYearPlanServiceImpl implements EduYearPlanService {
                                         today)
                                 .getOrDefault(eval.waitingRole(), Set.of()));
                     to.removeAll(eduWorkflowService.getAuthorUserIdsForYearPlan(plan.getId()));
-                } else if (plan.getOwnerId() != null) to.add(plan.getOwnerId());
+                } else if (plan.getCreatedBy() != null) to.add(plan.getCreatedBy());
                 notificationService.notifyUsers(
                         to,
                         com.carenest.utils.enums.NotificationType.EDU_DEADLINE_NEAR,
@@ -1140,7 +1130,7 @@ public class EduYearPlanServiceImpl implements EduYearPlanService {
             }
             requireEditContext(edit);
             Optional<EduPlan> retried =
-                    yearPlanRepository.findByOwnerIdAndCreatedRequestId(currentUser.userId(), edit.requestId());
+                    yearPlanRepository.findByCreatedByAndCreatedRequestId(currentUser.userId(), edit.requestId());
             if (retried.isPresent()) {
                 if (!planId.equals(retried.get().getSourcePlanId())) {
                     throw GlobalException.of(ApiCode.YEAR_PLAN_REQUEST_REUSED);
@@ -1168,11 +1158,7 @@ public class EduYearPlanServiceImpl implements EduYearPlanService {
             Instant now = clock.instant();
             int versionNo = source.getVersionNo() + 1;
             EduPlan plan = EduPlan.createVersion(
-                    source,
-                    chain.getFirst().getCode() + "-V" + versionNo,
-                    currentUser.userId(),
-                    actorTitle(currentUser),
-                    now);
+                    source, chain.getFirst().getCode() + "-V" + versionNo, currentUser.userId(), now);
             EduPlan nextCurriculum = curriculumSourcePlanId == null
                     ? null
                     : requireCurriculumSource(
@@ -2229,17 +2215,9 @@ public class EduYearPlanServiceImpl implements EduYearPlanService {
                 .reduce((first, second) -> second)
                 .map(EduPlanEvent::getNote)
                 .orElse(null);
-        Long publisherId = plan.getPublishedBy() != null ? plan.getPublishedBy() : plan.getIssuedBy();
-        Instant publishedAt = plan.getCompletedAt() != null ? plan.getCompletedAt() : plan.getIssuedAt();
         Map<Long, String> names = accountService.findFullNames(Stream.concat(
-                        Stream.of(
-                                plan.getOwnerId(),
-                                plan.getLastAuthorId(),
-                                plan.getSentBy(),
-                                plan.getIssuedBy(),
-                                plan.getPublishedBy()),
-                        visibleChain.stream()
-                                .flatMap(p -> Stream.of(p.getOwnerId(), p.getIssuedBy(), p.getPublishedBy())))
+                        Stream.of(plan.getCreatedBy(), plan.getLastAuthorId()),
+                        visibleChain.stream().map(EduPlan::getCreatedBy))
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet()));
         String schoolYearName = schoolStructureService
@@ -2262,8 +2240,11 @@ public class EduYearPlanServiceImpl implements EduYearPlanService {
                 plan.getDescription(),
                 plan.publicStatus(),
                 mapper.toOwner(plan, names),
-                mapper.toActor(plan.getSentBy(), plan.getSentAt(), names),
-                mapper.toActor(publisherId, publishedAt, names),
+                mapper.toSent(events.stream()
+                        .filter(e -> ACTION_SUBMIT.equals(e.getAction()))
+                        .reduce((first, second) -> second)
+                        .orElse(null)),
+                eduWorkflowService.publisherOf(plan),
                 null,
                 plan.getCreatedAt(),
                 plan.getUpdatedAt(),
@@ -2290,10 +2271,12 @@ public class EduYearPlanServiceImpl implements EduYearPlanService {
                                 p.getVersionNo(),
                                 p.getCode(),
                                 p.publicStatus(),
-                                names.get(p.getOwnerId()),
+                                names.get(p.getCreatedBy()),
                                 p.getCreatedAt(),
-                                p.getIssuedBy() == null ? null : names.get(p.getIssuedBy()),
-                                p.getIssuedAt(),
+                                Optional.ofNullable(eduWorkflowService.publisherOf(p))
+                                        .map(PlanActorResponse::name)
+                                        .orElse(null),
+                                p.getCompletedAt(),
                                 p.getId().equals(currentId)))
                         .toList(),
                 plan.getPlanLevel(),
@@ -2416,8 +2399,8 @@ public class EduYearPlanServiceImpl implements EduYearPlanService {
                 EduPlanAccessPolicy.canExport(
                         user.userId(),
                         accessPolicy.effectiveRoles(user, plan.getSchoolYearId()),
-                        plan.getOwnerId(),
-                        accessPolicy.creatorRole(plan.getOwnerId(), plan.getSchoolYearId(), plan.getCreatedAt())));
+                        plan.getCreatedBy(),
+                        accessPolicy.creatorRole(plan.getCreatedBy(), plan.getSchoolYearId(), plan.getCreatedAt())));
     }
 
     private final EduWorkflowPolicy evaluator = new EduWorkflowPolicy();
@@ -2512,7 +2495,9 @@ public class EduYearPlanServiceImpl implements EduYearPlanService {
             String titlePrefix,
             String verb,
             String note) {
-        Long author = plan.getSentBy() != null ? plan.getSentBy() : plan.getOwnerId();
+        Long author = Optional.ofNullable(latestSubmits(List.of(plan)).get(plan.getId()))
+                .map(EduPlanEvent::getActorId)
+                .orElse(plan.getCreatedBy());
         if (author == null || author.equals(user.userId())) return;
         notificationService.notifyUsers(
                 Set.of(author),

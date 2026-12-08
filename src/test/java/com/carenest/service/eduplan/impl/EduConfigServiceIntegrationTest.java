@@ -268,11 +268,11 @@ class EduConfigServiceIntegrationTest {
         long ageId = jdbc.queryForObject("SELECT id FROM age_groups WHERE code='ag-3'", Long.class);
 
         EduPlan plan = legacyDraft("P-REC", yearId, ageId, "Kế hoạch reconcile", "Mô tả", ownerId, "TL", now);
-        plan.submit(ownerId, now);
+        plan.submit(now);
         String approvalsJson = "[{\"userId\":" + approver1
                 + ",\"name\":\"Approver 1\",\"roleKey\":\"TEAM_LEADER\",\"round\":1,\"at\":\"" + now
                 + "\",\"note\":\"OK\"}]";
-        plan.updateWorkflowState(EduPlanStatus.REVIEW, 1, approvalsJson, 1L, null, null, null, null, now);
+        plan.updateWorkflowState(EduPlanStatus.REVIEW, 1, approvalsJson, 1L, null, null, null, now);
         yearPlanRepository.saveAndFlush(plan);
 
         // Đổi policy: creators TEACHER, reviewers year thành [TEAM_LEADER, VICE_PRINCIPAL, PRINCIPAL]
@@ -326,11 +326,11 @@ class EduConfigServiceIntegrationTest {
         workflowService.savePolicy(principal, step1Req);
 
         EduPlan plan = legacyDraft("P-AUTO", yearId, ageId, "Kế hoạch auto", "Mô tả", ownerId, "TL", now);
-        plan.submit(ownerId, now);
+        plan.submit(now);
         String approvalsJson =
                 "[{\"userId\":" + leaderId + ",\"name\":\"Leader PC\",\"roleKey\":\"TEAM_LEADER\",\"round\":1,\"at\":\""
                         + now + "\",\"note\":\"Duyệt\"}]";
-        plan.updateWorkflowState(EduPlanStatus.REVIEW, 1, approvalsJson, 2L, null, null, null, null, now);
+        plan.updateWorkflowState(EduPlanStatus.REVIEW, 1, approvalsJson, 2L, null, null, null, now);
         yearPlanRepository.saveAndFlush(plan);
         // Thêm mục tiêu để thỏa mãn điều kiện sẵn sàng ban hành (PLAN_GOAL_REQUIRED)
         jdbc.update(
@@ -383,11 +383,11 @@ class EduConfigServiceIntegrationTest {
         workflowService.savePolicy(principal, step1Req);
 
         EduPlan plan = legacyDraft("P-BAD", yearId, ageId, "Kế hoạch bad", "Mô tả", ownerId, "TL", now);
-        plan.submit(ownerId, now);
+        plan.submit(now);
         String approvalsJson =
                 "[{\"userId\":" + leaderId + ",\"name\":\"Leader RB\",\"roleKey\":\"TEAM_LEADER\",\"round\":1,\"at\":\""
                         + now + "\",\"note\":\"Duyệt\"}]";
-        plan.updateWorkflowState(EduPlanStatus.REVIEW, 1, approvalsJson, 2L, null, null, null, null, now);
+        plan.updateWorkflowState(EduPlanStatus.REVIEW, 1, approvalsJson, 2L, null, null, null, now);
         plan.updateInfo("", "Mô tả", now); // Tiêu đề rỗng vi phạm validation
         yearPlanRepository.saveAndFlush(plan);
 
@@ -506,8 +506,8 @@ class EduConfigServiceIntegrationTest {
             Long ownerId,
             String ownerTitle,
             java.time.Instant now) {
-        var plan = com.carenest.entity.eduplan.EduPlan.createDraft(
-                code, yearId, ageId, title, description, ownerId, ownerTitle, now);
+        var plan =
+                com.carenest.entity.eduplan.EduPlan.createDraft(code, yearId, ageId, title, description, ownerId, now);
         plan.initializePlanSource(com.carenest.utils.enums.EduPlanLevel.TEAM, null, true);
         return plan;
     }

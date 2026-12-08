@@ -201,7 +201,7 @@ class EduYearPlanSchemaIntegrationTest {
         // EDU-91: danh sách chỉ gồm kế hoạch tổ có kế hoạch năm học nguồn
         EduPlan draft3 = yearPlanRepository.saveAndFlush(sourcedTeam("KHNH-20262027-MGB", ageGroup3));
         EduPlan issued4 = sourcedTeam("KHNH-20262027-MGN", ageGroup4);
-        issued4.issue(owner, NOW);
+        issued4.issue(NOW);
         yearPlanRepository.saveAndFlush(issued4);
 
         Page<EduPlan> principalView = yearPlanRepository.search(
@@ -221,11 +221,11 @@ class EduYearPlanSchemaIntegrationTest {
     private EduPlan sourcedTeam(String code, long ageGroupId) {
         String snapshot = "{\"mode\":\"LEGACY_UNBOUNDED\"}";
         EduPlan annual = EduPlan.createDraft(
-                EduPlanLevel.SCHOOL_YEAR, "Y-" + code, schoolYear, ageGroupId, "Năm " + code, "", owner, null, NOW);
+                EduPlanLevel.SCHOOL_YEAR, "Y-" + code, schoolYear, ageGroupId, "Năm " + code, "", owner, NOW);
         annual.initializePlanSource(EduPlanLevel.SCHOOL_YEAR, null, false);
         annual = yearPlanRepository.saveAndFlush(annual);
         EduPlan team = EduPlan.createDraft(
-                EduPlanLevel.TEAM, code, schoolYear, ageGroupId, "Kế hoạch " + code, "", owner, null, NOW);
+                EduPlanLevel.TEAM, code, schoolYear, ageGroupId, "Kế hoạch " + code, "", owner, NOW);
         team.initializePlanSource(EduPlanLevel.TEAM, annual.getId(), false);
         return team;
     }
@@ -247,8 +247,8 @@ class EduYearPlanSchemaIntegrationTest {
             Long ownerId,
             String ownerTitle,
             java.time.Instant now) {
-        var plan = com.carenest.entity.eduplan.EduPlan.createDraft(
-                code, yearId, ageId, title, description, ownerId, ownerTitle, now);
+        var plan =
+                com.carenest.entity.eduplan.EduPlan.createDraft(code, yearId, ageId, title, description, ownerId, now);
         plan.initializePlanSource(com.carenest.utils.enums.EduPlanLevel.TEAM, null, true);
         return plan;
     }

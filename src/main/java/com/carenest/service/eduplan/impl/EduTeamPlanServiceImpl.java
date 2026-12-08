@@ -59,7 +59,7 @@ public class EduTeamPlanServiceImpl implements EduTeamPlanService {
             }
             for (var item : existing.values()) {
                 if (!changed.contains(key(item.getItemKind(), item.getItemId()))) item.rebase(source.getId(), false);
-                if (isEndedOnly(target, item)) item.resolve(target.getOwnerId(), clock.instant());
+                if (isEndedOnly(target, item)) item.resolve(target.getCreatedBy(), clock.instant());
                 reviews.save(item);
             }
             log.info("{}|END", prefix);

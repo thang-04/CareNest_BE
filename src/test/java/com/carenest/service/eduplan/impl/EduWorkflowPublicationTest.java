@@ -153,7 +153,6 @@ class EduWorkflowPublicationTest {
                 "Kế hoạch năm",
                 "Mô tả",
                 10L,
-                "TL",
                 Instant.now());
         given(schoolStructureService.findSchoolYear(1L))
                 .willReturn(Optional.of(
@@ -185,7 +184,6 @@ class EduWorkflowPublicationTest {
                 "Kế hoạch năm",
                 "Mô tả",
                 10L,
-                "TL",
                 Instant.now());
         given(schoolStructureService.findSchoolYear(1L))
                 .willReturn(Optional.of(
@@ -240,7 +238,6 @@ class EduWorkflowPublicationTest {
                 "Kế hoạch năm",
                 "Mô tả",
                 10L,
-                "TL",
                 Instant.now());
         given(schoolStructureService.findSchoolYear(1L))
                 .willReturn(Optional.of(
