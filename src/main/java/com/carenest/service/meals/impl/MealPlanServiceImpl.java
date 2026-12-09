@@ -894,7 +894,12 @@ public class MealPlanServiceImpl implements MealPlanService {
                 }
             }
             // Ngày nghỉ theo lịch trường không xếp món; chọn nghỉ thêm thì bỏ hết món của ngày
-            days.add(MealPlanDay.of(date, day.off() || isCalendarOff(date) ? List.of() : items));
+            // Lý do chỉ cho ngày nghỉ thêm; ngày nghỉ theo lịch lấy tên đợt nghỉ của trường
+            boolean calendarOff = isCalendarOff(date);
+            days.add(
+                    day.off() || calendarOff
+                            ? MealPlanDay.of(date, List.of(), calendarOff ? null : day.note())
+                            : MealPlanDay.of(date, items));
         }
         return days;
     }
@@ -933,7 +938,7 @@ public class MealPlanServiceImpl implements MealPlanService {
             boolean canAmend = manage && published && (day == null || !day.isOff()) && isAmendable(date);
             dayViews.add(
                     day == null
-                            ? new MealPlanResponse.Day(date, false, List.of(), canAmend)
+                            ? new MealPlanResponse.Day(date, false, List.of(), canAmend, null)
                             : new MealPlanResponse.Day(
                                     date,
                                     day.isOff(),
@@ -948,7 +953,8 @@ public class MealPlanServiceImpl implements MealPlanService {
                                                         dish == null ? null : dish.getDishType());
                                             })
                                             .toList(),
-                                    canAmend));
+                                    canAmend,
+                                    day.getNote()));
         }
         MealPlanEvaluator.Result result = evaluate(weekStart, week, groups, dishes);
         List<MealPlanResponse.Issue> issues = new ArrayList<>(balanceGate.weekIssues(week, result.issues()));
