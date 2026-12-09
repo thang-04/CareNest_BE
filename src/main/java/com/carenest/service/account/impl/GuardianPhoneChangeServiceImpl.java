@@ -7,6 +7,7 @@ import com.carenest.dto.account.ParentPhoneOption;
 import com.carenest.dto.account.PhoneChangeContact;
 import com.carenest.dto.account.PhoneChangeDecisionRequest;
 import com.carenest.dto.child.GuardianChildSummary;
+import com.carenest.dto.child.GuardianFamilyRow;
 import com.carenest.dto.child.GuardianPhoneTarget;
 import com.carenest.dto.child.GuardianRecord;
 import com.carenest.dto.common.FieldErrorResponse;
@@ -115,15 +116,15 @@ public class GuardianPhoneChangeServiceImpl implements GuardianPhoneChangeServic
     public GuardianPhoneChangeResponse requestFromParent(CurrentUser actor, ParentPhoneChangeInput input) {
         var family = parentTargets.load(actor.userId(), true);
         var selected = family.selected(input.childId(), input.guardianId());
-        if (!input.expectedLoginNumber().equals(selected.getUserId() != null)
-                || !selected.getPhone().equals(input.expectedPhone())) throw ParentPhoneTargets.stale();
+        if (!input.expectedLoginNumber().equals(selected.userId() != null)
+                || !selected.phone().equals(input.expectedPhone())) throw ParentPhoneTargets.stale();
         var affected = family.affected(selected);
         var contacts = ParentPhoneTargets.snapshot(affected);
         if (!contacts.stream()
                 .map(PhoneChangeContact::guardianId)
                 .toList()
                 .equals(input.expectedGuardianIds().stream().sorted().toList())) throw ParentPhoneTargets.stale();
-        var target = childRecordService.findGuardian(selected.getId()).orElseThrow(ParentPhoneTargets::stale);
+        var target = childRecordService.findGuardian(selected.id()).orElseThrow(ParentPhoneTargets::stale);
         return createRequest(
                 actor, target, new GuardianPhoneChangeCreateRequest(input.newPhone(), input.reason()), contacts);
     }
@@ -213,7 +214,8 @@ public class GuardianPhoneChangeServiceImpl implements GuardianPhoneChangeServic
                         if (locked.getAffectedContacts() != null) {
                             var affected = parentTargets.recheck(locked);
                             validateAffectedPhones(locked, account);
-                            affected.forEach(row -> row.changePhone(locked.getNewPhone()));
+                            guardianChildLinkService.changeGuardianPhones(
+                                    affected.stream().map(GuardianFamilyRow::id).toList(), locked.getNewPhone());
                         }
                     },
                     () -> {
@@ -388,7 +390,8 @@ public class GuardianPhoneChangeServiceImpl implements GuardianPhoneChangeServic
             if (locked.getAffectedContacts() != null) {
                 var affected = parentTargets.recheck(locked);
                 validateAffectedPhones(locked, null);
-                affected.forEach(row -> row.changePhone(locked.getNewPhone()));
+                guardianChildLinkService.changeGuardianPhones(
+                        affected.stream().map(GuardianFamilyRow::id).toList(), locked.getNewPhone());
             } else if (childRecordService.changeGuardianRecordPhone(
                             target.guardianId(), locked.getOldPhone(), locked.getNewPhone())
                     != 1) {

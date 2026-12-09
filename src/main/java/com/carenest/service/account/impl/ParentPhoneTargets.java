@@ -3,14 +3,13 @@ package com.carenest.service.account.impl;
 import com.carenest.dto.account.ParentPhoneOption;
 import com.carenest.dto.account.PhoneChangeContact;
 import com.carenest.dto.child.GuardianChildSummary;
+import com.carenest.dto.child.GuardianFamilyRow;
 import com.carenest.entity.account.GuardianPhoneChangeRequest;
-import com.carenest.entity.child.ChildGuardian;
 import com.carenest.exception.GlobalException;
-import com.carenest.repository.child.ChildGuardianRepository;
 import com.carenest.service.child.ChildIntakeService;
+import com.carenest.service.child.GuardianChildLinkService;
 import com.carenest.utils.ApiCode;
 import com.carenest.utils.enums.ChildStatus;
-import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
@@ -23,98 +22,87 @@ import org.springframework.stereotype.Component;
 @Component
 @RequiredArgsConstructor
 class ParentPhoneTargets {
-    private final ChildGuardianRepository guardians;
+    private final GuardianChildLinkService guardians;
     private final ChildIntakeService intake;
 
-    record Family(Long userId, List<ChildGuardian> rows, Map<Long, GuardianChildSummary> children) {
+    record Family(Long userId, List<GuardianFamilyRow> rows, Map<Long, GuardianChildSummary> children) {
         List<ParentPhoneOption> options() {
             return rows.stream()
                     .filter(this::selectable)
                     .map(row -> new ParentPhoneOption(
-                            row.getChildId(),
-                            children.get(row.getChildId()).fullName(),
-                            row.getId(),
-                            row.getFullName(),
-                            row.getPhone(),
-                            row.getUserId() != null,
+                            row.childId(),
+                            children.get(row.childId()).fullName(),
+                            row.id(),
+                            row.fullName(),
+                            row.phone(),
+                            row.userId() != null,
                             affected(row).stream()
                                     .map(g -> new ParentPhoneOption.AffectedChild(
-                                            g.getChildId(),
-                                            children.get(g.getChildId()).fullName(),
-                                            g.getId()))
+                                            g.childId(),
+                                            children.get(g.childId()).fullName(),
+                                            g.id()))
                                     .toList()))
                     .toList();
         }
 
-        ChildGuardian selected(Long childId, Long guardianId) {
+        GuardianFamilyRow selected(Long childId, Long guardianId) {
             return rows.stream()
-                    .filter(row ->
-                            row.getId().equals(guardianId) && row.getChildId().equals(childId))
+                    .filter(row -> row.id().equals(guardianId) && row.childId().equals(childId))
                     .filter(this::selectable)
                     .findFirst()
                     .orElseThrow(() -> GlobalException.of(ApiCode.CHILD_ACCESS_DENIED));
         }
 
-        private boolean selectable(ChildGuardian row) {
-            GuardianChildSummary child = children.get(row.getChildId());
+        private boolean selectable(GuardianFamilyRow row) {
+            GuardianChildSummary child = children.get(row.childId());
             return child != null
                     && child.status() != ChildStatus.LEFT
-                    && (row.getUserId() == null || row.getUserId().equals(userId));
+                    && (row.userId() == null || row.userId().equals(userId));
         }
 
-        List<ChildGuardian> affected(ChildGuardian selected) {
+        List<GuardianFamilyRow> affected(GuardianFamilyRow selected) {
             return rows.stream()
                     .filter(row -> {
-                        if (selected.getUserId() != null) return userId.equals(row.getUserId());
-                        if (row.getId().equals(selected.getId())) return true;
+                        if (selected.userId() != null) return userId.equals(row.userId());
+                        if (row.id().equals(selected.id())) return true;
                         return selectable(row)
-                                && row.getUserId() == null
-                                && selected.getCitizenId() != null
-                                && !selected.getCitizenId().isBlank()
-                                && selected.getCitizenId().equals(row.getCitizenId());
+                                && row.userId() == null
+                                && selected.citizenId() != null
+                                && !selected.citizenId().isBlank()
+                                && selected.citizenId().equals(row.citizenId());
                     })
-                    .sorted(Comparator.comparing(ChildGuardian::getId))
+                    .sorted(Comparator.comparing(GuardianFamilyRow::id))
                     .toList();
         }
     }
 
     Family load(Long userId, boolean lock) {
-        List<Long> ids = guardians.findLinkedChildIds(userId).stream()
-                .distinct()
-                .sorted()
-                .toList();
-        if (ids.isEmpty()) return new Family(userId, List.of(), Map.of());
-        List<ChildGuardian> rows = new ArrayList<>();
-        if (lock) {
-            for (Long childId : ids) {
-                List<ChildGuardian> group = guardians.lockByChildId(childId);
-                if (group.stream().anyMatch(g -> userId.equals(g.getUserId()))) rows.addAll(group);
-            }
-        } else {
-            rows.addAll(guardians.findFamilyRows(userId));
-        }
+        List<GuardianFamilyRow> rows = lock ? guardians.lockFamilyRows(userId) : guardians.findFamilyRows(userId);
+        if (rows.isEmpty()) return new Family(userId, List.of(), Map.of());
+        List<Long> ids =
+                rows.stream().map(GuardianFamilyRow::childId).distinct().toList();
         var children = intake.findChildSummaries(ids).stream()
                 .collect(Collectors.toMap(GuardianChildSummary::id, Function.identity()));
-        if (rows.stream().anyMatch(g -> !children.containsKey(g.getChildId()))) throw stale();
+        if (rows.stream().anyMatch(g -> !children.containsKey(g.childId()))) throw stale();
         return new Family(userId, rows, children);
     }
 
-    static List<PhoneChangeContact> snapshot(List<ChildGuardian> affected) {
+    static List<PhoneChangeContact> snapshot(List<GuardianFamilyRow> affected) {
         return affected.stream()
-                .map(g -> new PhoneChangeContact(g.getChildId(), g.getId(), g.getPhone()))
+                .map(g -> new PhoneChangeContact(g.childId(), g.id(), g.phone()))
                 .toList();
     }
 
-    List<ChildGuardian> recheck(GuardianPhoneChangeRequest request) {
+    List<GuardianFamilyRow> recheck(GuardianPhoneChangeRequest request) {
         Family family = load(request.getRequestedBy(), true);
-        ChildGuardian selected = family.rows().stream()
-                .filter(g -> g.getId().equals(request.getGuardianId())
-                        && g.getChildId().equals(request.getChildId())
+        GuardianFamilyRow selected = family.rows().stream()
+                .filter(g -> g.id().equals(request.getGuardianId())
+                        && g.childId().equals(request.getChildId())
                         && family.selectable(g))
                 .findFirst()
                 .orElseThrow(ParentPhoneTargets::stale);
-        List<ChildGuardian> affected = family.affected(selected);
-        if (!Objects.equals(selected.getUserId(), request.getUserId())
+        List<GuardianFamilyRow> affected = family.affected(selected);
+        if (!Objects.equals(selected.userId(), request.getUserId())
                 || !snapshot(affected).equals(request.getAffectedContacts())) throw stale();
         return affected;
     }
