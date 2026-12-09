@@ -10481,31 +10481,6 @@ paths:
           description: OK
       tags:
       - pickup-controller
-  /api/pickups/{pickupId}/handover-time:
-    patch:
-      operationId: correctHandoverTime
-      parameters:
-      - in: path
-        name: pickupId
-        required: true
-        schema:
-          type: integer
-          format: int64
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/CorrectHandoverTimeRequest"
-        required: true
-      responses:
-        "200":
-          content:
-            '*/*':
-              schema:
-                $ref: "#/components/schemas/ResponseJsonPickupRecordResponse"
-          description: OK
-      tags:
-      - pickup-controller
   /api/role-permissions:
     get:
       operationId: getRolePermissions
@@ -14811,14 +14786,6 @@ components:
           type: array
           items:
             type: string
-    CorrectHandoverTimeRequest:
-      type: object
-      properties:
-        handoverTime:
-          type: string
-          format: time-local
-        reason:
-          type: string
     CorrectMealParticipationRequest:
       type: object
       properties:
