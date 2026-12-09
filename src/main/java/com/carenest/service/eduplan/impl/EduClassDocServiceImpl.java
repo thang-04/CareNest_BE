@@ -1773,7 +1773,8 @@ public class EduClassDocServiceImpl implements EduClassDocService {
             if (next == EduClassDocStatus.APPROVED)
                 releaseRepository.save(EduClassDocRelease.create(
                         doc,
-                        doc.getVersion(),
+                        // Phiên bản = lần ban hành thứ n (1, 2, …), không phải bộ đếm khóa lạc quan doc.getVersion()
+                        (long) previousReleases.size() + 1,
                         releaseSnapshot(
                                 snapshot,
                                 all,
@@ -2698,8 +2699,10 @@ public class EduClassDocServiceImpl implements EduClassDocService {
         }
         node.put("status", EduClassDocStatus.APPROVED.name());
         if (node.has("containerStatus")) node.put("containerStatus", EduClassDocStatus.APPROVED.name());
-        node.put("version", releases.getLast().getDossierVersion());
-        node.put("dossierVersion", releases.getLast().getDossierVersion());
+        // dossierVersion là token khóa lạc quan của X-Dossier-Version (so với root.version), không phải số phiên bản ban hành
+        long lockVersion = root.getVersion() == null ? 0L : root.getVersion();
+        node.put("version", lockVersion);
+        node.put("dossierVersion", lockVersion);
         return publishedMetadata(node);
     }
 
