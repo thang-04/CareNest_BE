@@ -110,7 +110,8 @@ class InspectionIntegrationTest {
         week(com, thit);
 
         CurrentUser vp = user("vp-i", CareNestRole.VICE_PRINCIPAL, campus);
-        plainVp = vp;
+        // PHT mặc định có mã ở cơ sở mình (AUTH-20, 09/12/2026); plainVp = PHT bị HT thu hồi
+        plainVp = withPermissions(vp, TestPermissions.without(vp.permissions(), Permission.FOOD_SAFETY_APPROVE));
         approver = withPermissions(vp, Set.of(Permission.FOOD_SAFETY_APPROVE));
         kitchen = user("kitchen-i", CareNestRole.KITCHEN_STAFF, campus);
     }
@@ -360,7 +361,7 @@ class InspectionIntegrationTest {
     }
 
     @Test
-    @DisplayName("AC-6: PHT không có mã duyệt hoặc ở điểm trường khác không ghi được")
+    @DisplayName("AC-6: PHT bị thu hồi mã duyệt hoặc ở điểm trường khác không ghi được")
     void writeNeedsPermissionOnCampus() {
         InspectionSaveRequest request = new InspectionSaveRequest(0, Map.of(), List.of(), null);
 

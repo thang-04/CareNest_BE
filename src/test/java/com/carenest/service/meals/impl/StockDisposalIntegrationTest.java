@@ -222,13 +222,14 @@ class StockDisposalIntegrationTest {
     }
 
     @Test
-    @DisplayName("AUTH-20: PHT chưa được cấp STOCK_MANAGE bị từ chối; lô của điểm trường khác không tìm thấy")
+    @DisplayName("AUTH-20: PHT bị thu hồi STOCK_MANAGE bị từ chối; lô của điểm trường khác không tìm thấy")
     void requiresStockManageAndSameCampus() {
+        CurrentUser revoked = withPermissions(vp, TestPermissions.without(vp.permissions(), Permission.STOCK_MANAGE));
         expectCode(
-                () -> disposalService.createWriteOff(vp, writeOffRequest("Hết hạn", line(expiredLot, "1"))),
+                () -> disposalService.createWriteOff(revoked, writeOffRequest("Hết hạn", line(expiredLot, "1"))),
                 ApiCode.STOCK_ACCESS_DENIED);
         expectCode(
-                () -> disposalService.createReturn(vp, returnRequest(supplierA, "Thừa", line(validLot, "1"))),
+                () -> disposalService.createReturn(revoked, returnRequest(supplierA, "Thừa", line(validLot, "1"))),
                 ApiCode.STOCK_ACCESS_DENIED);
 
         CurrentUser granted = withPermissions(vp, Set.of(Permission.STOCK_MANAGE));

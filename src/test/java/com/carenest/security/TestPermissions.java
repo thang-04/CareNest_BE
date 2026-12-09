@@ -26,6 +26,14 @@ public final class TestPermissions {
         return result;
     }
 
+    /** Quyền đã có trừ một mã: PHT bị HT thu hồi mã mặc định (AUTH-20). */
+    public static Set<Permission> without(Set<Permission> permissions, Permission revoked) {
+        EnumSet<Permission> result =
+                permissions.isEmpty() ? EnumSet.noneOf(Permission.class) : EnumSet.copyOf(permissions);
+        result.remove(revoked);
+        return result;
+    }
+
     public static CurrentUser userWithDefaults(Long userId, CareNestRole... roles) {
         return new CurrentUser(userId, "kc-" + userId, "demo.user", "Demo", null, Set.of(roles), defaultsOf(roles));
     }
