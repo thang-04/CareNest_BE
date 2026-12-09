@@ -13,7 +13,6 @@ import com.carenest.dto.notification.NotificationListResponse;
 import com.carenest.exception.GlobalException;
 import com.carenest.security.CurrentUser;
 import com.carenest.service.account.AccountPhotoService;
-import com.carenest.service.account.AccountService;
 import com.carenest.service.attendance.DailyHealthService;
 import com.carenest.service.attendance.PickupService;
 import com.carenest.service.notification.NotificationService;
@@ -90,9 +89,6 @@ class PickupIntegrationTest {
 
     @Autowired
     private AccountPhotoService photos;
-
-    @Autowired
-    private AccountService accounts;
 
     @Autowired
     private DailyHealthService dailyHealth;
@@ -194,6 +190,16 @@ class PickupIntegrationTest {
                 () -> pickups.recordResult(
                         teacherA, request(present, PickupVerification.PHOTO_MATCH, 5, LocalTime.of(15, 30), "")),
                 ApiCode.INVALID_REQUEST_DATA);
+        // PCK-03: phụ huynh chưa có ảnh trên hồ sơ trẻ thì không khớp ảnh được
+        expectError(
+                () -> pickups.recordResult(
+                        teacherA, request(present, PickupVerification.PHOTO_MATCH, 0, LocalTime.of(15, 30), "")),
+                ApiCode.INVALID_REQUEST_DATA);
+        jdbc.update(
+                "UPDATE child_guardians SET photo_key = 'guardian/pk-a.png', photo_content_type = 'image/png',"
+                        + " photo_size_bytes = 100, photo_updated_at = now() WHERE child_id = ?",
+                present);
+        entityManager.clear();
         PickupRecordResponse handed = pickups.recordResult(
                 teacherA, request(present, PickupVerification.PHOTO_MATCH, 0, LocalTime.of(23, 59), ""));
         assertThat(handed.outcome()).isEqualTo(PickupOutcome.HANDED_OVER);
@@ -295,9 +301,6 @@ class PickupIntegrationTest {
     @Test
     void parentAccountPhotoIsNotThePickupReference() {
         com.carenest.integration.storage.InMemoryS3.install(s3);
-        assertThat(accounts.getMyAccount(parent).profileUpdateRequired()).isTrue();
-        assertThat(accounts.getMyAccount(teacherA).profileUpdateRequired()).isFalse();
-
         expectError(
                 () -> photos.updateMyPhoto(
                         parent, new MockMultipartFile("file", "note.txt", "image/png", "không phải ảnh".getBytes())),
@@ -305,7 +308,6 @@ class PickupIntegrationTest {
         assertThat(photos.updateMyPhoto(parent, new MockMultipartFile("file", "me.png", "image/png", PNG))
                         .photoUploaded())
                 .isTrue();
-        assertThat(accounts.getMyAccount(parent).profileUpdateRequired()).isFalse();
 
         PickupChildResponse context = pickups.getChild(teacherA, present);
         // PCK-03: ảnh đối chiếu chỉ lấy từ hồ sơ trẻ

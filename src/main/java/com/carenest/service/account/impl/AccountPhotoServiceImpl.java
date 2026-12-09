@@ -75,7 +75,7 @@ public class AccountPhotoServiceImpl implements AccountPhotoService {
                 throw ex;
             }
             log.info("{}|END", logPrefix);
-            return new AccountPhotoResponse(true, now, false);
+            return new AccountPhotoResponse(true, now);
         } catch (RuntimeException ex) {
             log.warn("{}|ERROR|type={}", logPrefix, ex.getClass().getSimpleName());
             throw ex;
@@ -100,7 +100,7 @@ public class AccountPhotoServiceImpl implements AccountPhotoService {
                 afterCommit(() -> fileStorage.removeQuietly(FileCategory.USER_AVATAR, old));
             }
             log.info("{}|END", logPrefix);
-            return new AccountPhotoResponse(false, null, false);
+            return new AccountPhotoResponse(false, null);
         } catch (RuntimeException ex) {
             log.warn("{}|ERROR|type={}", logPrefix, ex.getClass().getSimpleName());
             throw ex;

@@ -92,8 +92,6 @@ public class AccountServiceImpl implements AccountService {
                     assignments,
                     childIds,
                     photoUploaded,
-                    // Phụ huynh đăng nhập App lần đầu phải tải ảnh chân dung để GV đối chiếu khi trả trẻ
-                    currentUser.hasRole(CareNestRole.PARENT) && !photoUploaded,
                     currentUser.pinnedCampusIds(),
                     stored == null ? null : stored.getPasswordChangedAt(),
                     stored == null ? null : stored.getDateOfBirth(),

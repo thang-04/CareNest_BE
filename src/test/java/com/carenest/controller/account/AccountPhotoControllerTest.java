@@ -67,7 +67,7 @@ class AccountPhotoControllerTest {
     void teacherUploadsOwnPhoto() throws Exception {
         CurrentUser gv = asTeacher();
         MockMultipartFile file = new MockMultipartFile("file", "a.png", "image/png", new byte[] {1, 2, 3});
-        given(photos.updateMyPhoto(gv, file)).willReturn(new AccountPhotoResponse(true, AT, false));
+        given(photos.updateMyPhoto(gv, file)).willReturn(new AccountPhotoResponse(true, AT));
 
         mvc.perform(multipart(HttpMethod.PUT, "/api/accounts/me/photo")
                         .file(file)
@@ -80,7 +80,7 @@ class AccountPhotoControllerTest {
     @DisplayName("AUTH-27: GV xóa ảnh của mình; phụ huynh bị chặn 403")
     void deletesOwnPhotoAndParentBlocked() throws Exception {
         CurrentUser gv = asTeacher();
-        given(photos.deleteMyPhoto(gv)).willReturn(new AccountPhotoResponse(false, null, false));
+        given(photos.deleteMyPhoto(gv)).willReturn(new AccountPhotoResponse(false, null));
 
         mvc.perform(delete("/api/accounts/me/photo").with(jwt().authorities(teacherRole())))
                 .andExpect(status().isOk())
