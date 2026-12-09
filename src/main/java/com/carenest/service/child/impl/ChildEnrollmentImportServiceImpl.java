@@ -90,9 +90,7 @@ public class ChildEnrollmentImportServiceImpl implements ChildEnrollmentImportSe
             try {
                 table = EnrollmentTableReader.readRows(file);
             } catch (Exception ex) {
-                throw invalid(
-                        "file",
-                        "Không đọc được file. Dùng CSV UTF-8, XLS hoặc XLSX theo mẫu, tối đa 10 MB và 500 trẻ.");
+                throw invalid("file", "Không đọc được file. Dùng file .xlsx theo mẫu, tối đa 10 MB và 500 trẻ.");
             }
             if (table.size() < 2) throw invalid("file", "File không có dữ liệu");
             List<String> keys = table.getFirst().cells().stream()

@@ -349,7 +349,7 @@ class ChildEnrollmentImportServiceImplTest {
 
             assertFileError(
                     () -> service.preview(VICE, file),
-                    "Không đọc được file. Dùng CSV UTF-8, XLS hoặc XLSX theo mẫu, tối đa 10 MB và 500 trẻ.");
+                    "Không đọc được file. Dùng file .xlsx theo mẫu, tối đa 10 MB và 500 trẻ.");
             verifyNoInteractions(childIntakeService);
         }
 
