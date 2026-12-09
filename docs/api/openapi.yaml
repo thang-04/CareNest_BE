@@ -14036,6 +14036,9 @@ components:
           type: string
         day:
           $ref: "#/components/schemas/DayInfoResponse"
+        dropoffOpenFrom:
+          type: string
+          format: time-local
         latestAfternoonArrival:
           type: string
           format: time-local
