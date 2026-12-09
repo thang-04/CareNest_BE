@@ -117,10 +117,6 @@ class StockDeductionRecoveryIntegrationTest {
                 + " unit_price, kcal, protein, lipid, glucid, nutrient_source, storage, origin)"
                 + " VALUES ('GAO-F', 'Gạo', 'GRAIN', 'g', 'kg', 1000, 20000, 350, 7, 1, 77, 'TEST', 'DRY', 'PLANT')"
                 + " RETURNING id");
-        jdbc.update(
-                "INSERT INTO food_prices (food_id, price, effective_from, reason)"
-                        + " SELECT id, unit_price, DATE '2000-01-01', 'Giá ban đầu' FROM foods WHERE id = ?",
-                rice);
         long dish = insertId("INSERT INTO dishes (code, name, dish_type) VALUES ('COM-F', 'Cơm', 'CARB') RETURNING id");
         jdbc.update(
                 "INSERT INTO dish_ingredients (dish_id, food_id, age_group_id, grams_per_child) VALUES (?, ?, ?, 60)",
@@ -130,11 +126,6 @@ class StockDeductionRecoveryIntegrationTest {
         long week = insertId("INSERT INTO meal_plans (week_start, status, published_at)"
                 + " VALUES ('2026-10-19', 'PUBLISHED', now()) RETURNING id");
         LocalDate day = LocalDate.of(2026, 10, 21);
-        jdbc.update(
-                "UPDATE meal_plans SET days = days || jsonb_build_array("
-                        + "jsonb_build_object('date', ?::date, 'off', false, 'note', '')) WHERE id = ?",
-                day,
-                week);
         jdbc.update(
                 "INSERT INTO meal_plan_items (week_id, menu_date, session, menu_block, dish_id)"
                         + " VALUES (?, ?, 'LUNCH', 'KINDERGARTEN', ?)",
@@ -146,7 +137,7 @@ class StockDeductionRecoveryIntegrationTest {
                 "INSERT INTO staff_assignments (user_id, staff_role, valid_from) VALUES (?, 'PRINCIPAL', '2026-01-01')",
                 principal.userId());
         long supplier = insertId("INSERT INTO suppliers (name, phone) VALUES ('NCC F', '0900000003') RETURNING id");
-        jdbc.update("UPDATE food_prices SET supplier_id = ?", supplier);
+        jdbc.update("UPDATE foods SET supplier_id = ?", supplier);
         var receipt = receiptService.createReceipt(
                 principal,
                 new StockReceiptRequest(

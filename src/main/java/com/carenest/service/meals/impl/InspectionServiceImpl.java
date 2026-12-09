@@ -8,12 +8,13 @@ import com.carenest.dto.meals.InspectionSignRequest;
 import com.carenest.entity.meals.InspectionEvent;
 import com.carenest.entity.meals.InspectionSheet;
 import com.carenest.entity.meals.InspectionSignature;
+import com.carenest.entity.meals.MealCount;
 import com.carenest.exception.GlobalException;
 import com.carenest.repository.meals.FoodSampleRepository;
 import com.carenest.repository.meals.InspectionSheetRepository;
+import com.carenest.repository.meals.MealCountRepository;
 import com.carenest.security.CurrentUser;
 import com.carenest.security.authorization.CampusAccessPolicy;
-import com.carenest.service.meals.InspectionGrantService;
 import com.carenest.service.meals.InspectionService;
 import com.carenest.utils.ApiCode;
 import com.carenest.utils.enums.FoodSampleStatus;
@@ -23,14 +24,13 @@ import com.carenest.utils.enums.Permission;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.EnumMap;
-import java.util.EnumSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -49,8 +49,8 @@ public class InspectionServiceImpl implements InspectionService {
     private final InspectionSheetRepository sheetRepository;
     private final FoodSampleRepository campusLookup;
     private final InspectionSkeleton skeleton;
+    private final MealCountRepository mealCountRepository;
     private final CampusAccessPolicy campusAccessPolicy;
-    private final InspectionGrantService grantService;
     private final Clock clock;
 
     @Override
@@ -68,19 +68,8 @@ public class InspectionServiceImpl implements InspectionService {
             for (InspectionTab tab : InspectionTab.values()) {
                 sheets.add(view(tab, saved.get(tab), campusId, day));
             }
-            InspectionDayResponse response = new InspectionDayResponse(
-                    campusId,
-                    day,
-                    canEdit(currentUser, campusId),
-                    sheets,
-                    grantService.dayApprovals(
-                            currentUser,
-                            campusId,
-                            day,
-                            sheets.stream()
-                                    .filter(sheet -> !sheet.rows().isEmpty())
-                                    .map(InspectionSheetResponse::tab)
-                                    .collect(Collectors.toCollection(() -> EnumSet.noneOf(InspectionTab.class)))));
+            InspectionDayResponse response =
+                    new InspectionDayResponse(campusId, day, canEdit(currentUser, campusId), sheets);
             log.info("{}|END", logPrefix);
             return response;
         } catch (RuntimeException ex) {
@@ -98,9 +87,9 @@ public class InspectionServiceImpl implements InspectionService {
         try {
             Instant now = clock.instant();
             requireWritable(currentUser, campusId, date);
+            // INS-05: ngày đã qua vẫn ghi được nhưng phải có lý do, lý do vào lịch sử biên bản
+            String pastReason = date.isBefore(LocalDate.now(clock)) ? requireReason(request.reason()) : null;
             InspectionSheet sheet = lockedSheet(campusId, date, tab);
-            // INS-05: ngày đã qua phải có quyền mở của HT (kiểm sau khi giữ khóa điểm trường)
-            grantService.requireOpenDay(campusId, date, tab);
             if (sheet != null && sheet.isSigned()) {
                 throw GlobalException.of(ApiCode.INSPECTION_SIGNED);
             }
@@ -113,6 +102,10 @@ public class InspectionServiceImpl implements InspectionService {
                 sheet = InspectionSheet.draft(campusId, date, tab, now);
             }
             sheet.saveDraft(cleanHeader(request.header()), rows, currentUser.userId(), now);
+            if (pastReason != null) {
+                sheet.recordPastEdit(new InspectionEvent(
+                        InspectionEvent.PAST_EDITED, currentUser.userId(), currentUser.fullName(), now, pastReason));
+            }
             InspectionSheet saved = sheetRepository.saveAndFlush(sheet);
             log.info("{}|version={}|END", logPrefix, saved.getDocVersion());
             return view(tab, saved, campusId, date);
@@ -132,12 +125,15 @@ public class InspectionServiceImpl implements InspectionService {
             Instant now = clock.instant();
             requireWritable(currentUser, campusId, date);
             InspectionSheet sheet = lockedSheet(campusId, date, tab);
-            grantService.requireOpenDay(campusId, date, tab);
             if (sheet == null || sheet.getSheetRows().isEmpty()) {
                 throw GlobalException.of(ApiCode.INSPECTION_NOT_SAVED);
             }
             if (sheet.isSigned()) {
                 throw GlobalException.of(ApiCode.INSPECTION_SIGNED);
+            }
+            if (signBlockedReason(tab, campusId, date) != null) {
+                throw GlobalException.of(
+                        ApiCode.INSPECTION_MEAL_COUNT_UNCONFIRMED, date.format(DateTimeFormatter.ofPattern("dd/MM")));
             }
             // NUT-21/INS-02: sổ M5 soát toàn bộ mẫu của ngày ⇒ phải duyệt hết mẫu chờ của ngày trước khi ký
             if (tab == InspectionTab.SAMPLE) {
@@ -166,8 +162,6 @@ public class InspectionServiceImpl implements InspectionService {
                     InspectionEvent.SIGNED, currentUser.userId(), currentUser.fullName(), now, null);
             sheet.sign(signature, event, rows, now);
             sheetRepository.saveAndFlush(sheet);
-            // INS-05: ký xong đóng quyền mở của ngày cũ, sửa lại lần sau cần yêu cầu mới
-            grantService.consume(campusId, date, tab);
             log.info("{}|version={}|END", logPrefix, sheet.getDocVersion());
             return view(tab, sheet, campusId, date);
         } catch (RuntimeException ex) {
@@ -188,17 +182,11 @@ public class InspectionServiceImpl implements InspectionService {
         log.info("{}|START", logPrefix);
         try {
             Instant now = clock.instant();
-            // INS-04: sửa lại cần lý do; ngày đã qua còn cần quyền mở của HT (INS-05, kiểm sau khi giữ khóa)
+            // INS-04: sửa lại luôn cần lý do, kể cả ngày đã qua (INS-05)
             requireEdit(currentUser, campusId);
             requireCampus(campusId);
-            String reason = request == null || request.reason() == null
-                    ? ""
-                    : request.reason().strip();
-            if (reason.length() < MIN_REASON) {
-                throw GlobalException.of(ApiCode.INSPECTION_REASON_REQUIRED);
-            }
+            String reason = requireReason(request == null ? null : request.reason());
             InspectionSheet sheet = lockedSheet(campusId, date, tab);
-            grantService.requireOpenDay(campusId, date, tab);
             if (sheet == null || !sheet.isSigned()) {
                 throw GlobalException.of(ApiCode.INSPECTION_NOT_SIGNED);
             }
@@ -226,7 +214,8 @@ public class InspectionServiceImpl implements InspectionService {
                     skeleton.rows(tab, campusId, date),
                     null,
                     List.of(),
-                    null);
+                    null,
+                    signBlockedReason(tab, campusId, date));
         }
         List<Map<String, Object>> rows = sheet.isSigned()
                 ? sheet.getSnapshot()
@@ -250,7 +239,21 @@ public class InspectionServiceImpl implements InspectionService {
                 sheet.getHistory().stream()
                         .map(e -> new InspectionSheetResponse.Event(e.action(), e.actorName(), e.at(), e.note()))
                         .toList(),
-                sheet.getUpdatedAt());
+                sheet.getUpdatedAt(),
+                sheet.isSigned() ? null : signBlockedReason(tab, campusId, date));
+    }
+
+    /**
+     * Biên bản chế biến, chia ăn ghi số suất đã chốt: sổ báo ăn của điểm trường–ngày phải xác nhận xong (không còn bữa chờ
+     * xác nhận) mới ký, nếu không biên bản chốt số suất 0 rồi lại khóa luôn việc xác nhận sổ (INS-03).
+     */
+    private String signBlockedReason(InspectionTab tab, Long campusId, LocalDate date) {
+        if (tab != InspectionTab.PROCESS && tab != InspectionTab.SERVE) {
+            return null;
+        }
+        List<MealCount> counts = mealCountRepository.findByCampusIdAndDate(campusId, date);
+        boolean confirmed = !counts.isEmpty() && counts.stream().allMatch(c -> c.isConfirmed() && !c.hasPending());
+        return confirmed ? null : "Sổ báo ăn ngày này chưa xác nhận, xác nhận suất ăn xong mới ký được biên bản";
     }
 
     /**
@@ -311,6 +314,14 @@ public class InspectionServiceImpl implements InspectionService {
         return sheetRepository
                 .findByCampusIdAndSheetDateAndTab(campusId, date, tab)
                 .orElse(null);
+    }
+
+    private static String requireReason(String raw) {
+        String reason = raw == null ? "" : raw.strip();
+        if (reason.length() < MIN_REASON) {
+            throw GlobalException.of(ApiCode.INSPECTION_REASON_REQUIRED);
+        }
+        return reason;
     }
 
     private void requireWritable(CurrentUser currentUser, Long campusId, LocalDate date) {

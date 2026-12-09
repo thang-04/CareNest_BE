@@ -10,6 +10,7 @@ import com.carenest.dto.observation.YearEndSheetDtos.YearEndSheetResponse;
 import com.carenest.dto.organization.AgeGroupDetailResponse;
 import com.carenest.dto.organization.ClassroomInfoResponse;
 import com.carenest.entity.observation.ChildEvaluation;
+import com.carenest.entity.observation.ThemeEvaluation;
 import com.carenest.exception.GlobalException;
 import com.carenest.repository.observation.ChildEvaluationRepository;
 import com.carenest.repository.observation.ThemeEvaluationRepository;
@@ -165,7 +166,8 @@ public class YearEndSheetServiceImpl implements YearEndSheetService {
                 ev.saveDomainComments(objectMapper.writeValueAsString(comments));
             }
             evaluationRepository.saveAndFlush(ev);
-            YearEndSheetResponse response = view(currentUser, ev, cls);
+            // Bản chưa xác nhận: kết quả tổng hợp không đổi sau khi lưu, dùng lại thay vì tính lại cả lớp
+            YearEndSheetResponse response = view(currentUser, ev, cls, auto);
             log.info("{}|manual={}|END", logPrefix, stored.size());
             return response;
         } catch (RuntimeException ex) {
@@ -183,6 +185,32 @@ public class YearEndSheetServiceImpl implements YearEndSheetService {
             List<StoredGoal> manual = new ArrayList<>();
             manualCells(evaluation).forEach((g, c) -> manual.add(new StoredGoal(g, c.met(), true)));
             evaluation.reopenForRevision(objectMapper.writeValueAsString(manual));
+            log.info("{}|END", logPrefix);
+        } catch (RuntimeException ex) {
+            log.warn("{}|ERROR|type={}", logPrefix, ex.getClass().getSimpleName());
+            throw ex;
+        }
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public void checkConfirmable(ChildEvaluation evaluation) {
+        String logPrefix = LOG_PREFIX + "|checkConfirmable|id=" + evaluation.getId();
+        log.info("{}|START", logPrefix);
+        try {
+            if (evaluation.getPeriodType() != EvaluationPeriodType.YEAR) {
+                log.info("{}|skip|END", logPrefix);
+                return;
+            }
+            ClassroomInfoResponse cls = rules.findClass(evaluation.getClassroomId());
+            List<YearGoalRow> goals = yearGoals(cls);
+            if (goals.isEmpty()) {
+                throw GlobalException.of(ApiCode.YEAR_END_NO_GOALS);
+            }
+            if (cells(evaluation, cls, goals, autoOf(evaluation, cls)).isEmpty()
+                    && themeRepository.findByClassroomId(cls.id()).stream().noneMatch(ThemeEvaluation::isConfirmed)) {
+                throw GlobalException.of(ApiCode.YEAR_END_NO_RESULTS);
+            }
             log.info("{}|END", logPrefix);
         } catch (RuntimeException ex) {
             log.warn("{}|ERROR|type={}", logPrefix, ex.getClass().getSimpleName());
@@ -306,7 +334,11 @@ public class YearEndSheetServiceImpl implements YearEndSheetService {
     }
 
     private YearEndSheetResponse view(CurrentUser user, ChildEvaluation ev, ClassroomInfoResponse cls) {
-        Map<Long, ThemeGoalResult> auto = autoOf(ev, cls);
+        return view(user, ev, cls, autoOf(ev, cls));
+    }
+
+    private YearEndSheetResponse view(
+            CurrentUser user, ChildEvaluation ev, ClassroomInfoResponse cls, Map<Long, ThemeGoalResult> auto) {
         List<GoalMeta> goals = goalList(ev, cls, auto);
         Map<Long, Cell> cells = cells(ev, cls, goals.isEmpty() ? List.of() : yearGoalsIfLive(ev, cls), auto);
         Map<Long, SheetDomain> domains = new LinkedHashMap<>();

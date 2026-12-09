@@ -268,7 +268,7 @@ class KitchenRecordsIntegrationTest {
     @DisplayName("NUT-23, NUT-13, AUTH-05: món nêu chất gây dị ứng và số trẻ theo lớp đúng khối, không lộ trẻ")
     void kitchenSeesAllergyWarningsPerDishAndClass() {
         seedYearAgeGroups();
-        jdbc.update("UPDATE foods SET allergen_codes = 'SHRIMP' WHERE id = ?", pork);
+        jdbc.update("INSERT INTO food_allergens (food_id, allergen_code) VALUES (?, 'SHRIMP')", pork);
         long first = enrolledChild(classroom, "2026-09-01");
         allergies(first, "Tôm", "Mực");
         allergies(enrolledChild(classroom, "2026-09-01"), "  tôm ");
@@ -482,7 +482,9 @@ class KitchenRecordsIntegrationTest {
         assertThat(approved.disposalApprovedBy()).isEqualTo(vpApprover.userId());
         assertThat(board(vp, MONDAY).foodSamplePendingCount()).isEqualTo(2);
 
-        assertThat(foodSampleService.getSamples(vp, campus, MONDAY, MONDAY))
+        CurrentUser revoked =
+                withPermissions(vp, TestPermissions.without(vp.permissions(), Permission.FOOD_SAFETY_APPROVE));
+        assertThat(foodSampleService.getSamples(revoked, campus, MONDAY, MONDAY))
                 .hasSize(2)
                 .allSatisfy(s -> assertThat(s.canApprove()).isFalse());
         assertThat(foodSampleService.getSamples(vpApprover, campus, MONDAY, MONDAY))
@@ -491,8 +493,11 @@ class KitchenRecordsIntegrationTest {
     }
 
     @Test
-    @DisplayName("AUTH-20: PHT không có FOOD_SAFETY_APPROVE (hoặc ngoài điểm trường) không duyệt được; món lạ bị chặn")
+    @DisplayName(
+            "AUTH-20: PHT bị thu hồi FOOD_SAFETY_APPROVE (hoặc ngoài điểm trường) không duyệt được; món lạ bị chặn")
     void approvalNeedsPermissionAndValidDishes() {
+        CurrentUser revoked =
+                withPermissions(vp, TestPermissions.without(vp.permissions(), Permission.FOOD_SAFETY_APPROVE));
         insertCount(MONDAY, "LUNCH", "CONFIRMED");
         CLOCK.set(MONDAY, LocalTime.of(6, 0));
         FoodSampleResponse sample = foodSampleService.createSample(kitchen, sampleRequest(null));
@@ -500,8 +505,8 @@ class KitchenRecordsIntegrationTest {
         foodSampleService.disposeSample(kitchen, sample.id(), null);
         CLOCK.set(NOW);
 
-        expectCode(() -> foodSampleService.approveSample(vp, sample.id()), ApiCode.FOOD_SAFETY_ACCESS_DENIED);
-        expectCode(() -> foodSampleService.approveDisposal(vp, sample.id()), ApiCode.FOOD_SAFETY_ACCESS_DENIED);
+        expectCode(() -> foodSampleService.approveSample(revoked, sample.id()), ApiCode.FOOD_SAFETY_ACCESS_DENIED);
+        expectCode(() -> foodSampleService.approveDisposal(revoked, sample.id()), ApiCode.FOOD_SAFETY_ACCESS_DENIED);
         // Có mã nhưng chỉ ở điểm trường được phân công
         long outsideVpId = insertUserId("vp-out");
         jdbc.update(
@@ -897,11 +902,6 @@ class KitchenRecordsIntegrationTest {
                 + status + "', " + ("PUBLISHED".equals(status) ? "now()" : "NULL") + ") RETURNING id");
         for (int i = 0; i < 5; i++) {
             LocalDate day = start.plusDays(i);
-            jdbc.update(
-                    "UPDATE meal_plans SET days = days || jsonb_build_array("
-                            + "jsonb_build_object('date', ?::date, 'off', false, 'note', '')) WHERE id = ?",
-                    day,
-                    week);
             for (long dish : dishes) {
                 jdbc.update(
                         "INSERT INTO meal_plan_items (week_id, menu_date, session, menu_block, dish_id)"
@@ -919,10 +919,6 @@ class KitchenRecordsIntegrationTest {
                         + " kcal, protein, lipid, glucid, nutrient_source, waste_pct, storage, origin) VALUES ('" + code
                         + "', '" + name + "', 'OTHER', 'g', 'kg', 1000, 20000, 100, 5, 1, 10, 'TEST', 0, '" + storage
                         + "', '" + origin + "') RETURNING id");
-        jdbc.update(
-                "INSERT INTO food_prices (food_id, price, effective_from, reason)"
-                        + " SELECT id, unit_price, DATE '2000-01-01', 'Giá ban đầu' FROM foods WHERE id = ?",
-                foodId);
         return foodId;
     }
 

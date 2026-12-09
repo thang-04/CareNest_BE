@@ -20,6 +20,12 @@ public interface YearEndSheetService {
     /** Gọi khi xác nhận đánh giá cuối năm: chốt cả phiếu (kết quả tổng hợp + ô sửa tay) vào đánh giá. */
     void freeze(ChildEvaluation evaluation);
 
+    /**
+     * Chặn xác nhận cuối năm khi chưa có mục tiêu năm, hoặc trẻ chưa có kết quả nào và lớp cũng chưa xác nhận chủ đề
+     * nào. Trẻ nhập học muộn vẫn xác nhận được khi lớp đã có kết quả chủ đề.
+     */
+    void checkConfirmable(ChildEvaluation evaluation);
+
     /** Gọi trước khi xác nhận lại: mở phiếu đã chốt để tính lại, giữ ô sửa tay. */
     void reopenForRevision(ChildEvaluation evaluation);
 }

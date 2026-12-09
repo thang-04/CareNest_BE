@@ -87,7 +87,7 @@ class BehaviourTicketRulesTest {
         when(user.hasRole(CareNestRole.TEACHER)).thenReturn(true);
         when(user.hasPermission(Permission.ASSESSMENT_RECORD)).thenReturn(true);
         var service = new BehaviourTicketServiceImpl(
-                rules, null, null, null, null, null, null, null, null, null, lessons, cutoff);
+                rules, null, lessons, null, null, null, null, null, null, null, null, cutoff);
         var request = new IssueTicketsRequest(1L, TicketType.WEEKLY, monday, List.of(99L));
 
         when(rules.localNow()).thenReturn(monday.atTime(15, 0), thursday.atTime(13, 59), thursday.atTime(afternoon));

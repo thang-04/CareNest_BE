@@ -5,7 +5,7 @@ import com.carenest.utils.enums.CatalogStatus;
 import java.util.List;
 import java.util.Map;
 
-/** Lịch sử thay đổi thực phẩm: các trường đã đổi và đổi giá, nhà cung cấp (NUT-27) gộp theo thời gian. */
+/** Lịch sử thay đổi thực phẩm: các trường đã đổi, đổi trạng thái, đổi giá và nhà cung cấp (NUT-27). */
 public interface FoodHistoryService {
 
     void recordCreated(Long foodId, Long userId);
@@ -15,6 +15,9 @@ public interface FoodHistoryService {
 
     void recordStatusChange(Long foodId, Long userId, CatalogStatus from, CatalogStatus to);
 
-    /** Theo thời gian tăng dần; gồm sự kiện đã ghi và các lần đổi giá, nhà cung cấp lấy từ lịch sử giá. */
+    /** Một lần đổi giá hoặc NCC (NUT-27), kèm lý do nếu có. */
+    void recordPriceChange(Long foodId, Long userId, String field, String oldValue, String newValue, String reason);
+
+    /** Theo thời gian tăng dần. */
     List<FoodHistoryResponse> getHistory(Long foodId);
 }

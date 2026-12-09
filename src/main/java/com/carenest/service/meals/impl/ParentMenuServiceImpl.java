@@ -251,7 +251,7 @@ public class ParentMenuServiceImpl implements ParentMenuService {
                         .map(session -> meal(date, session, classroom, planDay, view))
                         .filter(meal -> !meal.dishes().isEmpty() || meal.photo() != null)
                         .toList();
-        return new ParentMenuDay(date, classroom != null, dayOff, meals);
+        return new ParentMenuDay(date, classroom != null, dayOff, meals, offInPlan ? planDay.getNote() : null);
     }
 
     private ParentMenuMeal meal(

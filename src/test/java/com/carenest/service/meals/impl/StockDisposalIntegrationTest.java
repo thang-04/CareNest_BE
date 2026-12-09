@@ -100,10 +100,7 @@ class StockDisposalIntegrationTest {
                 "INSERT INTO foods (code, name, food_group, unit, purchase_unit, purchase_unit_size, unit_price,"
                         + " kcal, protein, lipid, glucid, nutrient_source, waste_pct, storage, origin) VALUES ('GAO', 'Gạo',"
                         + " 'GRAIN', 'g', 'kg', 1000, 20000, 350, 7, 1, 77, 'TEST', 0, 'DRY', 'PLANT') RETURNING id");
-        jdbc.update(
-                "INSERT INTO food_prices (food_id, supplier_id, price, effective_from, reason) VALUES (?, " + supplierA
-                        + ", 20000, DATE '2000-01-01'," + " 'Giá ban đầu')",
-                rice);
+        jdbc.update("UPDATE foods SET supplier_id = " + supplierA + ", unit_price = 20000 WHERE id = ?", rice);
         principal = user("principal", CareNestRole.PRINCIPAL);
         jdbc.update(
                 "INSERT INTO staff_assignments (user_id, staff_role, valid_from) VALUES (?, 'PRINCIPAL', '2026-01-01')",
@@ -225,13 +222,14 @@ class StockDisposalIntegrationTest {
     }
 
     @Test
-    @DisplayName("AUTH-20: PHT chưa được cấp STOCK_MANAGE bị từ chối; lô của điểm trường khác không tìm thấy")
+    @DisplayName("AUTH-20: PHT bị thu hồi STOCK_MANAGE bị từ chối; lô của điểm trường khác không tìm thấy")
     void requiresStockManageAndSameCampus() {
+        CurrentUser revoked = withPermissions(vp, TestPermissions.without(vp.permissions(), Permission.STOCK_MANAGE));
         expectCode(
-                () -> disposalService.createWriteOff(vp, writeOffRequest("Hết hạn", line(expiredLot, "1"))),
+                () -> disposalService.createWriteOff(revoked, writeOffRequest("Hết hạn", line(expiredLot, "1"))),
                 ApiCode.STOCK_ACCESS_DENIED);
         expectCode(
-                () -> disposalService.createReturn(vp, returnRequest(supplierA, "Thừa", line(validLot, "1"))),
+                () -> disposalService.createReturn(revoked, returnRequest(supplierA, "Thừa", line(validLot, "1"))),
                 ApiCode.STOCK_ACCESS_DENIED);
 
         CurrentUser granted = withPermissions(vp, Set.of(Permission.STOCK_MANAGE));

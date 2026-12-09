@@ -1,6 +1,7 @@
 package com.carenest.service.observation.impl;
 
 import com.carenest.dto.child.ClassChildResponse;
+import com.carenest.dto.eduplan.ApprovedDayLessonResponse;
 import com.carenest.dto.observation.TicketDtos.IssueTicketsRequest;
 import com.carenest.dto.observation.TicketDtos.IssuedTicket;
 import com.carenest.dto.observation.TicketDtos.TicketBoardResponse;
@@ -18,6 +19,7 @@ import com.carenest.dto.observation.TicketDtos.TicketSummaryRow;
 import com.carenest.dto.observation.TicketDtos.TicketSummaryTotals;
 import com.carenest.dto.organization.ClassroomInfoResponse;
 import com.carenest.entity.observation.BehaviourTicket;
+import com.carenest.entity.observation.DailyObservation;
 import com.carenest.entity.organization.AttendanceCutoff;
 import com.carenest.exception.GlobalException;
 import com.carenest.repository.observation.BehaviourTicketRepository;
@@ -39,9 +41,9 @@ import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
-import java.time.temporal.ChronoUnit;
 import java.time.temporal.TemporalAdjusters;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -79,6 +81,7 @@ public class BehaviourTicketServiceImpl implements BehaviourTicketService {
 
     private final ObservationDayRules rules;
     private final ClassroomService classroomService;
+    private final EduLessonQueryService lessonQueryService;
     private final com.carenest.service.attendance.ChildClassHistoryService childClassHistoryService;
     private final EnrollmentService enrollmentService;
     private final AttendanceService attendanceService;
@@ -87,7 +90,6 @@ public class BehaviourTicketServiceImpl implements BehaviourTicketService {
     private final TicketParentNotifier ticketParentNotifier;
     private final com.carenest.service.child.ChildService childService;
     private final com.carenest.service.account.AccountService accountService;
-    private final EduLessonQueryService lessonQueryService;
     private final AttendanceCutoffService attendanceCutoffService;
 
     /** Số ngày có mặt và số cờ (chỉ ngày có mặt) của từng trẻ trong một tuần. */
@@ -261,6 +263,7 @@ public class BehaviourTicketServiceImpl implements BehaviourTicketService {
                             .collect(Collectors.toSet());
             var history = childClassHistoryService.statuses(cls.id(), ids, minDate(rules.today(), cls.yearEnd()));
             EvidenceLookup lookup = new EvidenceLookup();
+            lookup.preload(ids, from, minDate(to, rules.today()), month);
             List<TicketSummaryRow> rows = children.stream()
                     .map(c -> {
                         boolean historical = !endMembers.contains(c.id());
@@ -404,8 +407,9 @@ public class BehaviourTicketServiceImpl implements BehaviourTicketService {
 
     // ---------- kỳ ----------
 
-    // Kỳ đã mở phát trong năm học của lớp, mới nhất trước.
-    // Tuần thứ 2–6 tính từ tuần chứa ngày bắt đầu năm; tháng tính từ tháng bắt đầu năm.
+    // Kỳ đã mở phát trong năm học của lớp, mới nhất trước. Tuần thứ 2–6 tính từ tuần chứa ngày bắt đầu năm;
+    // số tuần lấy theo giáo án tuần đã duyệt (như nhận xét tuần, OBS-29), tuần chưa có giáo án thì không có số,
+    // chỉ hiện khoảng ngày. Tháng tính từ tháng bắt đầu năm.
     private List<TicketPeriod> endedPeriods(ClassroomInfoResponse cls, TicketType type) {
         LocalDateTime now = rules.localNow();
         LocalDate today = now.toLocalDate();
@@ -414,13 +418,13 @@ public class BehaviourTicketServiceImpl implements BehaviourTicketService {
             if (today.isBefore(cls.yearStart())) return List.of();
             LocalDate firstMonday = mondayOf(cls.yearStart());
             LocalDate lastMonday = mondayOf(minDate(today, cls.yearEnd()));
-            Set<LocalDate> plannedDays = lessonQueryService
-                    .findApprovedDayLessons(cls.id(), cls.yearStart(), minDate(lastMonday.plusDays(6), cls.yearEnd()))
-                    .keySet();
+            Map<LocalDate, ApprovedDayLessonResponse> lessons = lessonQueryService.findApprovedDayLessons(
+                    cls.id(), cls.yearStart(), minDate(lastMonday.plusDays(6), cls.yearEnd()));
+            Map<LocalDate, Integer> planWeekNo = planWeekNumbers(lessons);
             for (LocalDate m = firstMonday; !m.isAfter(lastMonday); m = m.plusWeeks(1)) {
-                LocalDate end = lastTeachingDay(cls, m, plannedDays).orElse(null);
+                LocalDate end = lastTeachingDay(cls, m, lessons.keySet()).orElse(null);
                 if (end != null && (end.isBefore(today) || !now.isBefore(weeklyOpensAt(cls, end)))) {
-                    list.add(weeklyPeriod(cls, m, end));
+                    list.add(new TicketPeriod(m, end, planWeekNo.get(m)));
                 }
             }
         } else {
@@ -437,11 +441,6 @@ public class BehaviourTicketServiceImpl implements BehaviourTicketService {
 
     private static LocalDate mondayOf(LocalDate date) {
         return date.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
-    }
-
-    private static TicketPeriod weeklyPeriod(ClassroomInfoResponse cls, LocalDate monday, LocalDate end) {
-        int weekNo = (int) ChronoUnit.WEEKS.between(mondayOf(cls.yearStart()), monday) + 1;
-        return new TicketPeriod(monday, end, weekNo);
     }
 
     private Optional<LocalDate> lastTeachingDay(
@@ -470,6 +469,18 @@ public class BehaviourTicketServiceImpl implements BehaviourTicketService {
                 .orElse(AttendanceCutoff.DEFAULT_AFTERNOON_START));
     }
 
+    // Thứ Hai của giáo án tuần đã duyệt → số tuần trong nhãn "Tuần N" của giáo án
+    private Map<LocalDate, Integer> planWeekNumbers(Map<LocalDate, ApprovedDayLessonResponse> lessons) {
+        Map<LocalDate, Integer> out = new HashMap<>();
+        lessons.values().forEach(l -> {
+            String digits = l.weekLabel() == null ? "" : l.weekLabel().replaceAll("\\D", "");
+            if (!digits.isEmpty()) {
+                out.putIfAbsent(l.weekStart(), Integer.parseInt(digits));
+            }
+        });
+        return out;
+    }
+
     /**
      * OBS-10: phiếu toàn diện mở từ thứ Sáu cuối cùng của tháng, lùi về ngày học cuối tuần nếu thứ Sáu nghỉ.
      */
@@ -493,17 +504,15 @@ public class BehaviourTicketServiceImpl implements BehaviourTicketService {
             throw GlobalException.of(ApiCode.TICKET_PERIOD_INVALID);
         }
         if (type == TicketType.WEEKLY) {
-            Set<LocalDate> plannedDays = lessonQueryService
-                    .findApprovedDayLessons(
-                            cls.id(), clamp(start, cls.yearStart(), cls.yearEnd()), minDate(end, cls.yearEnd()))
-                    .keySet();
-            LocalDate lastDay = lastTeachingDay(cls, start, plannedDays)
+            Map<LocalDate, ApprovedDayLessonResponse> lessons = lessonQueryService.findApprovedDayLessons(
+                    cls.id(), clamp(start, cls.yearStart(), cls.yearEnd()), minDate(end, cls.yearEnd()));
+            LocalDate lastDay = lastTeachingDay(cls, start, lessons.keySet())
                     .orElseThrow(() -> GlobalException.of(ApiCode.TICKET_PERIOD_INVALID));
             LocalDateTime opensAt = weeklyOpensAt(cls, lastDay);
             if (rules.localNow().isBefore(opensAt)) {
                 throw GlobalException.of(ApiCode.TICKET_PERIOD_NOT_ENDED, opensAt.format(DMY_TIME));
             }
-            return weeklyPeriod(cls, start, lastDay);
+            return new TicketPeriod(start, lastDay, planWeekNumbers(lessons).get(start));
         }
         LocalDate issueFrom = monthlyIssueFrom(start, rules::isSchoolDay);
         if (rules.today().isBefore(issueFrom)) {
@@ -561,6 +570,10 @@ public class BehaviourTicketServiceImpl implements BehaviourTicketService {
         WeekStats week = type == TicketType.WEEKLY ? weekStats(ids, period) : null;
         Map<Long, Integer> weekly = type == TicketType.MONTHLY ? weeklyTicketCounts(ids, period.start()) : Map.of();
         EvidenceLookup lookup = new EvidenceLookup();
+        lookup.preload(ids, period.start(), period.end(), type == TicketType.MONTHLY ? period.start() : null);
+        // Quyền ghi theo lớp và ngày cuối kỳ, giống nhau cho mọi trẻ nên chỉ hỏi một lần
+        boolean mayRecord = currentUser.hasPermission(Permission.ASSESSMENT_RECORD)
+                && rules.canRecordDay(currentUser, cls, period.end());
         return children.stream()
                 .map(c -> {
                     Integer present = week == null ? null : week.present().getOrDefault(c.id(), 0);
@@ -583,10 +596,7 @@ public class BehaviourTicketServiceImpl implements BehaviourTicketService {
                                     type == TicketType.MONTHLY ? period.start() : null,
                                     endMembers.contains(c.id()) ? null : cls.id()),
                             !endMembers.contains(c.id()),
-                            currentUser.hasPermission(Permission.ASSESSMENT_RECORD)
-                                    && rules.canRecordDay(currentUser, cls, period.end())
-                                    && endMembers.contains(c.id())
-                                    && !history.containsKey(c.id()),
+                            mayRecord && endMembers.contains(c.id()) && !history.containsKey(c.id()),
                             history.get(c.id()));
                 })
                 .toList();
@@ -665,10 +675,32 @@ public class BehaviourTicketServiceImpl implements BehaviourTicketService {
 
     /** OBS-10: cờ và phiếu thuộc trẻ, nhưng bảng phải nêu lớp đã ghi nhận khi trẻ chuyển lớp. */
     // Dùng lại ngày học và tên lớp giữa các trẻ của cùng bảng (đa số trẻ chỉ ở một lớp)
-    private static final class EvidenceLookup {
+    private final class EvidenceLookup {
         private final Map<Set<Long>, List<AttendanceService.ClassChildDay>> days = new HashMap<>();
         private final Map<Long, String> classNames = new HashMap<>();
         private final Map<Long, String> userNames = new HashMap<>();
+        // Cờ và phiếu tuần của cả bảng nạp một lần theo khoảng đã nạp; khoảng khác thì hỏi riêng từng trẻ
+        private List<Object> window;
+        private Map<Long, List<DailyObservation>> observations = Map.of();
+        private Map<Long, List<BehaviourTicket>> weeklyTickets = Map.of();
+
+        void preload(Collection<Long> childIds, LocalDate from, LocalDate to, LocalDate month) {
+            if (childIds.isEmpty() || to.isBefore(from)) {
+                return;
+            }
+            window = Arrays.asList(from, to, month);
+            observations = observationRepository.findByChildIdInAndDateBetween(childIds, from, to).stream()
+                    .collect(Collectors.groupingBy(DailyObservation::getChildId));
+            LocalDate ticketFrom = month != null ? weekMondayFrom(month) : from;
+            LocalDate ticketTo = month != null ? weekMondayTo(month) : to;
+            weeklyTickets =
+                    ticketRepository.findByChildIdInAndPeriodStartBetween(childIds, ticketFrom, ticketTo).stream()
+                            .collect(Collectors.groupingBy(BehaviourTicket::getChildId));
+        }
+
+        boolean covers(LocalDate from, LocalDate to, LocalDate month) {
+            return window != null && window.equals(Arrays.asList(from, to, month));
+        }
     }
 
     private List<TicketEvidence> evidenceOf(
@@ -695,26 +727,32 @@ public class BehaviourTicketServiceImpl implements BehaviourTicketService {
                         present.merge(d.classroomId(), 1, Integer::sum);
                         presentDays.add(d.classroomId() + "|" + d.date());
                     });
-            observationRepository.findByChildIdInAndDateBetween(List.of(childId), from, to).stream()
-                    .filter(o -> classroomIds.contains(o.getClassroomId())
-                            && Boolean.TRUE.equals(o.getFlag())
-                            && presentDays.contains(o.getClassroomId() + "|" + o.getDate()))
-                    .forEach(o -> flags.merge(o.getClassroomId(), 1, Integer::sum));
+            (lookup.covers(from, to, month)
+                            ? lookup.observations.getOrDefault(childId, List.of())
+                            : observationRepository.findByChildIdInAndDateBetween(List.of(childId), from, to))
+                    .stream()
+                            .filter(o -> classroomIds.contains(o.getClassroomId())
+                                    && Boolean.TRUE.equals(o.getFlag())
+                                    && presentDays.contains(o.getClassroomId() + "|" + o.getDate()))
+                            .forEach(o -> flags.merge(o.getClassroomId(), 1, Integer::sum));
         }
         LocalDate ticketFrom = month != null ? weekMondayFrom(month) : from;
         LocalDate ticketTo = month != null ? weekMondayTo(month) : to;
-        ticketRepository.findByChildIdInAndPeriodStartBetween(List.of(childId), ticketFrom, ticketTo).stream()
-                .filter(t -> t.getType() == TicketType.WEEKLY)
-                .filter(t -> month == null || inMonth(t, month))
-                .filter(t -> historyClassId == null || historyClassId.equals(t.getClassroomId()))
-                .forEach(t -> {
-                    classroomIds.add(t.getClassroomId());
-                    weeklyTickets.merge(t.getClassroomId(), 1, Integer::sum);
-                    if (t.getIssuedBy() != null) {
-                        issuers.computeIfAbsent(t.getClassroomId(), id -> new LinkedHashSet<>())
-                                .add(t.getIssuedBy());
-                    }
-                });
+        (lookup.covers(from, to, month)
+                        ? lookup.weeklyTickets.getOrDefault(childId, List.of())
+                        : ticketRepository.findByChildIdInAndPeriodStartBetween(List.of(childId), ticketFrom, ticketTo))
+                .stream()
+                        .filter(t -> t.getType() == TicketType.WEEKLY)
+                        .filter(t -> month == null || inMonth(t, month))
+                        .filter(t -> historyClassId == null || historyClassId.equals(t.getClassroomId()))
+                        .forEach(t -> {
+                            classroomIds.add(t.getClassroomId());
+                            weeklyTickets.merge(t.getClassroomId(), 1, Integer::sum);
+                            if (t.getIssuedBy() != null) {
+                                issuers.computeIfAbsent(t.getClassroomId(), id -> new LinkedHashSet<>())
+                                        .add(t.getIssuedBy());
+                            }
+                        });
         Set<Long> unknown = issuers.values().stream()
                 .flatMap(Set::stream)
                 .filter(id -> !lookup.userNames.containsKey(id))

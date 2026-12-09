@@ -66,7 +66,7 @@ public class AgeGroupMealConfigServiceImpl implements AgeGroupMealConfigService 
         }
         var result = saveConfigs(user, requests);
         for (var status : statuses) {
-            configRepository.setNutritionGroupEnabled(status.ageGroupId(), status.enabled(), user.userId());
+            configRepository.setNutritionGroupEnabled(status.ageGroupId(), status.enabled());
         }
         return result;
     }

@@ -77,8 +77,7 @@ class NutritionCatalogIntegrationTest {
         assertThat(configs.getGroupStatuses()).allMatch(g -> g.enabled());
         configs.saveConfigs(
                 principal, List.of(), List.of(new com.carenest.dto.meals.NutritionGroupStatus(nursery, false)));
-        assertThat(jdbc.queryForObject(
-                        "select enabled from nutrition_group_settings where age_group_id = ?", Boolean.class, nursery))
+        assertThat(jdbc.queryForObject("select nutrition_enabled from age_groups where id = ?", Boolean.class, nursery))
                 .isFalse();
         assertThat(configs.getGroupStatuses()).anyMatch(g -> g.ageGroupId() == nursery && !g.enabled());
         assertThat(planning.planningGroups()).noneMatch(g -> g.id() == nursery);
@@ -350,7 +349,6 @@ class NutritionCatalogIntegrationTest {
                 origin,
                 null,
                 allergenIds,
-                null,
                 null,
                 null);
     }

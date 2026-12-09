@@ -18,7 +18,6 @@ Module: nutrition (+ ai-assistance, child cho dị ứng, attendance cho suất)
 ## Lập và công bố thực đơn (NUT-08, NUT-09, NUT-13, NUT-19, NUT-20, NUT-23)
 
 ```text
-[S] Thực đơn mẫu: bộ 4 tuần có nhãn mùa, theo khối nhà trẻ / mẫu giáo                 (NUT-13)
       ↓
 [S] Kế hoạch tuần (DRAFT): lập tay | sao chép một tuần của bộ mẫu (xoay vòng)
       ↓

@@ -522,7 +522,7 @@ class ChildEnrollmentIntegrationTest {
                         child.id()))
                 .isEqualTo(1);
         assertThat(count(
-                        "SELECT count(*) FROM parent_sms_logs WHERE user_id = ? AND purpose = 'ACTIVATION' AND status = 'SENT'",
+                        "SELECT count(*) FROM user_accounts WHERE id = ? AND last_sms_status = 'SENT' AND last_sms_at IS NOT NULL",
                         accountId))
                 .isEqualTo(1);
         assertThat(count("SELECT count(*) FROM enrollments WHERE child_id = ?", child.id()))
@@ -968,8 +968,8 @@ class ChildEnrollmentIntegrationTest {
             assertThat(g.result()).isEqualTo(GuardianAccountResult.CREATED);
             assertThat(g.smsStatus()).isEqualTo(SmsStatus.FAILED);
         });
-        assertThat(count("SELECT count(*) FROM parent_sms_logs p JOIN user_accounts u ON u.id = p.user_id "
-                        + "WHERE u.username = '0918000001' AND p.status = 'FAILED'"))
+        assertThat(count("SELECT count(*) FROM user_accounts u "
+                        + "WHERE u.username = '0918000001' AND u.last_sms_status = 'FAILED'"))
                 .isEqualTo(1);
     }
 

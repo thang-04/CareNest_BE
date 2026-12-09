@@ -46,7 +46,7 @@ import org.springframework.stereotype.Component;
 class DevBoardingFileSeeder implements ApplicationRunner {
     private static final String LOG_PREFIX = "[DevBoardingFileSeeder]";
     private static final ZoneId ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
-    // 5 ngày học gần nhất đã có sổ báo ăn; các ngày cũ hơn để dành cho yêu cầu mở ghi bù (R__dev_14)
+    // 5 ngày học gần nhất đã có sổ báo ăn; các ngày cũ hơn để trống cho PHT ghi bù kèm lý do (INS-05)
     private static final int SEEDED_DAYS = 5;
 
     private final JdbcTemplate jdbc;

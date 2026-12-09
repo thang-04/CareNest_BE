@@ -109,7 +109,6 @@ class FoodServiceImplTest {
                 null,
                 List.of(),
                 null,
-                null,
                 null);
 
         assertThatThrownBy(() -> service.createFood(VICE_PRINCIPAL, noOrigin))
@@ -300,7 +299,6 @@ class FoodServiceImplTest {
                 request.note(),
                 request.allergenIds(),
                 request.supplierId(),
-                request.effectiveFrom(),
                 request.priceReason());
     }
 
@@ -339,7 +337,6 @@ class FoodServiceImplTest {
                 FoodOrigin.PLANT,
                 null,
                 List.of(),
-                null,
                 null,
                 null);
 
@@ -455,7 +452,6 @@ class FoodServiceImplTest {
                 request.note(),
                 request.allergenIds(),
                 request.supplierId(),
-                request.effectiveFrom(),
                 request.priceReason());
     }
 
@@ -516,7 +512,6 @@ class FoodServiceImplTest {
                 FoodOrigin.PLANT,
                 null,
                 List.of(),
-                null,
                 null,
                 null);
     }

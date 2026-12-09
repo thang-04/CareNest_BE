@@ -86,6 +86,7 @@ public class MealPlanServiceImpl implements MealPlanService {
     private static final int SCHOOL_DAYS = 5;
     private static final int MIN_REASON_LENGTH = 10;
     private static final int MAX_REASON_LENGTH = 500;
+    private static final String DAY_OFF_NO_DISHES = "DAY_OFF_NO_DISHES";
 
     private final MealPlanWeekRepository weekRepository;
     private final DishRepository dishRepository;
@@ -238,15 +239,14 @@ public class MealPlanServiceImpl implements MealPlanService {
                     .findForUpdateByWeekStart(weekStart)
                     .filter(MealPlanWeek::isPublished)
                     .orElseThrow(() -> GlobalException.of(ApiCode.MEAL_PLAN_NOT_PUBLISHED));
-            MealPlanDay before = week.day(date).orElse(MealPlanDay.of(date, false, "", List.of()));
+            MealPlanDay before = week.day(date).orElse(MealPlanDay.of(date, List.of()));
             // P-39: chỉ ngày chưa tới hoặc hôm nay trước giờ chốt; ngày nghỉ thuộc lịch năm học, không đổi ở đây
             if (before.isOff() || !isAmendable(date)) {
                 throw GlobalException.of(ApiCode.MEAL_PLAN_DAY_LOCKED, dayLabel(date));
             }
             MealPlanDay wanted = toDays(
                             weekStart,
-                            new MealPlanRequest(List.of(
-                                    new MealPlanRequest.DayInput(date, false, request.note(), request.items()))),
+                            new MealPlanRequest(List.of(new MealPlanRequest.DayInput(date, false, request.items()))),
                             false)
                     .stream()
                     .filter(d -> d.getMenuDate().equals(date))
@@ -256,7 +256,7 @@ public class MealPlanServiceImpl implements MealPlanService {
                 throw GlobalException.of(ApiCode.MEAL_PLAN_AMEND_NO_CHANGE, dayLabel(date));
             }
             List<MealPlanDayRevision.Item> beforeItems = revisionItems(before.getItems());
-            week.amendPublishedDay(date, wanted.getNote(), wanted.getItems(), currentUser.userId());
+            week.amendPublishedDay(date, wanted.getItems(), currentUser.userId());
             weekRepository.saveAndFlush(week);
             MealPlanDay after = week.day(date).orElseThrow();
             // Cân đối chỉ cảnh báo khi sửa ngoại lệ (user chốt 18/11); giữ lại cảnh báo lúc sửa để tra cứu
@@ -267,9 +267,9 @@ public class MealPlanServiceImpl implements MealPlanService {
             revisionRepository.save(MealPlanDayRevision.of(
                     week.getId(),
                     date,
-                    before.getNote(),
+                    "",
                     beforeItems,
-                    after.getNote(),
+                    "",
                     revisionItems(after.getItems()),
                     reason,
                     issues,
@@ -348,8 +348,14 @@ public class MealPlanServiceImpl implements MealPlanService {
         return info != null && info.schoolDay() && !info.baseLocked();
     }
 
+    /** Ngày nghỉ theo lịch năm học hiện hành (lễ, nghỉ của trường); ngoài năm học thì không ép. */
+    private boolean isCalendarOff(LocalDate date) {
+        DayInfoResponse info = attendanceService.getActiveYearDayInfo(date);
+        return info != null && !info.schoolDay();
+    }
+
     private static boolean sameContent(MealPlanDay a, MealPlanDay b) {
-        return a.getNote().equals(b.getNote()) && slots(a).equals(slots(b));
+        return slots(a).equals(slots(b));
     }
 
     private static List<String> slots(MealPlanDay day) {
@@ -865,7 +871,7 @@ public class MealPlanServiceImpl implements MealPlanService {
             LocalDate date = weekStart.plusDays(i);
             MealPlanRequest.DayInput day = byDate.get(date);
             if (day == null) {
-                days.add(MealPlanDay.of(date, false, "", List.of()));
+                days.add(MealPlanDay.of(date, List.of()));
                 continue;
             }
             Set<String> seen = new LinkedHashSet<>();
@@ -887,8 +893,13 @@ public class MealPlanServiceImpl implements MealPlanService {
                     items.add(MealPlanItem.of(item.session(), item.block(), item.dishId(), items.size()));
                 }
             }
-            String note = day.note() == null ? "" : day.note().trim();
-            days.add(MealPlanDay.of(date, day.off(), note, day.off() ? List.of() : items));
+            // Ngày nghỉ theo lịch trường không xếp món; chọn nghỉ thêm thì bỏ hết món của ngày
+            // Lý do chỉ cho ngày nghỉ thêm; ngày nghỉ theo lịch lấy tên đợt nghỉ của trường
+            boolean calendarOff = isCalendarOff(date);
+            days.add(
+                    day.off() || calendarOff
+                            ? MealPlanDay.of(date, List.of(), calendarOff ? null : day.note())
+                            : MealPlanDay.of(date, items));
         }
         return days;
     }
@@ -927,11 +938,10 @@ public class MealPlanServiceImpl implements MealPlanService {
             boolean canAmend = manage && published && (day == null || !day.isOff()) && isAmendable(date);
             dayViews.add(
                     day == null
-                            ? new MealPlanResponse.Day(date, false, "", List.of(), canAmend)
+                            ? new MealPlanResponse.Day(date, false, List.of(), canAmend, null)
                             : new MealPlanResponse.Day(
                                     date,
                                     day.isOff(),
-                                    day.getNote(),
                                     day.getItems().stream()
                                             .map(item -> {
                                                 Dish dish = dishes.get(item.getDishId());
@@ -943,7 +953,8 @@ public class MealPlanServiceImpl implements MealPlanService {
                                                         dish == null ? null : dish.getDishType());
                                             })
                                             .toList(),
-                                    canAmend));
+                                    canAmend,
+                                    day.getNote()));
         }
         MealPlanEvaluator.Result result = evaluate(weekStart, week, groups, dishes);
         List<MealPlanResponse.Issue> issues = new ArrayList<>(balanceGate.weekIssues(week, result.issues()));
@@ -1041,12 +1052,25 @@ public class MealPlanServiceImpl implements MealPlanService {
                                             .toList()));
         }
         FoodPriceBook book = priceBook(dishes.values());
-        return MealPlanEvaluator.evaluate(
+        MealPlanEvaluator.Result result = MealPlanEvaluator.evaluate(
                 days,
                 groups,
                 MealPlanEvaluationSupport.dishInfos(dishes.values()),
                 evaluationSupport.normsUntil(weekStart.plusDays(SCHOOL_DAYS - 1)),
                 book::price);
+        // Ngày học không có món được coi là ngày nghỉ thêm: nhắc để người lập thực đơn biết trước khi công bố
+        List<MealPlanResponse.Issue> issues = new ArrayList<>(result.issues());
+        days.stream()
+                .filter(d -> d.off() && !isCalendarOff(d.date()))
+                .forEach(d -> issues.add(new MealPlanResponse.Issue(
+                        MealPlanEvaluator.WARNING,
+                        DAY_OFF_NO_DISHES,
+                        d.date(),
+                        null,
+                        null,
+                        null,
+                        dayLabel(d.date()) + ": không có món, sẽ là ngày nghỉ (không phục vụ bữa)")));
+        return new MealPlanEvaluator.Result(result.evaluations(), issues);
     }
 
     private static String blockLabel(MenuBlock block) {

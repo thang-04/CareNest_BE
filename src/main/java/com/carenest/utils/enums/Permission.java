@@ -173,11 +173,12 @@ public enum Permission {
             "Lập và công bố thực đơn tuần",
             EnumSet.of(CareNestRole.PRINCIPAL),
             EnumSet.of(CareNestRole.VICE_PRINCIPAL)),
-    // NUT-11 + AUTH-20: phiếu nhập kho khô theo điểm trường; HT cấp cho PHT, có thể nâng lên cả trường
+    // NUT-11 + AUTH-20: kho khô, dự trù, kiểm nhận theo điểm trường; PHT mặc định bật ở cơ sở mình,
+    // HT thu hồi hoặc nâng lên cả trường
     STOCK_MANAGE(
             "meals",
             "Nhập kho khô theo điểm trường",
-            EnumSet.of(CareNestRole.PRINCIPAL),
+            EnumSet.of(CareNestRole.PRINCIPAL, CareNestRole.VICE_PRINCIPAL),
             EnumSet.of(CareNestRole.VICE_PRINCIPAL),
             true),
     // AUTH-21, AUTH-22: tài khoản bếp chung mỗi điểm trường ghi lưu mẫu, hủy mẫu, ảnh bữa; HT tắt được
@@ -186,11 +187,12 @@ public enum Permission {
             "Ghi lưu mẫu, hủy mẫu, đăng ảnh bữa ăn",
             EnumSet.of(CareNestRole.KITCHEN_STAFF),
             EnumSet.of(CareNestRole.KITCHEN_STAFF)),
-    // NUT-21 + AUTH-20: duyệt lưu mẫu, hủy mẫu theo điểm trường; PHT mặc định tắt, HT cấp và có thể nâng lên cả trường
+    // NUT-21, INS-01 + AUTH-20: duyệt lưu/hủy mẫu, kiểm thực theo điểm trường; PHT mặc định bật ở cơ sở mình,
+    // HT thu hồi hoặc nâng lên cả trường
     FOOD_SAFETY_APPROVE(
             "meals",
             "Duyệt lưu mẫu thức ăn, duyệt hủy mẫu",
-            EnumSet.of(CareNestRole.PRINCIPAL),
+            EnumSet.of(CareNestRole.PRINCIPAL, CareNestRole.VICE_PRINCIPAL),
             EnumSet.of(CareNestRole.VICE_PRINCIPAL),
             true),
     // EDU-108: mã theo loại hồ sơ × soạn/duyệt; ai soạn, ai duyệt, đến lượt ai vẫn theo policy EDU-54

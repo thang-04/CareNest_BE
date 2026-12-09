@@ -2,7 +2,6 @@ package com.carenest.service.meals.impl;
 
 import com.carenest.entity.meals.Dish;
 import com.carenest.entity.meals.FreshForecast;
-import com.carenest.entity.meals.FreshForecastCount;
 import com.carenest.entity.meals.MealCount;
 import com.carenest.entity.meals.MealPlanDay;
 import com.carenest.entity.meals.MealPlanWeek;
@@ -51,6 +50,7 @@ class DryStockOutlook {
     private final FreshForecastRepository forecastRepository;
     private final MealDemandCalculator demandCalculator;
     private final DayDemand dayDemand;
+    private final FreshForecastCounts forecastCounts;
     private final Clock clock;
 
     /** {@code unitPrice}: giá theo đơn vị mua của lô (phiếu nhập); null khi phiếu không ghi giá. */
@@ -262,9 +262,8 @@ class DryStockOutlook {
         if (forecast == null) {
             return null;
         }
-        return forecast.getCounts().stream()
-                .collect(Collectors.toMap(
-                        FreshForecastCount::ageGroupId, FreshForecastCount::expectedCount, Integer::sum));
+        return FreshForecastCounts.expectedByAgeGroup(
+                forecastCounts.of(campusId, forecast.getPeriodFrom(), forecast.getPeriodTo()));
     }
 
     private List<Lot> lots(Long campusId) {

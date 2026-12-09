@@ -304,7 +304,8 @@ class FreshGoodsIntegrationTest {
     }
 
     @Test
-    @DisplayName("NUT-07: tuần nháp cân đối rồi thì tính; tuần chưa có thực đơn không có dòng, không đòi cân đối")
+    @DisplayName(
+            "NUT-07: tuần nháp cân đối rồi thì tính; tuần chưa có thực đơn đánh dấu thiếu thực đơn, không lập được")
     void draftWeekCountsAndMissingMenuHasNoLines() {
         FreshForecastResponse draft =
                 freshService.previewForecast(principal, request(DRAFT_MONDAY, DRAFT_MONDAY.plusDays(6), null));
@@ -330,6 +331,10 @@ class FreshGoodsIntegrationTest {
         assertThat(none.lines()).isEmpty();
         assertThat(none.days()).extracting(d -> d.planStatus()).containsOnly("NONE");
         assertThat(none.days()).noneMatch(FreshForecastResponse.FreshForecastDay::balanceMissing);
+        assertThat(none.days()).allMatch(FreshForecastResponse.FreshForecastDay::menuMissing);
+        expectCode(
+                () -> freshService.createForecast(principal, request(NO_MENU_MONDAY, NO_MENU_MONDAY.plusDays(4), null)),
+                ApiCode.FRESH_FORECAST_MENU_MISSING);
     }
 
     @Test
@@ -433,7 +438,20 @@ class FreshGoodsIntegrationTest {
         assertThat(overwritten.rounds().getFirst().lines())
                 .extracting(l -> l.food().code(), l -> l.result(), l -> l.receivedQty())
                 .containsExactlyInAnyOrder(
-                        tuple("THIT", FreshCheckResult.OVER, null), tuple("RAU", FreshCheckResult.SHORT, null));
+                        tuple("THIT", FreshCheckResult.OVER, BigDecimal.ONE),
+                        tuple("RAU", FreshCheckResult.SHORT, BigDecimal.ONE));
+        // Thiếu mà để trống số thực nhận ⇒ từ chối, không lưu NULL để biên bản tự điền số cần nhận
+        expectCode(
+                () -> freshService.recordCheck(
+                        principal,
+                        campus,
+                        MONDAY,
+                        1,
+                        check(
+                                new FreshCheckRequest.FreshCheckLineInput(
+                                        pork, null, FreshCheckResult.SHORT, null, null),
+                                line(veg, FreshCheckResult.ENOUGH))),
+                ApiCode.FRESH_CHECK_HANDLING_INVALID);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM fresh_checks", Integer.class))
                 .isEqualTo(1);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM fresh_check_lines", Integer.class))
@@ -646,29 +664,31 @@ class FreshGoodsIntegrationTest {
     }
 
     @Test
-    @DisplayName("AUTH-20: PHT chưa được cấp STOCK_MANAGE xem dự trù, kiểm nhận được nhưng lưu/xóa/ghi bị chặn (6033)")
+    @DisplayName("AUTH-20: PHT bị thu hồi STOCK_MANAGE xem dự trù, kiểm nhận được nhưng lưu/xóa/ghi bị chặn (6033)")
     void writesNeedStockManage() {
+        CurrentUser revoked = withPermissions(vp, TestPermissions.without(vp.permissions(), Permission.STOCK_MANAGE));
         FreshForecastResponse saved = forecast(MONDAY, FRIDAY, 2);
 
-        expectCode(() -> freshService.createForecast(vp, request(MONDAY, FRIDAY, null)), ApiCode.STOCK_ACCESS_DENIED);
-        expectCode(() -> freshService.deleteForecast(vp, saved.id()), ApiCode.STOCK_ACCESS_DENIED);
+        expectCode(
+                () -> freshService.createForecast(revoked, request(MONDAY, FRIDAY, null)), ApiCode.STOCK_ACCESS_DENIED);
+        expectCode(() -> freshService.deleteForecast(revoked, saved.id()), ApiCode.STOCK_ACCESS_DENIED);
         expectCode(
                 () -> freshService.recordCheck(
-                        vp,
+                        revoked,
                         campus,
                         MONDAY,
                         1,
                         check(line(pork, FreshCheckResult.ENOUGH), line(veg, FreshCheckResult.ENOUGH))),
                 ApiCode.STOCK_ACCESS_DENIED);
 
-        assertThat(freshService.getForecasts(vp, campus)).hasSize(1);
-        FreshForecastResponse viewed = freshService.getForecast(vp, saved.id());
+        assertThat(freshService.getForecasts(revoked, campus)).hasSize(1);
+        FreshForecastResponse viewed = freshService.getForecast(revoked, saved.id());
         assertThat(viewed.canManage()).isFalse();
         assertThat(freshService
-                        .previewForecast(vp, request(MONDAY, FRIDAY, null))
+                        .previewForecast(revoked, request(MONDAY, FRIDAY, null))
                         .canManage())
                 .isFalse();
-        FreshCheckResponse checks = freshService.getChecks(vp, campus, MONDAY);
+        FreshCheckResponse checks = freshService.getChecks(revoked, campus, MONDAY);
         assertThat(checks.canManage()).isFalse();
         assertThat(checks.rounds().getFirst().lines()).hasSize(2);
 
@@ -948,7 +968,7 @@ class FreshGoodsIntegrationTest {
     private BigDecimal stockBalance(long foodId) {
         return jdbc.queryForObject(
                 "SELECT COALESCE(SUM(m.quantity), 0) FROM stock_movements m JOIN stock_receipt_lines l ON l.id = m.lot_id"
-                        + " JOIN stock_documents r ON r.id = l.receipt_id WHERE r.campus_id = ? AND l.food_id = ?",
+                        + " JOIN stock_receipts r ON r.id = l.receipt_id WHERE r.campus_id = ? AND l.food_id = ?",
                 BigDecimal.class,
                 campus,
                 foodId);
@@ -1141,17 +1161,15 @@ class FreshGoodsIntegrationTest {
         return new FreshCheckRequest.FreshCheckLineInput(foodId, null, null, null, null, FreshCheckHandling.KEEP, null);
     }
 
+    // Thiếu/thừa bắt buộc ghi số thực nhận; "Đủ" để trống ⇒ lấy số cần nhận
     private static FreshCheckRequest.FreshCheckLineInput line(long foodId, FreshCheckResult result) {
-        return new FreshCheckRequest.FreshCheckLineInput(foodId, null, result, null, null);
+        BigDecimal received = result == FreshCheckResult.ENOUGH ? null : BigDecimal.ONE;
+        return new FreshCheckRequest.FreshCheckLineInput(foodId, received, result, null, null);
     }
 
     private void setOff(LocalDate date) {
-        jdbc.update(
-                "UPDATE meal_plans w SET days = (SELECT jsonb_agg(CASE WHEN (e ->> 'date')::date = ?"
-                        + " THEN jsonb_set(e, '{off}', 'true') ELSE e END) FROM jsonb_array_elements(w.days) e)"
-                        + " WHERE w.days @> jsonb_build_array(jsonb_build_object('date', ?::text))",
-                date,
-                date.toString());
+        // Ngày nghỉ = ngày không có món
+        jdbc.update("DELETE FROM meal_plan_items WHERE menu_date = ?", date);
     }
 
     private long insertCount(String status) {
@@ -1176,11 +1194,6 @@ class FreshGoodsIntegrationTest {
                 + status + "', " + ("PUBLISHED".equals(status) ? "now()" : "NULL") + ") RETURNING id");
         for (int i = 0; i < 5; i++) {
             LocalDate day = start.plusDays(i);
-            jdbc.update(
-                    "UPDATE meal_plans SET days = days || jsonb_build_array("
-                            + "jsonb_build_object('date', ?::date, 'off', false, 'note', '')) WHERE id = ?",
-                    day,
-                    week);
             for (long dish : dishes) {
                 jdbc.update(
                         "INSERT INTO meal_plan_items (week_id, menu_date, session, menu_block, dish_id)"
@@ -1199,10 +1212,6 @@ class FreshGoodsIntegrationTest {
                         + "', '" + name + "', 'OTHER', 'g', 'kg', 1000, 20000, 100, 5, 1, 10, 'TEST', " + wastePct
                         + ", '"
                         + storage + "', '" + origin + "') RETURNING id");
-        jdbc.update(
-                "INSERT INTO food_prices (food_id, price, effective_from, reason)"
-                        + " SELECT id, unit_price, DATE '2000-01-01', 'Giá ban đầu' FROM foods WHERE id = ?",
-                foodId);
         return foodId;
     }
 

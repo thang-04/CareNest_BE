@@ -15,16 +15,14 @@ import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import org.hibernate.annotations.CreationTimestamp;
-import org.hibernate.annotations.SQLRestriction;
 
 /**
- * Phiếu xuất kho khô (NUT-29, NUT-30): chứng từ trả NCC hoặc xuất hủy, lưu ở {@code stock_documents} cùng phiếu nhập. Chỉ
- * thêm, không sửa; số lượng từng lô nằm ở các bút toán {@code stock_movements.disposal_id} của phiếu.
+ * Phiếu xuất kho khô (NUT-29, NUT-30): trả NCC hoặc xuất hủy, phân loại bằng {@code kind}. Chỉ thêm, không sửa; số lượng
+ * từng lô nằm ở các bút toán {@code stock_movements.disposal_id} của phiếu.
  */
 @Getter
 @Entity
-@Table(name = "stock_documents")
-@SQLRestriction("doc_type <> 'RECEIPT'")
+@Table(name = "stock_disposals")
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class StockDisposal {
 
@@ -39,22 +37,18 @@ public class StockDisposal {
     private Long campusId;
 
     @Enumerated(EnumType.STRING)
-    @Column(name = "doc_type", nullable = false, updatable = false, length = 20)
+    @Column(nullable = false, updatable = false, length = 20)
     private StockDisposalKind kind;
 
     /** Chỉ có ở phiếu trả NCC. */
     @Column(name = "supplier_id")
     private Long supplierId;
 
-    @Column(name = "doc_date", nullable = false)
+    @Column(name = "disposal_date", nullable = false)
     private LocalDate disposalDate;
 
     @Column(nullable = false, length = 500)
     private String reason;
-
-    /** Phiếu xuất ghi sổ ngay khi lập, không có nháp. */
-    @Column(nullable = false, updatable = false, length = 10)
-    private String status = "CONFIRMED";
 
     @Column(name = "created_by")
     private Long createdBy;
