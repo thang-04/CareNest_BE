@@ -25,6 +25,7 @@ import com.carenest.repository.observation.DailyObservationRepository;
 import com.carenest.security.CurrentUser;
 import com.carenest.service.attendance.AttendanceService;
 import com.carenest.service.child.EnrollmentService;
+import com.carenest.service.eduplan.EduLessonQueryService;
 import com.carenest.service.observation.BehaviourTicketService;
 import com.carenest.service.organization.ClassroomService;
 import com.carenest.utils.ApiCode;
@@ -36,7 +37,6 @@ import com.carenest.utils.enums.TicketType;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
-import java.time.temporal.ChronoUnit;
 import java.time.temporal.TemporalAdjusters;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -75,6 +75,7 @@ public class BehaviourTicketServiceImpl implements BehaviourTicketService {
 
     private final ObservationDayRules rules;
     private final ClassroomService classroomService;
+    private final EduLessonQueryService lessonQueryService;
     private final com.carenest.service.attendance.ChildClassHistoryService childClassHistoryService;
     private final EnrollmentService enrollmentService;
     private final AttendanceService attendanceService;
@@ -400,17 +401,19 @@ public class BehaviourTicketServiceImpl implements BehaviourTicketService {
     // ---------- kỳ ----------
 
     // Kỳ đã mở phát (hôm nay từ ngày mở phát) trong năm học của lớp, mới nhất trước.
-    // Tuần thứ 2–6 tính từ tuần chứa ngày bắt đầu năm; tháng tính từ tháng bắt đầu năm.
+    // Tuần chạy từ thứ Hai của tuần chứa ngày bắt đầu năm; số tuần lấy theo giáo án tuần đã duyệt (như nhận xét tuần,
+    // OBS-29), tuần chưa có giáo án thì không có số, chỉ hiện khoảng ngày. Tháng tính từ tháng bắt đầu năm.
     private List<TicketPeriod> endedPeriods(ClassroomInfoResponse cls, TicketType type) {
         LocalDate today = rules.today();
         List<TicketPeriod> list = new ArrayList<>();
         if (type == TicketType.WEEKLY) {
             LocalDate firstMonday = cls.yearStart().with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
+            Map<LocalDate, Integer> planWeekNo = planWeekNumbers(cls, firstMonday, minDate(cls.yearEnd(), today));
             for (LocalDate m = firstMonday; !m.isAfter(cls.yearEnd()); m = m.plusWeeks(1)) {
                 if (today.isBefore(issueFrom(TicketType.WEEKLY, m, rules::isSchoolDay))) {
                     break;
                 }
-                list.add(new TicketPeriod(m, m.plusDays(4), (int) ChronoUnit.WEEKS.between(firstMonday, m) + 1));
+                list.add(new TicketPeriod(m, m.plusDays(4), planWeekNo.get(m)));
             }
         } else {
             for (LocalDate m = cls.yearStart().withDayOfMonth(1); !m.isAfter(cls.yearEnd()); m = m.plusMonths(1)) {
@@ -422,6 +425,21 @@ public class BehaviourTicketServiceImpl implements BehaviourTicketService {
             }
         }
         return list.reversed();
+    }
+
+    // Thứ Hai của giáo án tuần đã duyệt → số tuần trong nhãn "Tuần N" của giáo án
+    private Map<LocalDate, Integer> planWeekNumbers(ClassroomInfoResponse cls, LocalDate from, LocalDate to) {
+        Map<LocalDate, Integer> out = new HashMap<>();
+        if (to.isBefore(from)) {
+            return out;
+        }
+        lessonQueryService.findApprovedDayLessons(cls.id(), from, to).values().forEach(l -> {
+            String digits = l.weekLabel() == null ? "" : l.weekLabel().replaceAll("\\D", "");
+            if (!digits.isEmpty()) {
+                out.putIfAbsent(l.weekStart(), Integer.parseInt(digits));
+            }
+        });
+        return out;
     }
 
     /**
