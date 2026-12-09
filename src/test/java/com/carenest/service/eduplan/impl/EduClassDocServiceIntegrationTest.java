@@ -1857,9 +1857,9 @@ class EduClassDocServiceIntegrationTest {
                 teacher, "semester", sp, new ClassDocActionRequest("revise", null), versionOf(sp));
         assertThat(revised.path("status").asString()).isEqualTo("DRAFT");
         assertThat(revised.path("releases").size()).isEqualTo(1);
-        assertErrorCode(
         // Phiên bản = lần ban hành thứ n, không phải bộ đếm khóa lạc quan của gói
         assertThat(revised.path("releases").get(0).path("version").asLong()).isEqualTo(1L);
+        assertErrorCode(
                 () -> service.actOnClassDoc(
                         teacher, "semester", sp, new ClassDocActionRequest("revise", null), versionOf(sp)),
                 ApiCode.CLASS_DOC_LOCKED);
