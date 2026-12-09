@@ -141,12 +141,13 @@ class DryStockIntegrationTest {
     }
 
     @Test
-    @DisplayName("AUTH-20: PHT chưa được cấp STOCK_MANAGE không lập phiếu, vẫn xem tồn kho")
+    @DisplayName("AUTH-20: PHT bị thu hồi STOCK_MANAGE không lập phiếu, vẫn xem tồn kho")
     void receiptRequiresStockManageButLotsAreReadable() {
+        CurrentUser revoked = withPermissions(vp, TestPermissions.without(vp.permissions(), Permission.STOCK_MANAGE));
         expectCode(
-                () -> receiptService.createReceipt(vp, request(line(rice, "L1", "2026-12-01", "1000"))),
+                () -> receiptService.createReceipt(revoked, request(line(rice, "L1", "2026-12-01", "1000"))),
                 ApiCode.STOCK_ACCESS_DENIED);
-        assertThat(ledgerService.getLots(vp, campus, null, false)).isEmpty();
+        assertThat(ledgerService.getLots(revoked, campus, null, false)).isEmpty();
 
         CurrentUser granted = withPermissions(vp, Set.of(Permission.STOCK_MANAGE));
         assertThat(receiptService

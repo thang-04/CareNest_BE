@@ -386,15 +386,26 @@ FROM (VALUES
     ('00000000-0000-4000-b000-000000000018', 'CHILD_PROFILE_EDIT', 'GRANT', 'CAMPUS', 'Hỗ trợ Phó hiệu trưởng cập nhật hồ sơ trẻ Cơ sở 2 đầu năm học', '00000000-0000-4000-a000-000000000002'),
     ('00000000-0000-4000-b000-000000000015', 'ASSESSMENT_CONFIRM', 'REVOKE', NULL, 'Giáo viên tập sự, giáo viên chủ nhiệm xác nhận đánh giá thay', '00000000-0000-4000-a000-000000000002'),
     ('00000000-0000-4000-a000-000000000003', 'NUTRITION_MANAGE', 'GRANT', 'CAMPUS', 'Phó hiệu trưởng phụ trách dinh dưỡng quản lý danh mục bán trú toàn trường', '00000000-0000-4000-a000-000000000002'),
-    ('00000000-0000-4000-a000-000000000003', 'MENU_MANAGE', 'GRANT', 'CAMPUS', 'Phó hiệu trưởng phụ trách dinh dưỡng lập và công bố thực đơn chung hai cơ sở', '00000000-0000-4000-a000-000000000002'),
-    ('00000000-0000-4000-a000-000000000003', 'STOCK_MANAGE', 'GRANT', 'SCHOOL', 'Phó hiệu trưởng phụ trách dinh dưỡng nhập kho khô, kiểm nhận hàng tươi hai cơ sở', '00000000-0000-4000-a000-000000000002'),
-    ('00000000-0000-4000-a000-000000000003', 'FOOD_SAFETY_APPROVE', 'GRANT', 'SCHOOL', 'Phó hiệu trưởng phụ trách dinh dưỡng duyệt lưu mẫu, hủy mẫu thức ăn hai cơ sở', '00000000-0000-4000-a000-000000000002'),
-    ('00000000-0000-4000-a000-000000000003', 'MEAL_COUNT_CONFIRM', 'GRANT', 'SCHOOL', 'Phó hiệu trưởng phụ trách dinh dưỡng xác nhận số suất hai cơ sở', '00000000-0000-4000-a000-000000000002'),
-    ('00000000-0000-4000-b000-000000000001', 'MEAL_COUNT_CONFIRM', 'REVOKE', NULL, 'Phó hiệu trưởng phụ trách chuyên môn, không làm việc bán trú', '00000000-0000-4000-a000-000000000002')
+    ('00000000-0000-4000-a000-000000000003', 'MENU_MANAGE', 'GRANT', 'CAMPUS', 'Phó hiệu trưởng phụ trách dinh dưỡng lập và công bố thực đơn chung hai cơ sở', '00000000-0000-4000-a000-000000000002')
 ) AS v (keycloak_user_id, permission_code, effect, scope, reason, granted_by)
 JOIN user_accounts u ON u.keycloak_user_id = v.keycloak_user_id
 JOIN user_accounts gb ON gb.keycloak_user_id = v.granted_by
 WHERE NOT EXISTS (SELECT 1 FROM permission_grants p WHERE p.user_id = u.id AND p.permission_code = v.permission_code);
+
+-- AUTH-20 (chốt 09/12/2026): mỗi PHT tự làm suất, kho, kiểm thực ở cơ sở mình theo quyền mặc định;
+-- gỡ ngoại lệ seed cũ (PHT dinh dưỡng cả trường, thu hồi suất của PHT CS-B) cùng lịch sử của chúng
+DELETE FROM audit_events l
+USING user_accounts u
+WHERE l.entity_type = 'PERMISSION' AND l.entity_id = u.id
+  AND ((u.keycloak_user_id = '00000000-0000-4000-a000-000000000003'
+        AND l.action IN ('STOCK_MANAGE', 'FOOD_SAFETY_APPROVE', 'MEAL_COUNT_CONFIRM'))
+    OR (u.keycloak_user_id = '00000000-0000-4000-b000-000000000001' AND l.action = 'MEAL_COUNT_CONFIRM'));
+DELETE FROM permission_grants p
+USING user_accounts u
+WHERE p.user_id = u.id
+  AND ((u.keycloak_user_id = '00000000-0000-4000-a000-000000000003'
+        AND p.permission_code IN ('STOCK_MANAGE', 'FOOD_SAFETY_APPROVE', 'MEAL_COUNT_CONFIRM'))
+    OR (u.keycloak_user_id = '00000000-0000-4000-b000-000000000001' AND p.permission_code = 'MEAL_COUNT_CONFIRM'));
 
 -- AUTH-20: chỉ mã sửa theo mảng mới có phạm vi cả trường; sửa dòng seed cũ đã ghi SCHOOL cho mã khác
 UPDATE permission_grants SET scope = 'CAMPUS'

@@ -51,6 +51,22 @@ class PermissionTest {
     }
 
     @Test
+    @DisplayName(
+            "AUTH-20 (09/12/2026): kho, kiểm thực PHT mặc định bật ở cơ sở mình, HT tắt được; danh mục, thực đơn mặc định tắt")
+    void stockAndFoodSafetyAreOnByDefaultForVicePrincipal() {
+        for (Permission permission : EnumSet.of(Permission.STOCK_MANAGE, Permission.FOOD_SAFETY_APPROVE)) {
+            assertThat(permission.defaultRoles())
+                    .as(permission.name())
+                    .containsExactlyInAnyOrder(CareNestRole.PRINCIPAL, CareNestRole.VICE_PRINCIPAL);
+            assertThat(permission.isConfigurableFor(CareNestRole.VICE_PRINCIPAL))
+                    .isTrue();
+            assertThat(permission.campusScoped()).isTrue();
+        }
+        assertThat(Permission.NUTRITION_MANAGE.defaultRoles()).doesNotContain(CareNestRole.VICE_PRINCIPAL);
+        assertThat(Permission.MENU_MANAGE.defaultRoles()).doesNotContain(CareNestRole.VICE_PRINCIPAL);
+    }
+
+    @Test
     void fixedRolesTakePermissionsFromCodeAndConfigurableRolesFromMatrix() {
         assertThat(Permission.fixedPermissionsOf(CareNestRole.PRINCIPAL))
                 .containsExactlyInAnyOrder(
