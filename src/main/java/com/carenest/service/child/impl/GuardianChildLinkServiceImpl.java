@@ -1,11 +1,13 @@
 package com.carenest.service.child.impl;
 
+import com.carenest.dto.child.GuardianFamilyRow;
 import com.carenest.dto.child.GuardianLinkResponse;
 import com.carenest.entity.child.ChildGuardian;
 import com.carenest.exception.GlobalException;
 import com.carenest.repository.child.ChildGuardianRepository;
 import com.carenest.service.child.GuardianChildLinkService;
 import com.carenest.utils.ApiCode;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
@@ -103,6 +105,68 @@ public class GuardianChildLinkServiceImpl implements GuardianChildLinkService {
             log.warn("{}|ERROR|type={}", logPrefix, ex.getClass().getSimpleName());
             throw ex;
         }
+    }
+
+    @Override
+    public List<GuardianFamilyRow> findFamilyRows(Long userId) {
+        String logPrefix = LOG_PREFIX + "|findFamilyRows|userId=" + userId;
+        log.info("{}|START", logPrefix);
+        try {
+            List<GuardianFamilyRow> rows = childGuardianRepository.findFamilyRows(userId).stream()
+                    .map(GuardianChildLinkServiceImpl::toFamilyRow)
+                    .toList();
+            log.info("{}|END", logPrefix);
+            return rows;
+        } catch (RuntimeException ex) {
+            log.warn("{}|ERROR|type={}", logPrefix, ex.getClass().getSimpleName());
+            throw ex;
+        }
+    }
+
+    @Override
+    @Transactional
+    public List<GuardianFamilyRow> lockFamilyRows(Long userId) {
+        String logPrefix = LOG_PREFIX + "|lockFamilyRows|userId=" + userId;
+        log.info("{}|START", logPrefix);
+        try {
+            List<GuardianFamilyRow> rows = new ArrayList<>();
+            // Khóa theo thứ tự id trẻ để hai giao dịch không chờ chéo nhau; sau khi khóa, bỏ trẻ vừa bị gỡ liên kết.
+            for (Long childId : childGuardianRepository.findLinkedChildIds(userId).stream()
+                    .distinct()
+                    .sorted()
+                    .toList()) {
+                List<ChildGuardian> group = childGuardianRepository.lockByChildId(childId);
+                if (group.stream().anyMatch(g -> userId.equals(g.getUserId()))) {
+                    group.stream()
+                            .map(GuardianChildLinkServiceImpl::toFamilyRow)
+                            .forEach(rows::add);
+                }
+            }
+            log.info("{}|END", logPrefix);
+            return rows;
+        } catch (RuntimeException ex) {
+            log.warn("{}|ERROR|type={}", logPrefix, ex.getClass().getSimpleName());
+            throw ex;
+        }
+    }
+
+    @Override
+    @Transactional
+    public void changeGuardianPhones(Collection<Long> guardianIds, String newPhone) {
+        String logPrefix = LOG_PREFIX + "|changeGuardianPhones|guardians=" + guardianIds.size();
+        log.info("{}|START", logPrefix);
+        try {
+            childGuardianRepository.findAllById(guardianIds).forEach(g -> g.changePhone(newPhone));
+            log.info("{}|END", logPrefix);
+        } catch (RuntimeException ex) {
+            log.warn("{}|ERROR|type={}", logPrefix, ex.getClass().getSimpleName());
+            throw ex;
+        }
+    }
+
+    private static GuardianFamilyRow toFamilyRow(ChildGuardian g) {
+        return new GuardianFamilyRow(
+                g.getId(), g.getChildId(), g.getUserId(), g.getFullName(), g.getPhone(), g.getCitizenId());
     }
 
     @Override
