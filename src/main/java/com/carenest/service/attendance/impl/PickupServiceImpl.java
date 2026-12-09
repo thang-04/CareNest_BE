@@ -322,6 +322,11 @@ public class PickupServiceImpl implements PickupService {
                         error(
                                 "guardianPosition",
                                 "Người đón không có trong danh sách phụ huynh của hồ sơ trẻ. Hãy gọi điện xác nhận với phụ huynh."));
+            } else if (guardian.photoUrl() == null) {
+                // PCK-03: không có ảnh trên hồ sơ trẻ thì không có gì để đối chiếu
+                errors.add(error(
+                        "guardianPosition",
+                        "Phụ huynh chưa có ảnh trên hồ sơ trẻ. Hãy gọi điện xác nhận với phụ huynh."));
             }
         }
         boolean byPhone = verification != PickupVerification.PHOTO_MATCH;

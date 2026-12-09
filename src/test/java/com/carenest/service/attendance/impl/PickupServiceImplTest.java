@@ -160,6 +160,26 @@ class PickupServiceImplTest {
         assertThat(response.guardians().get(1).photoUrl()).isNull();
     }
 
+    @Test // A: khớp ảnh với phụ huynh chưa có ảnh trên hồ sơ trẻ (PCK-03)
+    void photoMatchNeedsAPhotoOnTheChildProfile() {
+        when(childIntakeService.findGuardianContacts(CHILD_ID))
+                .thenReturn(List.of(new com.carenest.dto.child.ChildGuardianContact(
+                        0,
+                        "Mẹ An (giả)",
+                        com.carenest.utils.enums.GuardianRelationship.MOTHER,
+                        "0900000001",
+                        71L,
+                        null)));
+
+        assertThatThrownBy(() -> service.recordResult(
+                        teacher, new PickupRequest(CHILD_ID, PickupVerification.PHOTO_MATCH, 0, null, "")))
+                .isInstanceOf(GlobalException.class)
+                .satisfies(ex -> assertThat(((GlobalException) ex).getFieldErrors())
+                        .extracting(FieldErrorResponse::field)
+                        .containsExactly("guardianPosition"));
+        verify(pickupRepository, org.mockito.Mockito.never()).save(any());
+    }
+
     @Test // A: trẻ điểm danh vắng ⇒ không trả được
     void absentChildCannotBeHandedOver() {
         when(attendanceRepository.findByChildIdInAndDate(List.of(CHILD_ID), TODAY))
