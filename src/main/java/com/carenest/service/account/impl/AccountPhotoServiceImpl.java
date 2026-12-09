@@ -23,7 +23,6 @@ import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Set;
-import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -194,18 +193,6 @@ public class AccountPhotoServiceImpl implements AccountPhotoService {
             log.warn("{}|ERROR|type={}", logPrefix, ex.getClass().getSimpleName());
             throw ex;
         }
-    }
-
-    @Override
-    @Transactional(readOnly = true)
-    public Set<Long> findUserIdsWithPhoto(Collection<Long> userIds) {
-        if (userIds.isEmpty()) {
-            return Set.of();
-        }
-        return userAccountRepository.findAllById(userIds).stream()
-                .filter(UserAccount::hasPhoto)
-                .map(UserAccount::getId)
-                .collect(Collectors.toSet());
     }
 
     private void checkGuardianPhotoAccess(CurrentUser currentUser, Long childId, Long guardianUserId) {
