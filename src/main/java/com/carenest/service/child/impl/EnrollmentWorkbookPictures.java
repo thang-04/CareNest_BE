@@ -40,6 +40,8 @@ final class EnrollmentWorkbookPictures {
     }
 
     private void add(int row, int column, byte[] bytes) {
+        // Ảnh ở dòng tiêu đề (logo trang trí) không thuộc trẻ nào nên bỏ qua.
+        if (row == 1) return;
         if (row < 2 || column < 0 || column >= 128) throw new IllegalArgumentException();
         expandedBytes += bytes.length;
         if (expandedBytes > 32L * 1024 * 1024) throw new IllegalArgumentException();

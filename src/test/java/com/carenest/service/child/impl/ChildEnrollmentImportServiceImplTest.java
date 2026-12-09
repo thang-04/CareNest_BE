@@ -514,6 +514,42 @@ class ChildEnrollmentImportServiceImplTest {
                 .anyMatch(e -> e.contains("Ảnh phụ huynh 2") && e.contains("thiếu thông tin"));
     }
 
+    @Test
+    void workbookIgnoresLogoInHeaderRow() throws Exception {
+        given(photoService.validatePortrait(any(), any()))
+                .willAnswer(call -> new ImageContent(call.getArgument(0), "image/png"));
+        var bytes = new ByteArrayOutputStream();
+        try (var input = new ZipInputStream(getClass().getResourceAsStream("/child-import/required-portraits.xlsx"));
+                var output = new ZipOutputStream(bytes)) {
+            for (ZipEntry part; (part = input.getNextEntry()) != null; ) {
+                byte[] data = input.readAllBytes();
+                if (part.getName().equals("xl/drawings/drawing1.xml")) {
+                    String drawing = new String(data, StandardCharsets.UTF_8);
+                    String anchor =
+                            drawing.substring(drawing.indexOf("<xdr:twoCellAnchor"), drawing.indexOf("</xdr:wsDr>"));
+                    String logo = anchor.replace("<xdr:row>1</xdr:row>", "<xdr:row>0</xdr:row>");
+                    data = drawing.replace(anchor, logo + anchor).getBytes(StandardCharsets.UTF_8);
+                }
+                output.putNextEntry(new ZipEntry(part.getName()));
+                output.write(data);
+                output.closeEntry();
+            }
+        }
+        var file = new MockMultipartFile("file", "children.xlsx", "application/octet-stream", bytes.toByteArray());
+        var original = new MockMultipartFile(
+                "file",
+                "children.xlsx",
+                "application/octet-stream",
+                getClass().getResourceAsStream("/child-import/required-portraits.xlsx"));
+        var rows = service.preview(VICE, file).rows();
+        assertThat(rows).extracting(PreviewRow::rowNo).containsExactly(2, 4);
+        assertThat(rows)
+                .extracting(PreviewRow::errors)
+                .isEqualTo(service.preview(VICE, original).rows().stream()
+                        .map(PreviewRow::errors)
+                        .toList());
+    }
+
     private static Map<String, String> validRow() {
         Map<String, String> row = new LinkedHashMap<>();
         HEADER.forEach(h -> row.put(h, ""));
