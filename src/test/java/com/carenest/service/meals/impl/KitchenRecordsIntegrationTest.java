@@ -482,7 +482,9 @@ class KitchenRecordsIntegrationTest {
         assertThat(approved.disposalApprovedBy()).isEqualTo(vpApprover.userId());
         assertThat(board(vp, MONDAY).foodSamplePendingCount()).isEqualTo(2);
 
-        assertThat(foodSampleService.getSamples(vp, campus, MONDAY, MONDAY))
+        CurrentUser revoked =
+                withPermissions(vp, TestPermissions.without(vp.permissions(), Permission.FOOD_SAFETY_APPROVE));
+        assertThat(foodSampleService.getSamples(revoked, campus, MONDAY, MONDAY))
                 .hasSize(2)
                 .allSatisfy(s -> assertThat(s.canApprove()).isFalse());
         assertThat(foodSampleService.getSamples(vpApprover, campus, MONDAY, MONDAY))
@@ -491,8 +493,11 @@ class KitchenRecordsIntegrationTest {
     }
 
     @Test
-    @DisplayName("AUTH-20: PHT không có FOOD_SAFETY_APPROVE (hoặc ngoài điểm trường) không duyệt được; món lạ bị chặn")
+    @DisplayName(
+            "AUTH-20: PHT bị thu hồi FOOD_SAFETY_APPROVE (hoặc ngoài điểm trường) không duyệt được; món lạ bị chặn")
     void approvalNeedsPermissionAndValidDishes() {
+        CurrentUser revoked =
+                withPermissions(vp, TestPermissions.without(vp.permissions(), Permission.FOOD_SAFETY_APPROVE));
         insertCount(MONDAY, "LUNCH", "CONFIRMED");
         CLOCK.set(MONDAY, LocalTime.of(6, 0));
         FoodSampleResponse sample = foodSampleService.createSample(kitchen, sampleRequest(null));
@@ -500,8 +505,8 @@ class KitchenRecordsIntegrationTest {
         foodSampleService.disposeSample(kitchen, sample.id(), null);
         CLOCK.set(NOW);
 
-        expectCode(() -> foodSampleService.approveSample(vp, sample.id()), ApiCode.FOOD_SAFETY_ACCESS_DENIED);
-        expectCode(() -> foodSampleService.approveDisposal(vp, sample.id()), ApiCode.FOOD_SAFETY_ACCESS_DENIED);
+        expectCode(() -> foodSampleService.approveSample(revoked, sample.id()), ApiCode.FOOD_SAFETY_ACCESS_DENIED);
+        expectCode(() -> foodSampleService.approveDisposal(revoked, sample.id()), ApiCode.FOOD_SAFETY_ACCESS_DENIED);
         // Có mã nhưng chỉ ở điểm trường được phân công
         long outsideVpId = insertUserId("vp-out");
         jdbc.update(

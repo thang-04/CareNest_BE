@@ -57,8 +57,8 @@ App: **bếp** — Hôm nay, Lưu mẫu, Ảnh bữa. **GV** — điểm danh (b
 | `MEAL_COUNT_CONFIRM` (đã có) | điểm trường, GRANT nâng T | HT; PHT (bật, điểm trường mình) | PHT | Xác nhận, xác nhận lại suất (NUT-02 — C) |
 | `NUTRITION_MANAGE` (plan L1) | T | HT | PHT (mặc định tắt) | Danh mục, cấu hình nhóm tuổi, NCC |
 | `MENU_MANAGE` | T | HT | PHT (mặc định tắt) | Bộ mẫu, kế hoạch tuần, **công bố** (NUT-08: công bố là duyệt), sửa ngoại lệ ngày đã công bố (P-39, chốt 18/11) |
-| `STOCK_MANAGE` | điểm trường, GRANT nâng T | HT | PHT (mặc định tắt) | Phiếu nhập kho khô, bản dự trù, kiểm nhận hàng tươi |
-| `FOOD_SAFETY_APPROVE` | điểm trường, GRANT nâng T | HT | PHT (mặc định tắt) | Duyệt lưu/hủy mẫu, in biểu mẫu |
+| `STOCK_MANAGE` | điểm trường, GRANT nâng T | HT | PHT (bật, điểm trường mình — chốt 09/12/2026) | Phiếu nhập kho khô, bản dự trù, kiểm nhận hàng tươi |
+| `FOOD_SAFETY_APPROVE` | điểm trường, GRANT nâng T | HT | PHT (bật, điểm trường mình — chốt 09/12/2026) | Duyệt lưu/hủy mẫu, kiểm thực 3 bước, in biểu mẫu |
 | `KITCHEN_RECORD` | TK | Bếp | Bếp | Ghi lưu/hủy mẫu, đăng ảnh bữa |
 
 PHT không có mã sửa vẫn xem dữ liệu bán trú mọi điểm trường (AUTH-20 — C). HT có sẵn các mã để làm thay khi PHT vắng, theo cách NUT-02 đang áp cho số suất (P cho các mã ngoài `MEAL_COUNT_CONFIRM`). Khung giờ ảnh bữa: phần cố định của HT (NUT-16 — C), không qua ma trận.

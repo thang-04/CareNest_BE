@@ -664,29 +664,31 @@ class FreshGoodsIntegrationTest {
     }
 
     @Test
-    @DisplayName("AUTH-20: PHT chưa được cấp STOCK_MANAGE xem dự trù, kiểm nhận được nhưng lưu/xóa/ghi bị chặn (6033)")
+    @DisplayName("AUTH-20: PHT bị thu hồi STOCK_MANAGE xem dự trù, kiểm nhận được nhưng lưu/xóa/ghi bị chặn (6033)")
     void writesNeedStockManage() {
+        CurrentUser revoked = withPermissions(vp, TestPermissions.without(vp.permissions(), Permission.STOCK_MANAGE));
         FreshForecastResponse saved = forecast(MONDAY, FRIDAY, 2);
 
-        expectCode(() -> freshService.createForecast(vp, request(MONDAY, FRIDAY, null)), ApiCode.STOCK_ACCESS_DENIED);
-        expectCode(() -> freshService.deleteForecast(vp, saved.id()), ApiCode.STOCK_ACCESS_DENIED);
+        expectCode(
+                () -> freshService.createForecast(revoked, request(MONDAY, FRIDAY, null)), ApiCode.STOCK_ACCESS_DENIED);
+        expectCode(() -> freshService.deleteForecast(revoked, saved.id()), ApiCode.STOCK_ACCESS_DENIED);
         expectCode(
                 () -> freshService.recordCheck(
-                        vp,
+                        revoked,
                         campus,
                         MONDAY,
                         1,
                         check(line(pork, FreshCheckResult.ENOUGH), line(veg, FreshCheckResult.ENOUGH))),
                 ApiCode.STOCK_ACCESS_DENIED);
 
-        assertThat(freshService.getForecasts(vp, campus)).hasSize(1);
-        FreshForecastResponse viewed = freshService.getForecast(vp, saved.id());
+        assertThat(freshService.getForecasts(revoked, campus)).hasSize(1);
+        FreshForecastResponse viewed = freshService.getForecast(revoked, saved.id());
         assertThat(viewed.canManage()).isFalse();
         assertThat(freshService
-                        .previewForecast(vp, request(MONDAY, FRIDAY, null))
+                        .previewForecast(revoked, request(MONDAY, FRIDAY, null))
                         .canManage())
                 .isFalse();
-        FreshCheckResponse checks = freshService.getChecks(vp, campus, MONDAY);
+        FreshCheckResponse checks = freshService.getChecks(revoked, campus, MONDAY);
         assertThat(checks.canManage()).isFalse();
         assertThat(checks.rounds().getFirst().lines()).hasSize(2);
 
