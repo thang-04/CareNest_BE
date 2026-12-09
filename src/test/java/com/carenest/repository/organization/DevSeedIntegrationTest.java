@@ -59,7 +59,7 @@ class DevSeedIntegrationTest {
             // Hiệu ứng của đơn nghỉ ghi lúc chạy khi đơn áp vào điểm danh (V201); đơn seed không có dòng nên hủy theo
             // cách cũ (revertLegacy)
             "leave_attendance_effects",
-            // Lịch sử sửa giờ trả trẻ chỉ ghi khi GV sửa lúc chạy (V207)
+            // Lịch sử sửa giờ trả trẻ (V207): chức năng đã bỏ ngày 10/12/2026, bảng giữ lại để tra dữ liệu cũ
             "pickup_time_changes",
             // Bản đánh giá đã thay chỉ ghi khi GV xác nhận lại (V210)
             "evaluation_revisions");

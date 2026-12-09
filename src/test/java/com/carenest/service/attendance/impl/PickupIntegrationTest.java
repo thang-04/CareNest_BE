@@ -201,11 +201,6 @@ class PickupIntegrationTest {
         assertThat(handed.pickupPersonRelationship()).isEqualTo(GuardianRelationship.MOTHER);
         // PCK-04: giờ trả là giờ máy chủ lúc bấm, giờ client gửi lên bị bỏ qua
         assertThat(handed.handedOverAt()).isEqualTo(Instant.parse("2026-11-10T09:00:00Z"));
-        PickupRecordResponse corrected = pickups.correctHandoverTime(
-                teacherA,
-                handed.id(),
-                new com.carenest.dto.attendance.CorrectHandoverTimeRequest(LocalTime.of(15, 30), "Bấm muộn"));
-        assertThat(corrected.handedOverAt()).isEqualTo(Instant.parse("2026-11-10T08:30:00Z"));
         assertThat(handed.notifiedParents()).isEqualTo(1);
 
         expectError(
@@ -232,22 +227,21 @@ class PickupIntegrationTest {
 
         // Phụ huynh nhận thông báo trẻ đã được đón
         NotificationListResponse inbox = notifications.listMyNotifications(parent, 50);
-        // Một thông báo khi trả, một thông báo khi sửa giờ
-        assertThat(inbox.unreadCount()).isEqualTo(2);
-        assertThat(inbox.items()).hasSize(2).first().satisfies(n -> {
+        assertThat(inbox.unreadCount()).isEqualTo(1);
+        assertThat(inbox.items()).singleElement().satisfies(n -> {
             assertThat(n.type()).isEqualTo(NotificationType.CHILD_PICKED_UP);
             assertThat(n.childId()).isEqualTo(present);
-            assertThat(n.body()).contains("15:30").contains("Mẹ An (giả)");
+            assertThat(n.body()).contains("16:00").contains("Mẹ An (giả)");
         });
         expectError(
                 () -> notifications.markRead(teacherA, inbox.items().getFirst().id()), ApiCode.NOTIFICATION_NOT_FOUND);
         notifications.markRead(parent, inbox.items().getFirst().id());
-        assertThat(notifications.listMyNotifications(parent, 50).unreadCount()).isEqualTo(1);
+        assertThat(notifications.listMyNotifications(parent, 50).unreadCount()).isZero();
 
         // HLT-15: trẻ đã được trả thì UI và API cùng khóa, lịch sử vẫn xem được
         var afterHealth = dailyHealth.getClassChildHealth(teacherA, classA, present, TODAY);
         assertThat(afterHealth.canRecord()).isFalse();
-        assertThat(afterHealth.handedOverAt()).isEqualTo(corrected.handedOverAt());
+        assertThat(afterHealth.handedOverAt()).isEqualTo(handed.handedOverAt());
         assertThat(afterHealth.contacts()).isEqualTo(beforeHealth.contacts());
         expectError(
                 () -> dailyHealth.addEntry(

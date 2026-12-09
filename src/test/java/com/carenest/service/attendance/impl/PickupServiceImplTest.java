@@ -99,12 +99,6 @@ class PickupServiceImplTest {
     @Mock
     private AccountService accountService;
 
-    @Mock
-    private com.carenest.repository.attendance.PickupTimeChangeRepository timeChangeRepository;
-
-    @Mock
-    private com.carenest.repository.attendance.LeaveRequestRepository leaveRequestRepository;
-
     private PickupServiceImpl service;
     private final CurrentUser teacher = new CurrentUser(
             7L, "kc-7", "teacher", "Cô A (giả)", null, Set.of(CareNestRole.TEACHER), Set.of(Permission.PICKUP_RECORD));
@@ -126,9 +120,7 @@ class PickupServiceImplTest {
                 accountPhotoService,
                 notificationService,
                 accountService,
-                CLOCK,
-                timeChangeRepository,
-                leaveRequestRepository);
+                CLOCK);
         // Arrange chung: trẻ đang học lớp của cô, năm học đang hoạt động
         ClassroomInfoResponse cls = new ClassroomInfoResponse(
                 CLASS_ID,
