@@ -2699,7 +2699,8 @@ public class EduClassDocServiceImpl implements EduClassDocService {
         }
         node.put("status", EduClassDocStatus.APPROVED.name());
         if (node.has("containerStatus")) node.put("containerStatus", EduClassDocStatus.APPROVED.name());
-        // dossierVersion là token khóa lạc quan của X-Dossier-Version (so với root.version), không phải số phiên bản ban hành
+        // dossierVersion là token khóa lạc quan của X-Dossier-Version (so với root.version), không phải số phiên bản
+        // ban hành
         long lockVersion = root.getVersion() == null ? 0L : root.getVersion();
         node.put("version", lockVersion);
         node.put("dossierVersion", lockVersion);
