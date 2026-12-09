@@ -293,7 +293,7 @@ class PickupIntegrationTest {
     }
 
     @Test
-    void parentUploadsPhotoThatClassTeacherSees() {
+    void parentAccountPhotoIsNotThePickupReference() {
         com.carenest.integration.storage.InMemoryS3.install(s3);
         assertThat(accounts.getMyAccount(parent).profileUpdateRequired()).isTrue();
         assertThat(accounts.getMyAccount(teacherA).profileUpdateRequired()).isFalse();
@@ -308,8 +308,8 @@ class PickupIntegrationTest {
         assertThat(accounts.getMyAccount(parent).profileUpdateRequired()).isFalse();
 
         PickupChildResponse context = pickups.getChild(teacherA, present);
-        assertThat(context.guardians().getFirst().photoUrl())
-                .isEqualTo("/children/" + present + "/guardians/" + parent.userId() + "/photo");
+        // PCK-03: ảnh đối chiếu chỉ lấy từ hồ sơ trẻ
+        assertThat(context.guardians().getFirst().photoUrl()).isNull();
         assertThat(photos.getGuardianPhoto(teacherA, present, parent.userId()).contentType())
                 .isEqualTo("image/png");
         expectError(() -> photos.getGuardianPhoto(teacherB, present, parent.userId()), ApiCode.ACCOUNT_PHOTO_NOT_FOUND);
