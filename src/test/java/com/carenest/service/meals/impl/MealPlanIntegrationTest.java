@@ -219,6 +219,31 @@ class MealPlanIntegrationTest {
     }
 
     @Test
+    @DisplayName("NUT-13: ngày nghỉ thêm lưu lý do; ngày học lại thì bỏ lý do")
+    void dayOffKeepsNote() {
+        MealPlanRequest withNote = new MealPlanRequest(List.of(
+                new MealPlanRequest.DayInput(
+                        MONDAY, false, mondayOnly(sua).days().get(0).items()),
+                new MealPlanRequest.DayInput(MONDAY.plusDays(1), true, List.of(), "  Mất điện  ")));
+        MealPlanResponse saved = mealPlanService.saveMealPlan(principal, MONDAY, withNote);
+        assertThat(saved.days().get(0).note()).isNull();
+        assertThat(saved.days().get(1).off()).isTrue();
+        assertThat(saved.days().get(1).note()).isEqualTo("Mất điện");
+        assertThat(mealPlanService.getMealPlan(principal, MONDAY).days().get(1).note())
+                .isEqualTo("Mất điện");
+
+        // Ngày học có món: lý do gửi kèm bị bỏ, lý do cũ bị xóa
+        MealPlanRequest backToSchool = new MealPlanRequest(List.of(new MealPlanRequest.DayInput(
+                MONDAY.plusDays(1), false, mondayOnly(sua).days().get(0).items(), "Mất điện")));
+        assertThat(mealPlanService
+                        .saveMealPlan(principal, MONDAY, backToSchool)
+                        .days()
+                        .get(1)
+                        .note())
+                .isNull();
+    }
+
+    @Test
     @DisplayName("P-38: suất đã chốt trước khi công bố ⇒ công bố trừ kho; hub hiện thực đơn, suất, kho thiếu")
     void dayBoardShowsMenuCountsAndStock() {
         insertConfirmedLunch(10);

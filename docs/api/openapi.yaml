@@ -15386,6 +15386,8 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/Item"
+        note:
+          type: string
         "off":
           type: boolean
     DayActivity:
@@ -15804,6 +15806,10 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/ItemInput"
+        note:
+          type: string
+          maxLength: 200
+          minLength: 0
         "off":
           type: boolean
       required:
@@ -22819,6 +22825,8 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/ParentMenuMeal"
+        offNote:
+          type: string
     ParentMenuDish:
       type: object
       properties:

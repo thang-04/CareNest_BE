@@ -16,15 +16,19 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.stream.IntStream;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import org.hibernate.annotations.CreationTimestamp;
+import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.annotations.SQLRestriction;
 import org.hibernate.annotations.UpdateTimestamp;
+import org.hibernate.type.SqlTypes;
 
 /** Kế hoạch thực đơn một tuần (thứ 2–6) cho cả trường, theo khối (NUT-08, NUT-13). */
 @Getter
@@ -54,6 +58,11 @@ public class MealPlanWeek {
     @OneToMany(mappedBy = "week", cascade = CascadeType.ALL, orphanRemoval = true)
     @OrderBy("menuDate, sortOrder")
     private List<MealPlanItem> items = new ArrayList<>();
+
+    /** Lý do ngày nghỉ thêm theo ngày {@code yyyy-MM-dd}; chỉ có khóa cho ngày không có món. */
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "day_notes", nullable = false, columnDefinition = "jsonb")
+    private Map<String, String> dayNotes = new HashMap<>();
 
     @Column(name = "published_by")
     private Long publishedBy;
@@ -99,12 +108,22 @@ public class MealPlanWeek {
         return offset < 0 || offset >= SCHOOL_DAYS ? Optional.empty() : Optional.of(toDay(date));
     }
 
-    /** Ghi lưới tuần nháp: mỗi ngày gửi lên thay danh sách món của ngày đó (danh sách rỗng = ngày nghỉ). */
+    /**
+     * Ghi lưới tuần nháp: mỗi ngày gửi lên thay danh sách món và lý do nghỉ của ngày đó (danh sách rỗng = ngày nghỉ).
+     */
     public void changeDays(List<MealPlanDay> newDays, Long updatedBy) {
         this.updatedBy = updatedBy;
+        // Map mới để Hibernate thấy cột JSON đổi
+        Map<String, String> notes = new HashMap<>(dayNotes == null ? Map.of() : dayNotes);
         for (MealPlanDay day : newDays) {
             replaceItems(day.getMenuDate(), day.getItems());
+            if (day.getNote() == null) {
+                notes.remove(day.getMenuDate().toString());
+            } else {
+                notes.put(day.getMenuDate().toString(), day.getNote());
+            }
         }
+        dayNotes = notes;
     }
 
     /**
@@ -134,7 +153,7 @@ public class MealPlanWeek {
                 .filter(item -> item.getMenuDate().equals(date))
                 .sorted(Comparator.comparingInt(MealPlanItem::getSortOrder))
                 .toList();
-        return MealPlanDay.of(date, dayItems);
+        return MealPlanDay.of(date, dayItems, dayNotes == null ? null : dayNotes.get(date.toString()));
     }
 
     /**
