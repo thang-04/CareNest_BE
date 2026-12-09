@@ -94,7 +94,7 @@ class EduYearPlanEditingTest {
 
     @Test
     void ministryLinksMatchBothMonthsOfTheAgeGroupInThePlanYear() {
-        EduPlan plan = EduPlan.createDraft(EduPlanLevel.SCHOOL_YEAR, "YEAR", 1L, 2L, "Năm học", "", 7L, "TT", NOW);
+        EduPlan plan = EduPlan.createDraft(EduPlanLevel.SCHOOL_YEAR, "YEAR", 1L, 2L, "Năm học", "", 7L, NOW);
         var group =
                 new AgeGroupDetailResponse(2L, "ag-2", "Nhà trẻ", "Nhà trẻ", (short) 3, 24, 36, List.of(), 0, 25, "");
         var domains = List.of(new YearPlanRequest.Domain(
@@ -149,10 +149,10 @@ class EduYearPlanEditingTest {
     }
 
     private EduTeamPlan manualAdjustment() {
-        EduPlan original = EduPlan.createDraft(EduPlanLevel.TEAM, "TEAM", 1L, 2L, "Tổ", "", 7L, "TT", NOW);
+        EduPlan original = EduPlan.createDraft(EduPlanLevel.TEAM, "TEAM", 1L, 2L, "Tổ", "", 7L, NOW);
         ReflectionTestUtils.setField(original, "id", 29L);
-        original.initializePlanSource(EduPlanLevel.TEAM, 10L, false, null);
-        EduTeamPlan plan = (EduTeamPlan) EduPlan.createVersion(original, "TEAM-V2", 7L, "TT", NOW);
+        original.initializePlanSource(EduPlanLevel.TEAM, 10L, false);
+        EduTeamPlan plan = (EduTeamPlan) EduPlan.createVersion(original, "TEAM-V2", 7L, NOW);
         ReflectionTestUtils.setField(plan, "id", 30L);
         var event = EduPlanEvent.of(30L, "CREATE_VERSION", "Tạo phiên bản", 7L, "Tổ trưởng", "TT", "", null, NOW);
         when(eventRepository.findAllByYearPlanIdOrderByOccurredAtAscIdAsc(30L)).thenReturn(List.of(event));

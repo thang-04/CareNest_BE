@@ -51,7 +51,8 @@ public class EduGoalContentMatcher {
                     + " lựa chọn 2–3 điểm. Chọn nhầm tệ hơn bỏ sót.\n"
                     + "- Mỗi lựa chọn ghi from = cụm từ NGUYÊN VĂN trong câu mục tiêu làm căn cứ.\n"
                     + "- Có limit thì chỉ trả tối đa limit câu hợp nhất cho mục tiêu đó. current là các câu đã gợi ý trước:"
-                    + " không chọn hay viết câu giống hoặc gần nghĩa.\n"
+                    + " không chọn hay viết câu giống hoặc gần nghĩa. others là các dòng đang có của mục tiêu: cũng không"
+                    + " chọn hay viết câu giống hoặc gần nghĩa.\n"
                     + "- Chỉ khi một mục tiêu không có lựa chọn nào đạt 2 điểm mới viết tối đa 3 câu nội dung mới vào written:"
                     + " ngắn, cụ thể, phù hợp độ tuổi, cùng giọng văn với options; kèm from như trên.\n"
                     + "- Có tình hình lớp thì ưu tiên nội dung hợp tình hình lớp. Không nhắc tên trẻ.\n"
@@ -93,10 +94,16 @@ public class EduGoalContentMatcher {
 
     public static final String REWRITE_SYSTEM =
             "Bạn là chuyên gia giáo dục mầm non Việt Nam, VIẾT LẠI nội dung giáo dục"
-                    + " cho phù hợp TÌNH HÌNH LỚP (classSituation).\nQuy tắc:\n"
-                    + "- current là các dòng sẽ bị thay; viết lại bám tình hình lớp, vẫn phục vụ đúng mục tiêu, số dòng bằng limit.\n"
-                    + "- Câu trong options hợp tình hình lớp thì chọn (matches, score 2–3); còn lại viết mới (written).\n"
+                    + " theo YÊU CẦU CỦA GIÁO VIÊN (teacherRequest).\nQuy tắc:\n"
+                    + "- teacherRequest là câu giáo viên tự ghi (vd. tình hình lớp, đồ dùng có sẵn, độ dài, cách diễn đạt):"
+                    + " làm đúng yêu cầu đó, nhưng không bỏ mục tiêu và không viết nội dung không phù hợp trẻ mầm non.\n"
+                    + "- current là các dòng sẽ bị thay; viết lại theo yêu cầu, vẫn phục vụ đúng mục tiêu, số dòng bằng limit.\n"
+                    + "- Câu trong options đáp ứng yêu cầu thì chọn (matches, score 2–3); còn lại viết mới (written).\n"
+                    + "- options rỗng thì tự viết (written) từ chính dòng current: giữ ý chính và hoạt động của dòng đó,"
+                    + " chỉnh theo yêu cầu.\n"
+                    + "- Không có teacherRequest thì viết lại dòng current rõ ràng, cụ thể hơn, vẫn giữ ý chính và hoạt động.\n"
                     + "- Mỗi dòng ghi from = cụm từ NGUYÊN VĂN trong câu mục tiêu làm căn cứ.\n"
+                    + "- others là các dòng giữ nguyên của mục tiêu: không viết câu giống hoặc gần nghĩa với chúng.\n"
                     + "- Câu ngắn, cụ thể, phù hợp độ tuổi. Không nhắc tên trẻ. Không lặp dòng đang có.\n"
                     + "Chỉ trả JSON: {\"matches\":[{\"goalId\":1,\"key\":\"C12\",\"score\":3,\"from\":\"cụm nguyên văn\"}],"
                     + "\"written\":[{\"goalId\":1,\"text\":\"câu mới\",\"from\":\"cụm nguyên văn\"}]}";
@@ -158,7 +165,7 @@ public class EduGoalContentMatcher {
     }
 
     /** Chia theo lĩnh vực (tối đa {@link #GOALS_PER_CALL} mục tiêu một lần gọi); mỗi mục tiêu kèm top K ứng viên của nó. */
-    public List<Ask> asks(List<Goal> goals, List<Candidate> all, String situation) {
+    public List<Ask> asks(List<Goal> goals, List<Candidate> all, String situation, boolean rewrite) {
         Map<Long, List<Goal>> byDomain = new LinkedHashMap<>();
         goals.forEach(g ->
                 byDomain.computeIfAbsent(g.domainId(), d -> new ArrayList<>()).add(g));
@@ -190,6 +197,12 @@ public class EduGoalContentMatcher {
                     item.put("goalId", g.id());
                     item.put("text", g.text());
                     if (!g.replace().isEmpty()) item.put("current", g.replace());
+                    // Các dòng giữ nguyên của mục tiêu: AI phải thấy để không viết câu gần nghĩa (Tiền 08/12/2026)
+                    Set<String> replaced = keys(g.replace());
+                    List<String> others = g.have().stream()
+                            .filter(t -> !replaced.contains(EduTextMatch.key(t)))
+                            .toList();
+                    if (!others.isEmpty()) item.put("others", others);
                     if (g.limit() != Integer.MAX_VALUE) item.put("limit", g.limit());
                     item.put(
                             "options",
@@ -200,7 +213,7 @@ public class EduGoalContentMatcher {
                 }
                 Map<String, Object> prompt = new LinkedHashMap<>();
                 prompt.put("domain", nz(part.getFirst().domainName()));
-                if (notBlank(situation)) prompt.put("classSituation", situation.strip());
+                if (notBlank(situation)) prompt.put("teacherRequest", situation.strip());
                 prompt.put("goals", body);
                 asks.add(new Ask(
                         e.getKey(),
@@ -208,7 +221,7 @@ public class EduGoalContentMatcher {
                         part,
                         options,
                         objectMapper.writeValueAsString(prompt),
-                        notBlank(situation)));
+                        rewrite));
             }
         }
         return asks;
@@ -244,13 +257,16 @@ public class EduGoalContentMatcher {
         Map<Long, Integer> written = new LinkedHashMap<>();
         for (JsonNode w : out.path("written")) {
             Goal g = goals.get(w.path("goalId").asLong(-1));
-            // Gợi ý thường chỉ viết khi không chọn được ứng viên; viết lại theo tình hình lớp thì luôn nhận
+            // Gợi ý thường chỉ viết khi không chọn được ứng viên; viết lại theo yêu cầu thì luôn nhận
             if (g == null || (!ask.rewrite() && picked.contains(g.id())) || count(result, g.id()) >= g.limit())
                 continue;
             String text = sentence(clip(w.path("text").asString(""), TEXT_MAX));
             String from = w.path("from").asString("").strip();
+            // Viết lại: AI hay lấy căn cứ từ chính dòng cũ (Tiền 08/12/2026) ⇒ nhận cả dòng bị thay
+            boolean grounded = EduTextMatch.containsPhrase(g.text(), from)
+                    || (ask.rewrite() && g.replace().stream().anyMatch(l -> EduTextMatch.containsPhrase(l, from)));
             if (!notBlank(text)
-                    || !EduTextMatch.containsPhrase(g.text(), from)
+                    || !grounded
                     || written.getOrDefault(g.id(), 0) >= (ask.rewrite() ? g.limit() : WRITE_MAX)
                     || !taken.get(g.id()).add(EduTextMatch.key(text))) continue;
             written.merge(g.id(), 1, Integer::sum);

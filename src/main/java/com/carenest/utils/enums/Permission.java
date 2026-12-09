@@ -226,7 +226,7 @@ public enum Permission {
             EnumSet.of(CareNestRole.PRINCIPAL, CareNestRole.VICE_PRINCIPAL, CareNestRole.TEAM_LEADER)),
     EDU_SEMESTER_PACKAGE_EDIT(
             "education-plan",
-            "Soạn gói học kỳ (chủ đề nhánh, kế hoạch chủ đề, kế hoạch tuần theo kỳ)",
+            "Soạn kế hoạch giáo dục chủ đề (chủ đề nhánh, kế hoạch chủ đề, kế hoạch tuần theo kỳ)",
             EnumSet.of(
                     CareNestRole.PRINCIPAL,
                     CareNestRole.VICE_PRINCIPAL,
@@ -239,12 +239,12 @@ public enum Permission {
                     CareNestRole.TEAM_LEADER)),
     EDU_SEMESTER_PACKAGE_APPROVE(
             "education-plan",
-            "Duyệt gói học kỳ",
+            "Duyệt kế hoạch giáo dục chủ đề",
             EnumSet.of(CareNestRole.PRINCIPAL, CareNestRole.VICE_PRINCIPAL, CareNestRole.TEAM_LEADER),
             EnumSet.of(CareNestRole.PRINCIPAL, CareNestRole.VICE_PRINCIPAL, CareNestRole.TEAM_LEADER)),
     EDU_THEME_PLAN_EDIT(
             "education-plan",
-            "Soạn hồ sơ chủ đề (kế hoạch tuần, kế hoạch ngày)",
+            "Soạn kế hoạch giáo dục ngày (kế hoạch tuần, kế hoạch ngày)",
             EnumSet.of(
                     CareNestRole.PRINCIPAL,
                     CareNestRole.VICE_PRINCIPAL,
@@ -257,7 +257,7 @@ public enum Permission {
                     CareNestRole.TEAM_LEADER)),
     EDU_THEME_PLAN_APPROVE(
             "education-plan",
-            "Duyệt hồ sơ chủ đề",
+            "Duyệt kế hoạch giáo dục ngày",
             EnumSet.of(CareNestRole.PRINCIPAL, CareNestRole.VICE_PRINCIPAL, CareNestRole.TEAM_LEADER),
             EnumSet.of(CareNestRole.PRINCIPAL, CareNestRole.VICE_PRINCIPAL, CareNestRole.TEAM_LEADER)),
     // Quyết định 11/11/2026: cấu hình kế hoạch chỉ HT; PHT mặc định tắt, HT bật được

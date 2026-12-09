@@ -76,7 +76,22 @@ erDiagram
     edu_team_plans |o--o{ edu_plan_goals : team_plan_id
     edu_year_plans |o--o{ edu_team_plans : curriculum_source_plan_id
     edu_year_plans |o--o{ edu_team_plans : previous_source_plan_id
-    edu_team_plans ||--o{ edu_class_docs : team_plan_id
+    edu_team_plans ||--o{ edu_branch_calendars : team_plan_id
+    edu_team_plans ||--o{ edu_semester_packages : team_plan_id
+    edu_team_plans ||--o{ edu_theme_plans : team_plan_id
+    edu_team_plans ||--o{ edu_day_dossiers : team_plan_id
+    edu_team_plans ||--o{ edu_week_plans : team_plan_id
+    edu_team_plans ||--o{ edu_day_plans : team_plan_id
+    edu_semester_packages |o--o{ edu_theme_plans : semester_package_id
+    edu_theme_plans ||--o| edu_day_dossiers : class_team_theme
+    edu_theme_plans ||--o{ edu_week_plans : class_team_theme
+    edu_theme_plans ||--o{ edu_day_plans : class_team_theme
+    edu_week_plans ||--o{ edu_day_plans : class_team_theme_week
+    edu_day_dossiers ||--o{ edu_day_plans : class_team_theme
+    edu_semester_packages |o--o{ edu_class_doc_releases : semester_package_id
+    edu_day_dossiers |o--o{ edu_class_doc_releases : day_dossier_id
+    edu_day_plans ||--o{ edu_resource_attachments : day_plan_id
+    edu_week_plans ||--o{ daily_activity_results : week_plan_id
     edu_team_plans ||--o{ edu_team_review_items : team_plan_id
     edu_year_plans ||--o{ edu_team_review_items : source_plan_id
     edu_year_plans |o--o{ edu_themes : school_year_plan_id
@@ -102,14 +117,10 @@ erDiagram
     edu_curriculum_goals |o--o{ edu_plan_goals : source
     edu_goal_contents ||--o{ edu_content_theme_ticks : ticks
     edu_themes ||--o{ edu_content_theme_ticks : ticks
-    edu_year_plans |o--o{ edu_document_authors : "ledger"
-    edu_team_plans |o--o{ edu_document_authors : "ledger"
-    edu_class_docs |o--o{ edu_document_authors : "ledger"
-    user_accounts ||--o{ edu_document_authors : "authored by"
 ```
 
 Schema đích V97 chỉ kiểm trên scratch; chưa áp dụng DB đang dùng. Header năm/tổ có ID từ `edu_plan_id_seq` chung, self-source trong từng bảng, không cột plan_level. Ba bảng cây dùng `edu_plan_rows_seq`; FK cha ghép với mỗi school_year_plan_id/team_plan_id và domain_id, giữ deferred semantics. FK goal→group kiểm sub_domain_key để sub của goal và group khớp kể cả NULL. Cấp cha tùy chọn theo user 29/10/2026; không đổi rows/kind API. Chi tiết: [ADR-0021](../decisions/ADR-0021-year-plan-goal-hierarchy.md).
-Sổ cái `edu_document_authors` (V87, V88) theo dõi người soạn thực tế qua đúng một FK giữa `edu_year_plans`, `edu_team_plans` và `edu_class_docs` để ngăn tự duyệt (EDU-54).
+Người soạn (EDU-54, V254): mỗi hồ sơ chỉ lưu người tạo (`created_by`, V255 đổi tên từ `owner_id` ở kế hoạch năm/tổ) và người soạn cuối (`last_author_id`); bảng `edu_document_authors` đã xóa.
 ## child — tiếp nhận trẻ, phụ huynh trên hồ sơ, khai báo sức khỏe (V63)
 
 ```mermaid

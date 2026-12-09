@@ -16,6 +16,7 @@ import com.carenest.security.CurrentUser;
 import com.carenest.service.observation.ChildEvaluationService;
 import com.carenest.service.observation.ThemeEvaluationService;
 import com.carenest.service.observation.YearEndSheetService;
+import com.carenest.support.ClassDocTables;
 import com.carenest.utils.ApiCode;
 import com.carenest.utils.enums.CareNestRole;
 import com.carenest.utils.enums.EvaluationPeriodType;
@@ -120,6 +121,7 @@ class ThemeEvaluationIntegrationTest {
     private long goal1;
     private long goal2;
     private long doc;
+    private long weekDoc;
 
     @BeforeEach
     void setUp() {
@@ -158,13 +160,13 @@ class ThemeEvaluationIntegrationTest {
                 "INSERT INTO edu_domains (id, name, sort_order) OVERRIDING SYSTEM VALUE VALUES (9100, 'TEST lĩnh vực chủ đề', 99)");
         long owner = teacher.userId();
         jdbc.update(
-                "INSERT INTO edu_team_plans (legacy_team_without_source, id, code, school_year_id, age_group_id, title, status, owner_id, version_no)"
+                "INSERT INTO edu_team_plans (legacy_team_without_source, id, code, school_year_id, age_group_id, title, status, created_by, version_no)"
                         + " OVERRIDING SYSTEM VALUE VALUES (true, 9001, 'KH-T1', ?, ?, 'KH 3-4 tuổi', 'APPROVED', ?, 1)",
                 year,
                 ag3,
                 owner);
         jdbc.update(
-                "INSERT INTO edu_team_plans (legacy_team_without_source, id, code, school_year_id, age_group_id, title, status, owner_id, version_no,"
+                "INSERT INTO edu_team_plans (legacy_team_without_source, id, code, school_year_id, age_group_id, title, status, created_by, version_no,"
                         + " source_plan_id)"
                         + " OVERRIDING SYSTEM VALUE VALUES (true, 9002, 'KH-T2', ?, ?, 'KH 3-4 tuổi', 'APPROVED', ?, 2, 9001)",
                 year,
@@ -186,8 +188,13 @@ class ThemeEvaluationIntegrationTest {
         tick(9301, goal1, 9201);
         tick(9302, goal2, 9201);
         tick(9303, goal3, 9202);
-        doc = insertId("INSERT INTO edu_class_docs (doc_key, kind, classroom_id, team_plan_id, created_by, updated_by)"
-                + " VALUES ('branch-t', 'branch', " + classA + ", 9001, " + owner + ", " + owner + ") RETURNING id");
+        doc = insertId("INSERT INTO edu_branch_calendars (doc_key, classroom_id, team_plan_id, created_by, updated_by)"
+                + " VALUES ('branch-t', " + classA + ", 9001, " + owner + ", " + owner + ") RETURNING id");
+        ClassDocTables.insertThemePlan(jdbc, classA, 9002, 9201, owner);
+        // V256: kết quả hoạt động trỏ kế hoạch tuần
+        weekDoc = insertId("INSERT INTO edu_week_plans (doc_key, classroom_id, team_plan_id, theme_id, week_start,"
+                + " created_by, updated_by) VALUES ('week-t', " + classA + ", 9002, 9201, '2026-09-07', " + owner
+                + ", " + owner + ") RETURNING id");
 
         kid1 = child("An");
         kid2 = child("Bình");
@@ -487,9 +494,9 @@ class ThemeEvaluationIntegrationTest {
         });
         service.confirm(otherTeacher, new ThemeEvaluationRequest(classB, 9201L, null, List.of()));
         // Bản kế hoạch mới bỏ MT2: kết quả đã chốt ở lớp cũ vẫn phải hiện trên học kỳ.
-        jdbc.update("INSERT INTO edu_team_plans (id, code, school_year_id, age_group_id, title, status, owner_id,"
+        jdbc.update("INSERT INTO edu_team_plans (id, code, school_year_id, age_group_id, title, status, created_by,"
                 + " version_no, source_plan_id, legacy_team_without_source) OVERRIDING SYSTEM VALUE"
-                + " SELECT 9004, 'KH-T4', school_year_id, age_group_id, title, 'APPROVED', owner_id, 4, 9002,"
+                + " SELECT 9004, 'KH-T4', school_year_id, age_group_id, title, 'APPROVED', created_by, 4, 9002,"
                 + " legacy_team_without_source FROM edu_team_plans WHERE id=9002");
         jdbc.update("INSERT INTO edu_plan_goals (team_plan_id, domain_id, sort_order, text, goal_no, lineage_id)"
                 + " VALUES (9004, 9100, 1, 'MT còn trong kế hoạch', 1, " + oldGoal1 + ")");
@@ -875,9 +882,9 @@ class ThemeEvaluationIntegrationTest {
         assertThat(old.domains().getFirst().goals().getFirst().met()).isTrue();
         // Kế hoạch năm có bản mới (đổi câu MT, thêm MT): phiếu đã xác nhận giữ nguyên danh sách và câu MT đã chốt
         jdbc.update(
-                "INSERT INTO edu_team_plans (id, code, school_year_id, age_group_id, title, status, owner_id,"
+                "INSERT INTO edu_team_plans (id, code, school_year_id, age_group_id, title, status, created_by,"
                         + " version_no, source_plan_id, legacy_team_without_source) OVERRIDING SYSTEM VALUE SELECT 9004, 'KH-T4', school_year_id,"
-                        + " age_group_id, title, 'APPROVED', owner_id, 4, 9002, legacy_team_without_source FROM edu_team_plans WHERE id = 9002");
+                        + " age_group_id, title, 'APPROVED', created_by, 4, 9002, legacy_team_without_source FROM edu_team_plans WHERE id = 9002");
         jdbc.update("INSERT INTO edu_plan_goals (team_plan_id, domain_id, sort_order, text, goal_no, lineage_id)"
                 + " VALUES (9004, 9100, 1, 'Câu MT đã sửa', 1, " + oldGoal1 + ")");
         jdbc.update("INSERT INTO edu_plan_goals (team_plan_id, domain_id, sort_order, text, goal_no)"
@@ -993,9 +1000,9 @@ class ThemeEvaluationIntegrationTest {
         service.confirm(teacher, new ThemeEvaluationRequest(classA, 9201L, "Lưu ý", List.of()));
         // PHT ban hành bản 3: chủ đề được chép với id mới, giữ dòng gốc
         jdbc.update(
-                "INSERT INTO edu_team_plans (id, code, school_year_id, age_group_id, title, status, owner_id,"
+                "INSERT INTO edu_team_plans (id, code, school_year_id, age_group_id, title, status, created_by,"
                         + " version_no, source_plan_id, legacy_team_without_source) OVERRIDING SYSTEM VALUE SELECT 9003, 'KH-T3', school_year_id,"
-                        + " age_group_id, title, 'APPROVED', owner_id, 3, 9002, legacy_team_without_source FROM edu_team_plans WHERE id = 9002");
+                        + " age_group_id, title, 'APPROVED', created_by, 3, 9002, legacy_team_without_source FROM edu_team_plans WHERE id = 9002");
         jdbc.update("INSERT INTO edu_themes (id, team_plan_id, sort_order, name, start_date, end_date, lineage_id)"
                 + " OVERRIDING SYSTEM VALUE VALUES (9211, 9003, 1, 'Trường mầm non thân yêu', '2026-09-07',"
                 + " '2026-10-02', 9201)");
@@ -1035,7 +1042,7 @@ class ThemeEvaluationIntegrationTest {
     @Test
     void approvedClassCalendarControlsEvaluationDatesWithoutChangingOtherClass() {
         jdbc.update(
-                "UPDATE edu_class_docs SET team_plan_id = 9002, status = 'APPROVED', content = ?::jsonb WHERE id = ?",
+                "UPDATE edu_branch_calendars SET team_plan_id = 9002, status = 'APPROVED', content = ?::jsonb WHERE id = ?",
                 "{\"schemaVersion\":2,\"themeSchedules\":[{\"themeId\":9201,\"startDate\":\"2026-10-26\",\"endDate\":\"2026-11-06\"}]}",
                 doc);
         assertThat(service.listThemes(teacher, classA).getFirst().startDate())
@@ -1057,7 +1064,7 @@ class ThemeEvaluationIntegrationTest {
                 classA);
         assertThat(semesters.get(teacher, classA, 1).domains()).isNotEmpty();
         jdbc.update(
-                "UPDATE edu_class_docs SET team_plan_id = 9002, status = 'APPROVED', content = ?::jsonb WHERE id = ?",
+                "UPDATE edu_branch_calendars SET team_plan_id = 9002, status = 'APPROVED', content = ?::jsonb WHERE id = ?",
                 "{\"schemaVersion\":2,\"themeSchedules\":[{\"themeId\":9201,\"startDate\":\"2026-10-05\","
                         + "\"endDate\":\"2026-10-16\"}]}",
                 doc);
@@ -1118,7 +1125,11 @@ class ThemeEvaluationIntegrationTest {
         assertThat(service.get(principal, classA, 9201L).signers().vicePrincipal())
                 .isNull();
         // HT ban hành kế hoạch năm: ô PHT không lấy tên HT
-        jdbc.update("UPDATE edu_team_plans SET issued_by = ? WHERE status = 'APPROVED'", principal.userId());
+        jdbc.update(
+                "UPDATE edu_team_plans SET approvals = jsonb_build_array(jsonb_build_object('userId', ?,"
+                        + " 'roleKey', 'PRINCIPAL', 'name', '', 'note', '', 'round', 1, 'at', '2026-09-01T00:00:00Z'))"
+                        + " WHERE status = 'APPROVED'",
+                principal.userId());
         assertThat(service.get(principal, classA, 9201L).signers().vicePrincipal())
                 .isNull();
         CurrentUser vp = user("vp-t", CareNestRole.VICE_PRINCIPAL);
@@ -1198,17 +1209,17 @@ class ThemeEvaluationIntegrationTest {
                 "SELECT id FROM edu_plan_goals WHERE team_plan_id = 9002 AND goal_no = 4", Long.class);
         // Lớp bỏ MT 3, thêm MT 4; bản còn nháp thì chưa áp
         jdbc.update(
-                "INSERT INTO edu_class_docs (doc_key, kind, classroom_id, team_plan_id, theme_id, status, content,"
-                        + " created_by, updated_by) VALUES ('theme-t', 'theme', ?, 9002, 9201, 'DRAFT', ?::jsonb, ?, ?)",
-                classA,
+                "UPDATE edu_theme_plans SET content=?::jsonb, updated_by=? WHERE classroom_id=? AND team_plan_id=9002 AND theme_id=9201",
                 "{\"customTicks\":{\"" + goal2 + "\":false,\"" + goal3 + "\":true}}",
                 teacher.userId(),
-                teacher.userId());
+                classA);
         assertThat(service.get(teacher, classA, 9201L).goals())
                 .extracting(g -> g.goalNo())
                 .containsExactly((short) 1, (short) 3);
 
-        jdbc.update("UPDATE edu_class_docs SET status = 'APPROVED' WHERE doc_key = 'theme-t'");
+        jdbc.update(
+                "UPDATE edu_theme_plans SET status = 'APPROVED' WHERE classroom_id=? AND team_plan_id=9002 AND theme_id=9201",
+                classA);
         entityManager.clear();
 
         assertThat(service.get(teacher, classA, 9201L).goals())
@@ -1241,13 +1252,13 @@ class ThemeEvaluationIntegrationTest {
                 teacher.userId(),
                 classroomId);
         jdbc.update(
-                "INSERT INTO daily_activity_results (child_id, classroom_id, campus_id, date, activity_key, class_doc_id,"
+                "INSERT INTO daily_activity_results (child_id, classroom_id, campus_id, date, activity_key, week_plan_id,"
                         + " goals_met, goals_not_met, recorded_by, recorded_at)"
                         + " SELECT ?, c.id, c.campus_id, ?::date, ?, ?, ?, ?, ?, now() FROM classrooms c WHERE c.id = ?",
                 childId,
                 date,
                 key,
-                doc,
+                weekDoc,
                 met,
                 notMet,
                 teacher.userId(),

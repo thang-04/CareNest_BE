@@ -8,7 +8,7 @@ File sinh tự động từ `BE:docs/api/openapi.yaml`, không sửa tay. Sinh l
 
 Nguồn: repo CareNest_BE (bản đang làm việc)
 
-Tổng: 456 endpoint.
+Tổng: 453 endpoint.
 
 ```text
 GET /accounts · src/main/java/com/carenest/controller/account/AccountController.java#searchAccounts
@@ -226,7 +226,6 @@ POST /daily-health-entries/{entryId}/mistake · src/main/java/com/carenest/contr
 GET /daily-health/overview · src/main/java/com/carenest/controller/attendance/DailyHealthController.java#getOverview
 POST /education-plans/ai/activities · src/main/java/com/carenest/controller/eduplan/EduAiController.java#suggestActivities
 POST /education-plans/ai/class-contents · src/main/java/com/carenest/controller/eduplan/EduAiController.java#rewriteClassContents
-POST /education-plans/ai/class-docs/day/{docKey}/edit · src/main/java/com/carenest/controller/eduplan/EduAiController.java#editDay
 POST /education-plans/ai/feedback · src/main/java/com/carenest/controller/eduplan/EduAiController.java#logFeedback
 POST /education-plans/ai/lesson-steps · src/main/java/com/carenest/controller/eduplan/EduAiController.java#suggestLessonSteps
 GET /education-plans/ai/rag/search · src/main/java/com/carenest/controller/eduplan/EduAiController.java#searchRag
@@ -236,7 +235,6 @@ GET /education-plans/class-docs · src/main/java/com/carenest/controller/eduplan
 GET /education-plans/class-docs/{kind}/{docKey} · src/main/java/com/carenest/controller/eduplan/EduClassDocController.java#getClassDoc
 PUT /education-plans/class-docs/{kind}/{docKey} · src/main/java/com/carenest/controller/eduplan/EduClassDocController.java#saveClassDoc
 POST /education-plans/class-docs/{kind}/{docKey}/actions · src/main/java/com/carenest/controller/eduplan/EduClassDocController.java#actOnClassDoc
-GET /education-plans/class-docs/{kind}/{docKey}/checks · src/main/java/com/carenest/controller/eduplan/EduClassDocController.java#getClassDocChecks
 POST /education-plans/class-docs/branch/calendar-preview · src/main/java/com/carenest/controller/eduplan/EduClassDocController.java#previewClassCalendar
 POST /education-plans/class-docs/branch/file-preview · src/main/java/com/carenest/controller/eduplan/EduClassDocController.java#previewBranchFile
 GET /education-plans/class-docs/context · src/main/java/com/carenest/controller/eduplan/EduClassDocController.java#getClassDocContext
@@ -259,7 +257,6 @@ GET /education-plans/curriculum/contents · src/main/java/com/carenest/controlle
 GET /education-plans/curriculum/goals · src/main/java/com/carenest/controller/eduplan/EduCurriculumController.java#getGoals
 GET /education-plans/curriculum/sources · src/main/java/com/carenest/controller/eduplan/EduCurriculumController.java#getSources
 GET /education-plans/duration-policy · src/main/java/com/carenest/controller/eduplan/EduDurationPolicyController.java#get
-PUT /education-plans/duration-policy · src/main/java/com/carenest/controller/eduplan/EduDurationPolicyController.java#save
 GET /education-plans/goals · src/main/java/com/carenest/controller/eduplan/EduYearPlanController.java#getYearPlans
 POST /education-plans/goals · src/main/java/com/carenest/controller/eduplan/EduYearPlanController.java#createYearPlan
 DELETE /education-plans/goals/{planId} · src/main/java/com/carenest/controller/eduplan/EduYearPlanController.java#deleteYearPlan

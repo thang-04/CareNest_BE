@@ -31,10 +31,11 @@ public record YearPlanSummaryResponse(
         com.carenest.utils.enums.EduPlanLevel planLevel,
         Long curriculumSourcePlanId,
         String sourceMode,
-        @com.fasterxml.jackson.annotation.JsonRawValue String durationPolicySnapshot,
         // Spec 005 FR-021a: màn Kế hoạch quá hạn đọc hạn/khóa từ danh sách
         YearPlanDetailResponse.TimeLock timeLock,
-        boolean returned) {
+        boolean returned,
+        // EDU-21 (Tiền 08/12/2026): người soạn cuối, hiện ở cột/ô Người soạn
+        PlanActorResponse lastAuthor) {
 
     @com.fasterxml.jackson.annotation.JsonProperty
     public com.carenest.utils.enums.EduPlanLevel planType() {
@@ -78,7 +79,6 @@ public record YearPlanSummaryResponse(
             com.carenest.utils.enums.EduPlanLevel planLevel,
             Long curriculumSourcePlanId,
             String sourceMode,
-            String durationPolicySnapshot,
             YearPlanDetailResponse.TimeLock timeLock) {
         this(
                 id,
@@ -107,9 +107,9 @@ public record YearPlanSummaryResponse(
                 planLevel,
                 curriculumSourcePlanId,
                 sourceMode,
-                durationPolicySnapshot,
                 timeLock,
-                false);
+                false,
+                null);
     }
 
     public YearPlanSummaryResponse(
@@ -163,7 +163,6 @@ public record YearPlanSummaryResponse(
                 com.carenest.utils.enums.EduPlanLevel.TEAM,
                 null,
                 "LEGACY",
-                "{\"mode\":\"LEGACY_UNBOUNDED\"}",
                 null);
     }
 }

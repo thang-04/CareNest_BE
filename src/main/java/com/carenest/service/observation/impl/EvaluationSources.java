@@ -385,7 +385,8 @@ class EvaluationSources {
     // MT12 (tên ngắn trên chip); bảng tổng hợp dùng "MT12 – nội dung"
     private static String shortName(Map<Long, ApprovedDayLessonResponse.Goal> goals, Long id) {
         ApprovedDayLessonResponse.Goal g = goals.get(id);
-        return g == null || g.goalNo() == null ? "MT" : "MT" + g.goalNo();
+        if (g == null) return "MT";
+        return g.label() != null ? g.label() : g.goalNo() == null ? "MT" : "MT" + g.goalNo();
     }
 
     private static String goalName(Map<Long, ApprovedDayLessonResponse.Goal> goals, Long id) {

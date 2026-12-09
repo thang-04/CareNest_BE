@@ -8,7 +8,6 @@ import com.carenest.dto.eduplan.YearPlanDetailResponse;
 import com.carenest.dto.eduplan.YearPlanEditRequest;
 import com.carenest.dto.eduplan.YearPlanRequest;
 import com.carenest.exception.GlobalException;
-import com.carenest.repository.eduplan.EduDocumentAuthorRepository;
 import com.carenest.security.CurrentUser;
 import com.carenest.service.eduplan.EduClassDocService;
 import com.carenest.service.eduplan.EduWorkflowService;
@@ -68,9 +67,6 @@ class EduDocumentAuthorIntegrationTest {
 
     @Autowired
     private EduWorkflowService workflowService;
-
-    @Autowired
-    private EduDocumentAuthorRepository authorRepository;
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -283,10 +279,9 @@ class EduDocumentAuthorIntegrationTest {
         classDocRepository.saveAndFlush(branch);
         classDocRepository.saveAndFlush(com.carenest.entity.eduplan.EduClassDoc.create(
                 "tp_" + classId + "_" + themeId, "theme", classId, yearPlan.id(), themeId, null, teacher1.userId()));
-        // EDU-98: kế hoạch tổ ban hành đã tạo sẵn hồ sơ chủ đề cho lớp
-        if (classDocRepository.findByDocKey(themeKey).isEmpty())
-            classDocRepository.saveAndFlush(com.carenest.entity.eduplan.EduClassDoc.create(
-                    themeKey, "dossier", classId, yearPlan.id(), themeId, null, teacher1.userId()));
+        assertThat(classDocRepository.findByDocKey(themeKey)).isEmpty();
+        classDocRepository.saveAndFlush(com.carenest.entity.eduplan.EduClassDoc.create(
+                themeKey, "dossier", classId, yearPlan.id(), themeId, null, teacher1.userId()));
         // EDU-80: kế hoạch giáo dục ngày chỉ gửi được khi mọi MT của chủ đề được xếp vào ngày dạy
         String goalIds = String.join(
                 ",",
@@ -408,7 +403,10 @@ class EduDocumentAuthorIntegrationTest {
     }
 
     private Long versionOf(String key) {
-        var versions = jdbc.queryForList("SELECT version FROM edu_class_docs WHERE doc_key=?", Long.class, key);
+        var versions = jdbc.queryForList(
+                "SELECT version FROM " + com.carenest.support.ClassDocTables.ALL + " d WHERE doc_key=?",
+                Long.class,
+                key);
         return versions.isEmpty() ? -1L : versions.getFirst();
     }
 

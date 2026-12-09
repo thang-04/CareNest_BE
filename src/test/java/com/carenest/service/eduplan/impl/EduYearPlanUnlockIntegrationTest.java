@@ -91,8 +91,6 @@ class EduYearPlanUnlockIntegrationTest {
         jdbc.update(
                 "INSERT INTO staff_assignments (user_id, staff_role, valid_from) VALUES (?, 'PRINCIPAL', '2026-09-01')",
                 ht.userId());
-        jdbc.update("UPDATE edu_settings SET duration_policy = '{\"theme\":{\"minWeeks\":1,\"maxWeeks\":4},"
-                + "\"branch\":{\"minWeeks\":1,\"maxWeeks\":2}}'::jsonb");
         UUID session = UUID.randomUUID();
         YearPlanDetailResponse draft = createYearPlanInConfiguredYear(
                 vp, request(year, ageGroup, domain), new YearPlanEditRequest(session, 0L, UUID.randomUUID()));
@@ -193,9 +191,9 @@ class EduYearPlanUnlockIntegrationTest {
     private static YearPlanRequest request(long year, long ageGroup, long domain) {
         List<YearPlanRequest.Theme> themes = IntStream.rangeClosed(1, 9)
                 .mapToObj(no -> {
-                    LocalDate monday = LocalDate.of(2026, 9, 7).plusWeeks(no - 1);
+                    LocalDate monday = LocalDate.of(2026, 9, 7).plusWeeks(2L * (no - 1));
                     return new YearPlanRequest.Theme(
-                            "t-" + no, null, "Chủ đề " + no, "CĐ" + no, monday, monday.plusDays(4), "", "");
+                            "t-" + no, null, "Chủ đề " + no, "CĐ" + no, monday, monday.plusDays(11), "", "");
                 })
                 .toList();
         return new YearPlanRequest(

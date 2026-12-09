@@ -40,14 +40,10 @@ public abstract class EduPlan {
     @Transient
     protected boolean legacyTeamWithoutSource;
 
-    @Transient
-    protected String durationPolicySnapshot = "{\"mode\":\"LEGACY_UNBOUNDED\"}";
-
-    public void initializePlanSource(EduPlanLevel level, Long sourceId, boolean legacy, String snapshot) {
+    public void initializePlanSource(EduPlanLevel level, Long sourceId, boolean legacy) {
         if (level != getPlanLevel()) throw new IllegalArgumentException("Plan type cannot change");
         this.curriculumSourcePlanId = sourceId;
         this.legacyTeamWithoutSource = legacy;
-        this.durationPolicySnapshot = snapshot;
     }
 
     public String sourceMode() {
@@ -86,23 +82,9 @@ public abstract class EduPlan {
     @Column(name = "disabled", nullable = false)
     protected boolean disabled = false;
 
-    @Column(name = "owner_id", nullable = false, updatable = false)
-    protected Long ownerId;
-
-    @Column(name = "owner_title", length = 100)
-    protected String ownerTitle;
-
-    @Column(name = "sent_by")
-    protected Long sentBy;
-
-    @Column(name = "sent_at")
-    protected Instant sentAt;
-
-    @Column(name = "issued_by")
-    protected Long issuedBy;
-
-    @Column(name = "issued_at")
-    protected Instant issuedAt;
+    // EDU-54 (Tiền 08/12/2026): người gửi/ban hành lấy từ sự kiện và approvals, không lưu cột riêng
+    @Column(name = "created_by", nullable = false, updatable = false)
+    protected Long createdBy;
 
     @Column(name = "content_revision", nullable = false)
     protected long contentRevision;
@@ -131,20 +113,12 @@ public abstract class EduPlan {
     @Column(name = "print_snapshot", columnDefinition = "jsonb")
     protected String printSnapshot;
 
-    @Column(name = "published_by")
-    protected Long publishedBy;
-
-    @Column(name = "completion_mode", length = 50)
-    protected String completionMode;
-
     @Column(name = "completed_at")
     protected Instant completedAt;
 
-    @Column(name = "author_tracking_since", nullable = false)
-    protected Instant authorTrackingSince;
-
-    @Column(name = "author_coverage", nullable = false, length = 50)
-    protected String authorCoverage = "COMPLETE";
+    // EDU-54/EDU-21: người soạn cuối = người lưu nội dung gần nhất
+    @Column(name = "last_author_id")
+    protected Long lastAuthorId;
 
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
@@ -162,11 +136,9 @@ public abstract class EduPlan {
             Long ageGroupId,
             String title,
             String description,
-            Long ownerId,
-            String ownerTitle,
+            Long createdBy,
             Instant now) {
-        return createDraft(
-                EduPlanLevel.TEAM, code, schoolYearId, ageGroupId, title, description, ownerId, ownerTitle, now);
+        return createDraft(EduPlanLevel.TEAM, code, schoolYearId, ageGroupId, title, description, createdBy, now);
     }
 
     public static EduPlan createDraft(
@@ -176,8 +148,7 @@ public abstract class EduPlan {
             Long ageGroupId,
             String title,
             String description,
-            Long ownerId,
-            String ownerTitle,
+            Long createdBy,
             Instant now) {
         EduPlan plan = level == EduPlanLevel.SCHOOL_YEAR ? new EduYearPlan() : new EduTeamPlan();
         plan.code = code;
@@ -185,19 +156,17 @@ public abstract class EduPlan {
         plan.ageGroupId = ageGroupId;
         plan.title = title;
         plan.description = description;
-        plan.ownerId = ownerId;
-        plan.ownerTitle = ownerTitle;
+        plan.createdBy = createdBy;
         plan.status = EduPlanStatus.DRAFT;
         plan.reviewRound = 0;
         plan.approvals = "[]";
-        plan.authorTrackingSince = now;
-        plan.authorCoverage = "COMPLETE";
+        plan.lastAuthorId = createdBy;
         plan.updatedAt = now;
         return plan;
     }
 
-    /** Phiên bản n+1 chép từ bản đã ban hành; nội dung con do service chép, người tạo là owner (EDU-02). */
-    public static EduPlan createVersion(EduPlan source, String code, Long ownerId, String ownerTitle, Instant now) {
+    /** Phiên bản n+1 chép từ bản đã ban hành; nội dung con do service chép, người tạo là người lập bản mới (EDU-02). */
+    public static EduPlan createVersion(EduPlan source, String code, Long createdBy, Instant now) {
         EduPlan plan = createDraft(
                 source.getPlanLevel(),
                 code,
@@ -205,16 +174,11 @@ public abstract class EduPlan {
                 source.ageGroupId,
                 source.title,
                 source.description,
-                ownerId,
-                ownerTitle,
+                createdBy,
                 now);
         plan.versionNo = source.versionNo + 1;
         plan.sourcePlanId = source.id;
-        plan.initializePlanSource(
-                source.getPlanLevel(),
-                source.curriculumSourcePlanId,
-                source.legacyTeamWithoutSource,
-                source.durationPolicySnapshot);
+        plan.initializePlanSource(source.getPlanLevel(), source.curriculumSourcePlanId, source.legacyTeamWithoutSource);
         return plan;
     }
 
@@ -226,6 +190,14 @@ public abstract class EduPlan {
     public void recordSave(UUID requestId) {
         this.lastSaveRequestId = requestId;
         this.contentRevision++;
+    }
+
+    public void recordAuthor(Long userId) {
+        this.lastAuthorId = userId;
+    }
+
+    public Long lastAuthorOrCreator() {
+        return lastAuthorId != null ? lastAuthorId : createdBy;
     }
 
     public void updateInfo(String title, String description, Instant now) {
@@ -255,10 +227,8 @@ public abstract class EduPlan {
         this.updatedAt = now;
     }
 
-    public void submit(Long userId, Instant now) {
+    public void submit(Instant now) {
         this.status = EduPlanStatus.REVIEW;
-        this.sentBy = userId;
-        this.sentAt = now;
         this.reviewRound++;
         this.approvals = "[]";
         this.updatedAt = now;
@@ -271,59 +241,25 @@ public abstract class EduPlan {
     }
 
     public void publish(
-            Long publisherId,
-            Long legacyIssuedBy,
-            Instant legacyIssuedAt,
-            String approvals,
-            Long policyRevision,
-            String completionPolicy,
-            String printSnapshot,
-            Instant now) {
+            String approvals, Long policyRevision, String completionPolicy, String printSnapshot, Instant now) {
         this.status = EduPlanStatus.APPROVED;
-        this.publishedBy = publisherId;
         this.completedAt = now;
-        this.completionMode = "HUMAN_APPROVAL";
         this.approvals = approvals != null ? approvals : "[]";
         this.appliedPolicyRevision = policyRevision;
         this.completionPolicy = completionPolicy;
         this.printSnapshot = printSnapshot;
-        this.issuedBy = legacyIssuedBy;
-        this.issuedAt = legacyIssuedAt;
         this.updatedAt = now;
     }
 
-    public void publish(
-            Long publisherId,
-            String approvals,
-            Long policyRevision,
-            String completionPolicy,
-            String printSnapshot,
-            Instant now) {
-        publish(publisherId, publisherId, now, approvals, policyRevision, completionPolicy, printSnapshot, now);
-    }
-
-    public void issue(Long userId, Instant now) {
+    public void issue(Instant now) {
         this.status = EduPlanStatus.APPROVED;
-        this.issuedBy = userId;
-        this.issuedAt = now;
-        this.publishedBy = userId;
         this.completedAt = now;
-        this.completionMode = "HUMAN_APPROVAL";
         this.updatedAt = now;
     }
 
     public void returnToDraft(Instant now) {
         this.status = EduPlanStatus.DRAFT;
         this.updatedAt = now;
-    }
-
-    public void returnToOwner(Instant now) {
-        returnToDraft(now);
-    }
-
-    public void projectLegacyIssuer(Long vicePrincipalId, Instant approvedAt) {
-        this.issuedBy = vicePrincipalId;
-        this.issuedAt = approvedAt;
     }
 
     public void updateWorkflowState(
@@ -333,8 +269,6 @@ public abstract class EduPlan {
             Long appliedPolicyRevision,
             String completionPolicy,
             String printSnapshot,
-            Long publishedBy,
-            String completionMode,
             Instant completedAt,
             Instant now) {
         this.status = status;
@@ -343,18 +277,13 @@ public abstract class EduPlan {
         this.appliedPolicyRevision = appliedPolicyRevision;
         this.completionPolicy = completionPolicy;
         this.printSnapshot = printSnapshot;
-        this.publishedBy = publishedBy;
-        this.completionMode = completionMode;
         this.completedAt = completedAt;
         this.updatedAt = now;
     }
 
-    public void backfillLegacySnapshot(String printSnapshot, String authorCoverage, Instant now) {
+    public void backfillLegacySnapshot(String printSnapshot, Instant now) {
         if (this.printSnapshot == null || this.printSnapshot.isBlank()) {
             this.printSnapshot = printSnapshot;
-        }
-        if (this.authorCoverage == null) {
-            this.authorCoverage = authorCoverage;
         }
         this.updatedAt = now;
     }

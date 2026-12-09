@@ -24,7 +24,7 @@ public interface EduLessonQueryService {
 
     Map<Long, Long> findGoalLineages(Collection<Long> goalIds);
 
-    record ThemeGoal(Long id, Long lineage, Short goalNo, String text) {}
+    record ThemeGoal(Long id, Long lineage, Short goalNo, String text, String label) {}
 
     /** MT của chủ đề theo kế hoạch chủ đề đã ban hành của lớp (gồm MT lớp tự thêm, bớt); rỗng = lớp chưa ban hành. */
     Optional<List<ThemeGoal>> findClassThemeGoals(Long classroomId, Long themeId);
