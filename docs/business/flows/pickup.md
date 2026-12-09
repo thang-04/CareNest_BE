@@ -17,7 +17,7 @@ Module: attendance (→ notification). Rule: PCK-01..04, ATT-10, HLT-15, PAR-01.
 [S] Danh sách lớp đón trẻ: lớp năm đang hoạt động GV có quyền đón trẻ, đang được phân công    (PCK-01)
 [S] GV lớp mở bảng đón của lớp: trẻ có mặt "Chờ đón"; vắng, chưa điểm danh không trả được
 [S] GV chọn trẻ ⇒ hiện phụ huynh trên hồ sơ trẻ kèm ảnh                                       (PCK-02)
-      ├─ khớp ảnh một phụ huynh ⇒ chọn phụ huynh đó, nhập giờ trả ⇒ trả trẻ
+      ├─ khớp ảnh một phụ huynh ⇒ chọn phụ huynh đó ⇒ trả trẻ (giờ trả là giờ bấm ghi nhận)
       └─ người lạ / chưa có ảnh ⇒ gọi phụ huynh, ghi nội dung cuộc gọi:
             ├─ phụ huynh xác nhận ⇒ trả trẻ (người đón ghi trong nội dung cuộc gọi)
             └─ từ chối / không liên lạc được ⇒ không trả (vẫn lưu lần xác minh)

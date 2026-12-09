@@ -41,7 +41,7 @@ Trạng thái điểm danh: Có mặt, Vắng có phép (chỉ đơn nghỉ đ�
 |---|---|---|
 | Bấm "Đã đến" | Trẻ nghỉ sáng theo đơn hoặc vắng sáng không phép; trong khung 13:30 đến trước 14:00 | Giữ nguyên |
 | Trả trẻ | Trẻ có mặt hôm nay, mỗi trẻ một lần; giờ trả là giờ bấm ghi nhận | Giữ nguyên |
-| Sửa giờ trả | Trong ngày; chỉ giáo viên phụ trách lớp; bắt ghi lý do; tính lại chuyên cần | Giữ nguyên |
+| Sửa giờ trả | Không được, kết quả trả trẻ đã lưu không sửa, không hủy (user chốt 10/12/2026) | |
 | Sửa điểm danh hoặc suất | Không được | |
 
 Quá giờ đến muộn nhất mà trẻ nghỉ sáng chưa đến: hệ thống tự ghi Vắng cả ngày (sáng có phép, chiều không phép), báo giáo viên và phụ huynh. Suất Xế đã tính vẫn tính.
