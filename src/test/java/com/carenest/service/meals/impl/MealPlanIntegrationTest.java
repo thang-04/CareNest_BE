@@ -208,15 +208,39 @@ class MealPlanIntegrationTest {
         MealPlanRequest morningForKindergarten = new MealPlanRequest(List.of(new MealPlanRequest.DayInput(
                 MONDAY,
                 false,
-                "",
                 List.of(new MealPlanRequest.ItemInput(MealSession.MORNING, MenuBlock.KINDERGARTEN, com)))));
         expectCode(
                 () -> mealPlanService.saveMealPlan(principal, MONDAY, morningForKindergarten),
                 ApiCode.MEAL_PLAN_SESSION_INVALID);
         MealPlanRequest saturday =
-                new MealPlanRequest(List.of(new MealPlanRequest.DayInput(MONDAY.plusDays(5), false, "", List.of())));
+                new MealPlanRequest(List.of(new MealPlanRequest.DayInput(MONDAY.plusDays(5), false, List.of())));
         expectCode(() -> mealPlanService.saveMealPlan(principal, MONDAY, saturday), ApiCode.MEAL_PLAN_DATE_INVALID);
         expectCode(() -> mealPlanService.getMealPlan(principal, MONDAY.plusDays(1)), ApiCode.MEAL_PLAN_WEEK_INVALID);
+    }
+
+    @Test
+    @DisplayName("NUT-13: ngày nghỉ thêm lưu lý do; ngày học lại thì bỏ lý do")
+    void dayOffKeepsNote() {
+        MealPlanRequest withNote = new MealPlanRequest(List.of(
+                new MealPlanRequest.DayInput(
+                        MONDAY, false, mondayOnly(sua).days().get(0).items()),
+                new MealPlanRequest.DayInput(MONDAY.plusDays(1), true, List.of(), "  Mất điện  ")));
+        MealPlanResponse saved = mealPlanService.saveMealPlan(principal, MONDAY, withNote);
+        assertThat(saved.days().get(0).note()).isNull();
+        assertThat(saved.days().get(1).off()).isTrue();
+        assertThat(saved.days().get(1).note()).isEqualTo("Mất điện");
+        assertThat(mealPlanService.getMealPlan(principal, MONDAY).days().get(1).note())
+                .isEqualTo("Mất điện");
+
+        // Ngày học có món: lý do gửi kèm bị bỏ, lý do cũ bị xóa
+        MealPlanRequest backToSchool = new MealPlanRequest(List.of(new MealPlanRequest.DayInput(
+                MONDAY.plusDays(1), false, mondayOnly(sua).days().get(0).items(), "Mất điện")));
+        assertThat(mealPlanService
+                        .saveMealPlan(principal, MONDAY, backToSchool)
+                        .days()
+                        .get(1)
+                        .note())
+                .isNull();
     }
 
     @Test
@@ -260,13 +284,12 @@ class MealPlanIntegrationTest {
         days.add(new MealPlanRequest.DayInput(
                 MONDAY,
                 false,
-                "",
                 List.of(
                         new MealPlanRequest.ItemInput(MealSession.LUNCH, MenuBlock.KINDERGARTEN, com),
                         new MealPlanRequest.ItemInput(MealSession.LUNCH, MenuBlock.KINDERGARTEN, thit),
                         new MealPlanRequest.ItemInput(MealSession.AFTERNOON, MenuBlock.KINDERGARTEN, afternoonDish))));
         for (int i = 1; i < 5; i++) {
-            days.add(new MealPlanRequest.DayInput(MONDAY.plusDays(i), true, "Nghỉ", List.of()));
+            days.add(new MealPlanRequest.DayInput(MONDAY.plusDays(i), true, List.of()));
         }
         return new MealPlanRequest(days);
     }
@@ -293,10 +316,6 @@ class MealPlanIntegrationTest {
                         + name
                         + "', 'OTHER', 'g', 'kg', 1000, 20000, " + kcal + ", " + p + ", " + l + ", " + g + ", 'TEST', '"
                         + storage + "', '" + origin + "') RETURNING id");
-        jdbc.update(
-                "INSERT INTO food_prices (food_id, price, effective_from, reason)"
-                        + " SELECT id, unit_price, DATE '2000-01-01', 'Giá ban đầu' FROM foods WHERE id = ?",
-                foodId);
         return foodId;
     }
 

@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -14,14 +15,16 @@ import com.carenest.dto.meals.InspectionReopenRequest;
 import com.carenest.dto.meals.InspectionSaveRequest;
 import com.carenest.dto.meals.InspectionSheetResponse;
 import com.carenest.dto.meals.InspectionSignRequest;
+import com.carenest.entity.meals.InspectionEvent;
 import com.carenest.entity.meals.InspectionSheet;
+import com.carenest.entity.meals.MealCount;
 import com.carenest.exception.GlobalException;
 import com.carenest.repository.meals.FoodSampleRepository;
 import com.carenest.repository.meals.InspectionSheetRepository;
+import com.carenest.repository.meals.MealCountRepository;
 import com.carenest.security.CurrentUser;
 import com.carenest.security.TestPermissions;
 import com.carenest.security.authorization.CampusAccessPolicy;
-import com.carenest.service.meals.InspectionGrantService;
 import com.carenest.utils.ApiCode;
 import com.carenest.utils.enums.CareNestRole;
 import com.carenest.utils.enums.InspectionStatus;
@@ -67,7 +70,7 @@ class InspectionServiceImplTest {
     private CampusAccessPolicy campusAccessPolicy;
 
     @Mock
-    private InspectionGrantService grantService;
+    private MealCountRepository mealCountRepository;
 
     private final AtomicReference<InspectionSheet> stored = new AtomicReference<>();
     private InspectionServiceImpl service;
@@ -78,9 +81,13 @@ class InspectionServiceImplTest {
                 sheetRepository,
                 campusLookup,
                 skeleton,
+                mealCountRepository,
                 campusAccessPolicy,
-                grantService,
                 Clock.fixed(NOW, ZoneOffset.UTC));
+        // Mặc định sổ báo ăn của ngày đã xác nhận để ký được M2/M3
+        MealCount confirmedCount = mock(MealCount.class);
+        lenient().when(confirmedCount.isConfirmed()).thenReturn(true);
+        lenient().when(mealCountRepository.findByCampusIdAndDate(CAMPUS, DAY)).thenReturn(List.of(confirmedCount));
         lenient().when(campusLookup.campusExists(CAMPUS)).thenReturn(true);
         lenient()
                 .when(campusAccessPolicy.canEditCampus(PHT, Permission.FOOD_SAFETY_APPROVE, CAMPUS))
@@ -120,7 +127,7 @@ class InspectionServiceImplTest {
 
     @SafeVarargs
     private static InspectionSaveRequest save(int expectedVersion, Map<String, Object>... rows) {
-        return new InspectionSaveRequest(expectedVersion, Map.of("place", "Bếp ăn"), List.of(rows));
+        return new InspectionSaveRequest(expectedVersion, Map.of("place", "Bếp ăn"), List.of(rows), null);
     }
 
     private static void assertApiCode(Throwable thrown, ApiCode expected) {
@@ -214,47 +221,46 @@ class InspectionServiceImplTest {
     }
 
     @Test
-    @DisplayName("INS-05: ngày cũ chưa có quyền mở của HT ⇒ lưu, ký, sửa lại đều bị từ chối, không ghi gì")
-    void oldDayWithoutGrantIsRejectedEverywhere() {
-        savedAndSignable();
-        InspectionSheet before = stored.get();
-        org.mockito.Mockito.doThrow(GlobalException.of(ApiCode.INSPECTION_APPROVAL_REQUIRED))
-                .when(grantService)
-                .requireOpenDay(CAMPUS, DAY, InspectionTab.PROCESS);
+    @DisplayName("INS-05: ngày đã qua ghi được không cần duyệt, nhưng thiếu lý do thì bị từ chối")
+    void pastDayNeedsReasonOnly() {
+        LocalDate past = DAY.minusDays(1);
+        when(sheetRepository.findByCampusIdAndSheetDateAndTab(CAMPUS, past, InspectionTab.PROCESS))
+                .thenAnswer(call -> Optional.ofNullable(stored.get()));
+        InspectionSaveRequest noReason = new InspectionSaveRequest(0, Map.of(), List.of(row("a", "PASS")), " a ");
 
-        assertThatThrownBy(() -> service.save(PHT, CAMPUS, DAY, InspectionTab.PROCESS, save(1, row("a", "PASS"))))
-                .satisfies(ex -> assertApiCode(ex, ApiCode.INSPECTION_APPROVAL_REQUIRED));
-        assertThatThrownBy(() -> service.sign(PHT, CAMPUS, DAY, InspectionTab.PROCESS, null))
-                .satisfies(ex -> assertApiCode(ex, ApiCode.INSPECTION_APPROVAL_REQUIRED));
-        assertThatThrownBy(() ->
-                        service.reopen(PHT, CAMPUS, DAY, InspectionTab.PROCESS, new InspectionReopenRequest("sửa số")))
-                .satisfies(ex -> assertApiCode(ex, ApiCode.INSPECTION_APPROVAL_REQUIRED));
-        assertThat(stored.get()).isSameAs(before);
-        assertThat(before.getDocVersion()).isEqualTo(1);
-        verify(grantService, never()).consume(any(), any(), any());
+        assertThatThrownBy(() -> service.save(PHT, CAMPUS, past, InspectionTab.PROCESS, noReason))
+                .satisfies(ex -> assertApiCode(ex, ApiCode.INSPECTION_REASON_REQUIRED));
+        verify(sheetRepository, never()).saveAndFlush(any());
+
+        service.save(
+                PHT,
+                CAMPUS,
+                past,
+                InspectionTab.PROCESS,
+                new InspectionSaveRequest(0, Map.of(), List.of(row("a", "PASS")), "  Quên ghi hôm qua "));
+
+        // Tự lưu lại cùng lý do không sinh thêm dòng lịch sử
+        service.save(
+                PHT,
+                CAMPUS,
+                past,
+                InspectionTab.PROCESS,
+                new InspectionSaveRequest(1, Map.of(), List.of(row("a", "FAIL")), "Quên ghi hôm qua"));
+
+        InspectionSheet saved = stored.get();
+        assertThat(saved.getDocVersion()).isEqualTo(2);
+        assertThat(saved.getHistory()).singleElement().satisfies(event -> {
+            assertThat(event.action()).isEqualTo(InspectionEvent.PAST_EDITED);
+            assertThat(event.note()).isEqualTo("Quên ghi hôm qua");
+        });
     }
 
     @Test
-    @DisplayName("INS-05: ký thành công đóng quyền mở của mẫu đó")
-    void signConsumesGrant() {
-        savedAndSignable();
+    @DisplayName("INS-05: ngày hôm nay lưu nháp không cần lý do, không ghi lịch sử")
+    void todayNeedsNoReason() {
+        service.save(PHT, CAMPUS, DAY, InspectionTab.PROCESS, save(0, row("a", "PASS")));
 
-        service.sign(PHT, CAMPUS, DAY, InspectionTab.PROCESS, null);
-
-        verify(grantService).consume(CAMPUS, DAY, InspectionTab.PROCESS);
-    }
-
-    @Test
-    @DisplayName("INS-05: xem ngày trả trạng thái mở ghi từng mẫu từ BE")
-    void dayCarriesApprovals() {
-        when(grantService.dayApprovals(eq(PHT), eq(CAMPUS), eq(DAY), any()))
-                .thenReturn(List.of(new InspectionDayResponse.TabApproval(
-                        InspectionTab.FRESH, true, null, null, null, null, null, null, true, false)));
-
-        InspectionDayResponse day = service.getDay(PHT, CAMPUS, DAY);
-
-        assertThat(day.approvals()).hasSize(1);
-        assertThat(day.approvals().get(0).locked()).isTrue();
+        assertThat(stored.get().getHistory()).isEmpty();
     }
 
     @Test
@@ -292,6 +298,22 @@ class InspectionServiceImplTest {
 
         assertThat(service.sign(PHT, CAMPUS, DAY, InspectionTab.FRESH, null).status())
                 .isEqualTo(InspectionStatus.SIGNED);
+    }
+
+    @Test
+    @DisplayName("INS-03: sổ báo ăn chưa xác nhận hoặc chưa có ⇒ M2/M3 chưa ký được, nêu lý do")
+    void processAndServeNeedConfirmedMealCount() {
+        MealCount pending = mock(MealCount.class);
+        when(mealCountRepository.findByCampusIdAndDate(CAMPUS, DAY)).thenReturn(List.of(pending));
+        InspectionSheetResponse draft =
+                service.save(PHT, CAMPUS, DAY, InspectionTab.PROCESS, save(0, row("LUNCH:KINDERGARTEN:5", "PASS")));
+        assertThat(draft.signBlockedReason()).isNotNull();
+        assertThatThrownBy(() -> service.sign(PHT, CAMPUS, DAY, InspectionTab.PROCESS, null))
+                .satisfies(ex -> assertApiCode(ex, ApiCode.INSPECTION_MEAL_COUNT_UNCONFIRMED));
+
+        when(mealCountRepository.findByCampusIdAndDate(CAMPUS, DAY)).thenReturn(List.of());
+        assertThatThrownBy(() -> service.sign(PHT, CAMPUS, DAY, InspectionTab.PROCESS, null))
+                .satisfies(ex -> assertApiCode(ex, ApiCode.INSPECTION_MEAL_COUNT_UNCONFIRMED));
     }
 
     @Test

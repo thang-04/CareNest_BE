@@ -3,7 +3,7 @@ package com.carenest.support;
 import java.util.Map;
 import org.springframework.jdbc.core.JdbcTemplate;
 
-/** V237: tài liệu lớp nằm ở 6 bảng; test viết SQL tay dùng lớp này để chọn đúng bảng. */
+/** V256: tài liệu lớp nằm ở 6 bảng; test viết SQL tay dùng lớp này để chọn đúng bảng. */
 public final class ClassDocTables {
     private static final Map<String, String> BY_KIND = Map.of(
             "branch", "edu_branch_calendars",

@@ -1,4 +1,4 @@
--- Kiểm V239 trên DB tạm có ít nhất một giáo án. Giao dịch luôn được hoàn tác.
+-- Kiểm V258 trên DB tạm có ít nhất một giáo án. Giao dịch luôn được hoàn tác.
 BEGIN;
 DO $$
 DECLARE

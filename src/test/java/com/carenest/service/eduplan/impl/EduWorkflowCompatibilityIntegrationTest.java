@@ -37,7 +37,7 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 
 /**
  * T048 [US3]: Producer compatibility tests cho edu workflow:
- * - người ban hành = người duyệt cuối trong approvals, ngày = completed_at (V236)
+ * - người ban hành = người duyệt cuối trong approvals, ngày = completed_at (V255)
  * - DTO issued đúng người ban hành
  * - PHT có duyệt thì nằm trong approvals
  * - Trạng thái cuối luôn là APPROVED.

@@ -40,6 +40,9 @@ public interface AttendanceCutoffService {
     /** ATT-13: giờ đến muộn nhất buổi chiều của trẻ nghỉ sáng áp dụng ngày date. */
     Optional<LocalTime> findLatestAfternoonArrival(Long schoolYearId, LocalDate date);
 
+    /** ATT-01c: giờ mở đón trẻ áp dụng ngày date; trước giờ này chưa điểm danh được. */
+    Optional<LocalTime> findDropoffOpenFrom(Long schoolYearId, LocalDate date);
+
     /** ATT-05b: giờ bắt đầu buổi chiều; báo nghỉ chiều hôm nay chỉ nhận trước giờ này. */
     Optional<LocalTime> findAfternoonStart(Long schoolYearId, LocalDate date);
 

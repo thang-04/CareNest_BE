@@ -16,7 +16,8 @@ import java.util.Map;
 
 /**
  * Sổ điểm danh một lớp/ngày: trẻ đang học lớp ngày đó kèm bản ghi (null = chưa điểm danh). latestAfternoonArrival: giờ
- * nhận trẻ buổi chiều: từ afternoonStart đến latestAfternoonArrival (ATT-03/B2).
+ * nhận trẻ buổi chiều: từ afternoonStart đến latestAfternoonArrival (ATT-03/B2). dropoffOpenFrom: giờ mở đón
+ * trẻ, trước giờ này chưa điểm danh được hôm nay (ATT-01c).
  */
 public record ClassAttendanceResponse(
         DayInfoResponse day,
@@ -27,7 +28,8 @@ public record ClassAttendanceResponse(
         boolean canRecord,
         List<ChildRow> children,
         @JsonFormat(pattern = "HH:mm") LocalTime afternoonStart,
-        @JsonFormat(pattern = "HH:mm") LocalTime latestAfternoonArrival) {
+        @JsonFormat(pattern = "HH:mm") LocalTime latestAfternoonArrival,
+        @JsonFormat(pattern = "HH:mm") LocalTime dropoffOpenFrom) {
 
     /** health: sức khỏe trong ngày theo lần ghi nhận mới nhất; checked = false khi chưa khám. */
     /** leave: đơn nghỉ phụ huynh còn hiệu lực ngày này (nhãn "Phụ huynh báo nghỉ", ATT-04); null nếu không có. */

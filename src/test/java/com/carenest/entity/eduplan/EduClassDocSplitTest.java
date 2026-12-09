@@ -10,7 +10,7 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
 
-/** FEAT-185 phương án A (V237): mỗi loại tài liệu lớp là một bảng (lớp con) riêng. */
+/** FEAT-185 phương án A (V256): mỗi loại tài liệu lớp là một bảng (lớp con) riêng. */
 class EduClassDocSplitTest {
     private static final LocalDate MONDAY = LocalDate.of(2026, 12, 7);
 

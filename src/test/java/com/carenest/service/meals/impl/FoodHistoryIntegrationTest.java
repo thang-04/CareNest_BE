@@ -86,16 +86,11 @@ class FoodHistoryIntegrationTest {
                 "INSERT INTO suppliers (name, phone) VALUES ('NCC B', '0900000022') RETURNING id", Long.class);
         rice = jdbc.queryForObject(
                 "INSERT INTO foods (code, name, food_group, unit, purchase_unit, purchase_unit_size, unit_price,"
-                        + " kcal, protein, lipid, glucid, nutrient_source, storage, origin)"
-                        + " VALUES ('GAO-H', 'Gạo', 'GRAIN', 'g', 'kg', 1000, 18000, 350, 7, 1, 77, 'TEST', 'DRY',"
+                        + " supplier_id, kcal, protein, lipid, glucid, nutrient_source, storage, origin)"
+                        + " VALUES ('GAO-H', 'Gạo', 'GRAIN', 'g', 'kg', 1000, 18000, ?, 350, 7, 1, 77, 'TEST', 'DRY',"
                         + " 'PLANT') RETURNING id",
-                Long.class);
-        jdbc.update(
-                "INSERT INTO food_prices (food_id, supplier_id, price, effective_from, reason)"
-                        + " VALUES (?, ?, 18000, ?, 'Giá ban đầu')",
-                rice,
-                supplierA,
-                today.minusMonths(6));
+                Long.class,
+                supplierA);
     }
 
     @Test
@@ -103,7 +98,7 @@ class FoodHistoryIntegrationTest {
             "NUT-32: có dòng phiếu nhập kho thì khóa đơn vị; sửa quy đổi bị từ chối theo từng ô, chưa nhập thì cho sửa")
     void unitsLockOnceStocked() {
         assertThat(foodService.getFood(rice).unitsLocked()).isFalse();
-        FoodRequest repack = request("Gạo", "18000", null, null, null);
+        FoodRequest repack = request("Gạo", "18000", null, null);
         FoodRequest changed = new FoodRequest(
                 repack.code(),
                 repack.name(),
@@ -132,7 +127,6 @@ class FoodHistoryIntegrationTest {
                 repack.note(),
                 repack.allergenIds(),
                 repack.supplierId(),
-                repack.effectiveFrom(),
                 repack.priceReason());
         assertThat(foodService.updateFood(manager, rice, changed).purchaseUnit())
                 .isEqualTo("bao");
@@ -142,8 +136,8 @@ class FoodHistoryIntegrationTest {
                 "INSERT INTO campuses (code, name, address) VALUES ('CS-LOCK', 'CS lock', 'x') RETURNING id",
                 Long.class);
         long receipt = jdbc.queryForObject(
-                "INSERT INTO stock_documents (doc_type, campus_id, supplier_id, doc_date, status)"
-                        + " VALUES ('RECEIPT', ?, ?, ?, 'DRAFT') RETURNING id",
+                "INSERT INTO stock_receipts (campus_id, supplier_id, received_date, status)"
+                        + " VALUES (?, ?, ?, 'DRAFT') RETURNING id",
                 Long.class,
                 campus,
                 supplierA,
@@ -171,10 +165,10 @@ class FoodHistoryIntegrationTest {
     @Test
     @DisplayName("Sửa thông tin: ghi từng trường đổi với giá trị trước/sau; lưu không đổi gì thì không ghi")
     void historyRecordsOnlyRealChanges() {
-        foodService.updateFood(manager, rice, request("Gạo", "18000", null, null, null));
+        foodService.updateFood(manager, rice, request("Gạo", "18000", null, null));
         assertThat(foodService.getFoodHistory(rice)).isEmpty();
 
-        foodService.updateFood(manager, rice, request("Gạo tẻ", "18000", null, null, null));
+        foodService.updateFood(manager, rice, request("Gạo tẻ", "18000", null, null));
 
         assertThat(foodService.getFoodHistory(rice)).singleElement().satisfies(h -> {
             assertThat(h.field()).isEqualTo("Tên thực phẩm");
@@ -187,15 +181,11 @@ class FoodHistoryIntegrationTest {
     }
 
     @Test
-    @DisplayName("NUT-27: sửa thực phẩm kèm giá/NCC mới ⇒ thêm mức giá mới, mức cũ giữ nguyên, lịch sử gộp cả đổi giá")
-    void updateWithPriceCreatesNewPriceRow() {
-        foodService.updateFood(
-                manager, rice, request("Gạo", "19000", supplierB, today.plusDays(3), "Đổi nhà cung cấp theo phụ lục"));
+    @DisplayName("NUT-27: sửa thực phẩm kèm giá/NCC mới ⇒ áp dụng ngay, lịch sử ghi đổi giá và NCC kèm lý do")
+    void updateWithPriceChangesFoodAndLogs() {
+        foodService.updateFood(manager, rice, request("Gạo", "19000", supplierB, "Đổi nhà cung cấp theo phụ lục"));
 
-        assertThat(foodPriceService.getPrices(rice)).hasSize(2);
-        assertThat(foodPriceService.book(List.of(rice)).price(rice, today)).isEqualByComparingTo("18000");
-        assertThat(foodPriceService.book(List.of(rice)).price(rice, today.plusDays(3)))
-                .isEqualByComparingTo("19000");
+        assertThat(foodPriceService.book(List.of(rice)).price(rice, today)).isEqualByComparingTo("19000");
         List<FoodHistoryResponse> history = foodService.getFoodHistory(rice);
         assertThat(history)
                 .extracting(FoodHistoryResponse::field, FoodHistoryResponse::oldValue, FoodHistoryResponse::newValue)
@@ -206,13 +196,9 @@ class FoodHistoryIntegrationTest {
     }
 
     @Test
-    @DisplayName("NUT-27: ngày hiệu lực đã qua bị từ chối; trong hạn hợp đồng thiếu lý do bị từ chối")
+    @DisplayName("NUT-27: NCC còn hạn hợp đồng mà đổi giá thiếu lý do bị từ chối")
     void priceRulesApplyToUpdate() {
-        assertThatThrownBy(() -> foodService.updateFood(
-                        manager, rice, request("Gạo", "19000", null, today.minusDays(1), "Lùi ngày")))
-                .extracting(ex -> ((GlobalException) ex).getApiCode())
-                .isEqualTo(ApiCode.FOOD_PRICE_DATE_PAST);
-        assertThatThrownBy(() -> foodService.updateFood(manager, rice, request("Gạo", "19000", null, null, " ")))
+        assertThatThrownBy(() -> foodService.updateFood(manager, rice, request("Gạo", "19000", null, " ")))
                 .extracting(ex -> ((GlobalException) ex).getApiCode())
                 .isEqualTo(ApiCode.FOOD_PRICE_REASON_REQUIRED);
     }
@@ -241,7 +227,7 @@ class FoodHistoryIntegrationTest {
         });
     }
 
-    private FoodRequest request(String name, String price, Long supplierId, LocalDate effectiveFrom, String reason) {
+    private FoodRequest request(String name, String price, Long supplierId, String reason) {
         return new FoodRequest(
                 "GAO-H",
                 name,
@@ -270,7 +256,6 @@ class FoodHistoryIntegrationTest {
                 null,
                 List.of(),
                 supplierId,
-                effectiveFrom,
                 reason);
     }
 }

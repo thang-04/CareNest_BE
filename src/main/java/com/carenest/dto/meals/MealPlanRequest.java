@@ -13,9 +13,16 @@ public record MealPlanRequest(@NotNull @Valid List<DayInput> days) {
 
     public record DayInput(
             @NotNull LocalDate date,
+            // Chọn nghỉ thêm: bỏ hết món của ngày
             boolean off,
-            @Size(max = 300) String note,
-            @NotNull @Valid List<ItemInput> items) {}
+            @NotNull @Valid List<ItemInput> items,
+            // Lý do nghỉ thêm; bỏ qua khi ngày không nghỉ
+            @Size(max = 200) String note) {
+
+        public DayInput(LocalDate date, boolean off, List<ItemInput> items) {
+            this(date, off, items, null);
+        }
+    }
 
     public record ItemInput(
             @NotNull MealSession session,

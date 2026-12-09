@@ -90,7 +90,8 @@ class ParentMenuControllerTest {
                 .andExpect(jsonPath("$.code").value(200))
                 .andExpect(jsonPath("$.data", aMapWithSize(6)))
                 .andExpect(jsonPath("$.data.unmatchedAllergies[0]").value("Dâu tây"))
-                .andExpect(jsonPath("$.data.days[0]", aMapWithSize(4)))
+                // offNote: lý do nghỉ thêm của thực đơn đã công bố, không phải thông tin nhân sự
+                .andExpect(jsonPath("$.data.days[0]", aMapWithSize(5)))
                 .andExpect(jsonPath("$.data.days[0].meals[0]", aMapWithSize(4)))
                 .andExpect(jsonPath("$.data.days[0].meals[0].dishes[0]", aMapWithSize(3)))
                 .andExpect(jsonPath("$.data.days[0].meals[0].dishes[0].childAllergens[0].code")

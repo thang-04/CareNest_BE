@@ -39,8 +39,10 @@ public record FreshForecastResponse(
     /**
      * {@code planStatus} của thực đơn tuần chứa ngày: NONE, DRAFT, PUBLISHED; ngày nghỉ không có lượng.
      * {@code balanceMissing}: ngày có bữa nhưng chưa cân đối khẩu phần lần 1 ⇒ không có lượng, chưa lưu được bản dự trù.
+     * {@code menuMissing}: ngày học chưa có thực đơn ⇒ chưa lưu được bản dự trù.
      */
-    public record FreshForecastDay(LocalDate date, boolean off, String planStatus, boolean balanceMissing) {}
+    public record FreshForecastDay(
+            LocalDate date, boolean off, String planStatus, boolean balanceMissing, boolean menuMissing) {}
 
     /**
      * {@code supplierId}/{@code supplierName}: NCC của thực phẩm tại ngày đầu có lượng (NUT-27) để nhóm và in theo NCC;

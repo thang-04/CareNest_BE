@@ -1,6 +1,6 @@
 -- Kiểm nhất quán bộ dữ liệu dev: mỗi dòng (tên kiểm, số vi phạm), kỳ vọng 0. DevSeedIntegrationTest chạy với search_path = schema thử.
 -- Ngày học = thứ 2–6 từ 03/09/2026 tới hôm qua, trừ school_holidays.
--- V237: tài liệu lớp ở 6 bảng; gộp lại dưới tên cũ để giữ nguyên các kiểm bên dưới
+-- V256: tài liệu lớp ở 6 bảng; gộp lại dưới tên cũ để giữ nguyên các kiểm bên dưới
 WITH edu_class_docs AS (
     SELECT id, doc_key, classroom_id, team_plan_id, status, content, approvals, history, sign_chain, review_round, applied_policy_revision, completion_policy, print_snapshot, completed_at, created_by, updated_by, created_at, updated_at, version, 'branch' AS kind, NULL::bigint AS theme_id, NULL::date AS week_start, NULL::smallint AS semester_no FROM edu_branch_calendars
     UNION ALL SELECT id, doc_key, classroom_id, team_plan_id, status, content, approvals, history, sign_chain, review_round, applied_policy_revision, completion_policy, print_snapshot, completed_at, created_by, updated_by, created_at, updated_at, version, 'semester', NULL, NULL, semester_no FROM edu_semester_packages

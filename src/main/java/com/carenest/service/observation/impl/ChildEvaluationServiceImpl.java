@@ -162,10 +162,13 @@ public class ChildEvaluationServiceImpl implements ChildEvaluationService {
             }
             Map<Long, ClassroomInfoResponse> byId =
                     visible.stream().collect(Collectors.toMap(ClassroomInfoResponse::id, c -> c));
+            // Quyền dạy tính theo lớp, không theo từng bản đánh giá
+            Map<Long, Boolean> teachingByClass = new HashMap<>();
             List<ChildEvaluation> evaluations = byId.isEmpty()
                     ? List.of()
                     : evaluationRepository.findByClassroomIdInAndPeriodType(byId.keySet(), type).stream()
-                            .filter(e -> teaches(currentUser, byId.get(e.getClassroomId())) || e.isConfirmed())
+                            .filter(e -> teachesCached(teachingByClass, currentUser, byId.get(e.getClassroomId()))
+                                    || e.isConfirmed())
                             .filter(e -> month == null
                                     || YearMonth.from(e.getPeriodStart()).equals(YearMonth.from(month)))
                             .toList();
@@ -310,6 +313,7 @@ public class ChildEvaluationServiceImpl implements ChildEvaluationService {
             }
             Instant at = rules.now();
             // Cuối năm: chốt phiếu đánh giá sự phát triển (OBS-28) trước khi đổi trạng thái
+            yearEndSheetService.checkConfirmable(ev);
             yearEndSheetService.freeze(ev);
             ev.confirm(text, currentUser.userId(), at);
             evaluationRepository.saveAndFlush(ev);
@@ -690,8 +694,8 @@ public class ChildEvaluationServiceImpl implements ChildEvaluationService {
         return weeks;
     }
 
-    private static int rate(int part, int total) {
-        return total == 0 ? 0 : Math.round(part * 100f / total);
+    private static Integer rate(int part, int total) {
+        return total == 0 ? null : Math.round(part * 100f / total);
     }
 
     private Map<Long, Integer> ageFromMonths() {
@@ -997,6 +1001,7 @@ public class ChildEvaluationServiceImpl implements ChildEvaluationService {
         Map<Long, Integer> ageFrom = evaluations.stream().anyMatch(e -> e.getPeriodType() == EvaluationPeriodType.YEAR)
                 ? ageFromMonths()
                 : Map.of();
+        Map<Long, Boolean> teachingByClass = new HashMap<>();
         Map<Long, Map<Long, String>> historyByClass = new HashMap<>();
         evaluations.stream()
                 .collect(Collectors.groupingBy(ChildEvaluation::getClassroomId))
@@ -1015,7 +1020,7 @@ public class ChildEvaluationServiceImpl implements ChildEvaluationService {
         return evaluations.stream()
                 .map(e -> {
                     ClassroomInfoResponse cls = classes.get(e.getClassroomId());
-                    boolean teacher = teaches(user, cls);
+                    boolean teacher = teachesCached(teachingByClass, user, cls);
                     int flagCount = (int)
                             flags.getOrDefault(e.getChildId() + "|" + e.getClassroomId(), Map.of()).keySet().stream()
                                     .filter(d -> !d.isBefore(e.getPeriodStart()) && !d.isAfter(e.getPeriodEnd()))
@@ -1059,6 +1064,10 @@ public class ChildEvaluationServiceImpl implements ChildEvaluationService {
                         .reversed()
                         .thenComparing(r -> r.childName() == null ? "" : r.childName()))
                 .toList();
+    }
+
+    private boolean teachesCached(Map<Long, Boolean> cache, CurrentUser user, ClassroomInfoResponse cls) {
+        return cls != null && cache.computeIfAbsent(cls.id(), id -> teaches(user, cls));
     }
 
     // Lịch sử kỳ cũ vẫn có tên trẻ dù trẻ đã chuyển lớp trong kỳ.

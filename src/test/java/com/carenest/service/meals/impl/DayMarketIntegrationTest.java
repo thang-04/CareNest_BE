@@ -369,11 +369,6 @@ class DayMarketIntegrationTest {
                 + status + "', " + ("PUBLISHED".equals(status) ? "now()" : "NULL") + ") RETURNING id");
         for (int i = 0; i < 5; i++) {
             LocalDate day = start.plusDays(i);
-            jdbc.update(
-                    "UPDATE meal_plans SET days = days || jsonb_build_array("
-                            + "jsonb_build_object('date', ?::date, 'off', false, 'note', '')) WHERE id = ?",
-                    day,
-                    week);
             for (long dish : dishes) {
                 jdbc.update(
                         "INSERT INTO meal_plan_items (week_id, menu_date, session, menu_block, dish_id)"
@@ -391,10 +386,6 @@ class DayMarketIntegrationTest {
                         + " kcal, protein, lipid, glucid, nutrient_source, waste_pct, storage, origin) VALUES ('" + code
                         + "', '" + name + "', 'OTHER', 'g', 'kg', 1000, 20000, 100, 5, 1, 10, 'TEST', " + wastePct
                         + ", '" + storage + "', 'PLANT') RETURNING id");
-        jdbc.update(
-                "INSERT INTO food_prices (food_id, price, effective_from, reason)"
-                        + " SELECT id, unit_price, DATE '2000-01-01', 'Giá ban đầu' FROM foods WHERE id = ?",
-                foodId);
         return foodId;
     }
 

@@ -323,7 +323,9 @@ public class SemesterAssessmentServiceImpl implements SemesterAssessmentService 
         }
         boolean edit = rules.canRecordPeriod(user, cls)
                 && cls.yearStatus() == SchoolYearStatus.ACTIVE
-                && !rules.today().isBefore(from);
+                && !rules.today().isBefore(from)
+                // Quá hạn thì màn chỉ xem, không cho nhập rồi mới báo lỗi lúc lưu
+                && evaluationDeadlineService.isWritable(cls, EvaluationLockKind.SEMESTER, String.valueOf(semester));
         var response = new Response(
                 classId,
                 cls.name(),

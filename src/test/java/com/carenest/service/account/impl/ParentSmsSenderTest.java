@@ -12,7 +12,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import com.carenest.entity.account.UserAccount;
 import com.carenest.integration.sms.SmsGateway;
 import com.carenest.integration.sms.SmsProperties;
-import com.carenest.repository.account.ParentSmsLogRepository;
+import com.carenest.repository.account.UserAccountRepository;
 import com.carenest.utils.enums.SmsStatus;
 import java.time.Clock;
 import java.time.Instant;
@@ -23,37 +23,34 @@ import org.junit.jupiter.api.Test;
 class ParentSmsSenderTest {
 
     private final SmsGateway smsGateway = mock(SmsGateway.class);
-    private final ParentSmsLogRepository logRepository = mock(ParentSmsLogRepository.class);
+    private final UserAccountRepository accountRepository = mock(UserAccountRepository.class);
     private final Clock clock = Clock.fixed(Instant.parse("2026-11-11T03:00:00Z"), ZoneOffset.UTC);
 
     @Test
     @DisplayName("CP-21: cấp lại mật khẩu đi qua nhà cung cấp SMS thật")
     void passwordResetUsesConfiguredProvider() {
-        var sender =
-                new ParentSmsSender(smsGateway, new SmsProperties(SmsProperties.TEXTBEE, null), logRepository, clock);
+        var sender = new ParentSmsSender(
+                smsGateway, new SmsProperties(SmsProperties.TEXTBEE, null), accountRepository, clock);
         assertThat(sender.sendPasswordReset(parent(), "Reset-Test-Only")).isEqualTo(SmsStatus.SENT);
         verify(smsGateway).send(eq("0912345678"), org.mockito.ArgumentMatchers.contains("Reset-Test-Only"));
-        verify(logRepository)
-                .save(org.mockito.ArgumentMatchers.argThat(
-                        log -> log.getPurpose() == com.carenest.utils.enums.SmsPurpose.PASSWORD_RESET
-                                && log.getStatus() == SmsStatus.SENT));
+        verify(accountRepository).recordLastSms(7L, "SENT", Instant.parse("2026-11-11T03:00:00Z"));
     }
 
     @Test
     @DisplayName("CP-21: SMS lỗi trả FAILED và không ghi nội dung mật khẩu vào log")
     void passwordResetReportsDeliveryFailure() {
         doThrow(new IllegalStateException("SMS unavailable")).when(smsGateway).send(anyString(), anyString());
-        var sender =
-                new ParentSmsSender(smsGateway, new SmsProperties(SmsProperties.TEXTBEE, null), logRepository, clock);
+        var sender = new ParentSmsSender(
+                smsGateway, new SmsProperties(SmsProperties.TEXTBEE, null), accountRepository, clock);
         assertThat(sender.sendPasswordReset(parent(), "Reset-Test-Only")).isEqualTo(SmsStatus.FAILED);
-        verify(logRepository).save(org.mockito.ArgumentMatchers.argThat(log -> log.getStatus() == SmsStatus.FAILED));
+        verify(accountRepository).recordLastSms(eq(7L), eq("FAILED"), org.mockito.ArgumentMatchers.any());
     }
 
     @Test
     @DisplayName("AUTH-18: bật nhà cung cấp thật ⇒ tin có mật khẩu tạm không qua nhà cung cấp")
     void realProviderNeverReceivesTemporaryPassword() {
-        var sender =
-                new ParentSmsSender(smsGateway, new SmsProperties(SmsProperties.TEXTBEE, null), logRepository, clock);
+        var sender = new ParentSmsSender(
+                smsGateway, new SmsProperties(SmsProperties.TEXTBEE, null), accountRepository, clock);
 
         SmsStatus status = sender.sendActivation(parent(), "Temp-Pass-1");
 
@@ -64,7 +61,8 @@ class ParentSmsSenderTest {
     @Test
     @DisplayName("AUTH-18: cổng giả ⇒ tin kích hoạt vẫn đi qua SmsGateway như trước")
     void fakeProviderKeepsCurrentBehaviour() {
-        var sender = new ParentSmsSender(smsGateway, new SmsProperties(SmsProperties.FAKE, null), logRepository, clock);
+        var sender =
+                new ParentSmsSender(smsGateway, new SmsProperties(SmsProperties.FAKE, null), accountRepository, clock);
 
         sender.sendActivation(parent(), "Temp-Pass-1");
 
@@ -73,6 +71,7 @@ class ParentSmsSenderTest {
 
     private static UserAccount parent() {
         UserAccount account = mock(UserAccount.class);
+        given(account.getId()).willReturn(7L);
         given(account.getUsername()).willReturn("0912345678");
         return account;
     }

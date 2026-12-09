@@ -142,6 +142,26 @@ class AttendanceServiceImplTest {
     }
 
     @Test
+    void saveAttendanceRejectsBeforeDropoffOpens() {
+        // ATT-01c: chưa tới giờ mở đón trẻ thì không ghi điểm danh hôm nay
+        CurrentUser teacher = new CurrentUser(1L, "kc", "t", "t", null, Set.of(CareNestRole.TEACHER), Set.of());
+        when(rules.canRecordAttendanceDay(
+                        teacher, classrooms.findClassroomInfo(CLASS).orElseThrow(), TODAY))
+                .thenReturn(true);
+        when(rules.dayInfo(eq(TODAY), any(), any()))
+                .thenReturn(
+                        new DayInfoResponse(TODAY, TODAY, "05:00", "08:30", null, null, true, false, NOW, false, null));
+        when(rules.dropoffOpenFrom(7L, TODAY)).thenReturn(LocalTime.of(6, 30));
+        when(rules.reachedToday(LocalTime.of(6, 30))).thenReturn(false);
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.saveClassAttendance(
+                        teacher, CLASS, new com.carenest.dto.attendance.SaveAttendanceRequest(TODAY, List.of())))
+                .isInstanceOf(com.carenest.exception.GlobalException.class)
+                .hasMessageContaining("06:30");
+        org.mockito.Mockito.verifyNoInteractions(events);
+    }
+
+    @Test
     void markArrivedKeepsMealCountUnchanged() {
         CurrentUser teacher = new CurrentUser(1L, "kc", "t", "t", null, Set.of(CareNestRole.TEACHER), Set.of());
         when(rules.canRecordAttendanceDay(

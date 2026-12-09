@@ -465,7 +465,7 @@ class DayBalanceIntegrationTest {
     private void publishableWeek() {
         List<MealPlanRequest.DayInput> days = new ArrayList<>(menu(thit).days());
         for (int i = 1; i < 5; i++) {
-            days.add(new MealPlanRequest.DayInput(MONDAY.plusDays(i), true, "Nghỉ", List.of()));
+            days.add(new MealPlanRequest.DayInput(MONDAY.plusDays(i), true, List.of()));
         }
         mealPlanService.saveMealPlan(principal, MONDAY, new MealPlanRequest(days));
     }
@@ -476,7 +476,7 @@ class DayBalanceIntegrationTest {
     void schoolHolidayIsOffDay() {
         LocalDate wednesday = MONDAY.plusDays(2);
         List<MealPlanRequest.DayInput> days = new ArrayList<>(menu(thit).days());
-        days.add(new MealPlanRequest.DayInput(wednesday, false, "", days.get(0).items()));
+        days.add(new MealPlanRequest.DayInput(wednesday, false, days.get(0).items()));
         mealPlanService.saveMealPlan(principal, MONDAY, new MealPlanRequest(days));
 
         DayBalanceStatusResponse status = dayBalanceService.getStatuses(principal, MONDAY, MONDAY.plusDays(4)).stream()
@@ -579,7 +579,7 @@ class DayBalanceIntegrationTest {
         items.add(new MealPlanRequest.ItemInput(MealSession.LUNCH, MenuBlock.KINDERGARTEN, com));
         items.add(new MealPlanRequest.ItemInput(MealSession.LUNCH, MenuBlock.KINDERGARTEN, mainDish));
         items.add(new MealPlanRequest.ItemInput(MealSession.AFTERNOON, MenuBlock.KINDERGARTEN, sua));
-        return new MealPlanRequest(List.of(new MealPlanRequest.DayInput(MONDAY, false, "", items)));
+        return new MealPlanRequest(List.of(new MealPlanRequest.DayInput(MONDAY, false, items)));
     }
 
     private long food(
@@ -590,10 +590,6 @@ class DayBalanceIntegrationTest {
                         + name
                         + "', 'OTHER', 'g', 'kg', 1000, 20000, " + kcal + ", " + p + ", " + l + ", " + g + ", 'TEST', '"
                         + storage + "', '" + origin + "') RETURNING id");
-        jdbc.update(
-                "INSERT INTO food_prices (food_id, price, effective_from, reason)"
-                        + " SELECT id, unit_price, DATE '2000-01-01', 'Giá ban đầu' FROM foods WHERE id = ?",
-                foodId);
         return foodId;
     }
 

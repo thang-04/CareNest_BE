@@ -940,6 +940,8 @@ class AttendanceIntegrationTest {
     void healthCheckJustAfterMidnightSchoolTimeCountsForThatDay() {
         // 00:30 giờ trường ngày 21/10 = 17:30 UTC ngày 20/10
         clock.now = Instant.parse("2026-10-20T17:30:00Z");
+        // Test ranh giới ngày theo giờ trường: mở đón trẻ từ 00:00 để ghi được điểm danh lúc 00:30 (ATT-01c)
+        jdbc.update("UPDATE attendance_cutoffs SET dropoff_open_from = '00:00'");
         service.saveClassAttendance(teacherA, classA, request(TODAY, present(child1)));
         healthService.addEntry(teacherA, health("r-midnight", child1, HealthObservation.NO_CONCERN));
         ClassAttendanceResponse.HealthSummary health = service.getClassAttendance(teacherA, classA, TODAY)

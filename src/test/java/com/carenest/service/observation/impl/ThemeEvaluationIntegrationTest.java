@@ -125,6 +125,11 @@ class ThemeEvaluationIntegrationTest {
 
     @BeforeEach
     void setUp() {
+        org.mockito.Mockito.when(evaluationDeadlineService.isWritable(
+                        org.mockito.ArgumentMatchers.any(),
+                        org.mockito.ArgumentMatchers.any(),
+                        org.mockito.ArgumentMatchers.any()))
+                .thenReturn(true);
         long campus = insertId("INSERT INTO campuses (code, name, is_main) VALUES ('CS-T', 'T', TRUE) RETURNING id");
         long ag3 = jdbc.queryForObject("SELECT id FROM age_groups WHERE code = 'ag-3'", Long.class);
         long ag2 = jdbc.queryForObject("SELECT id FROM age_groups WHERE code = 'ag-2'", Long.class);
@@ -186,7 +191,7 @@ class ThemeEvaluationIntegrationTest {
         doc = insertId("INSERT INTO edu_branch_calendars (doc_key, classroom_id, team_plan_id, created_by, updated_by)"
                 + " VALUES ('branch-t', " + classA + ", 9001, " + owner + ", " + owner + ") RETURNING id");
         ClassDocTables.insertThemePlan(jdbc, classA, 9002, 9201, owner);
-        // V237: kết quả hoạt động trỏ kế hoạch tuần
+        // V256: kết quả hoạt động trỏ kế hoạch tuần
         weekDoc = insertId("INSERT INTO edu_week_plans (doc_key, classroom_id, team_plan_id, theme_id, week_start,"
                 + " created_by, updated_by) VALUES ('week-t', " + classA + ", 9002, 9201, '2026-09-07', " + owner
                 + ", " + owner + ") RETURNING id");
@@ -549,6 +554,38 @@ class ThemeEvaluationIntegrationTest {
                         Long.class,
                         classA))
                 .isZero();
+    }
+
+    @Test
+    @DisplayName("OBS-38: chủ đề chưa kết thúc thì chỉ lưu được lưu ý, không sửa ô kết quả")
+    void cellsAreLockedUntilThemeEnds() {
+        jdbc.update("UPDATE edu_themes SET end_date = '2027-05-01' WHERE id = 9201");
+        ThemeEvaluationResponse view = service.get(teacher, classA, 9201L);
+        assertThat(view.canEdit()).isTrue();
+        assertThat(view.rows())
+                .allSatisfy(r -> assertThat(r.cells())
+                        .allSatisfy(c -> assertThat(c.canEdit()).isFalse()));
+        expectCode(
+                () -> service.save(
+                        teacher,
+                        new ThemeEvaluationRequest(classA, 9201L, "", List.of(new CellInput(kid1, oldGoal1, false)))),
+                ApiCode.THEME_CELLS_LOCKED_UNTIL_END);
+        assertThat(service.save(teacher, new ThemeEvaluationRequest(classA, 9201L, "Ghi dần", List.of()))
+                        .note())
+                .isEqualTo("Ghi dần");
+    }
+
+    @Test
+    @DisplayName("OBS-27: chủ đề quá hạn thì màn chỉ xem")
+    void overdueThemeIsReadOnly() {
+        org.mockito.Mockito.when(evaluationDeadlineService.isWritable(
+                        org.mockito.ArgumentMatchers.any(),
+                        org.mockito.ArgumentMatchers.any(),
+                        org.mockito.ArgumentMatchers.any()))
+                .thenReturn(false);
+        ThemeEvaluationResponse view = service.get(teacher, classA, 9201L);
+        assertThat(view.canEdit()).isFalse();
+        assertThat(view.canConfirm()).isFalse();
     }
 
     @Test

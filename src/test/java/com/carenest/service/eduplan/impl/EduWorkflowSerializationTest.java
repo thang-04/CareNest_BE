@@ -55,7 +55,7 @@ class EduWorkflowSerializationTest {
 
     @Test
     void publisherIsLastApproverOfReleasedRound() throws Exception {
-        // EDU-21 (V236): người ban hành lấy từ approvals của lượt đã ban hành, ngày = completedAt
+        // EDU-21 (V255): người ban hành lấy từ approvals của lượt đã ban hành, ngày = completedAt
         String stored = "[{\"userId\":3,\"name\":\"PHT\",\"roleKey\":\"VICE_PRINCIPAL\",\"round\":1,"
                 + "\"at\":\"2026-12-01T02:00:00Z\",\"note\":\"\"},"
                 + "{\"userId\":2,\"name\":\"HT\",\"roleKey\":\"PRINCIPAL\",\"round\":1,"

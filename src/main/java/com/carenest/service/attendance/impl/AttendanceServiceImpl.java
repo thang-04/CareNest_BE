@@ -277,7 +277,8 @@ public class AttendanceServiceImpl implements AttendanceService {
                     cls.yearStatus() == SchoolYearStatus.ACTIVE && rules.canRecordAttendanceDay(currentUser, cls, day),
                     rows,
                     rules.afternoonStart(cls.schoolYearId(), day),
-                    rules.latestArrival(cls.schoolYearId(), day));
+                    rules.latestArrival(cls.schoolYearId(), day),
+                    rules.dropoffOpenFrom(cls.schoolYearId(), day));
             log.info("{}|END", logPrefix);
             return sheet;
         } catch (RuntimeException ex) {
@@ -318,6 +319,11 @@ public class AttendanceServiceImpl implements AttendanceService {
             }
             if (info.locked()) {
                 throw GlobalException.of(ApiCode.ATTENDANCE_LOCKED, info.cutoff());
+            }
+            // ATT-01c: hôm nay chưa tới giờ mở đón trẻ thì chưa điểm danh (Cần chốt 09/12/2026)
+            LocalTime opensAt = rules.dropoffOpenFrom(cls.schoolYearId(), date);
+            if (date.equals(info.today()) && info.unlock() == null && !rules.reachedToday(opensAt)) {
+                throw GlobalException.of(ApiCode.ATTENDANCE_NOT_OPEN_YET, opensAt);
             }
             List<ClassChildResponse> classChildren = enrollmentService.findChildrenInClassroom(classId, date);
             Set<Long> classChildIds =

@@ -336,6 +336,17 @@ class ParentAttendanceIntegrationTest {
     }
 
     @Test
+    @DisplayName("Trẻ vắng nhưng bản ghi còn suất đã chốt: phụ huynh không thấy 'đã ăn'")
+    void absentChildWithKeptMealsIsNotShownAsEaten() {
+        record(classB, TODAY, "UNEXCUSED", "LUNCH,AFTERNOON", null);
+
+        var day = service.getAttendance(parent, child, TODAY, TODAY).days().getFirst();
+
+        assertThat(day.status()).isEqualTo(ParentAttendanceStatus.ABSENT);
+        assertThat(day.mealsEaten()).isEmpty();
+    }
+
+    @Test
     @DisplayName("Giờ giả lập trước lúc mở lại: phụ huynh vẫn thấy điểm danh đã lưu")
     void futureUnlockDoesNotHideSavedAttendance() {
         long recordId = record(classB, TODAY, "PRESENT", "LUNCH", null);

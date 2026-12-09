@@ -387,7 +387,10 @@ public class ParentAttendanceServiceImpl implements ParentAttendanceService {
                         cls.name(),
                         pickups.containsKey(date) ? pickups.get(date).getHandedOverAt() : null);
             }
-            List<MealSession> eaten = s.meals().stream().sorted().toList();
+            // ATT-07: sửa Có mặt → Vắng sau khi chốt vẫn giữ suất cũ trong bản ghi; phụ huynh không thấy là "đã ăn"
+            List<MealSession> eaten = s.status() == AttendanceStatus.PRESENT
+                    ? s.meals().stream().sorted().toList()
+                    : List.of();
             boolean missedPart = s.status() != AttendanceStatus.PRESENT || s.absentPart() != null;
             List<MealSession> cancelled = missedPart
                     ? cls.mealSessions().stream()

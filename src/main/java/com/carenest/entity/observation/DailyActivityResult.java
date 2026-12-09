@@ -43,7 +43,7 @@ public class DailyActivityResult {
     @Column(name = "activity_key", nullable = false, length = 40)
     private String activityKey;
 
-    // V237: kết quả ghi theo kế hoạch tuần đã ban hành
+    // V256: kết quả ghi theo kế hoạch tuần đã ban hành
     @Column(name = "week_plan_id", nullable = false)
     private Long weekPlanId;
 

@@ -24,7 +24,7 @@ import org.hibernate.annotations.UpdateTimestamp;
 import org.hibernate.type.SqlTypes;
 
 /**
- * Tài liệu kế hoạch của lớp (EDU-12). FEAT-185 phương án A (V237): mỗi loại một bảng riêng, lớp này chỉ gom cột
+ * Tài liệu kế hoạch của lớp (EDU-12). FEAT-185 phương án A (V256): mỗi loại một bảng riêng, lớp này chỉ gom cột
  * duyệt dùng chung; truy vấn qua lớp cha là UNION các bảng con nên không khóa dòng trực tiếp (xem
  * EduClassDocRepositoryImpl).
  */

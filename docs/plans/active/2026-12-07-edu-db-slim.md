@@ -53,6 +53,6 @@ Trạng thái: **Tiền duyệt 07/12/2026** (bản vẽ `docs_DCMDUNGQUEN/ke_ho
 ## Progress log
 
 - 07/12/2026: viết plan.
-- 07/12/2026 Giai đoạn 1 xong: enum `EduDuration`; GET `/education-plans/duration-policy` giữ (chỉ đọc, trả `{theme, branch}` cố định), bỏ PUT, `EduDurationPolicyService`, field `durationPolicySnapshot` ở response kế hoạch năm/tổ, ApiCode 7210/7211; V234 bỏ cột (chạy thử trong giao dịch rồi rollback trên carenest_900_merged). Không clone được DB (BE đang kết nối).
+- 07/12/2026 Giai đoạn 1 xong: enum `EduDuration`; GET `/education-plans/duration-policy` giữ (chỉ đọc, trả `{theme, branch}` cố định), bỏ PUT, `EduDurationPolicyService`, field `durationPolicySnapshot` ở response kế hoạch năm/tổ, ApiCode 7210/7211; V253 bỏ cột (chạy thử trong giao dịch rồi rollback trên carenest_900_merged). Không clone được DB (BE đang kết nối).
   - Test integration (Testcontainers) chưa chạy: đã bỏ dòng `UPDATE edu_settings SET duration_policy` (cho chủ đề 1 tuần) ở 6 lớp test + 2 test cấu hình/bản chụp; fixture chủ đề 1 tuần trong các test đó có thể fail khi chạy → cần Tiền cho chạy rồi sửa fixture sang 2 tuần.
   - Seed dev `R__dev_04_education.sql`: bỏ cột số tuần; dòng INSERT `edu_class_docs` của seed còn lệch V233 từ trước (xử lý ở giai đoạn 3).

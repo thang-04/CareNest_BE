@@ -24,7 +24,7 @@ public class EduClassDocRelease {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    // V237: bản phát hành của gói học kỳ hoặc hồ sơ giáo án ngày (đúng một cột có giá trị)
+    // V256: bản phát hành của gói học kỳ hoặc hồ sơ giáo án ngày (đúng một cột có giá trị)
     @Column(name = "semester_package_id", updatable = false)
     private Long semesterPackageId;
 

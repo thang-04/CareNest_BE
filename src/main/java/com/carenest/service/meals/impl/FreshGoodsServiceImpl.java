@@ -94,6 +94,7 @@ public class FreshGoodsServiceImpl implements FreshGoodsService {
     private final SupplierRepository supplierRepository;
     private final MealPlanWeekRepository weekRepository;
     private final MealCountRepository mealCountRepository;
+    private final FreshForecastCounts forecastCounts;
     private final FoodRepository foodRepository;
     private final MealDemandCalculator demandCalculator;
     private final DayDemand dayDemand;
@@ -107,10 +108,23 @@ public class FreshGoodsServiceImpl implements FreshGoodsService {
     private final FoodPriceService foodPriceService;
     private final Clock clock;
 
-    /** Một ngày của kỳ: {@code day} null khi nghỉ hoặc chưa có thực đơn; {@code balanceMissing}: có bữa, chưa cân đối lần 1. */
-    private record DayInfo(LocalDate date, boolean off, String planStatus, MealPlanDay day, boolean balanceMissing) {
+    /**
+     * Một ngày của kỳ: {@code day} null khi nghỉ hoặc chưa có thực đơn; {@code menuMissing}: ngày học chưa có thực đơn (chưa
+     * biết có bữa gì nên không được coi như ngày nghỉ); {@code balanceMissing}: có bữa, chưa cân đối lần 1.
+     */
+    private record DayInfo(
+            LocalDate date,
+            boolean off,
+            String planStatus,
+            MealPlanDay day,
+            boolean menuMissing,
+            boolean balanceMissing) {
         DayInfo withBalanceMissing(boolean missing) {
-            return new DayInfo(date, off, planStatus, day, missing);
+            return new DayInfo(date, off, planStatus, day, menuMissing, missing);
+        }
+
+        boolean served() {
+            return day != null && !day.getItems().isEmpty();
         }
     }
 
@@ -118,7 +132,11 @@ public class FreshGoodsServiceImpl implements FreshGoodsService {
     private static final String BALANCE_STALE_REASON = "Suất ăn hoặc thực đơn đã đổi, cân đối lại lần 2";
     private static final String ROUND1_MISSING_REASON = "Chưa kiểm nhận lần 1";
 
-    private record Calculated(FreshForecast forecast, List<DayInfo> days, List<AgeGroupDetailResponse> ageGroups) {}
+    private record Calculated(
+            FreshForecast forecast,
+            List<DayInfo> days,
+            List<AgeGroupDetailResponse> ageGroups,
+            List<FreshForecastCount> counts) {}
 
     /** Căn cứ tính lượng cần nhận lần 2: ngày nghỉ, lý do chưa kiểm được (null = được), ngày thực đơn và sổ báo ăn. */
     private record ConfirmedBasis(boolean dayOff, String blockedReason, MealPlanDay day, List<MealCount> counts) {}
@@ -220,7 +238,7 @@ public class FreshGoodsServiceImpl implements FreshGoodsService {
             campusAccessPolicy.checkCanReadCampus(currentUser, request.campusId());
             requireCampus(request.campusId());
             Calculated calculated = calculate(request, currentUser.userId());
-            List<FreshForecastResponse.DryLine> dryLines = dryLines(calculated.forecast());
+            List<FreshForecastResponse.DryLine> dryLines = dryLines(calculated);
             calculated.forecast().orderDry(suggestedDryOrder(dryLines));
             FreshForecastResponse response = toResponse(currentUser, calculated, dryLines);
             log.info("{}|END", logPrefix);
@@ -248,7 +266,7 @@ public class FreshGoodsServiceImpl implements FreshGoodsService {
             }
             Calculated calculated = calculate(request, currentUser.userId());
             requireBalanced(calculated);
-            List<FreshForecastResponse.DryLine> dryLines = dryLines(calculated.forecast());
+            List<FreshForecastResponse.DryLine> dryLines = dryLines(calculated);
             // NUT-12 (user chốt 19/11/2026): chụp lượng hàng khô đặt; không gửi ⇒ lấy gợi ý phần thiếu tới hết kỳ
             calculated
                     .forecast()
@@ -257,8 +275,10 @@ public class FreshGoodsServiceImpl implements FreshGoodsService {
                                     ? suggestedDryOrder(dryLines)
                                     : validatedDryOrder(request.dryOrder()));
             FreshForecast saved = forecastRepository.save(calculated.forecast());
-            FreshForecastResponse response =
-                    toResponse(currentUser, new Calculated(saved, calculated.days(), calculated.ageGroups()), dryLines);
+            FreshForecastResponse response = toResponse(
+                    currentUser,
+                    new Calculated(saved, calculated.days(), calculated.ageGroups(), calculated.counts()),
+                    dryLines);
             log.info("{}|forecastId={}|END", logPrefix, saved.getId());
             return response;
         } catch (RuntimeException ex) {
@@ -328,8 +348,7 @@ public class FreshGoodsServiceImpl implements FreshGoodsService {
                     fresh.forecast().getLines().stream()
                             .filter(line -> line.getMenuDate().equals(date))
                             .map(line -> FreshForecastLine.of(date, line.getFoodId(), line.getQuantity()))
-                            .toList(),
-                    fresh.forecast().getCounts());
+                            .toList());
             forecastRepository.save(forecast);
         });
     }
@@ -340,7 +359,7 @@ public class FreshGoodsServiceImpl implements FreshGoodsService {
         if (calculated.forecast().getLines().isEmpty()) {
             return;
         }
-        calculated.forecast().orderDry(suggestedDryOrder(dryLines(calculated.forecast())));
+        calculated.forecast().orderDry(suggestedDryOrder(dryLines(calculated)));
         forecastRepository.save(calculated.forecast());
     }
 
@@ -354,13 +373,12 @@ public class FreshGoodsServiceImpl implements FreshGoodsService {
                     .findWithLinesById(forecastId)
                     .orElseThrow(() -> GlobalException.of(ApiCode.FRESH_FORECAST_NOT_FOUND));
             campusAccessPolicy.checkCanReadCampus(currentUser, forecast.getCampusId());
-            FreshForecastResponse response = toResponse(
-                    currentUser,
-                    new Calculated(
-                            forecast,
-                            planDays(forecast.getPeriodFrom(), forecast.getPeriodTo()),
-                            ageGroupService.getAgeGroups()),
-                    dryLines(forecast));
+            Calculated calculated = new Calculated(
+                    forecast,
+                    planDays(forecast.getPeriodFrom(), forecast.getPeriodTo()),
+                    ageGroupService.getAgeGroups(),
+                    forecastCounts.of(forecast.getCampusId(), forecast.getPeriodFrom(), forecast.getPeriodTo()));
+            FreshForecastResponse response = toResponse(currentUser, calculated, dryLines(calculated));
             log.info("{}|END", logPrefix);
             return response;
         } catch (RuntimeException ex) {
@@ -581,40 +599,37 @@ public class FreshGoodsServiceImpl implements FreshGoodsService {
             throw GlobalException.of(ApiCode.FRESH_FORECAST_PERIOD_INVALID);
         }
         List<AgeGroupDetailResponse> ageGroups = ageGroupService.getAgeGroups();
-        Map<Long, Integer> enrolled = demandCalculator.enrolledByAgeGroup(request.campusId(), from);
         List<DayInfo> days = new ArrayList<>();
         Map<LocalDate, DayDemand.Balanced> balancedByDate = new LinkedHashMap<>();
         for (DayInfo info : planDays(from, to)) {
-            boolean served = info.day() != null && !info.day().getItems().isEmpty();
+            boolean served = info.served();
             Optional<DayDemand.Balanced> balanced =
                     served ? dayDemand.of(info.date(), DayBalanceReader.ROUND_EXPECTED) : Optional.empty();
             balanced.ifPresent(b -> balancedByDate.put(info.date(), b));
             days.add(info.withBalanceMissing(served && balanced.isEmpty()));
         }
-        // Số dự kiến = số trẻ lớn nhất của nhóm tuổi ở điểm trường trong các bản cân đối của kỳ
-        Map<Long, Integer> expected = new HashMap<>();
-        balancedByDate
-                .values()
-                .forEach(b -> b.draft().counts().stream()
-                        .filter(c -> c.campusId().equals(request.campusId()))
-                        .forEach(c -> expected.merge(c.ageGroupId(), c.children(), Math::max)));
-        List<FreshForecastCount> counts = new ArrayList<>();
-        for (AgeGroupDetailResponse group : ageGroups) {
-            if (!enrolled.containsKey(group.id()) && !expected.containsKey(group.id())) {
-                continue;
-            }
-            int enrolledCount = enrolled.getOrDefault(group.id(), 0);
-            int expectedCount = balancedByDate.isEmpty() ? enrolledCount : expected.getOrDefault(group.id(), 0);
-            counts.add(FreshForecastCount.of(group.id(), enrolledCount, expectedCount));
-        }
         String note = request.note() == null ? "" : request.note().trim();
         FreshForecast forecast = FreshForecast.of(
-                request.campusId(), from, to, note, counts, forecastLines(request.campusId(), balancedByDate), userId);
-        return new Calculated(forecast, days, ageGroups);
+                request.campusId(), from, to, note, forecastLines(request.campusId(), balancedByDate), userId);
+        return new Calculated(
+                forecast, days, ageGroups, forecastCounts.of(request.campusId(), from, balancedByDate.values()));
     }
 
-    /** Ngày có bữa trong kỳ chưa cân đối khẩu phần lần 1 thì chưa lập được bản dự trù. */
+    /**
+     * Lập bản dự trù cần đủ đầu vào: mọi ngày học trong kỳ đã có thực đơn, kỳ có ít nhất một ngày có bữa và mọi ngày có bữa
+     * đã cân đối khẩu phần lần 1. Ngày chưa có thực đơn không được coi như ngày nghỉ.
+     */
     private static void requireBalanced(Calculated calculated) {
+        List<String> noMenu = calculated.days().stream()
+                .filter(DayInfo::menuMissing)
+                .map(day -> day.date().format(DAY_MONTH))
+                .toList();
+        if (!noMenu.isEmpty()) {
+            throw GlobalException.of(ApiCode.FRESH_FORECAST_MENU_MISSING, String.join(", ", noMenu));
+        }
+        if (calculated.days().stream().noneMatch(DayInfo::served)) {
+            throw GlobalException.of(ApiCode.FRESH_FORECAST_NO_MEAL_DAY);
+        }
         List<String> missing = calculated.days().stream()
                 .filter(DayInfo::balanceMissing)
                 .map(day -> day.date().format(DAY_MONTH))
@@ -636,8 +651,9 @@ public class FreshGoodsServiceImpl implements FreshGoodsService {
             MealPlanWeek week = weeks.get(date.with(DayOfWeek.MONDAY));
             MealPlanDay day = week == null ? null : week.day(date).orElse(null);
             boolean off = isWeekend(date) || (day != null && day.isOff());
+            boolean menuMissing = !off && (day == null || day.getItems().isEmpty());
             days.add(new DayInfo(
-                    date, off, week == null ? NONE : week.getStatus().name(), off ? null : day, false));
+                    date, off, week == null ? NONE : week.getStatus().name(), off ? null : day, menuMissing, false));
         }
         return days;
     }
@@ -698,7 +714,7 @@ public class FreshGoodsServiceImpl implements FreshGoodsService {
                 forecast.getPeriodFrom(),
                 forecast.getPeriodTo(),
                 forecast.getNote(),
-                forecast.getCounts().stream()
+                calculated.counts().stream()
                         .map(count -> new FreshForecastResponse.FreshForecastCount(
                                 count.ageGroupId(),
                                 ageGroupNames.get(count.ageGroupId()),
@@ -707,7 +723,7 @@ public class FreshGoodsServiceImpl implements FreshGoodsService {
                         .toList(),
                 calculated.days().stream()
                         .map(day -> new FreshForecastResponse.FreshForecastDay(
-                                day.date(), day.off(), day.planStatus(), day.balanceMissing()))
+                                day.date(), day.off(), day.planStatus(), day.balanceMissing(), day.menuMissing()))
                         .toList(),
                 lines,
                 dryLines,
@@ -761,11 +777,10 @@ public class FreshGoodsServiceImpl implements FreshGoodsService {
      * NUT-11, P-24 (user đổi 08/11/2026): hàng khô cần nhập thêm tới hết kỳ. Ngày trong kỳ dùng số dự kiến của chính bản
      * dự trù; ngày chưa chốt trước kỳ vẫn tiêu tồn, tính theo luật mặc định của {@link DryStockOutlook}.
      */
-    private List<FreshForecastResponse.DryLine> dryLines(FreshForecast forecast) {
-        Map<Long, Integer> counts = forecast.getCounts().stream()
-                .collect(Collectors.toMap(
-                        FreshForecastCount::ageGroupId, FreshForecastCount::expectedCount, Integer::sum));
-        List<MealDemandCalculator.Servings> servings = demandCalculator.expectedServings(counts);
+    private List<FreshForecastResponse.DryLine> dryLines(Calculated calculated) {
+        FreshForecast forecast = calculated.forecast();
+        List<MealDemandCalculator.Servings> servings =
+                demandCalculator.expectedServings(FreshForecastCounts.expectedByAgeGroup(calculated.counts()));
         List<DryStockOutlook.Line> shortages = dryStockOutlook.shortages(
                 forecast.getCampusId(),
                 forecast.getPeriodTo(),
@@ -905,10 +920,13 @@ public class FreshGoodsServiceImpl implements FreshGoodsService {
             if (line.result() == null) {
                 throw handlingError(line.foodId(), "chọn đủ, thiếu hoặc thừa");
             }
-            // "Đủ" mà để trống số thực nhận ⇒ hiểu là đủ số cần nhận, tránh lưu NULL khó hiểu
-            BigDecimal received = line.receivedQty() != null
-                    ? line.receivedQty()
-                    : (line.result() == FreshCheckResult.ENOUGH ? need : null);
+            // "Đủ" mà để trống số thực nhận ⇒ hiểu là đủ số cần nhận; "Thiếu"/"Thừa" phải ghi số thực nhận, nếu không
+            // biên
+            // bản kiểm thực và lần 2 không biết đã nhận bao nhiêu
+            if (line.receivedQty() == null && line.result() != FreshCheckResult.ENOUGH) {
+                throw handlingError(line.foodId(), "ghi số thực nhận khi thiếu hoặc thừa");
+            }
+            BigDecimal received = line.receivedQty() != null ? line.receivedQty() : need;
             return FreshCheckLine.of(line.foodId(), supplierId, need, received, line.result(), note);
         }
         BigDecimal first = expected.round1Of(line.foodId());
