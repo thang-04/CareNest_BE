@@ -1307,7 +1307,7 @@ class DailyAssessmentIntegrationTest {
         // Xác nhận cuối năm cần mục tiêu năm của nhóm tuổi và lớp đã chốt ít nhất một chủ đề
         long ag5 = jdbc.queryForObject("SELECT id FROM age_groups WHERE code = 'ag-5' LIMIT 1", Long.class);
         long plan5 = insertId(
-                "INSERT INTO edu_team_plans (legacy_team_without_source, code, school_year_id, age_group_id, title, status, owner_id)"
+                "INSERT INTO edu_team_plans (legacy_team_without_source, code, school_year_id, age_group_id, title, status, created_by)"
                         + " SELECT true, 'KH-5T', school_year_id, " + ag5 + ", 'KH 5-6', 'APPROVED', "
                         + principal.userId() + " FROM classrooms WHERE id = " + classA + " RETURNING id");
         goal(plan5, jdbc.queryForObject("SELECT id FROM edu_domains ORDER BY sort_order LIMIT 1", Long.class), 1, "MT");

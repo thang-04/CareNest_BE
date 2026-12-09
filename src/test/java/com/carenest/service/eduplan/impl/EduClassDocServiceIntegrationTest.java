@@ -1034,7 +1034,8 @@ class EduClassDocServiceIntegrationTest {
     }
 
     @Test
-    @DisplayName("EDU-87: gắn học liệu ở giáo án ngày tự thêm nhãn chủ đề (tên, năm học, dòng gắn); gỡ dòng gắn là mất nhãn")
+    @DisplayName(
+            "EDU-87: gắn học liệu ở giáo án ngày tự thêm nhãn chủ đề (tên, năm học, dòng gắn); gỡ dòng gắn là mất nhãn")
     void attachingResourceAddsThemeTagRemovedOnDetach() {
         approveBranch();
         String dayKey = "dd_" + classId + "_2026-09-07";
