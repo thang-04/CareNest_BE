@@ -67,7 +67,7 @@ public final class BranchFixtures {
             b.put("name", name);
             b.put("startDate", monday);
             b.put("endDate", week.plusDays(4).toString());
-            b.putObject("weekNotes");
+            b.put("note", "");
         });
         return doc;
     }

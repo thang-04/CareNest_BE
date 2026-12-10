@@ -420,7 +420,7 @@ class EduBranchRangeIntegrationTest {
         node.put("name", name);
         node.put("startDate", start);
         node.put("endDate", end);
-        node.putObject("weekNotes");
+        node.put("note", "");
         return node;
     }
 

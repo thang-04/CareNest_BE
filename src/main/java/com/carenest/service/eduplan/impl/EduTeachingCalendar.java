@@ -125,16 +125,6 @@ final class EduTeachingCalendar {
             }
             if (branchMondays.stream().anyMatch(day -> !occupied.add(day)))
                 throw GlobalException.of(ApiCode.EDUCATION_CALENDAR_INVALID, "các nhánh không được trùng tuần");
-            if (branch.weekNotes() != null)
-                for (String key : branch.weekNotes().keySet()) {
-                    try {
-                        int note = Integer.parseInt(key);
-                        if (note < 0 || note >= branchMondays.size()) throw new IllegalArgumentException();
-                    } catch (IllegalArgumentException ex) {
-                        throw GlobalException.of(
-                                ApiCode.EDUCATION_CALENDAR_INVALID, "ghi chú không thuộc tuần của nhánh");
-                    }
-                }
             branchWeeksMap.put(branch.key(), branchMondays.size());
             branchOffsetMap.put(branch.key(), offset);
         }
@@ -188,11 +178,9 @@ final class EduTeachingCalendar {
                 if (branch.name() != null && !branch.name().isBlank()) {
                     namesProjection.put(mKey, branch.name());
                 }
-                if (branch.weekNotes() != null) {
-                    String note = branch.weekNotes().get(String.valueOf(i));
-                    if (note != null && !note.isBlank()) {
-                        notesProjection.put(mKey, note);
-                    }
+                // EDU-111 (9): các tuần thuộc nhánh hiện cùng ghi chú của nhánh
+                if (branch.note() != null && !branch.note().isBlank()) {
+                    notesProjection.put(mKey, branch.note());
                 }
             }
 
@@ -203,7 +191,7 @@ final class EduTeachingCalendar {
                     branch.name(),
                     bStart,
                     bEnd,
-                    branch.weekNotes() == null ? Map.of() : branch.weekNotes()));
+                    branch.note() == null ? "" : branch.note()));
         }
 
         Map<String, Integer> themeCounts = new LinkedHashMap<>();

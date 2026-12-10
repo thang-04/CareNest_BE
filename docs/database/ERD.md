@@ -104,7 +104,6 @@ erDiagram
     edu_team_plans |o--o{ edu_branches : team_plan_id
     edu_themes ||--o{ edu_branches : same_owner
     edu_branch_calendars |o--o{ edu_branches : calendar_id
-    edu_branches ||--o{ edu_branch_week_notes : branch_id
     edu_domains ||--o{ edu_plan_sub_domains : categorizes
     edu_domains ||--o{ edu_plan_expected_results : categorizes
     edu_domains ||--o{ edu_plan_goals : categorizes

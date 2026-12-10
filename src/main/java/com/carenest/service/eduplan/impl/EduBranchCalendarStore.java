@@ -1,12 +1,10 @@
 package com.carenest.service.eduplan.impl;
 
 import com.carenest.dto.eduplan.ClassCalendarPreviewRequest;
-import com.carenest.entity.eduplan.EduBranchWeekNote;
 import com.carenest.entity.eduplan.EduClassBranch;
 import com.carenest.entity.eduplan.EduClassDoc;
 import com.carenest.entity.eduplan.EduPlan;
 import com.carenest.entity.eduplan.EduTheme;
-import com.carenest.repository.eduplan.EduBranchWeekNoteRepository;
 import com.carenest.repository.eduplan.EduBreakRepository;
 import com.carenest.repository.eduplan.EduClassBranchRepository;
 import com.carenest.repository.eduplan.EduPlanRepository;
@@ -14,9 +12,7 @@ import com.carenest.repository.eduplan.EduThemeRepository;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.HashMap;
 import java.util.HashSet;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -32,7 +28,7 @@ import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 
 /**
- * Lịch chủ đề nhánh của lớp lưu ở edu_branches (calendar_id) và edu_branch_week_notes (V261). Lớp này dựng lại và đọc
+ * Lịch chủ đề nhánh của lớp lưu ở edu_branches (calendar_id), ghi chú theo nhánh (V261, V262). Lớp này dựng lại và đọc
  * hình dạng JSON cũ ({schemaVersion, themeSchedules, branches, names, notes}) để API và FE không đổi:
  * themeSchedules đọc từ edu_themes (chủ đề lớn chỉ đọc với lớp), names và notes suy ra từ nhánh, không lưu.
  */
@@ -40,13 +36,12 @@ import tools.jackson.databind.node.ObjectNode;
 @RequiredArgsConstructor
 class EduBranchCalendarStore {
     private final EduClassBranchRepository branchRepository;
-    private final EduBranchWeekNoteRepository noteRepository;
     private final EduThemeRepository themeRepository;
     private final EduBreakRepository breakRepository;
     private final EduPlanRepository planRepository;
     private final ObjectMapper objectMapper;
 
-    /** themeSchedules + branches (kèm weekNotes theo chỉ số tuần); chưa có names, notes. */
+    /** themeSchedules + branches (kèm ghi chú của nhánh); chưa có names, notes. */
     ObjectNode rawContent(EduClassDoc calendar) {
         ObjectNode out = objectMapper.createObjectNode();
         out.put("schemaVersion", 2);
@@ -69,13 +64,6 @@ class EduBranchCalendarStore {
                 .stream()
                 .filter(b -> calendar.getId().equals(b.getCalendarId()))
                 .toList();
-        Map<Long, List<EduBranchWeekNote>> notes = rows.isEmpty()
-                ? Map.of()
-                : noteRepository
-                        .findAllByBranchIdIn(
-                                rows.stream().map(EduClassBranch::getId).toList())
-                        .stream()
-                        .collect(Collectors.groupingBy(EduBranchWeekNote::getBranchId));
         for (EduClassBranch row : rows) {
             ObjectNode b = branches.addObject();
             b.put("key", row.getBranchKey().toString());
@@ -85,10 +73,7 @@ class EduBranchCalendarStore {
             b.put("name", row.getName());
             putDate(b, "startDate", row.getStartDate());
             putDate(b, "endDate", row.getEndDate());
-            ObjectNode weekNotes = b.putObject("weekNotes");
-            notes.getOrDefault(row.getId(), List.of()).stream()
-                    .sorted(Comparator.comparing(EduBranchWeekNote::getWeekOffset))
-                    .forEach(n -> weekNotes.put(String.valueOf(n.getWeekOffset()), n.getNote()));
+            b.put("note", row.getNote() == null ? "" : row.getNote());
         }
         return out;
     }
@@ -122,7 +107,7 @@ class EduBranchCalendarStore {
         return out;
     }
 
-    /** Ghi lại tập nhánh và ghi chú của lịch theo JSON gửi lên; mã chủ đề và mẫu nguồn của nhánh cũ không đổi. */
+    /** Ghi lại tập nhánh (kèm ghi chú) của lịch theo JSON gửi lên; mã chủ đề và mẫu nguồn của nhánh cũ không đổi. */
     void replace(EduClassDoc calendar, ObjectNode next) {
         TransactionSynchronizationManager.unbindResourceIfPossible("branchStore:branches:" + calendar.getYearPlanId());
         EduPlan plan = planRepository.findById(calendar.getYearPlanId()).orElseThrow();
@@ -130,8 +115,6 @@ class EduBranchCalendarStore {
                 branchRepository.findAllByCalendarIdOrderBySortOrderAscIdAsc(calendar.getId()).stream()
                         .collect(Collectors.toMap(EduClassBranch::getBranchKey, b -> b));
         Set<UUID> seen = new HashSet<>();
-        List<EduClassBranch> kept = new ArrayList<>();
-        Map<Long, JsonNode> notesOf = new LinkedHashMap<>();
         int order = 0;
         for (JsonNode bs : next.path("branches")) {
             UUID key = UUID.fromString(bs.path("key").asString(""));
@@ -154,29 +137,15 @@ class EduBranchCalendarStore {
                         end,
                         order);
             else row.edit(name, start, end, order);
+            row.changeNote(bs.path("note").asString(""));
             order++;
-            row = branchRepository.save(row);
-            kept.add(row);
-            notesOf.put(row.getId(), bs.path("weekNotes"));
+            branchRepository.save(row);
         }
         List<EduClassBranch> removed = existing.entrySet().stream()
                 .filter(e -> !seen.contains(e.getKey()))
                 .map(Map.Entry::getValue)
                 .toList();
-        if (!kept.isEmpty())
-            noteRepository.deleteAllByBranchIds(
-                    kept.stream().map(EduClassBranch::getId).toList());
         if (!removed.isEmpty()) branchRepository.deleteAll(removed);
-        List<EduBranchWeekNote> notes = new ArrayList<>();
-        notesOf.forEach((branchId, weekNotes) -> {
-            if (!weekNotes.isObject()) return;
-            weekNotes.properties().forEach(e -> {
-                String text = e.getValue().asString("");
-                if (text.isBlank() || !e.getKey().matches("\\d{1,4}")) return;
-                notes.add(EduBranchWeekNote.of(branchId, Integer.parseInt(e.getKey()), text));
-            });
-        });
-        noteRepository.saveAll(notes);
         branchRepository.flush();
     }
 
@@ -213,10 +182,6 @@ class EduBranchCalendarStore {
             LocalDate start = date(bs.path("startDate"));
             LocalDate end = date(bs.path("endDate"));
             if (start == null || end == null) return null;
-            Map<String, String> weekNotes = new HashMap<>();
-            bs.path("weekNotes")
-                    .properties()
-                    .forEach(e -> weekNotes.put(e.getKey(), e.getValue().asString("")));
             branches.add(new ClassCalendarPreviewRequest.BranchSchedule(
                     bs.path("key").asString(""),
                     bs.path("themeId").asLong(),
@@ -226,7 +191,7 @@ class EduBranchCalendarStore {
                     bs.path("name").asString(""),
                     start,
                     end,
-                    weekNotes));
+                    bs.path("note").asString("")));
         }
         return new ClassCalendarPreviewRequest.CalendarDraft(schedules, branches);
     }

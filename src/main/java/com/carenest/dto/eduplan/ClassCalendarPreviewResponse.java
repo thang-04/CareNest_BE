@@ -21,7 +21,7 @@ public record ClassCalendarPreviewResponse(
             String name,
             LocalDate startDate,
             LocalDate endDate,
-            Map<String, String> weekNotes) {}
+            String note) {}
 
     public record Counts(Map<String, Integer> themes, Map<String, Integer> branches) {}
 }

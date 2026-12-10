@@ -1298,7 +1298,7 @@ class EduClassDocServiceIntegrationTest {
             b.put("name", e.getValue().asString(""));
             b.put("startDate", e.getKey());
             b.put("endDate", week.plusDays(4).toString());
-            b.putObject("weekNotes");
+            b.put("note", "");
         });
         // Trạng thái client gửi bị bỏ qua
         doc.put("status", "APPROVED");

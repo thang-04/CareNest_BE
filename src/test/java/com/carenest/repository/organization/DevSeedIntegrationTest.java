@@ -67,7 +67,6 @@ class DevSeedIntegrationTest {
             "edu_day_plans",
             "edu_goal_contents",
             "edu_branches",
-            "edu_branch_week_notes",
             "edu_plan_events",
             "edu_plan_expected_results",
             "edu_plan_goals",

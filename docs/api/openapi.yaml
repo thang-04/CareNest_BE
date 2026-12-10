@@ -12756,10 +12756,9 @@ components:
         themeId:
           type: integer
           format: int64
-        weekNotes:
-          type: object
-          additionalProperties:
-            type: string
+        note:
+          type: string
+          description: Ghi chú của chủ đề nhánh (EDU-111 (9)).
     Brief:
       type: object
       properties:

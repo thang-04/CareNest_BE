@@ -1461,14 +1461,6 @@ public class EduClassDocServiceImpl implements EduClassDocService {
 
                     List<ClassCalendarPreviewRequest.BranchSchedule> branchSchedules = new ArrayList<>();
                     doc.path("branches").forEach(bs -> {
-                        Map<String, String> weekNotesMap = new LinkedHashMap<>();
-                        JsonNode notesNode = bs.path("weekNotes");
-                        if (notesNode != null && notesNode.isObject()) {
-                            notesNode
-                                    .properties()
-                                    .forEach(p -> weekNotesMap.put(
-                                            p.getKey(), p.getValue().asText()));
-                        }
                         branchSchedules.add(new ClassCalendarPreviewRequest.BranchSchedule(
                                 bs.path("key").asText(),
                                 bs.path("themeId").asLong(),
@@ -1479,7 +1471,7 @@ public class EduClassDocServiceImpl implements EduClassDocService {
                                 bs.path("name").asText(),
                                 LocalDate.parse(bs.path("startDate").asText()),
                                 LocalDate.parse(bs.path("endDate").asText()),
-                                weekNotesMap));
+                                bs.path("note").asString("")));
                     });
 
                     ClassCalendarPreviewRequest.CalendarDraft baseDraft =

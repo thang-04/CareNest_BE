@@ -21,6 +21,10 @@ public class EduClassBranch extends EduBranch {
     @Column(name = "branch_key", updatable = false)
     private UUID branchKey;
 
+    // EDU-111 (9): mỗi nhánh một ghi chú
+    @Column(columnDefinition = "text")
+    private String note;
+
     /** Mã chủ đề và mẫu nguồn bất biến sau khi lưu (validateBranchIdentity). */
     public static EduClassBranch create(
             EduPlan teamPlan,
@@ -38,6 +42,10 @@ public class EduClassBranch extends EduBranch {
         b.branchKey = key;
         b.fill(themeId, sourceTemplateId, null, name, start, end, order);
         return b;
+    }
+
+    public void changeNote(String note) {
+        this.note = note == null || note.isBlank() ? null : note;
     }
 
     public void edit(String name, LocalDate start, LocalDate end, int order) {
