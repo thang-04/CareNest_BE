@@ -395,3 +395,5 @@ Lịch sử duyệt (EDU-73/99): dùng cùng thẻ đóng/mở với các phần
 - **V263 (10/12/2026):** nhánh của lớp lưu thẳng `edu_branches.classroom_id`; `edu_branch_calendars` thành view chỉ đọc (không trạng thái, phiên bản riêng; khóa vẫn theo gói học kỳ/hồ sơ ngày); tổ ban hành thì `EduClassRootSeeder` chép nhánh cho lớp chưa có gì.
 
 - **V264 (10/12/2026):** trạng thái và duyệt của hồ sơ lớp nằm ở `edu_plan_documents`; bảng `edu_semester_packages`, `edu_day_dossiers` bỏ, thay bằng view cùng tên; kế hoạch chủ đề/tuần ứng dụng đọc ghi qua `edu_theme_plan_docs`, `edu_week_plan_docs`. Nghiệp vụ không đổi.
+
+- **V265–V266 (10/12/2026):** V265 chép lại nhánh của tổ cho lớp bị trống sau V263. V266 bỏ bảng `edu_class_doc_releases`: bản ban hành là dòng RELEASE trong `edu_plan_documents`, đọc ghi qua view cùng tên. Nghiệp vụ không đổi.

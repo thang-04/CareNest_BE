@@ -2131,8 +2131,8 @@ class EduClassDocServiceIntegrationTest {
         jdbc.update("UPDATE edu_branch_calendars SET content = content || "
                 + "'{\"schemaVersion\":2,\"themeSchedules\":{},\"branches\":{}}'::jsonb, status = 'APPROVED'");
         jdbc.update(
-                "UPDATE edu_class_doc_releases SET print_snapshot = jsonb_set(print_snapshot, '{members}', "
-                        + "(SELECT jsonb_agg(CASE WHEN m->>'kind' = 'branch' THEN m - 'content' ELSE m END) FROM jsonb_array_elements(print_snapshot->'members') m))");
+                "UPDATE edu_plan_documents SET print_snapshot = jsonb_set(print_snapshot, '{members}', "
+                        + "(SELECT jsonb_agg(CASE WHEN m->>'kind' = 'branch' THEN m - 'content' ELSE m END) FROM jsonb_array_elements(print_snapshot->'members') m)) WHERE doc_type = 'RELEASE'");
         entityManager.clear();
 
         assertThat(service.getClassDocs(principal, schoolYear).semesterPackages())
