@@ -119,7 +119,7 @@ EDU-55/56, user đã chốt Q1–Q3 ngày 07/11/2026 cho [feature012](../../spec
 | `GET /education-plans/class-docs`, `PUT /education-plans/class-docs/{kind}/{docKey}`, `POST …/{kind}/{docKey}/actions` | `educationPlanApi.js` (`getClassPlans`, `saveClassDoc`, `actOnClassDoc`), `useEducationPlan.jsx`, `components/education-plan/planUi.jsx` (lớp, giáo viên) |
 | `POST /education-plans/goals/file-preview` (EDU-46, multipart; 01/11/2026 thêm .doc nhị phân, shape/quyền không đổi) | `educationPlanApi.js` (`previewGoalFile`), `components/education-plan/ImportGoalFileModal.jsx` (hướng dẫn .doc), `models/education-plan/importGoalFile.mjs` (hai chế độ thay nội dung EDU-46 Web đã implement, chờ review/converge), `mock/eduMockErrors.js` (lời lỗi 7033); Mobile chưa dùng |
 | `POST /education-plans/class-docs/branch/file-preview` (EDU-47, file + classId/yearPlanId) | `educationPlanApi.js`/`educationPlanService.js` (`previewBranchFile`), `ImportBranchFileModal.jsx`, `BranchPlanPage.jsx`, `models/education-plan/importBranchFile.mjs`; server trả matches tuần hệ thống/warnings, Web xác nhận thay rồi lưu bằng API cũ. Mock CSV: `classPlanMockRepository.js`. Mobile chưa có màn nhập này, không đổi repo App |
-| `GET/PUT /education-plans/config` | `educationPlanApi.js` (`getEduConfig`, `saveEduConfig`), `yearPlanMapper.js` (`toUiEduConfig`); gợi ý nhóm kết quả mong đợi là hằng FE `src/models/education-plan/expectedResults.js`, không có API |
+| `GET/PUT /education-plans/config` | `educationPlanApi.js` (`getEduConfig`, `saveEduConfig`), `yearPlanMapper.js` (`toUiEduConfig`) |
 | `GET /accounts/me` (`assignments[].staffRole = AGE_GROUP_TEAM_LEADER`, `ageGroupId`) | FE lấy nhóm tuổi của Tổ trưởng (hiện đọc `user.ageGroupId`) |
 
 

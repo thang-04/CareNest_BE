@@ -83,10 +83,8 @@ class EduTeamUpdateGenerator {
                         "Kế hoạch giáo dục tổ",
                         "",
                         ownerId,
-                        "Tổ trưởng",
                         now);
-                target.initializePlanSource(
-                        EduPlanLevel.TEAM, annual.getId(), false, annual.getDurationPolicySnapshot());
+                target.initializePlanSource(EduPlanLevel.TEAM, annual.getId(), false);
                 plans.saveAndFlush(target);
                 copyContent(annual.getId(), target.getId());
                 log.info("{}|END", prefix);
@@ -112,11 +110,9 @@ class EduTeamUpdateGenerator {
                 target = (EduTeamPlan) EduPlan.createVersion(
                         prior,
                         chain.getFirst().getCode() + "-V" + (prior.getVersionNo() + 1),
-                        prior.getOwnerId(),
-                        prior.getOwnerTitle(),
+                        prior.getCreatedBy(),
                         now);
-                target.initializePlanSource(
-                        EduPlanLevel.TEAM, prior.getCurriculumSourcePlanId(), false, prior.getDurationPolicySnapshot());
+                target.initializePlanSource(EduPlanLevel.TEAM, prior.getCurriculumSourcePlanId(), false);
                 plans.saveAndFlush(target);
                 copyContent(prior.getId(), target.getId());
             }

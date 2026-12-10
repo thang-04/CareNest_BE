@@ -21,11 +21,6 @@ public final class EduAiResponse {
      */
     public record Activity(String goalId, String slot, String name, RagRef ref, List<Integer> lines) {}
 
-    /** path: đường dẫn ô trong nội dung giáo án ngày (vd. days.0.sections.hoc.aims). */
-    public record DayEdit(List<CellChange> changes) {}
-
-    public record CellChange(String path, String label, String before, String after) {}
-
     /** EDU-103: cặp chủ đề–nội dung AI gợi ý (đã lọc chống bịa); lĩnh vực lỗi/quá hạn nằm ở failedDomains. */
     @Schema(name = "EduAiThemeContentMapResponse")
     public record ThemeContentMap(List<ThemeContentMatch> matches, List<FailedDomain> failedDomains) {}

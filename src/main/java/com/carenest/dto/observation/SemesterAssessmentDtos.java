@@ -25,10 +25,11 @@ public final class SemesterAssessmentDtos {
             Boolean met,
             int metActivities,
             int assessedActivities,
-            String sourceClassName) {
+            String sourceClassName,
+            String label) {
 
         public Goal(Long goalId, Short goalNo, String text, Boolean met, int metActivities, int assessedActivities) {
-            this(goalId, goalNo, text, met, metActivities, assessedActivities, null);
+            this(goalId, goalNo, text, met, metActivities, assessedActivities, null, null);
         }
     }
 

@@ -22,7 +22,7 @@ public interface EduHeaderRepository<T extends EduPlan> extends JpaRepository<T,
 
     boolean existsBySchoolYearIdAndAgeGroupIdAndDisabledFalse(Long schoolYearId, Long ageGroupId);
 
-    Optional<T> findByOwnerIdAndCreatedRequestId(Long ownerId, UUID createdRequestId);
+    Optional<T> findByCreatedByAndCreatedRequestId(Long ownerId, UUID createdRequestId);
 
     boolean existsByCode(String code);
 
@@ -52,8 +52,6 @@ public interface EduHeaderRepository<T extends EduPlan> extends JpaRepository<T,
               and (p.disabled = false or p.disabled is null)
               and (p.status in :schoolWideStatuses
                    or p.ageGroupId in :fullAgeGroupIds
-                   or (p.status = com.carenest.utils.enums.EduPlanStatus.REVIEW
-                       and p.ageGroupId in :reviewAgeGroupIds)
                    or (p.status = com.carenest.utils.enums.EduPlanStatus.APPROVED
                        and p.ageGroupId in :approvedAgeGroupIds))
               and (:keyword is null or lower(p.title) like :keyword or lower(p.code) like :keyword)
@@ -69,7 +67,6 @@ public interface EduHeaderRepository<T extends EduPlan> extends JpaRepository<T,
             @Param("schoolWideStatuses") Collection<EduPlanStatus> schoolWideStatuses,
             @Param("fullAgeGroupIds") Collection<Long> fullAgeGroupIds,
             @Param("approvedAgeGroupIds") Collection<Long> approvedAgeGroupIds,
-            @Param("reviewAgeGroupIds") Collection<Long> reviewAgeGroupIds,
             @Param("keyword") String keyword,
             @Param("currentOnly") boolean currentOnly,
             Pageable pageable);

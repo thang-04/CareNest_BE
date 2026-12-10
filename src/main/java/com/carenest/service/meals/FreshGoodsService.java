@@ -6,6 +6,7 @@ import com.carenest.dto.meals.FreshCheckResponse;
 import com.carenest.dto.meals.FreshForecastRequest;
 import com.carenest.dto.meals.FreshForecastResponse;
 import com.carenest.dto.meals.FreshForecastSummaryResponse;
+import com.carenest.dto.meals.FreshForecastUpdateRequest;
 import com.carenest.security.CurrentUser;
 import java.time.LocalDate;
 import java.util.List;
@@ -22,16 +23,20 @@ public interface FreshGoodsService {
     /** Tính bản dự trù theo thực đơn tuần và sĩ số, không lưu. */
     FreshForecastResponse previewForecast(CurrentUser currentUser, FreshForecastRequest request);
 
-    /** Lập bản dự trù mỗi điểm trường cho các ngày còn lại của tuần vừa công bố; điểm trường không có nhu cầu thì bỏ. */
+    /**
+     * Lập bản dự trù nháp mỗi điểm trường cho các ngày còn lại của tuần vừa công bố; điểm trường đã có bản chồng kỳ hoặc
+     * không có nhu cầu hàng tươi thì bỏ.
+     */
     void createForecastsForPublishedWeek(LocalDate weekStart, Long userId);
 
-    /**
-     * Cân đối khẩu phần lần 1 của ngày vừa lưu ⇒ sửa thẳng lượng ngày đó trong bản dự trù đang dùng của từng điểm trường.
-     * Ngày đã qua hoặc đã kiểm nhận lần 1 thì giữ nguyên số đã kiểm.
-     */
-    void syncForecastsWithBalance(LocalDate date);
-
+    /** Lập bản dự trù nháp; kỳ chồng lên bản khác của điểm trường bị từ chối. */
     FreshForecastResponse createForecast(CurrentUser currentUser, FreshForecastRequest request);
+
+    /** Sửa ghi chú và hàng khô đặt của bản nháp. */
+    FreshForecastResponse updateForecast(CurrentUser currentUser, Long forecastId, FreshForecastUpdateRequest request);
+
+    /** Chốt bản nháp: chụp lượng hàng tươi theo cân đối lần 1 và hàng khô đặt, không sửa nữa. */
+    FreshForecastResponse confirmForecast(CurrentUser currentUser, Long forecastId);
 
     FreshForecastResponse getForecast(CurrentUser currentUser, Long forecastId);
 

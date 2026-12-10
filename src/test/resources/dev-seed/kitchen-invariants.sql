@@ -85,7 +85,11 @@ UNION ALL
 SELECT 'fresh_forecast_missing_next_week', count(*) FROM ctx CROSS JOIN campuses c
 WHERE c.code IN ('CS-A', 'CS-B') AND NOT EXISTS (SELECT 1 FROM fresh_forecasts f
         WHERE f.campus_id = c.id AND f.period_from = ctx.monday + 7
-          AND EXISTS (SELECT 1 FROM fresh_forecast_lines l WHERE l.forecast_id = f.id))
+          -- Nháp tính khi đọc nên không có dòng; bản đã chốt phải có dòng
+          AND (f.status = 'DRAFT' OR EXISTS (SELECT 1 FROM fresh_forecast_lines l WHERE l.forecast_id = f.id)))
+UNION ALL
+SELECT 'draft_forecast_with_fresh_lines', count(*) FROM fresh_forecasts f
+WHERE f.status = 'DRAFT' AND EXISTS (SELECT 1 FROM fresh_forecast_lines l WHERE l.forecast_id = f.id)
 UNION ALL
 SELECT 'fresh_check_without_lines', count(*) FROM fresh_checks c
 WHERE NOT EXISTS (SELECT 1 FROM fresh_check_lines l WHERE l.check_id = c.id)
@@ -97,8 +101,10 @@ WHERE c.round = 2 AND NOT EXISTS (SELECT 1 FROM meal_counts mc WHERE mc.campus_i
 UNION ALL
 SELECT 'fresh_round1_line_not_from_forecast', count(*) FROM fresh_check_lines l
 JOIN fresh_checks c ON c.id = l.check_id AND c.round = 1
+-- Lần 1 theo cân đối mới nhất: số có thể khác bản dự trù, dòng chỉ có ở snapshot thì expected 0
 WHERE NOT EXISTS (SELECT 1 FROM fresh_forecast_lines f WHERE f.forecast_id = c.forecast_id
-                    AND f.menu_date = c.check_date AND f.food_id = l.food_id AND f.quantity = l.expected_qty)
+                    AND f.menu_date = c.check_date AND f.food_id = l.food_id)
+  AND l.expected_qty <> 0
 UNION ALL
 SELECT 'food_sample_dish_details_invalid', count(*) FROM food_samples s
 WHERE NOT EXISTS (SELECT 1 FROM food_sample_dishes d WHERE d.sample_id = s.id)
@@ -117,3 +123,13 @@ WHERE c.applied_protein_pct IS NULL OR c.applied_lipid_pct IS NULL OR c.applied_
    OR c.applied_protein_pct NOT BETWEEN c.protein_pct_min AND c.protein_pct_max
    OR c.applied_lipid_pct NOT BETWEEN c.lipid_pct_min AND c.lipid_pct_max
    OR c.applied_glucid_pct NOT BETWEEN c.glucid_pct_min AND c.glucid_pct_max
+UNION ALL
+-- Số lô theo cùng dạng web gợi ý khi nhập kho: L<yymmdd>-<mã thực phẩm>[-n], ngày là ngày nhập
+SELECT 'lot_no_not_web_format', count(*) FROM stock_receipt_lines l
+JOIN stock_receipts r ON r.id = l.receipt_id JOIN foods f ON f.id = l.food_id
+WHERE l.lot_no !~ ('^L' || to_char(r.received_date, 'YYMMDD') || '-' || f.code || '(-[0-9]+)?$')
+UNION ALL
+-- Số lô không trùng trong một điểm trường (BE kiểm khi nhập kho, không phân biệt hoa thường)
+SELECT 'lot_no_duplicated_in_campus', count(*) FROM (
+    SELECT 1 FROM stock_receipt_lines l JOIN stock_receipts r ON r.id = l.receipt_id
+    WHERE r.status <> 'CANCELLED' GROUP BY r.campus_id, lower(l.lot_no) HAVING count(*) > 1) d

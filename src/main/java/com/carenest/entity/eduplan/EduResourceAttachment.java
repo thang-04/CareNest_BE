@@ -6,9 +6,9 @@ import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 
-/** EDU-81/82: dòng gắn một học liệu vào một mục hoạt động ({@code ngày#mục}) của giáo án ngày; không chứa tệp. */
+/** EDU-81/82: view nhận ID tuần và ánh xạ học liệu đến đúng dòng ngày theo mục hoạt động ({@code ngày#mục}) của giáo án ngày; không chứa tệp. */
 @Entity
-@Table(name = "edu_resource_attachments")
+@Table(name = "edu_week_resource_attachments")
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class EduResourceAttachment {
@@ -17,7 +17,7 @@ public class EduResourceAttachment {
     private Long id;
 
     @Column(nullable = false)
-    private Long classDocId;
+    private Long dayPlanId;
 
     @Column(nullable = false, length = 180)
     private String activityKey;
@@ -41,7 +41,7 @@ public class EduResourceAttachment {
     public static EduResourceAttachment of(
             Long docId, String key, String label, Long itemId, int sortOrder, Long userId, Instant now) {
         EduResourceAttachment a = new EduResourceAttachment();
-        a.classDocId = docId;
+        a.dayPlanId = docId;
         a.activityKey = key;
         a.activityLabel = label;
         a.itemId = itemId;

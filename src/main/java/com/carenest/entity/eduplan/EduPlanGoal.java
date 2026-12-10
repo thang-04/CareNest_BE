@@ -23,6 +23,11 @@ public class EduPlanGoal extends EduGoalRow {
     @Column(name = "display_label", length = 100)
     private String displayLabel;
 
+    /** Nhãn hiện cho MT: tổ tự đặt (vd. "tc1.1"), chưa đặt thì "MT" + số. */
+    public String shownLabel() {
+        return displayLabel != null ? displayLabel : "MT" + goalNo;
+    }
+
     public void label(String displayLabel) {
         this.displayLabel = displayLabel == null || displayLabel.isBlank() ? null : displayLabel.strip();
     }

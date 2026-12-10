@@ -26,7 +26,7 @@ class EduPlanTimeLockTest {
     private final SchoolStructureService years = mock(SchoolStructureService.class);
     private final EduPlanEventRepository events = mock(EduPlanEventRepository.class);
     private final EduPlanRepository plans = mock(EduPlanRepository.class);
-    private final EduPlan plan = EduPlan.createDraft("KH", 1L, 2L, "Tổ", "", 7L, "TT", clock.instant());
+    private final EduPlan plan = EduPlan.createDraft("KH", 1L, 2L, "Tổ", "", 7L, clock.instant());
 
     private final EduPlan issued = mock(EduPlan.class);
 

@@ -51,6 +51,10 @@ public class FreshForecastDryOrder {
         return quantity;
     }
 
+    void changeQuantity(BigDecimal value) {
+        this.quantity = value;
+    }
+
     void attachTo(FreshForecast forecast) {
         this.forecast = forecast;
     }

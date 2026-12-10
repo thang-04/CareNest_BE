@@ -6,6 +6,7 @@ import com.carenest.dto.meals.FreshCheckResponse;
 import com.carenest.dto.meals.FreshForecastRequest;
 import com.carenest.dto.meals.FreshForecastResponse;
 import com.carenest.dto.meals.FreshForecastSummaryResponse;
+import com.carenest.dto.meals.FreshForecastUpdateRequest;
 import com.carenest.dto.meals.SchoolForecastRequest;
 import com.carenest.dto.meals.SchoolForecastResponse;
 import com.carenest.security.CurrentUser;
@@ -117,6 +118,30 @@ public class FreshGoodsController {
         FreshForecastResponse forecast = freshGoodsService.getForecast(currentUser, forecastId);
         log.info("{}|END", logPrefix);
         return ResponseJson.toJsonWithData(ApiCode.SUCCESSFUL, "Get fresh forecast success", forecast);
+    }
+
+    @PutMapping("/fresh-forecasts/{forecastId}")
+    @PreAuthorize("@permissionGuard.has('STOCK_MANAGE') or @permissionGuard.has('MENU_MANAGE')")
+    public ResponseEntity<ResponseJson<FreshForecastResponse>> updateForecast(
+            @PathVariable Long forecastId,
+            @Valid @RequestBody FreshForecastUpdateRequest request,
+            CurrentUser currentUser) {
+        String logPrefix = LOG_PREFIX + "|updateForecast|userId=" + currentUser.userId() + "|forecastId=" + forecastId;
+        log.info("{}|START", logPrefix);
+        FreshForecastResponse forecast = freshGoodsService.updateForecast(currentUser, forecastId, request);
+        log.info("{}|END", logPrefix);
+        return ResponseJson.toJsonWithData(ApiCode.SUCCESSFUL, "Update fresh forecast success", forecast);
+    }
+
+    @PostMapping("/fresh-forecasts/{forecastId}/confirm")
+    @PreAuthorize("@permissionGuard.has('STOCK_MANAGE') or @permissionGuard.has('MENU_MANAGE')")
+    public ResponseEntity<ResponseJson<FreshForecastResponse>> confirmForecast(
+            @PathVariable Long forecastId, CurrentUser currentUser) {
+        String logPrefix = LOG_PREFIX + "|confirmForecast|userId=" + currentUser.userId() + "|forecastId=" + forecastId;
+        log.info("{}|START", logPrefix);
+        FreshForecastResponse forecast = freshGoodsService.confirmForecast(currentUser, forecastId);
+        log.info("{}|END", logPrefix);
+        return ResponseJson.toJsonWithData(ApiCode.SUCCESSFUL, "Confirm fresh forecast success", forecast);
     }
 
     @DeleteMapping("/fresh-forecasts/{forecastId}")

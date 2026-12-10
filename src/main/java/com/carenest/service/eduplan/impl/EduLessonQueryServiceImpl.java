@@ -258,7 +258,7 @@ public class EduLessonQueryServiceImpl implements EduLessonQueryService {
                 .collect(Collectors.toMap(EduGoalRow::getId, Function.identity()));
         return ids.stream()
                 .map(goals::get)
-                .map(g -> new ThemeGoal(g.getId(), g.lineage(), g.getGoalNo(), g.getText()))
+                .map(g -> new ThemeGoal(g.getId(), g.lineage(), g.getGoalNo(), g.getText(), g.shownLabel()))
                 .toList();
     }
 
@@ -334,7 +334,7 @@ public class EduLessonQueryServiceImpl implements EduLessonQueryService {
                         .forEach(p -> EduActivityCards.resolveGoals(p, cards).forEach(id -> {
                             EduPlanGoal goal = goals.get(id);
                             if (goal != null && seen.add(id)) {
-                                picked.add(new Goal(id, goal.getGoalNo(), goal.getText()));
+                                picked.add(new Goal(id, goal.getGoalNo(), goal.getText(), goal.shownLabel()));
                             }
                         }));
             }

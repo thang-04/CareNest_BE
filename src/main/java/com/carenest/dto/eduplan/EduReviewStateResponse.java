@@ -12,9 +12,6 @@ public record EduReviewStateResponse(
         List<String> roles,
         String waitingRole,
         List<ApprovalItem> approvals,
-        String authorCoverage,
-        Instant authorTrackingSince,
-        String completionMode,
         Instant completedAt,
         Object completionPolicy,
         Object printSnapshot) {

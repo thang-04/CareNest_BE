@@ -12,9 +12,6 @@ public interface EduAiService {
 
     List<EduAiResponse.Activity> suggestActivities(CurrentUser currentUser, EduAiRequest.Activities request);
 
-    /** Sửa theo yêu cầu một giáo án ngày (người soạn, khi còn sửa được): danh sách ô cũ → mới, không lưu. */
-    EduAiResponse.DayEdit editDay(CurrentUser currentUser, String docKey, EduAiRequest.EditDay request);
-
     /** EDU-103: gợi ý gom nội dung vào chủ đề của kế hoạch tổ (người tick được ở bản đang soạn), không lưu. */
     EduAiResponse.ThemeContentMap matchThemeContents(
             CurrentUser currentUser, Long planId, EduAiRequest.ThemeContentMap request);

@@ -1835,7 +1835,7 @@ paths:
       tags:
       - reward-list-controller
     put:
-      operationId: save_1
+      operationId: save
       parameters:
       - in: path
         name: classId
@@ -5245,30 +5245,6 @@ paths:
           description: OK
       tags:
       - edu-ai-controller
-  /api/education-plans/ai/class-docs/day/{docKey}/edit:
-    post:
-      operationId: editDay
-      parameters:
-      - in: path
-        name: docKey
-        required: true
-        schema:
-          type: string
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/EditDay"
-        required: true
-      responses:
-        "200":
-          content:
-            '*/*':
-              schema:
-                $ref: "#/components/schemas/ResponseJsonDayEdit"
-          description: OK
-      tags:
-      - edu-ai-controller
   /api/education-plans/ai/feedback:
     post:
       operationId: logFeedback
@@ -5985,26 +5961,6 @@ paths:
           description: OK
       tags:
       - edu-class-doc-controller
-  /api/education-plans/class-docs/{kind}/{docKey}/checks:
-    get:
-      operationId: getClassDocChecks
-      parameters:
-      - in: path
-        name: kind
-        required: true
-        schema:
-          type: string
-      - in: path
-        name: docKey
-        required: true
-        schema:
-          type: string
-      responses:
-        "200":
-          content: {}
-          description: OK
-      tags:
-      - edu-class-doc-controller
   /api/education-plans/config:
     get:
       operationId: getEduConfig
@@ -6099,23 +6055,6 @@ paths:
   /api/education-plans/duration-policy:
     get:
       operationId: get
-      responses:
-        "200":
-          content:
-            '*/*':
-              schema:
-                $ref: "#/components/schemas/ResponseJsonEduDurationPolicyResponse"
-          description: OK
-      tags:
-      - edu-duration-policy-controller
-    put:
-      operationId: save
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/EduDurationPolicyRequest"
-        required: true
       responses:
         "200":
           content:
@@ -9190,6 +9129,49 @@ paths:
           description: OK
       tags:
       - fresh-goods-controller
+    put:
+      operationId: updateForecast
+      parameters:
+      - in: path
+        name: forecastId
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FreshForecastUpdateRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ResponseJsonFreshForecastResponse"
+          description: OK
+      tags:
+      - fresh-goods-controller
+  /api/nutrition/fresh-forecasts/{forecastId}/confirm:
+    post:
+      operationId: confirmForecast
+      parameters:
+      - in: path
+        name: forecastId
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ResponseJsonFreshForecastResponse"
+          description: OK
+      tags:
+      - fresh-goods-controller
   /api/nutrition/kitchen/day:
     get:
       operationId: getKitchenDay
@@ -11471,12 +11453,19 @@ components:
     Activities:
       type: object
       properties:
+        classId:
+          type: integer
+          format: int64
         goals:
           type: array
           items:
             $ref: "#/components/schemas/Goal"
           maxItems: 60
           minItems: 1
+        request:
+          type: string
+          maxLength: 500
+          minLength: 0
         themeName:
           type: string
           maxLength: 200
@@ -13088,17 +13077,6 @@ components:
           type: boolean
         met:
           type: boolean
-    CellChange:
-      type: object
-      properties:
-        after:
-          type: string
-        before:
-          type: string
-        label:
-          type: string
-        path:
-          type: string
     CellInput:
       type: object
       properties:
@@ -15762,13 +15740,6 @@ components:
         date:
           type: string
           format: date
-    DayEdit:
-      type: object
-      properties:
-        changes:
-          type: array
-          items:
-            $ref: "#/components/schemas/CellChange"
     DayHealth:
       type: object
       properties:
@@ -16629,15 +16600,6 @@ components:
           format: date
         sameCampus:
           type: boolean
-    EditDay:
-      type: object
-      properties:
-        prompt:
-          type: string
-          maxLength: 500
-          minLength: 0
-      required:
-      - prompt
     EduAiFailedDomainResponse:
       type: object
       properties:
@@ -16851,35 +16813,13 @@ components:
           items:
             type: integer
             format: int64
-    EduDurationPolicyRequest:
-      type: object
-      properties:
-        branch:
-          $ref: "#/components/schemas/Limits"
-        revision:
-          type: integer
-          format: int64
-        theme:
-          $ref: "#/components/schemas/Limits"
-      required:
-      - branch
-      - revision
-      - theme
     EduDurationPolicyResponse:
       type: object
       properties:
         branch:
           $ref: "#/components/schemas/Limits"
-        canConfigure:
-          type: boolean
-        revision:
-          type: integer
-          format: int64
         theme:
           $ref: "#/components/schemas/Limits"
-        updatedAt:
-          type: string
-          format: date-time
     EduReviewStateResponse:
       type: object
       properties:
@@ -16887,16 +16827,9 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/ApprovalItem"
-        authorCoverage:
-          type: string
-        authorTrackingSince:
-          type: string
-          format: date-time
         completedAt:
           type: string
           format: date-time
-        completionMode:
-          type: string
         completionPolicy: {}
         policyRevision:
           type: integer
@@ -17848,6 +17781,8 @@ components:
     FreshCheckLine:
       type: object
       properties:
+        confirmedQty:
+          type: number
         expectedQty:
           type: number
         food:
@@ -18088,6 +18023,12 @@ components:
           format: int64
         canManage:
           type: boolean
+        confirmedAt:
+          type: string
+          format: date-time
+        confirmedBy:
+          type: integer
+          format: int64
         counts:
           type: array
           items:
@@ -18112,6 +18053,8 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/DryOrderLine"
+        dryOrderEdited:
+          type: boolean
         id:
           type: integer
           format: int64
@@ -18121,25 +18064,30 @@ components:
             $ref: "#/components/schemas/FreshForecastLine"
         note:
           type: string
-        outdated:
-          type: boolean
         periodFrom:
           type: string
           format: date
         periodTo:
           type: string
           format: date
+        status:
+          type: string
+        supplierDiffs:
+          type: array
+          items:
+            $ref: "#/components/schemas/SupplierDiff"
     FreshForecastSummaryResponse:
       type: object
       properties:
         campusId:
           type: integer
           format: int64
+        confirmedAt:
+          type: string
+          format: date-time
         createdAt:
           type: string
           format: date-time
-        current:
-          type: boolean
         deletable:
           type: boolean
         foodCount:
@@ -18156,12 +18104,30 @@ components:
         periodTo:
           type: string
           format: date
-        version:
-          type: integer
-          format: int32
+        status:
+          type: string
+    FreshForecastUpdateRequest:
+      type: object
+      properties:
+        dryOrder:
+          type: array
+          items:
+            $ref: "#/components/schemas/DryOrderInput"
+        note:
+          type: string
+          maxLength: 500
+          minLength: 0
     Goal:
       type: object
       properties:
+        existing:
+          type: array
+          items:
+            type: string
+            maxLength: 300
+            minLength: 0
+          maxItems: 40
+          minItems: 0
         id:
           type: string
           minLength: 1
@@ -18194,6 +18160,8 @@ components:
         goalNo:
           type: integer
           format: int32
+        label:
+          type: string
         metChildren:
           type: integer
           format: int32
@@ -19983,6 +19951,8 @@ components:
         goalNo:
           type: integer
           format: int32
+        label:
+          type: string
         met:
           type: boolean
         text:
@@ -20737,6 +20707,9 @@ components:
           type: string
           maxLength: 200
           minLength: 0
+        classId:
+          type: integer
+          format: int64
         goals:
           type: array
           items:
@@ -20745,6 +20718,10 @@ components:
             minLength: 0
           maxItems: 30
           minItems: 0
+        request:
+          type: string
+          maxLength: 500
+          minLength: 0
         steps:
           type: array
           items:
@@ -20830,11 +20807,9 @@ components:
         maxWeeks:
           type: integer
           format: int32
-          exclusiveMinimum: 0
         minWeeks:
           type: integer
           format: int32
-          exclusiveMinimum: 0
     Line:
       type: object
       properties:
@@ -25289,19 +25264,6 @@ components:
         errorCode:
           type: integer
           format: int32
-    ResponseJsonDayEdit:
-      type: object
-      properties:
-        code:
-          type: integer
-          format: int32
-        data:
-          $ref: "#/components/schemas/DayEdit"
-        desc:
-          type: string
-        errorCode:
-          type: integer
-          format: int32
     ResponseJsonDayInfoResponse:
       type: object
       properties:
@@ -28981,6 +28943,8 @@ components:
         goalNo:
           type: integer
           format: int32
+        label:
+          type: string
         met:
           type: boolean
         metActivities:
@@ -29821,6 +29785,20 @@ components:
           format: int64
         supplierName:
           type: string
+    SupplierDiff:
+      type: object
+      properties:
+        date:
+          type: string
+          format: date
+        diffQty:
+          type: number
+        food:
+          $ref: "#/components/schemas/StockFoodRef"
+        neededQty:
+          type: number
+        orderedQty:
+          type: number
     SupplierFoodResponse:
       type: object
       properties:
@@ -31684,8 +31662,6 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/YearPlanDomainResponse"
-        durationPolicySnapshot:
-          type: string
         editExpiresAt:
           type: string
           format: date-time
@@ -31699,6 +31675,8 @@ components:
           type: integer
           format: int64
         issued:
+          $ref: "#/components/schemas/PlanActorResponse"
+        lastAuthor:
           $ref: "#/components/schemas/PlanActorResponse"
         lastReturnNote:
           type: string
@@ -32028,8 +32006,6 @@ components:
         curriculumSourcePlanId:
           type: integer
           format: int64
-        durationPolicySnapshot:
-          type: string
         editExpiresAt:
           type: string
           format: date-time
@@ -32042,6 +32018,8 @@ components:
           type: integer
           format: int64
         issued:
+          $ref: "#/components/schemas/PlanActorResponse"
+        lastAuthor:
           $ref: "#/components/schemas/PlanActorResponse"
         owner:
           $ref: "#/components/schemas/PlanActorResponse"

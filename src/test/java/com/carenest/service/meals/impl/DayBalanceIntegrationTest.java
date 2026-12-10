@@ -413,7 +413,11 @@ class DayBalanceIntegrationTest {
         publishableWeek();
         dayBalanceService.saveBalance(principal, MONDAY, 1, request(null, true));
         mealPlanService.publishMealPlan(principal, MONDAY);
-        freshGoodsService.createForecast(principal, new FreshForecastRequest(campus1, MONDAY, MONDAY, "", null, null));
+        freshGoodsService.confirmForecast(
+                principal,
+                freshGoodsService
+                        .createForecast(principal, new FreshForecastRequest(campus1, MONDAY, MONDAY, "", null, null))
+                        .id());
         FreshCheckResponse.FreshCheckRound first =
                 freshGoodsService.getChecks(principal, campus1, MONDAY).rounds().getFirst();
         freshGoodsService.recordCheck(

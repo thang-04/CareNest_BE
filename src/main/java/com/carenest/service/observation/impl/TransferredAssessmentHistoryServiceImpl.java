@@ -234,7 +234,7 @@ public class TransferredAssessmentHistoryServiceImpl implements TransferredAsses
                         .collect(Collectors.toMap(Cell::goalId, Cell::met, (a, b) -> a));
                 List<HistoryGoalResult> goals = new ArrayList<>();
                 for (GoalColumn g : t.goals()) {
-                    goals.add(new HistoryGoalResult(g.goalId(), g.goalNo(), g.text(), met.get(g.goalId())));
+                    goals.add(new HistoryGoalResult(g.goalId(), g.goalNo(), g.text(), met.get(g.goalId()), g.label()));
                 }
                 results.add(new HistoryThemeResult(
                         t.themeId(),

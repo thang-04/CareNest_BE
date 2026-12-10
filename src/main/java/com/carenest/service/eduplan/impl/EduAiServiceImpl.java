@@ -3,7 +3,6 @@ package com.carenest.service.eduplan.impl;
 import com.carenest.dto.eduplan.EduAiRequest;
 import com.carenest.dto.eduplan.EduAiResponse;
 import com.carenest.dto.eduplan.YearPlanDetailResponse;
-import com.carenest.entity.eduplan.EduClassDoc;
 import com.carenest.exception.GlobalException;
 import com.carenest.integration.ai.AiClientException;
 import com.carenest.integration.ai.AiGateway;
@@ -26,12 +25,11 @@ import com.carenest.utils.enums.EduPlanLevel;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.time.format.DateTimeFormatter;
-import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -40,6 +38,7 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -61,20 +60,6 @@ public class EduAiServiceImpl implements EduAiService {
             "Bạn là giáo viên mầm non Việt Nam giàu kinh nghiệm, soạn kế hoạch giáo dục theo Chương trình Giáo dục mầm non."
                     + " Viết tiếng Việt chuẩn, ngắn gọn, phù hợp lứa tuổi. Không bịa mục tiêu, không nhắc tên trẻ."
                     + " Chỉ trả về JSON đúng khung được yêu cầu, không thêm chữ nào ngoài JSON.";
-    private static final List<String> SECTIONS = List.of("hoc", "ngoai_troi", "goc", "chieu");
-    private static final Map<String, String> SECTION_LABELS = Map.of(
-            "hoc", "Hoạt động học",
-            "ngoai_troi", "Hoạt động ngoài trời",
-            "goc", "Hoạt động góc",
-            "chieu", "Hoạt động chiều");
-    private static final Map<String, String> FIELD_LABELS = Map.of(
-            "aims", "Mục đích",
-            "prep", "Chuẩn bị",
-            "title", "Tên hoạt động",
-            "teacher", "Hoạt động của cô",
-            "child", "Hoạt động của trẻ",
-            "note", "Ghi chú");
-    private static final DateTimeFormatter DAY_MONTH = DateTimeFormatter.ofPattern("dd/MM");
     private static final int REQUEST_MAX = 500;
     private static final int FROM_MAX = 120;
     // EDU-103: luật gán theo thiết kế đã chạy thử (gán nhầm tệ hơn bỏ sót; lễ hội phải đúng tên)
@@ -138,6 +123,16 @@ public class EduAiServiceImpl implements EduAiService {
                     .append(join(request.topics()))
                     .append("\nMục tiêu: ")
                     .append(join(request.goals()));
+            // Ô "Yêu cầu cho AI" (Tiền 08/12/2026): chỉ người soạn của lớp, che tên trẻ trước khi gửi AI
+            if (request.request() != null && !request.request().isBlank()) {
+                if (request.classId() == null) throw GlobalException.of(ApiCode.BAD_REQUEST);
+                classDocService.requireThemeAuthor(currentUser, request.classId());
+                p.append(
+                                "\nYêu cầu của giáo viên (làm theo, nhưng không bỏ mục tiêu và không đề xuất điều không hợp trẻ"
+                                        + " mầm non): ")
+                        .append(ChildNameMask.mask(
+                                request.request().strip(), childNames.childNames(request.classId(), LocalDate.now())));
+            }
             // RAG bước c: bài dạy mẫu gần nhất làm tham khảo (EDU-113)
             List<EduRagRetriever.Hit> refs = references(
                     activity + " " + nz(request.subject()) + " " + join(request.topics()) + " " + join(request.goals()),
@@ -177,12 +172,15 @@ public class EduAiServiceImpl implements EduAiService {
             eduConfigService.getEduConfig().weekRows().forEach(r -> slots.put(r.key(), r.label()));
             // EDU-114: nội dung là căn cứ chính; mục tiêu không có dòng nội dung thì bỏ qua
             Map<String, List<String>> lines = new LinkedHashMap<>();
+            // EDU-114 (06/12/2026): tên hoạt động đã có theo mục tiêu, để không gợi ý lặp khi bấm lại
+            Map<String, Set<String>> existing = new HashMap<>();
             StringBuilder p = new StringBuilder("Chủ đề: ")
                     .append(nz(request.themeName()))
                     .append("\nĐề xuất hoạt động giáo dục DỰA CHÍNH VÀO NỘI DUNG của từng mục tiêu:"
                             + "\n- Mỗi dòng nội dung (đánh số từ 0) phải có ít nhất một hoạt động dạy đúng nội dung đó."
                             + "\n- Được gộp nhiều dòng của CÙNG một mục tiêu vào một hoạt động khi thật hợp."
                             + "\n- Dùng mục tiêu để đối chiếu: hoạt động không giúp đạt mục tiêu thì không đề xuất."
+                            + "\n- Không đề xuất lại hoặc gần giống hoạt động ở mục \"Đã có\" của mục tiêu; chọn cách tổ chức khác."
                             + "\nChọn loại giờ trong danh sách: ");
             slots.forEach((k, v) -> p.append(k).append(" (").append(v).append("); "));
             p.append("\nMục tiêu và nội dung:\n");
@@ -195,11 +193,28 @@ public class EduAiServiceImpl implements EduAiService {
                 p.append("- id ").append(g.id()).append(": ").append(nz(g.text()));
                 for (int i = 0; i < own.size(); i++)
                     p.append("\n    [").append(i).append("] ").append(own.get(i));
+                Set<String> had = new LinkedHashSet<>();
+                for (String n : nullSafe(g.existing())) if (n != null && !n.isBlank()) had.add(n.trim());
+                if (!had.isEmpty()) {
+                    p.append("\n    Đã có: ").append(String.join("; ", had));
+                    existing.put(
+                            g.id(), had.stream().map(EduAiServiceImpl::sameName).collect(Collectors.toSet()));
+                }
                 p.append('\n');
             }
             if (lines.isEmpty()) {
                 log.info("{}|END|empty", logPrefix);
                 return List.of();
+            }
+            // EDU-114 (08/12/2026): yêu cầu tự do của giáo viên; chỉ người soạn của lớp, che tên trẻ trước khi gửi AI
+            if (request.request() != null && !request.request().isBlank()) {
+                if (request.classId() == null) throw GlobalException.of(ApiCode.BAD_REQUEST);
+                classDocService.requireThemeAuthor(currentUser, request.classId());
+                p.append("Yêu cầu của giáo viên (làm theo, nhưng không bỏ mục tiêu và không đề xuất điều không hợp trẻ"
+                                + " mầm non): ")
+                        .append(ChildNameMask.mask(
+                                request.request().strip(), childNames.childNames(request.classId(), LocalDate.now())))
+                        .append('\n');
             }
             Map<String, EduRagRetriever.Hit> refById = activityReferences(request.themeName(), lines);
             p.append(referenceBlock(List.copyOf(refById.values())));
@@ -217,6 +232,7 @@ public class EduAiServiceImpl implements EduAiService {
                 // EDU-113: "from" phải là mẩu vừa tìm, không thì bỏ gợi ý (chống bịa nguồn); rỗng = AI tự đề xuất
                 if (!from.isEmpty() && !refById.containsKey(from)) continue;
                 if (!lines.containsKey(goal) || !slots.containsKey(slot) || name.isBlank()) continue;
+                if (existing.getOrDefault(goal, Set.of()).contains(sameName(name))) continue;
                 Set<Integer> done = covered.computeIfAbsent(goal, k -> new HashSet<>());
                 List<Integer> mine = new ArrayList<>();
                 for (JsonNode n : a.path("lines")) {
@@ -235,41 +251,9 @@ public class EduAiServiceImpl implements EduAiService {
         }
     }
 
-    @Override
-    public EduAiResponse.DayEdit editDay(CurrentUser currentUser, String docKey, EduAiRequest.EditDay request) {
-        String logPrefix = LOG_PREFIX + "|editDay|userId=" + currentUser.userId();
-        log.info("{}|START", logPrefix);
-        try {
-            // Người soạn, giáo án còn sửa được; khóa nhả ngay sau khi kiểm, không giữ trong lúc chờ AI
-            EduClassDoc day = classDocService.requireDayAccess(currentUser, docKey, true);
-            Map<String, Cell> cells = cells(day);
-            StringBuilder p = new StringBuilder("Giáo viên yêu cầu: \"")
-                    .append(request.prompt())
-                    .append("\"\nSửa giáo án theo yêu cầu, chỉ đổi những ô cần đổi, giữ mục tiêu đã gắn."
-                            + " Các ô hiện có (đường dẫn | tên ô | nội dung):\n");
-            cells.forEach((path, c) -> p.append(path)
-                    .append(" | ")
-                    .append(c.label())
-                    .append(" | ")
-                    .append(c.text())
-                    .append('\n'));
-            p.append("Trả về {\"changes\":[{\"path\":\"...\",\"after\":\"...\"}]}.");
-            JsonNode out = ask("edu-day-edit", p.toString());
-            List<EduAiResponse.CellChange> changes = new ArrayList<>();
-            Set<String> done = new HashSet<>();
-            for (JsonNode c : out.path("changes")) {
-                String path = c.path("path").asString("");
-                Cell cell = cells.get(path);
-                String after = clip(c.path("after").asString(""), TEXT_MAX);
-                if (cell == null || after.equals(cell.text()) || !done.add(path)) continue;
-                changes.add(new EduAiResponse.CellChange(path, cell.label(), cell.text(), after));
-            }
-            log.info("{}|END", logPrefix);
-            return new EduAiResponse.DayEdit(changes);
-        } catch (RuntimeException ex) {
-            log.warn("{}|ERROR|type={}", logPrefix, ex.getClass().getSimpleName());
-            throw ex;
-        }
+    /** So tên hoạt động không phân biệt hoa thường, khoảng trắng (EDU-114). */
+    static String sameName(String name) {
+        return name.trim().replaceAll("\\s+", " ").toLowerCase(Locale.ROOT);
     }
 
     @Override
@@ -423,7 +407,8 @@ public class EduAiServiceImpl implements EduAiService {
                             row.id(), domain.domainId(), domain.name(), row.text(), avoid, shown, YEAR_PLAN_LINES));
                 }
             if (goalId != null && goals.isEmpty()) throw GlobalException.of(ApiCode.BAD_REQUEST);
-            EduAiResponse.GoalContentMap result = matchContents(goals, plan.ageGroupId(), plan.schoolYearId(), null);
+            EduAiResponse.GoalContentMap result =
+                    matchContents(goals, plan.ageGroupId(), plan.schoolYearId(), null, false);
             log.info(
                     "{}|END|matches={}|failed={}",
                     logPrefix,
@@ -473,8 +458,10 @@ public class EduAiServiceImpl implements EduAiService {
                             ? null
                             : ChildNameMask.mask(
                                     request.situation(), childNames.childNames(request.classId(), LocalDate.now()));
+            // EDU-115 (Tiền 08/12/2026): viết lại một dòng ⇒ AI tự viết theo dòng cũ, không đưa câu có sẵn
+            boolean ownWords = request.goals().stream().anyMatch(g -> g.lineIndex() != null);
             EduAiResponse.GoalContentMap result =
-                    matchContents(goals, plan.ageGroupId(), plan.schoolYearId(), situation);
+                    matchContents(goals, plan.ageGroupId(), plan.schoolYearId(), situation, ownWords);
             log.info("{}|END|matches={}", logPrefix, result.matches().size());
             return result;
         } catch (RuntimeException ex) {
@@ -488,11 +475,17 @@ public class EduAiServiceImpl implements EduAiService {
      * → lọc. Lĩnh vực lỗi vào failedDomains; mọi lĩnh vực lỗi ⇒ ném lỗi AI đầu tiên.
      */
     EduAiResponse.GoalContentMap matchContents(
-            List<EduGoalContentMatcher.Goal> goals, Long ageGroupId, Long schoolYearId, String situation) {
+            List<EduGoalContentMatcher.Goal> goals,
+            Long ageGroupId,
+            Long schoolYearId,
+            String situation,
+            boolean ownWords) {
         if (goals.isEmpty()) return new EduAiResponse.GoalContentMap(List.of(), List.of());
         if (!aiGateway.isAvailable(AiTask.EDU_MATCH)) throw GlobalException.of(ApiCode.AI_SERVICE_UNAVAILABLE);
+        List<EduGoalContentMatcher.Candidate> sources =
+                ownWords ? List.of() : goalContentMatcher.candidates(ageGroupId, schoolYearId);
         List<EduGoalContentMatcher.Ask> asks =
-                goalContentMatcher.asks(goals, goalContentMatcher.candidates(ageGroupId, schoolYearId), situation);
+                goalContentMatcher.asks(goals, sources, situation, ownWords || situation != null);
         Instant until = deadline(AiTask.EDU_MATCH);
         List<EduAiResponse.GoalContentMatch> matches = new ArrayList<>();
         List<EduAiResponse.FailedDomain> failed = new ArrayList<>();
@@ -577,50 +570,6 @@ public class EduAiServiceImpl implements EduAiService {
 
     private static <T> List<T> nullSafe(List<T> list) {
         return list == null ? List.of() : list;
-    }
-
-    private record Cell(String label, String text) {}
-
-    /** Ô chữ của giáo án ngày theo đường dẫn: mục đích, chuẩn bị, từng dòng tiến hành của 4 mục mỗi ngày. */
-    private Map<String, Cell> cells(EduClassDoc day) {
-        Map<String, Cell> cells = new LinkedHashMap<>();
-        JsonNode days = objectMapper
-                .readTree(day.getContent() == null ? "{}" : day.getContent())
-                .path("days");
-        for (int i = 0; i < days.size(); i++) {
-            JsonNode d = days.get(i);
-            if (!d.path("sections").isObject()) continue;
-            String when = dayLabel(d.path("date").asString(""));
-            for (String s : SECTIONS) {
-                JsonNode sec = d.path("sections").path(s);
-                String base = "days." + i + ".sections." + s;
-                String head = when + " · " + SECTION_LABELS.get(s);
-                for (String f : List.of("aims", "prep"))
-                    cells.put(
-                            base + "." + f,
-                            new Cell(
-                                    head + " · " + FIELD_LABELS.get(f),
-                                    sec.path(f).asString("")));
-                JsonNode rows = sec.path("rows");
-                for (int j = 0; j < rows.size(); j++)
-                    for (String f : List.of("title", "teacher", "child", "note"))
-                        cells.put(
-                                base + ".rows." + j + "." + f,
-                                new Cell(
-                                        head + " · dòng " + (j + 1) + " · " + FIELD_LABELS.get(f),
-                                        rows.get(j).path(f).asString("")));
-            }
-        }
-        return cells;
-    }
-
-    private static String dayLabel(String iso) {
-        try {
-            LocalDate d = LocalDate.parse(iso);
-            return "Thứ " + (d.getDayOfWeek().getValue() + 1) + " " + DAY_MONTH.format(d);
-        } catch (DateTimeParseException ex) {
-            return iso;
-        }
     }
 
     /** Gọi AI chế độ JSON; tắt/lỗi/hết giờ/JSON hỏng ⇒ 8001/8002 (AI-03), dữ liệu của giáo viên giữ nguyên. */

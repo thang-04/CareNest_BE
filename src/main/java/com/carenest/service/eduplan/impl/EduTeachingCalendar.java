@@ -4,6 +4,7 @@ import com.carenest.dto.eduplan.ClassCalendarPreviewRequest;
 import com.carenest.dto.eduplan.ClassCalendarPreviewResponse;
 import com.carenest.exception.GlobalException;
 import com.carenest.utils.ApiCode;
+import com.carenest.utils.enums.EduDuration;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -18,6 +19,13 @@ final class EduTeachingCalendar {
     record BreakRange(LocalDate start, LocalDate end) {}
 
     record DurationLimits(int themeMin, int themeMax, int branchMin, int branchMax) {}
+
+    // EDU-56: số tuần cố định, không cấu hình
+    static final DurationLimits FIXED_LIMITS = new DurationLimits(
+            EduDuration.THEME.minWeeks(),
+            EduDuration.THEME.maxWeeks(),
+            EduDuration.BRANCH.minWeeks(),
+            EduDuration.BRANCH.maxWeeks());
 
     record ReorderResult(
             ClassCalendarPreviewResponse.CalendarDraft calendar,

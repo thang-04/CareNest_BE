@@ -13,8 +13,8 @@ class EduYearPlanEditTest {
     @Test
     @DisplayName("EDU-54: kế hoạch duyệt giữ nguyên trạng thái REVIEW")
     void planInReviewHasReviewStatus() {
-        EduPlan plan = EduPlan.createDraft("TEST", 1L, 1L, "", "", 1L, "", now);
-        plan.submit(1L, now);
+        EduPlan plan = EduPlan.createDraft("TEST", 1L, 1L, "", "", 1L, now);
+        plan.submit(now);
 
         assertThat(plan.getStatus()).isEqualTo(EduPlanStatus.REVIEW);
         assertThat(plan.publicStatus()).isEqualTo(EduPlanStatus.REVIEW);

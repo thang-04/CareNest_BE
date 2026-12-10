@@ -80,7 +80,8 @@ class EduPlanTimeLock {
                 .reduce((a, b) -> b)
                 .map(EduPlanEvent::getDeadline)
                 .orElse(null);
-        LocalDate issued = plan.getIssuedAt() == null ? null : LocalDate.ofInstant(plan.getIssuedAt(), clock.getZone());
+        LocalDate issued =
+                plan.getCompletedAt() == null ? null : LocalDate.ofInstant(plan.getCompletedAt(), clock.getZone());
         return EduDeadline.of(start, unlockedTo, today, plan.publicStatus() == EduPlanStatus.APPROVED, issued);
     }
 

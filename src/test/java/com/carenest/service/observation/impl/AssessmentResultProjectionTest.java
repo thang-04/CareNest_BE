@@ -36,15 +36,15 @@ class AssessmentResultProjectionTest {
                 first,
                 first,
                 "V1",
-                List.of(new Activity("hoc", "Học", "", List.of(new Goal(1L, (short) 1, "Goal")))));
+                List.of(new Activity("hoc", "Học", "", List.of(new Goal(1L, (short) 1, "Goal", null)))));
         ApprovedDayLessonResponse newLesson = new ApprovedDayLessonResponse(
                 21L,
                 first,
                 second,
                 "V2",
                 List.of(
-                        new Activity("hoc", "Học", "", List.of(new Goal(11L, (short) 1, "Goal"))),
-                        new Activity("goc", "Góc", "", List.of(new Goal(2L, (short) 2, "Other")))));
+                        new Activity("hoc", "Học", "", List.of(new Goal(11L, (short) 1, "Goal", null))),
+                        new Activity("goc", "Góc", "", List.of(new Goal(2L, (short) 2, "Other", null)))));
 
         var projected = AssessmentResultProjection.project(
                 query, Map.of(first, oldLesson, second, newLesson), List.of(oldDay, newDay));
@@ -55,7 +55,7 @@ class AssessmentResultProjectionTest {
         assertThat(projected.get(newDay).participation()).isEqualTo(Participation.TICH_CUC);
         assertThat(newDay.getGoalsMet()).containsExactly(1L);
         assertThat(newDay.getGoalsNotMet()).containsExactly(2L);
-        assertThat(newDay.getClassDocId()).isEqualTo(20L);
+        assertThat(newDay.getWeekPlanId()).isEqualTo(20L);
         verify(query, times(1)).findGoalLineages(anyCollection());
     }
 }

@@ -56,6 +56,31 @@ class DevSeedIntegrationTest {
             "health_follow_up_events",
             "health_follow_up_images",
             "edu_resource_attachments",
+            // Không seed kế hoạch giáo dục (năm học, tổ, hồ sơ lớp, đánh giá theo chủ đề): Tiền chốt
+            // 08/12/2026 xóa để test lại theo nghiệp vụ chuẩn (R__dev_04_education.sql)
+            "daily_activity_results",
+            "edu_branch_calendars",
+            "edu_breaks",
+            "edu_class_doc_releases",
+            "edu_content_theme_ticks",
+            "edu_day_dossiers",
+            "edu_day_plans",
+            "edu_goal_contents",
+            "edu_plan_branch_templates",
+            "edu_plan_events",
+            "edu_plan_expected_results",
+            "edu_plan_goals",
+            "edu_plan_sub_domains",
+            "edu_resource_item_tags",
+            "edu_semester_packages",
+            "edu_team_plans",
+            "edu_team_review_items",
+            "edu_theme_plans",
+            "edu_themes",
+            "edu_week_plans",
+            "edu_year_plans",
+            "evaluation_unlocks",
+            "theme_evaluations",
             // Hiệu ứng của đơn nghỉ ghi lúc chạy khi đơn áp vào điểm danh (V201); đơn seed không có dòng nên hủy theo
             // cách cũ (revertLegacy)
             "leave_attendance_effects",
@@ -216,43 +241,6 @@ class DevSeedIntegrationTest {
                 st.execute(sql);
                 try (ResultSet rs = st.executeQuery(
                         "select count(*) from age_groups " + "where code in ('legacy-oa', 'legacy-ln')")) {
-                    assertThat(rs.next()).isTrue();
-                    assertThat(rs.getLong(1)).isZero();
-                }
-            } finally {
-                connection.rollback();
-                connection.setAutoCommit(autoCommit);
-            }
-            return null;
-        });
-    }
-
-    @Test
-    @DisplayName("Chạy lại seed giữ bản đang chờ khác phiên bản mẫu, không tạo lịch sử thiếu chủ sở hữu")
-    void rerunWithDifferentOpenYearPlanKeepsExistingPlan() throws IOException {
-        String sql = new ClassPathResource("db/dev/R__dev_04_education.sql").getContentAsString(StandardCharsets.UTF_8);
-        jdbc.execute((ConnectionCallback<Void>) connection -> {
-            boolean autoCommit = connection.getAutoCommit();
-            connection.setAutoCommit(false);
-            try (Statement st = connection.createStatement()) {
-                st.execute("set local search_path to " + SCHEMA);
-                long planId;
-                try (ResultSet rs = st.executeQuery("update edu_year_plans set version_no = 3"
-                        + " where code = 'KHN-KHNH-2627-NT-V2' and status = 'REVIEW' returning id")) {
-                    assertThat(rs.next()).isTrue();
-                    planId = rs.getLong(1);
-                }
-                st.execute(sql);
-                try (ResultSet rs =
-                        st.executeQuery("select version_no, status from edu_year_plans where id = " + planId)) {
-                    assertThat(rs.next()).isTrue();
-                    assertThat(rs.getInt(1)).isEqualTo(3);
-                    assertThat(rs.getString(2)).isEqualTo("REVIEW");
-                }
-                try (ResultSet rs = st.executeQuery("select count(*) from edu_year_plans p"
-                        + " join edu_year_plans existing on existing.school_year_id = p.school_year_id"
-                        + " and existing.age_group_id = p.age_group_id"
-                        + " where existing.id = " + planId + " and p.version_no = 2 and not p.disabled")) {
                     assertThat(rs.next()).isTrue();
                     assertThat(rs.getLong(1)).isZero();
                 }

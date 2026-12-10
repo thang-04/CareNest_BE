@@ -25,10 +25,6 @@ public class EduWorkflowPolicy {
             this(creators, reviewers, null);
         }
 
-        public RolePolicy withDocType(String type) {
-            return new RolePolicy(creators, reviewers, type);
-        }
-
         @Override
         public boolean equals(Object o) {
             return o instanceof RolePolicy p && creators.equals(p.creators) && reviewers.equals(p.reviewers);

@@ -3,10 +3,8 @@ package com.carenest.service.eduplan.impl;
 import com.carenest.dto.organization.SchoolYearDetailResponse;
 import com.carenest.entity.eduplan.EduClassDoc;
 import com.carenest.entity.eduplan.EduPlan;
-import com.carenest.entity.eduplan.EduTheme;
 import com.carenest.repository.eduplan.EduClassDocRepository;
 import com.carenest.repository.eduplan.EduPlanRepository;
-import com.carenest.repository.eduplan.EduThemeRepository;
 import com.carenest.service.organization.ClassroomService;
 import com.carenest.service.organization.SchoolYearService;
 import com.carenest.service.organization.StaffAssignmentService;
@@ -30,9 +28,8 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * BE:EDU-98 (Tiền 29/11/2026): kế hoạch tổ ban hành ⇒ tạo sẵn gói học kỳ (Kế hoạch giáo dục chủ đề) và hồ sơ chủ đề
- * (Kế hoạch giáo dục ngày) cho mọi lớp của nhóm tuổi, để hai danh sách hiện ngay, không chờ GV phụ trách chính lưu chủ đề nhánh.
- * Chỉ thêm hồ sơ còn thiếu; ràng buộc soạn giữ nguyên (kế hoạch tuần/ngày vẫn cần kế hoạch chủ đề đã lưu, EDU-64).
+ * BE:EDU-98: kế hoạch tổ ban hành ⇒ tạo sẵn gói học kỳ 1, 2 (Kế hoạch giáo dục chủ đề) cho mọi lớp của nhóm tuổi.
+ * Hồ sơ chủ đề (Kế hoạch giáo dục ngày) không tạo sẵn: tạo khi gói học kỳ ban hành (Tiền 09/12/2026).
  */
 @Slf4j
 @Component
@@ -42,7 +39,6 @@ public class EduClassRootSeeder {
 
     private final EduClassDocRepository classDocRepository;
     private final EduPlanRepository planRepository;
-    private final EduThemeRepository themeRepository;
     private final ClassroomService classroomService;
     private final SchoolYearService schoolYearService;
     private final StaffAssignmentService staffAssignmentService;
@@ -60,9 +56,6 @@ public class EduClassRootSeeder {
             SchoolYearDetailResponse year = schoolYearService
                     .findSchoolYearDetail(plan.getSchoolYearId())
                     .orElse(null);
-            List<Long> themeIds = themeRepository.findAllByYearPlanIdOrderBySortOrderAsc(plan.getId()).stream()
-                    .map(EduTheme::getId)
-                    .toList();
             List<Long> classIds = classroomService.findYearClassrooms(plan.getSchoolYearId()).stream()
                     .filter(c -> Objects.equals(c.ageGroupId(), plan.getAgeGroupId()))
                     .map(c -> c.id())
@@ -76,7 +69,7 @@ public class EduClassRootSeeder {
             List<EduClassDoc> created = new ArrayList<>();
             for (Long classId : classIds) {
                 Long homeroom = homerooms.get(classId);
-                if (homeroom != null) created.addAll(missingRoots(classId, plan, themeIds, year, homeroom));
+                if (homeroom != null) created.addAll(missingRoots(classId, plan, year, homeroom));
             }
             if (!created.isEmpty()) classDocRepository.saveAllAndFlush(created);
             log.info("{}|END|created={}", prefix, created.size());
@@ -114,8 +107,8 @@ public class EduClassRootSeeder {
         }
     }
 
-    List<EduClassDoc> missingRoots(
-            Long classId, EduPlan plan, List<Long> themeIds, SchoolYearDetailResponse year, Long userId) {
+    /** EDU-98 (Tiền 09/12/2026): chỉ tạo sẵn gói học kỳ; hồ sơ chủ đề tạo khi gói học kỳ ban hành. */
+    List<EduClassDoc> missingRoots(Long classId, EduPlan plan, SchoolYearDetailResponse year, Long userId) {
         Set<String> keys = classDocRepository.findAllByClassroomIdAndYearPlanId(classId, plan.getId()).stream()
                 .map(EduClassDoc::getDocKey)
                 .collect(Collectors.toSet());
@@ -126,11 +119,6 @@ public class EduClassRootSeeder {
                 EduClassDoc semester = EduClassDoc.createSemester(classId, plan.getId(), no, userId);
                 if (!keys.contains(semester.getDocKey())) created.add(semester);
             }
-        for (Long themeId : themeIds) {
-            String key = "ds_" + classId + "_" + themeId;
-            if (!keys.contains(key))
-                created.add(EduClassDoc.create(key, EduClassDoc.DOSSIER, classId, plan.getId(), themeId, null, userId));
-        }
         return created;
     }
 

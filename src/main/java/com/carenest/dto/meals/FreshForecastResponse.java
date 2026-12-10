@@ -10,8 +10,10 @@ import java.util.List;
  * đơn vị gốc (g/ml), đã tính thải bỏ. {@code canManage}: có quyền lập dự trù (MENU_MANAGE của BGH còn phân công,
  * hoặc STOCK_MANAGE ở điểm trường). Xóa vẫn cần STOCK_MANAGE, thể hiện riêng qua {@code deletable}.
  * {@code dryLines}: hàng khô cần nhập thêm (NUT-11, P-24 user đổi 08/11/2026) — tính lại mỗi lần xem theo tồn hiện tại,
- * không lưu; kỳ đã qua thì rỗng. {@code dryOrder}: lượng hàng khô đặt cho kỳ (chụp lúc lưu). {@code deletable} false khi bản
- * đã làm căn cứ kiểm nhận (NUT-12) hoặc chưa lưu.
+ * không lưu; kỳ đã qua thì rỗng. {@code status} DRAFT | CONFIRMED (xem trước là DRAFT): nháp tính lại lines, counts, days
+ * theo cân đối lần 1 mỗi lần xem; đã chốt là số chụp lúc chốt. {@code dryOrder}: nháp = số đã sửa tay
+ * ({@code dryOrderEdited}) hoặc gợi ý; đã chốt = số chụp. {@code deletable} chỉ true với bản nháp đã lưu, có STOCK_MANAGE
+ * và chưa làm căn cứ kiểm nhận. {@code supplierDiffs}: chỉ bản đã chốt (NUT-12).
  */
 public record FreshForecastResponse(
         Long id,
@@ -28,7 +30,18 @@ public record FreshForecastResponse(
         Long createdBy,
         boolean canManage,
         boolean deletable,
-        boolean outdated) {
+        String status,
+        Instant confirmedAt,
+        Long confirmedBy,
+        boolean dryOrderEdited,
+        List<SupplierDiff> supplierDiffs) {
+
+    /**
+     * Chênh lệch cần báo NCC của hàng tươi: ngày từ hôm nay chưa kiểm nhận lần 1 mà cân đối lần 1 khác số đã chốt.
+     * {@code diffQty = neededQty − orderedQty} (dương: cần gọi thêm, âm: cần bớt).
+     */
+    public record SupplierDiff(
+            LocalDate date, StockFoodRef food, BigDecimal orderedQty, BigDecimal neededQty, BigDecimal diffQty) {}
 
     /**
      * {@code enrolledCount}: số trẻ đang học lúc lập; {@code expectedCount}: số trẻ lớn nhất của nhóm tuổi trong các bản cân
@@ -57,7 +70,7 @@ public record FreshForecastResponse(
 
     public record FreshForecastDayQty(LocalDate date, BigDecimal quantity, Long supplierId) {}
 
-    /** Lượng hàng khô đặt cho kỳ (NUT-12): xem trước là gợi ý, đã lưu là số chụp dùng để in và kiểm nhận. */
+    /** Lượng hàng khô đặt cho kỳ (NUT-12): xem trước và nháp chưa sửa tay là gợi ý, đã chốt là số chụp để kiểm nhận. */
     public record DryOrderLine(StockFoodRef food, BigDecimal quantity) {}
 
     /**

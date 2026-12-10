@@ -28,7 +28,13 @@ public final class ThemeEvaluationDtos {
 
     /** goalId là mã dòng gốc của MT (giữ qua các bản kế hoạch). */
     public record GoalColumn(
-            Long goalId, Short goalNo, String text, int metChildren, int assessedChildren, Integer rate) {}
+            Long goalId,
+            Short goalNo,
+            String text,
+            int metChildren,
+            int assessedChildren,
+            Integer rate,
+            String label) {}
 
     /** auto: kết quả hệ thống tính từ KTKN (để màn hình biết ô sửa tay có khác kết quả tự tính không). */
     public record Cell(Long goalId, Boolean met, boolean manual, Boolean auto, Boolean canEdit) {}

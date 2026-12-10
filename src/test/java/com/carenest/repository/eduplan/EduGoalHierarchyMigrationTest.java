@@ -134,11 +134,11 @@ class EduGoalHierarchyMigrationTest {
     void enforcesParentOwnershipAndSharedIdentity() {
         flyway("latest").migrate();
         // V97 tách bảng: kế hoạch cũ (cấp tổ) nằm ở edu_team_plans, bảng con dùng team_plan_id
-        long owner = id("SELECT owner_id FROM edu_team_plans WHERE id=?", plan);
+        long owner = id("SELECT created_by FROM edu_team_plans WHERE id=?", plan);
         long year = id("SELECT school_year_id FROM edu_team_plans WHERE id=?", plan);
         long age = id("SELECT id FROM age_groups WHERE code='ag-4'");
         long other = id(
-                "INSERT INTO edu_team_plans(code,school_year_id,age_group_id,title,status,owner_id,legacy_team_without_source) VALUES ('OTHER',?,?,'Demo','DRAFT',?,true) RETURNING id",
+                "INSERT INTO edu_team_plans(code,school_year_id,age_group_id,title,status,created_by,legacy_team_without_source) VALUES ('OTHER',?,?,'Demo','DRAFT',?,true) RETURNING id",
                 year,
                 age,
                 owner);

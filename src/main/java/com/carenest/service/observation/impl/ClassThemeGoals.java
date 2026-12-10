@@ -43,6 +43,11 @@ class ClassThemeGoals {
             public String getText() {
                 return goal.text();
             }
+
+            @Override
+            public String getLabel() {
+                return goal.label();
+            }
         };
     }
 }

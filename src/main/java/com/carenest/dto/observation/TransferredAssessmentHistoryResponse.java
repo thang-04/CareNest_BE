@@ -81,5 +81,5 @@ public record TransferredAssessmentHistoryResponse(
             String confirmedByName,
             Instant confirmedAt) {}
 
-    public record HistoryGoalResult(Long goalId, Short goalNo, String text, Boolean met) {}
+    public record HistoryGoalResult(Long goalId, Short goalNo, String text, Boolean met, String label) {}
 }

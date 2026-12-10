@@ -805,6 +805,13 @@ public class ThemeEvaluationServiceImpl implements ThemeEvaluationService {
                         public String getText() {
                             return g.path("text").asText();
                         }
+
+                        // Bảng đã chốt trước khi có nhãn: dựng lại "MT" + số
+                        public String getLabel() {
+                            return g.hasNonNull("label")
+                                    ? g.path("label").asText()
+                                    : getGoalNo() == null ? "MT" : "MT" + getGoalNo();
+                        }
                     });
                 }
             }
@@ -1061,7 +1068,8 @@ public class ThemeEvaluationServiceImpl implements ThemeEvaluationService {
                             g.getText(),
                             c[0],
                             c[1],
-                            c[1] == 0 ? null : Math.round(c[0] * 100f / c[1]));
+                            c[1] == 0 ? null : Math.round(c[0] * 100f / c[1]),
+                            g.getLabel());
                 })
                 .toList();
         String confirmedByName = confirmed
