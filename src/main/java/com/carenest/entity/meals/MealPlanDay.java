@@ -5,29 +5,33 @@ import java.util.List;
 import lombok.Getter;
 
 /**
- * Một ngày của kế hoạch tuần; {@code off} = không phục vụ bữa, không kiểm cân đối, không trừ kho. Không phải bảng
- * riêng: ngày nghỉ/ghi chú lưu ở {@code meal_plan_weeks.days}, món lưu ở {@code meal_plan_items} theo
- * {@code menu_date}; {@link MealPlanWeek#day(LocalDate)} ghép lại thành đối tượng này.
+ * Một ngày của kế hoạch tuần, ghép từ món của ngày ở {@code meal_plan_items}. Ngày không có món = ngày nghỉ (không phục
+ * vụ bữa, không kiểm cân đối, không trừ kho): ngày nghỉ theo lịch trường không được xếp món, ngày nghỉ thêm là ngày người
+ * lập thực đơn bỏ hết món. {@code note}: lý do ngày nghỉ thêm người lập thực đơn ghi; null khi ngày học hoặc chưa ghi.
  */
 @Getter
 public class MealPlanDay {
 
     private final LocalDate menuDate;
-    private final boolean off;
-    private final String note;
     private final List<MealPlanItem> items;
+    private final String note;
 
-    private MealPlanDay(LocalDate menuDate, boolean off, String note, List<MealPlanItem> items) {
+    private MealPlanDay(LocalDate menuDate, List<MealPlanItem> items, String note) {
         this.menuDate = menuDate;
-        this.off = off;
-        this.note = note == null ? "" : note;
         this.items = List.copyOf(items);
+        // Ngày có món là ngày học: không giữ lý do nghỉ
+        this.note = items.isEmpty() && note != null && !note.isBlank() ? note.strip() : null;
     }
 
-    public static MealPlanDay of(LocalDate menuDate, boolean off, String note, List<MealPlanItem> items) {
-        return new MealPlanDay(menuDate, off, note, items);
+    public static MealPlanDay of(LocalDate menuDate, List<MealPlanItem> items) {
+        return new MealPlanDay(menuDate, items, null);
     }
 
-    /** Phần ngày lưu trong cột jsonb của tuần (không gồm món). */
-    public record Info(LocalDate date, boolean off, String note) {}
+    public static MealPlanDay of(LocalDate menuDate, List<MealPlanItem> items, String note) {
+        return new MealPlanDay(menuDate, items, note);
+    }
+
+    public boolean isOff() {
+        return items.isEmpty();
+    }
 }

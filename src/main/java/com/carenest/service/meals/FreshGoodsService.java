@@ -12,7 +12,7 @@ import java.util.List;
 
 /**
  * Hàng tươi (NUT-10, NUT-12): bản dự trù theo kỳ (NUT-07) và kiểm nhận 2 lần/ngày. Hàng tươi không vào kho nên không
- * có sổ kho. Đọc: HT/PHT; ghi: {@code STOCK_MANAGE} ở điểm trường (AUTH-20).
+ * có sổ kho. Đọc: HT/PHT; lập dự trù: MENU_MANAGE hoặc STOCK_MANAGE theo NUT-07; kiểm nhận/xóa: STOCK_MANAGE ở cơ sở.
  */
 public interface FreshGoodsService {
 
@@ -24,6 +24,12 @@ public interface FreshGoodsService {
 
     /** Lập bản dự trù mỗi điểm trường cho các ngày còn lại của tuần vừa công bố; điểm trường không có nhu cầu thì bỏ. */
     void createForecastsForPublishedWeek(LocalDate weekStart, Long userId);
+
+    /**
+     * Cân đối khẩu phần lần 1 của ngày vừa lưu ⇒ sửa thẳng lượng ngày đó trong bản dự trù đang dùng của từng điểm trường.
+     * Ngày đã qua hoặc đã kiểm nhận lần 1 thì giữ nguyên số đã kiểm.
+     */
+    void syncForecastsWithBalance(LocalDate date);
 
     FreshForecastResponse createForecast(CurrentUser currentUser, FreshForecastRequest request);
 

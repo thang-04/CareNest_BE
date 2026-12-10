@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.carenest.entity.eduplan.EduContentThemeTick;
 import com.carenest.entity.eduplan.EduGoalContent;
 import com.carenest.entity.eduplan.EduGoalRow;
 import com.carenest.entity.eduplan.EduPlan;
@@ -12,6 +13,7 @@ import com.carenest.entity.eduplan.EduPlanBranchTemplate;
 import com.carenest.entity.eduplan.EduTheme;
 import com.carenest.exception.GlobalException;
 import com.carenest.repository.eduplan.EduBreakRepository;
+import com.carenest.repository.eduplan.EduContentThemeTickRepository;
 import com.carenest.repository.eduplan.EduGoalContentRepository;
 import com.carenest.repository.eduplan.EduPlanBranchTemplateRepository;
 import com.carenest.repository.eduplan.EduPlanExpectedResultRepository;
@@ -25,6 +27,20 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 
 class YearPlanPublicationValidatorTest {
+    @Test
+    void oneDayBreakCannotShareAnEndpointWithAnotherBreak() {
+        var start = LocalDate.of(2026, 12, 7);
+        var end = start.plusDays(2);
+        var breakRange = new EduTeachingCalendar.BreakRange(start, end);
+        var overlappingDay = new EduTeachingCalendar.BreakRange(end, null);
+        var nextDay = new EduTeachingCalendar.BreakRange(end.plusDays(1), null);
+
+        YearPlanPublicationValidator.requireNonOverlappingBreaks(List.of(nextDay, breakRange));
+        assertThatThrownBy(() ->
+                        YearPlanPublicationValidator.requireNonOverlappingBreaks(List.of(overlappingDay, breakRange)))
+                .isInstanceOf(GlobalException.class);
+    }
+
     @Test
     void annualGoalsNeedContentAndAtLeastOneExpectedResultChain() {
         var group = mock(EduGoalRow.class);
@@ -60,7 +76,106 @@ class YearPlanPublicationValidatorTest {
     }
 
     @Test
-    void submissionChecksSavedDurationLimitAndRejectsUnknownSnapshot() {
+    void annualPlanCannotSendAfterDeletingTheLastGoalOfOneGroup() {
+        var complete = mock(EduGoalRow.class);
+        when(complete.getKind()).thenReturn(EduGoalRowKind.GROUP);
+        when(complete.getId()).thenReturn(1L);
+        when(complete.getText()).thenReturn("Nhóm đã đủ");
+        var empty = mock(EduGoalRow.class);
+        when(empty.getKind()).thenReturn(EduGoalRowKind.GROUP);
+        when(empty.getId()).thenReturn(2L);
+        when(empty.getText()).thenReturn("Nhóm bị xóa mục tiêu");
+        var goal = mock(EduGoalRow.class);
+        when(goal.getKind()).thenReturn(EduGoalRowKind.GOAL);
+        when(goal.getExpectedResultId()).thenReturn(1L);
+        when(goal.getText()).thenReturn("Mục tiêu ở nhóm khác");
+
+        assertThatThrownBy(() ->
+                        YearPlanPublicationValidator.requireGoalsForExpectedResults(List.of(complete, goal, empty)))
+                .isInstanceOfSatisfying(
+                        GlobalException.class,
+                        error -> assertThat(error.getFieldErrors())
+                                .singleElement()
+                                .satisfies(field -> {
+                                    assertThat(field.field()).isEqualTo("group.2");
+                                    assertThat(field.message()).contains("Nhóm bị xóa mục tiêu");
+                                }));
+        YearPlanPublicationValidator.requireGoalsForExpectedResults(List.of(complete, goal));
+    }
+
+    @Test
+    void teamPlanRequiresNonBlankContentInEveryTheme() {
+        var first = mock(EduTheme.class);
+        when(first.getId()).thenReturn(101L);
+        var second = mock(EduTheme.class);
+        when(second.getId()).thenReturn(102L);
+        when(second.getName()).thenReturn("Chủ đề chưa được tích");
+        var content = mock(EduGoalContent.class);
+        when(content.getId()).thenReturn(11L);
+        when(content.getText()).thenReturn("Nội dung");
+        var blank = mock(EduGoalContent.class);
+        when(blank.getId()).thenReturn(12L);
+        when(blank.getText()).thenReturn(" ");
+
+        assertThatThrownBy(() -> YearPlanPublicationValidator.requireContentsForThemes(
+                        List.of(first, second),
+                        List.of(content, blank),
+                        List.of(EduContentThemeTick.of(11L, 101L), EduContentThemeTick.of(12L, 102L))))
+                .isInstanceOfSatisfying(
+                        GlobalException.class,
+                        error -> assertThat(error.getFieldErrors())
+                                .singleElement()
+                                .satisfies(field -> {
+                                    assertThat(field.field()).isEqualTo("theme.102");
+                                    assertThat(field.message()).contains("Chủ đề chưa được tích");
+                                }));
+        YearPlanPublicationValidator.requireContentsForThemes(
+                List.of(first, second),
+                List.of(content),
+                List.of(EduContentThemeTick.of(11L, 101L), EduContentThemeTick.of(11L, 102L)));
+    }
+
+    @Test
+    void teamPlanRequiresEveryGoalToHaveATickedContent() {
+        // EDU-69 (Tiền 06/12/2026): MT 1 có một nội dung tích, một nội dung chưa tích ⇒ đạt; MT 2 chỉ có nội dung trống
+        // được tích ⇒ chặn
+        var goal1 = mock(EduGoalRow.class);
+        when(goal1.getId()).thenReturn(1L);
+        when(goal1.getKind()).thenReturn(EduGoalRowKind.GOAL);
+        var goal2 = mock(EduGoalRow.class);
+        when(goal2.getId()).thenReturn(2L);
+        when(goal2.getKind()).thenReturn(EduGoalRowKind.GOAL);
+        when(goal2.getText()).thenReturn("Trẻ biết hát");
+        var ticked = content(11L, 1L, "Bật xa");
+        var unticked = content(12L, 1L, "Chạy");
+        var blankTicked = content(21L, 2L, " ");
+
+        assertThatThrownBy(() -> YearPlanPublicationValidator.requireTickedContentForGoals(
+                        List.of(goal1, goal2),
+                        List.of(ticked, unticked, blankTicked),
+                        List.of(EduContentThemeTick.of(11L, 101L), EduContentThemeTick.of(21L, 101L))))
+                .isInstanceOfSatisfying(
+                        GlobalException.class,
+                        error -> assertThat(error.getFieldErrors())
+                                .singleElement()
+                                .satisfies(field -> {
+                                    assertThat(field.field()).isEqualTo("goal.2");
+                                    assertThat(field.message()).contains("Trẻ biết hát");
+                                }));
+        YearPlanPublicationValidator.requireTickedContentForGoals(
+                List.of(goal1), List.of(ticked, unticked), List.of(EduContentThemeTick.of(11L, 101L)));
+    }
+
+    private static EduGoalContent content(Long id, Long goalId, String text) {
+        var content = mock(EduGoalContent.class);
+        when(content.getId()).thenReturn(id);
+        when(content.getGoalRowId()).thenReturn(goalId);
+        when(content.getText()).thenReturn(text);
+        return content;
+    }
+
+    @Test
+    void submissionChecksFixedThemeWeekLimit() {
         var themes = mock(EduThemeRepository.class);
         var breaks = mock(EduBreakRepository.class);
         var templates = mock(EduPlanBranchTemplateRepository.class);
@@ -72,14 +187,11 @@ class YearPlanPublicationValidatorTest {
                 mock(EduPlanExpectedResultRepository.class),
                 mock(EduPlanGoalRepository.class),
                 mock(EduGoalContentRepository.class),
-                templates,
-                new tools.jackson.databind.ObjectMapper());
+                mock(EduContentThemeTickRepository.class),
+                templates);
         var plan = mock(EduPlan.class);
         var theme = mock(EduTheme.class);
         when(plan.getId()).thenReturn(42L);
-        when(plan.getDurationPolicySnapshot())
-                .thenReturn("{\"mode\":\"BOUNDED\",\"theme\":{\"minWeeks\":2,\"maxWeeks\":4},"
-                        + "\"branch\":{\"minWeeks\":1,\"maxWeeks\":2}}");
         when(theme.getName()).thenReturn("Chủ đề A");
         when(theme.getStartDate()).thenReturn(LocalDate.of(2026, 9, 7));
         when(theme.getEndDate()).thenReturn(LocalDate.of(2026, 10, 9));
@@ -87,18 +199,10 @@ class YearPlanPublicationValidatorTest {
         assertThatThrownBy(() -> validator.validateSubmissionSchedule(plan))
                 .isInstanceOf(GlobalException.class)
                 .hasMessageContaining("Chủ đề A");
-        when(plan.getDurationPolicySnapshot()).thenReturn("{\"mode\":\"MISSING_OR_UNKNOWN\"}");
-        assertThatThrownBy(() -> validator.validateSubmissionSchedule(plan))
-                .isInstanceOf(GlobalException.class)
-                .hasMessageContaining("giới hạn");
-        when(plan.getTitle()).thenReturn("Năm học cần kiểm tra");
-        assertThatThrownBy(() -> validator.validateForPublication(plan))
-                .isInstanceOf(GlobalException.class)
-                .hasMessageContaining("giới hạn");
     }
 
     @Test
-    void legacyBranchStillMustFitItsParentTheme() {
+    void branchMustFitItsParentTheme() {
         var themes = mock(EduThemeRepository.class);
         var templates = mock(EduPlanBranchTemplateRepository.class);
         var validator = new YearPlanPublicationValidator(
@@ -109,13 +213,12 @@ class YearPlanPublicationValidatorTest {
                 mock(EduPlanExpectedResultRepository.class),
                 mock(EduPlanGoalRepository.class),
                 mock(EduGoalContentRepository.class),
-                templates,
-                new tools.jackson.databind.ObjectMapper());
+                mock(EduContentThemeTickRepository.class),
+                templates);
         var plan = mock(EduPlan.class);
         var theme = mock(EduTheme.class);
         var branch = mock(EduPlanBranchTemplate.class);
         when(plan.getId()).thenReturn(42L);
-        when(plan.getDurationPolicySnapshot()).thenReturn("{\"mode\":\"LEGACY_UNBOUNDED\"}");
         when(theme.getId()).thenReturn(7L);
         when(theme.getStartDate()).thenReturn(LocalDate.of(2026, 9, 7));
         when(theme.getEndDate()).thenReturn(LocalDate.of(2026, 9, 18));
@@ -147,8 +250,8 @@ class YearPlanPublicationValidatorTest {
                 mock(EduPlanExpectedResultRepository.class),
                 mock(EduPlanGoalRepository.class),
                 mock(EduGoalContentRepository.class),
-                templates,
-                mock(tools.jackson.databind.ObjectMapper.class));
+                mock(EduContentThemeTickRepository.class),
+                templates);
     }
 
     @Test

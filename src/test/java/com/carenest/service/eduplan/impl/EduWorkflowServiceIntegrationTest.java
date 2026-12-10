@@ -61,9 +61,9 @@ class EduWorkflowServiceIntegrationTest {
         long ageId = jdbc.queryForObject("SELECT id FROM age_groups WHERE code='ag-3'", Long.class);
 
         EduPlan yearPlan = legacyDraft("WF-P1", yearId, ageId, "Kế hoạch năm thử", "Mô tả", ownerId, "TL", now);
+        yearPlan.recordAuthor(coauthorId);
         yearPlanRepository.saveAndFlush(yearPlan);
 
-        workflowService.recordAuthor(yearPlan.getId(), null, coauthorId, "CONTENT_WRITE", now);
         Set<Long> yearAuthors = workflowService.getAuthorUserIdsForYearPlan(yearPlan.getId());
         assertThat(yearAuthors).contains(ownerId, coauthorId);
 
@@ -87,10 +87,9 @@ class EduWorkflowServiceIntegrationTest {
 
         EduClassDoc weekDoc = EduClassDoc.create(
                 "week-doc-01", "week", classroom, yearPlan.getId(), themeId, LocalDate.of(2026, 9, 7), coauthorId);
-        classDocRepository.saveAndFlush(weekDoc);
-
         long weekAuthorId = createAccount("wf-week-author");
-        workflowService.recordAuthor(null, weekDoc.getId(), weekAuthorId, "CONTENT_WRITE", now);
+        weekDoc.recordAuthor(weekAuthorId);
+        classDocRepository.saveAndFlush(weekDoc);
 
         Set<Long> dossierAuthors = workflowService.getUnionAuthorUserIdsForDossier(themeDoc);
         assertThat(dossierAuthors).contains(ownerId, coauthorId, weekAuthorId);
@@ -99,7 +98,7 @@ class EduWorkflowServiceIntegrationTest {
                 "INSERT INTO staff_assignments(user_id,staff_role,age_group_id,valid_from) VALUES (?,'AGE_GROUP_TEAM_LEADER',?,'2020-01-01')",
                 weekAuthorId,
                 ageId);
-        jdbc.update("UPDATE edu_class_docs SET status='REVIEW' WHERE id=?", themeDoc.getId());
+        jdbc.update("UPDATE edu_theme_plans SET status='REVIEW' WHERE id=?", themeDoc.getId());
         entityManager.refresh(themeDoc);
         var evaluation = workflowService
                 .evaluateClassDocs(java.util.List.of(themeDoc), LocalDate.now())
@@ -241,7 +240,8 @@ class EduWorkflowServiceIntegrationTest {
     }
 
     @Test
-    @DisplayName("EDU-110 (11): hồ sơ chủ đề có HT soạn ⇒ GV chủ nhiệm bị chặn, HT ban hành thẳng từ Nháp ở lớp bất kỳ")
+    @DisplayName(
+            "EDU-110 (11): hồ sơ chủ đề có HT soạn ⇒ GV phụ trách chính bị chặn, HT ban hành thẳng từ Nháp ở lớp bất kỳ")
     void principalAuthorsAndPublishesDraftDossier() {
         var fixture = classFixture(true, true);
         var principal = workflowUser("wf-ht-author", com.carenest.utils.enums.CareNestRole.PRINCIPAL);
@@ -445,16 +445,14 @@ class EduWorkflowServiceIntegrationTest {
         long age =
                 jdbc.queryForObject("SELECT age_group_id FROM edu_team_plans WHERE id=?", Long.class, fixture.planId());
         long domain = jdbc.queryForObject("SELECT id FROM edu_domains ORDER BY sort_order LIMIT 1", Long.class);
-        jdbc.update(
-                "UPDATE edu_settings SET duration_policy='{\"theme\":{\"minWeeks\":1,\"maxWeeks\":4},\"branch\":{\"minWeeks\":1,\"maxWeeks\":2}}'::jsonb");
         var themes = java.util.stream.IntStream.range(0, 9)
                 .mapToObj(i -> new com.carenest.dto.eduplan.YearPlanRequest.Theme(
                         "t" + i,
                         null,
                         "Chủ đề " + i,
                         "T" + i,
-                        LocalDate.of(2026, 9, 7).plusWeeks(i),
-                        LocalDate.of(2026, 9, 11).plusWeeks(i),
+                        LocalDate.of(2026, 9, 7).plusWeeks(2L * i),
+                        LocalDate.of(2026, 9, 18).plusWeeks(2L * i),
                         "",
                         ""))
                 .toList();
@@ -479,7 +477,7 @@ class EduWorkflowServiceIntegrationTest {
                 com.carenest.utils.enums.EduPlanLevel.SCHOOL_YEAR,
                 null,
                 java.util.List.of());
-        var annual = yearPlans.createYearPlan(fixture.vp(), request, editContext(0L));
+        var annual = createYearPlanInConfiguredYear(fixture.vp(), request, editContext(0L));
         var sent = yearPlans.submitYearPlan(fixture.vp(), annual.id(), null, editContext(annual.revision()));
         // Chuỗi còn người duyệt ⇒ không ban hành thẳng
         assertThatThrownBy(
@@ -502,7 +500,7 @@ class EduWorkflowServiceIntegrationTest {
         var published = yearPlans.publishByPrincipal(principal, annual.id(), "Ban hành", editContext(sent.revision()));
         var plan = yearPlanRepository.findById(published.id()).orElseThrow();
         assertThat(plan.getStatus()).isEqualTo(com.carenest.utils.enums.EduPlanStatus.APPROVED);
-        assertThat(plan.getPublishedBy()).isEqualTo(principal.userId());
+        assertThat(workflowService.publisherOf(plan).userId()).isEqualTo(principal.userId());
         assertThat(plan.getPrintSnapshot()).contains("PRINCIPAL").contains("pub-principal");
         assertThat(workflowService.parseApprovals(plan.getApprovals()))
                 .singleElement()
@@ -520,7 +518,7 @@ class EduWorkflowServiceIntegrationTest {
         var draftPublished = yearPlans.publishByPrincipal(principal, draft.id(), null, editContext(draft.revision()));
         var draftPlan = yearPlanRepository.findById(draftPublished.id()).orElseThrow();
         assertThat(draftPlan.getStatus()).isEqualTo(com.carenest.utils.enums.EduPlanStatus.APPROVED);
-        assertThat(draftPlan.getPublishedBy()).isEqualTo(principal.userId());
+        assertThat(workflowService.publisherOf(draftPlan).userId()).isEqualTo(principal.userId());
     }
 
     @Test
@@ -536,16 +534,14 @@ class EduWorkflowServiceIntegrationTest {
         long age =
                 jdbc.queryForObject("SELECT age_group_id FROM edu_team_plans WHERE id=?", Long.class, fixture.planId());
         long domain = jdbc.queryForObject("SELECT id FROM edu_domains ORDER BY sort_order LIMIT 1", Long.class);
-        jdbc.update(
-                "UPDATE edu_settings SET duration_policy='{\"theme\":{\"minWeeks\":1,\"maxWeeks\":4},\"branch\":{\"minWeeks\":1,\"maxWeeks\":2}}'::jsonb");
         var themes = java.util.stream.IntStream.range(0, 9)
                 .mapToObj(i -> new com.carenest.dto.eduplan.YearPlanRequest.Theme(
                         "t" + i,
                         null,
                         "Chủ đề " + i,
                         "T" + i,
-                        LocalDate.of(2026, 9, 7).plusWeeks(i),
-                        LocalDate.of(2026, 9, 11).plusWeeks(i),
+                        LocalDate.of(2026, 9, 7).plusWeeks(2L * i),
+                        LocalDate.of(2026, 9, 18).plusWeeks(2L * i),
                         "",
                         ""))
                 .toList();
@@ -570,7 +566,7 @@ class EduWorkflowServiceIntegrationTest {
                 com.carenest.utils.enums.EduPlanLevel.SCHOOL_YEAR,
                 null,
                 java.util.List.of());
-        var annual = yearPlans.createYearPlan(fixture.vp(), request, editContext(0L));
+        var annual = createYearPlanInConfiguredYear(fixture.vp(), request, editContext(0L));
         var sent = yearPlans.submitYearPlan(fixture.vp(), annual.id(), null, editContext(annual.revision()));
         var issue = editContext(sent.revision());
         var published = yearPlans.issueYearPlan(principal, annual.id(), null, issue);
@@ -580,7 +576,7 @@ class EduWorkflowServiceIntegrationTest {
         assertThat(teams).hasSize(1);
         var team = teams.getFirst();
         assertThat(team.getStatus()).isEqualTo(com.carenest.utils.enums.EduPlanStatus.DRAFT);
-        assertThat(team.getOwnerId()).isEqualTo(fixture.leader().userId());
+        assertThat(team.getCreatedBy()).isEqualTo(fixture.leader().userId());
         assertThat(team.getCurriculumSourcePlanId()).isEqualTo(annual.id());
         var detail = yearPlans.getYearPlan(fixture.leader(), team.getId());
         assertThat(detail.permissions().canEdit()).isTrue();
@@ -597,7 +593,7 @@ class EduWorkflowServiceIntegrationTest {
         assertThat(yearPlanRepository.findAllByPlanLevelAndSchoolYearIdAndAgeGroupIdOrderByVersionNoAsc(
                         com.carenest.utils.enums.EduPlanLevel.TEAM, year, age))
                 .hasSize(1);
-        team.issue(fixture.vp().userId(), clock.instant());
+        team.issue(clock.instant());
         entityManager.flush();
         var version3 = yearPlans.createVersion(fixture.vp(), published2.id(), editContext(published2.revision()));
         var sent3 = yearPlans.submitYearPlan(fixture.vp(), version3.id(), null, editContext(version3.revision()));
@@ -623,18 +619,29 @@ class EduWorkflowServiceIntegrationTest {
     void legacyBackfillKeepsUpdatedByOfApprovedClassDoc() {
         var fixture = classFixture(true, true);
         Long id = jdbc.queryForObject(
-                "SELECT min(id) FROM edu_class_docs WHERE team_plan_id=?", Long.class, fixture.planId());
-        jdbc.update("UPDATE edu_class_docs SET status='APPROVED', print_snapshot=NULL WHERE id=?", id);
-        Long updatedBy = jdbc.queryForObject("SELECT updated_by FROM edu_class_docs WHERE id=?", Long.class, id);
+                "SELECT min(id) FROM " + com.carenest.support.ClassDocTables.ALL + " d WHERE team_plan_id=?",
+                Long.class,
+                fixture.planId());
+        String table = com.carenest.support.ClassDocTables.ofKind(jdbc.queryForObject(
+                "SELECT kind FROM " + com.carenest.support.ClassDocTables.ALL + " d WHERE id=?", String.class, id));
+        jdbc.update("UPDATE " + table + " SET status='APPROVED', print_snapshot=NULL WHERE id=?", id);
+        Long updatedBy = jdbc.queryForObject(
+                "SELECT updated_by FROM " + com.carenest.support.ClassDocTables.ALL + " d WHERE id=?", Long.class, id);
         entityManager.clear();
 
         workflowService.activateLegacyPending(java.time.Instant.now());
         entityManager.flush();
 
         assertThat(jdbc.queryForObject(
-                        "SELECT print_snapshot IS NOT NULL FROM edu_class_docs WHERE id=?", Boolean.class, id))
+                        "SELECT print_snapshot IS NOT NULL FROM " + com.carenest.support.ClassDocTables.ALL
+                                + " d WHERE id=?",
+                        Boolean.class,
+                        id))
                 .isTrue();
-        assertThat(jdbc.queryForObject("SELECT updated_by FROM edu_class_docs WHERE id=?", Long.class, id))
+        assertThat(jdbc.queryForObject(
+                        "SELECT updated_by FROM " + com.carenest.support.ClassDocTables.ALL + " d WHERE id=?",
+                        Long.class,
+                        id))
                 .isEqualTo(updatedBy);
     }
 
@@ -663,7 +670,9 @@ class EduWorkflowServiceIntegrationTest {
                         "SELECT disabled FROM edu_team_plans WHERE id=?", Boolean.class, fixture.planId()))
                 .isFalse();
         assertThat(jdbc.queryForObject(
-                        "SELECT count(*) FROM edu_class_docs WHERE team_plan_id=?", Long.class, fixture.planId()))
+                        "SELECT count(*) FROM " + com.carenest.support.ClassDocTables.ALL + " d WHERE team_plan_id=?",
+                        Long.class,
+                        fixture.planId()))
                 .isEqualTo(5L);
         assertThat(jdbc.queryForObject(
                         "SELECT count(*) FROM edu_themes WHERE team_plan_id=?", Long.class, fixture.planId()))
@@ -705,15 +714,14 @@ class EduWorkflowServiceIntegrationTest {
         other.publish(fixture.vp().userId(), "[]", 1L, "{}", "{\"proof\":true}", clock.instant());
         classDocRepository.saveAndFlush(other);
         root.publish(fixture.vp().userId(), "[]", 1L, "{}", "{\"proof\":true}", clock.instant());
-        var dossier = publishDossier(
-                fixture.classId(), fixture.planId(), themes.get(0), fixture.vp().userId());
+        var semester = publishFirstSemester(fixture, future);
         entityManager.flush();
         long otherVersion = other.getVersion();
         var body = mapper.createObjectNode();
         body.put("classId", fixture.classId())
                 .put("yearPlanId", fixture.planId())
                 .put("themeId", themes.get(0));
-        body.put("environment", "Môi trường mới");
+        body.put("envIn", "Môi trường mới");
         // Spec 004 Q3: bản đã ban hành không sửa thẳng
         assertThatThrownBy(() -> classDocs.saveClassDoc(
                         fixture.teacher(), "theme", root.getDocKey(), body, root.getVersion(), null))
@@ -722,10 +730,10 @@ class EduWorkflowServiceIntegrationTest {
                 .isEqualTo(ApiCode.CLASS_DOC_LOCKED);
         classDocs.actOnClassDoc(
                 fixture.teacher(),
-                "dossier",
-                dossier.getDocKey(),
+                "semester",
+                semester.getDocKey(),
                 new com.carenest.dto.eduplan.ClassDocActionRequest("revise", null),
-                dossier.getVersion());
+                semester.getVersion());
         entityManager.flush();
         var result =
                 classDocs.saveClassDoc(fixture.teacher(), "theme", root.getDocKey(), body, root.getVersion(), null);
@@ -760,31 +768,27 @@ class EduWorkflowServiceIntegrationTest {
         root.publish(fixture.vp().userId(), "[]", 1L, "{}", "{}", clock.instant());
         week.publish(fixture.vp().userId(), "[]", 1L, "{}", "{}", clock.instant());
         classDocRepository.saveAndFlush(week);
-        var dossier = publishDossier(
-                fixture.classId(),
-                fixture.planId(),
-                root.getThemeId(),
-                fixture.vp().userId());
+        var semester = publishFirstSemester(fixture, start);
         var body = mapper.createObjectNode();
         body.put("classId", fixture.classId())
                 .put("yearPlanId", fixture.planId())
                 .put("themeId", root.getThemeId())
-                .put("weekStart", start.toString())
-                .put("prep", "Mới");
+                .put("weekStart", start.toString());
+        body.putObject("prep").put("teacher", "Mới");
         assertThatThrownBy(() -> classDocs.saveClassDoc(
-                        fixture.teacher(), "week", week.getDocKey(), body, week.getVersion(), dossier.getVersion()))
+                        fixture.teacher(), "week", week.getDocKey(), body, week.getVersion(), semester.getVersion()))
                 .isInstanceOf(GlobalException.class)
                 .extracting("apiCode")
                 .isEqualTo(ApiCode.CLASS_DOC_LOCKED);
         classDocs.actOnClassDoc(
                 fixture.teacher(),
-                "dossier",
-                dossier.getDocKey(),
+                "semester",
+                semester.getDocKey(),
                 new com.carenest.dto.eduplan.ClassDocActionRequest("revise", null),
-                dossier.getVersion());
+                semester.getVersion());
         entityManager.flush();
         var saved = classDocs.saveClassDoc(
-                fixture.teacher(), "week", week.getDocKey(), body, week.getVersion(), dossier.getVersion());
+                fixture.teacher(), "week", week.getDocKey(), body, week.getVersion(), semester.getVersion());
         assertThat(saved.path("status").asString()).isEqualTo("DRAFT");
         var branch = classDocRepository
                 .findByDocKey("bp_" + fixture.classId() + "_" + fixture.planId())
@@ -793,23 +797,15 @@ class EduWorkflowServiceIntegrationTest {
                 "{\"names\":{\"" + start + "\":\"Nhánh mới\"}}",
                 fixture.teacher().userId());
         entityManager.flush();
-        classDocRepository.saveAndFlush(EduClassDoc.create(
-                "dd_" + fixture.classId() + "_" + start,
-                "day",
-                fixture.classId(),
-                fixture.planId(),
-                root.getThemeId(),
-                start,
-                fixture.teacher().userId()));
         classDocs.actOnClassDoc(
                 fixture.teacher(),
-                "dossier",
-                dossier.getDocKey(),
+                "semester",
+                semester.getDocKey(),
                 new com.carenest.dto.eduplan.ClassDocActionRequest("submit", null),
-                dossier.getVersion());
+                semester.getVersion());
         entityManager.flush();
         assertThatThrownBy(() -> classDocs.saveClassDoc(
-                        fixture.teacher(), "week", week.getDocKey(), body, week.getVersion(), dossier.getVersion()))
+                        fixture.teacher(), "week", week.getDocKey(), body, week.getVersion(), semester.getVersion()))
                 .isInstanceOf(GlobalException.class)
                 .extracting("apiCode")
                 .isEqualTo(ApiCode.CLASS_DOC_LOCKED);
@@ -820,18 +816,14 @@ class EduWorkflowServiceIntegrationTest {
         var fixture = classFixture(true, true);
         var root = classDocRepository.findByDocKey(fixture.themeKey()).orElseThrow();
         root.publish(fixture.vp().userId(), "[]", 1L, "{}", "{\"proof\":true}", clock.instant());
-        publishDossier(
-                fixture.classId(),
-                fixture.planId(),
-                root.getThemeId(),
-                fixture.vp().userId());
+        publishFirstSemester(fixture, LocalDate.now(clock));
         jdbc.update("UPDATE edu_themes SET start_date=? WHERE id=?", LocalDate.now(clock), root.getThemeId());
         entityManager.flush();
         var body = mapper.createObjectNode();
         body.put("classId", fixture.classId())
                 .put("yearPlanId", fixture.planId())
                 .put("themeId", root.getThemeId())
-                .put("environment", "Sai");
+                .put("envIn", "Sai");
         assertThatThrownBy(() -> classDocs.saveClassDoc(
                         fixture.teacher(), "theme", root.getDocKey(), body, root.getVersion(), null))
                 .isInstanceOf(GlobalException.class)
@@ -900,21 +892,29 @@ class EduWorkflowServiceIntegrationTest {
                 .isEqualTo(ApiCode.CONCURRENT_UPDATE);
     }
 
-    /** Kế hoạch giáo dục ngày đã ban hành: gốc APPROVED + một bản ban hành (spec 003). */
-    private EduClassDoc publishDossier(Long classId, Long planId, Long themeId, Long approver) {
-        String key = "ds_" + classId + "_" + themeId;
-        var dossier = classDocRepository
-                .findByDocKey(key)
-                .orElseGet(() -> EduClassDoc.create(key, "dossier", classId, planId, themeId, null, approver));
-        dossier.publish(approver, "[]", 1L, "{}", "{\"proof\":true}", clock.instant());
-        dossier = classDocRepository.saveAndFlush(dossier);
+    private EduClassDoc publishFirstSemester(ClassFixture fixture, LocalDate start) {
         jdbc.update(
-                "INSERT INTO edu_class_doc_releases(class_doc_id,dossier_version,print_snapshot,approved_by,released_at) "
-                        + "VALUES (?,?,'{\"members\":[]}'::jsonb,?,now())",
-                dossier.getId(),
-                dossier.getVersion(),
-                approver);
-        return dossier;
+                "UPDATE school_years SET start_date=least(start_date, ?), end_date=greatest(end_date, ?),"
+                        + " semester1_start=?, semester1_end=?, semester2_start=?, semester2_end=?"
+                        + " WHERE id=(SELECT school_year_id FROM classrooms WHERE id=?)",
+                start,
+                start.plusDays(13),
+                start,
+                start.plusDays(4),
+                start.plusDays(7),
+                start.plusDays(13),
+                fixture.classId());
+        var semester = EduClassDoc.createSemester(
+                fixture.classId(), fixture.planId(), 1, fixture.teacher().userId());
+        semester.publish(fixture.vp().userId(), "[]", 1L, "{}", "{\"proof\":true}", clock.instant());
+        classDocRepository.saveAndFlush(semester);
+        jdbc.update(
+                "INSERT INTO edu_class_doc_releases(semester_package_id,dossier_version,print_snapshot,approved_by,released_at)"
+                        + " VALUES (?,?,'{\"members\":[]}'::jsonb,?,now())",
+                semester.getId(),
+                semester.getVersion(),
+                fixture.vp().userId());
+        return semester;
     }
 
     private record ClassFixture(
@@ -956,7 +956,7 @@ class EduWorkflowServiceIntegrationTest {
                     vp.userId(),
                     campus);
         var plan = legacyDraft("WF-TEAM", year, age, "WF plan", "", teacher.userId(), "GV", Instant.now());
-        plan.issue(vp.userId(), Instant.now());
+        plan.issue(Instant.now());
         yearPlanRepository.saveAndFlush(plan);
         Long theme = null;
         for (int i = 0; i < 2; i++) {
@@ -1024,10 +1024,34 @@ class EduWorkflowServiceIntegrationTest {
             Long ownerId,
             String ownerTitle,
             java.time.Instant now) {
-        var plan = com.carenest.entity.eduplan.EduPlan.createDraft(
-                code, yearId, ageId, title, description, ownerId, ownerTitle, now);
-        plan.initializePlanSource(
-                com.carenest.utils.enums.EduPlanLevel.TEAM, null, true, "{\"mode\":\"LEGACY_UNBOUNDED\"}");
+        var plan =
+                com.carenest.entity.eduplan.EduPlan.createDraft(code, yearId, ageId, title, description, ownerId, now);
+        plan.initializePlanSource(com.carenest.utils.enums.EduPlanLevel.TEAM, null, true);
         return plan;
+    }
+
+    /** EDU-55: kế hoạch năm chỉ nhận nhóm tuổi đã cấu hình cho năm học; dữ liệu test chèn thẳng nên gắn mọi nhóm tuổi vào năm. */
+    private com.carenest.dto.eduplan.YearPlanDetailResponse createYearPlanInConfiguredYear(
+            com.carenest.security.CurrentUser user,
+            com.carenest.dto.eduplan.YearPlanRequest request,
+            com.carenest.dto.eduplan.YearPlanEditRequest edit) {
+        jdbc.update(
+                "INSERT INTO school_year_age_group_members (school_year_id, age_group_id, name, short_name,"
+                        + " age_from_months, age_to_months, meal_sessions, max_class_size, nutrition_note)"
+                        + " SELECT y.id, g.id, g.name, g.short_name, g.age_from_months, g.age_to_months, g.meal_sessions,"
+                        + " g.max_class_size, g.nutrition_note FROM school_years y CROSS JOIN age_groups g ON CONFLICT DO NOTHING");
+        return EduTestClock.beforeThemes(testClock, request, () -> yearPlans.createYearPlan(user, request, edit));
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    private java.time.Clock testClock;
+
+    @org.springframework.boot.test.context.TestConfiguration
+    static class TestClockConfig {
+        @org.springframework.context.annotation.Bean
+        @org.springframework.context.annotation.Primary
+        java.time.Clock fixedClock() {
+            return new EduTestClock(Instant.now(), java.time.ZoneId.of("Asia/Ho_Chi_Minh"));
+        }
     }
 }

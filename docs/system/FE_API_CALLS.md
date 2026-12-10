@@ -28,12 +28,10 @@ DELETE /menu/foods/{x} · src/services/menu-planning/api/menuPlanningApi.js [men
 DELETE /menu/meal-prices/{x} · src/services/menu-planning/api/menuPlanningApi.js [menu-planning: demo] → (BE chưa có)
 DELETE /menu/sample-menus/{x} · src/services/menu-planning/api/menuPlanningApi.js [menu-planning: demo] → (BE chưa có)
 DELETE /menu/weekly-menus/{x} · src/services/menu-planning/api/menuPlanningApi.js [menu-planning: demo] → (BE chưa có)
-DELETE /nutrition/foods/{x}/prices/{x} · src/services/nutritionCatalogApi.js [nutrition-catalog: api] → src/main/java/com/carenest/controller/meals/NutritionFoodController.java#deleteFoodPrice
 DELETE /nutrition/fresh-forecasts/{x} · src/services/freshGoodsApi.js [fresh-goods: api] → src/main/java/com/carenest/controller/meals/FreshGoodsController.java#deleteForecast
 DELETE /nutrition/stock/receipts/{x} · src/services/dryStockApi.js [dry-stock: api] → src/main/java/com/carenest/controller/meals/StockController.java#deleteReceipt
 DELETE /school-years/{x} · src/services/school-config/api/schoolConfigApi.js [school-config: api] → src/main/java/com/carenest/controller/organization/SchoolYearController.java#deleteSchoolYear
 DELETE /school-years/{x}/cutoff · src/services/school-config/api/schoolConfigApi.js [school-config: api] → src/main/java/com/carenest/controller/organization/AttendanceCutoffController.java#cancelScheduledCutoff
-DELETE /signatures/me/{x} · src/services/signatureService.js [signatures: api] → src/main/java/com/carenest/controller/account/UserSignatureController.java#deleteSignature
 GET /accounts · src/services/account/api/permissionApi.js [permission: api] → src/main/java/com/carenest/controller/account/AccountController.java#searchAccounts
 GET /accounts · src/services/school-config/schoolConfigService.js [school-config: api] → src/main/java/com/carenest/controller/account/AccountController.java#searchAccounts
 GET /accounts/me · src/services/account/api/accountApi.js [account: api] → src/main/java/com/carenest/controller/account/AccountController.java#getMyAccount
@@ -42,6 +40,7 @@ GET /accounts/{x}/permission-overrides · src/services/account/api/permissionApi
 GET /accounts/{x}/permission-overrides · src/services/school-config/api/schoolConfigApi.js [school-config: api] → src/main/java/com/carenest/controller/account/PermissionController.java#getPermissionOverrides
 GET /age-groups · src/services/announcement/api/announcementApi.js [announcements: api] → src/main/java/com/carenest/controller/organization/AgeGroupController.java#getAgeGroups
 GET /age-groups · src/services/assessment/api/assessmentApi.js [assessment: api] → src/main/java/com/carenest/controller/organization/AgeGroupController.java#getAgeGroups
+GET /age-groups · src/services/education-plan/api/educationPlanApi.js [education-plan: api] → src/main/java/com/carenest/controller/organization/AgeGroupController.java#getAgeGroups
 GET /age-groups · src/services/mealPlanApi.js [meal-plan: api] → src/main/java/com/carenest/controller/organization/AgeGroupController.java#getAgeGroups
 GET /age-groups · src/services/nutritionCatalogApi.js [nutrition-catalog: api] → src/main/java/com/carenest/controller/organization/AgeGroupController.java#getAgeGroups
 GET /age-groups · src/services/school-config/api/schoolConfigApi.js [school-config: api] → src/main/java/com/carenest/controller/organization/AgeGroupController.java#getAgeGroups
@@ -117,6 +116,7 @@ GET /classes/{x}/attendance/summary · src/services/attendance/api/attendanceApi
 GET /classes/{x}/children/{x}/daily-health · src/services/daily-health/api/dailyHealthApi.js [daily-health: api] → src/main/java/com/carenest/controller/attendance/DailyHealthController.java#getClassChildHealth
 GET /classes/{x}/daily-assessment · src/services/assessment/api/assessmentApi.js [assessment: api] → src/main/java/com/carenest/controller/observation/DailyAssessmentController.java#getDailySheet
 GET /classes/{x}/pickups · src/services/pickup/api/pickupApi.js [pickup: api] → src/main/java/com/carenest/controller/attendance/PickupController.java#getBoard
+GET /classes/{x}/substitute-unavailable · src/services/school-config/api/schoolConfigApi.js [school-config: api] → src/main/java/com/carenest/controller/organization/TeacherAssignmentController.java#getUnavailableSubstitutes
 GET /classes/{x}/teacher-assignments/history · src/services/school-config/api/schoolConfigApi.js [school-config: api] → src/main/java/com/carenest/controller/organization/TeacherAssignmentController.java#getClassTeacherHistory
 GET /classes/{x}/transferred-assessment-history · src/services/assessment/api/assessmentApi.js [assessment: api] → src/main/java/com/carenest/controller/observation/DailyAssessmentController.java#getTransferredHistory
 GET /classrooms · src/services/account/api/permissionApi.js [permission: api] → src/main/java/com/carenest/controller/organization/SchoolStructureController.java#listClassrooms
@@ -128,12 +128,10 @@ GET /education-plans/class-docs/overdue-board · src/services/education-plan/api
 GET /education-plans/class-docs/releases/{x} · src/services/education-plan/api/educationPlanApi.js [education-plan: api] → src/main/java/com/carenest/controller/eduplan/EduClassDocController.java#getClassDocRelease
 GET /education-plans/class-docs/summary · src/services/education-plan/api/educationPlanApi.js [education-plan: api] → src/main/java/com/carenest/controller/eduplan/EduClassDocController.java#getClassDocSummaries
 GET /education-plans/class-docs/{x}/{x} · src/services/education-plan/api/educationPlanApi.js [education-plan: api] → src/main/java/com/carenest/controller/eduplan/EduClassDocController.java#getClassDoc
-GET /education-plans/class-docs/{x}/{x}/checks · src/services/education-plan/api/educationPlanApi.js [education-plan: api] → src/main/java/com/carenest/controller/eduplan/EduClassDocController.java#getClassDocChecks
 GET /education-plans/config · src/services/education-plan/api/educationPlanApi.js [education-plan: api] → src/main/java/com/carenest/controller/eduplan/EduConfigController.java#getEduConfig
 GET /education-plans/curriculum/sources · src/services/education-plan/api/educationPlanApi.js [education-plan: api] → src/main/java/com/carenest/controller/eduplan/EduCurriculumController.java#getSources
 GET /education-plans/curriculum/{x} · src/services/education-plan/api/educationPlanApi.js [education-plan: api] → (BE chưa có — pending)
 GET /education-plans/duration-policy · src/services/education-plan/api/educationPlanApi.js [education-plan: api] → src/main/java/com/carenest/controller/eduplan/EduDurationPolicyController.java#get
-GET /education-plans/goals/{x}/previous-year-ticks · src/services/education-plan/api/educationPlanApi.js [education-plan: api] → src/main/java/com/carenest/controller/eduplan/EduYearPlanController.java#getPreviousYearTicks
 GET /education-plans/workflow-policy · src/services/education-plan/api/educationPlanApi.js [education-plan: api] → src/main/java/com/carenest/controller/eduplan/EduWorkflowController.java#getWorkflowPolicy
 GET /health-checks · src/services/children/api/healthCheckApi.js [children: api] → src/main/java/com/carenest/controller/health/HealthCheckController.java#listHealthChecks
 GET /health-checks/growth-report · src/services/children/api/healthCheckApi.js [children: api] → src/main/java/com/carenest/controller/health/HealthCheckController.java#getGrowthReport
@@ -141,9 +139,7 @@ GET /health-checks/schedule-warnings · src/services/children/api/healthCheckApi
 GET /health-checks/{x} · src/services/children/api/healthCheckApi.js [children: api] → src/main/java/com/carenest/controller/health/HealthCheckController.java#getHealthCheck
 GET /health-checks/{x}/children/{x}/exam · src/services/children/api/healthCheckApi.js [children: api] → src/main/java/com/carenest/controller/health/HealthExamController.java#getExam
 GET /health-checks/{x}/classes/{x}/children · src/services/children/api/healthCheckApi.js [children: api] → src/main/java/com/carenest/controller/health/HealthCheckController.java#getHealthCheckClass
-GET /inspections/approvals · src/services/kitchen/api/inspectionApi.js [kitchen-inspection: api] → src/main/java/com/carenest/controller/meals/InspectionController.java#getApprovals
 GET /inspections/day · src/services/kitchen/api/inspectionApi.js [kitchen-inspection: api] → src/main/java/com/carenest/controller/meals/InspectionController.java#getDay
-GET /inspections/signatures/{x} · src/services/kitchen/api/inspectionApi.js [kitchen-inspection: api] → src/main/java/com/carenest/controller/meals/InspectionController.java#getSignatureImage
 GET /kitchen/day · src/services/kitchen/api/kitchenApi.js [kitchen: demo] → (BE chưa có)
 GET /kitchen/day-market · src/services/kitchen/api/kitchenApi.js [kitchen: demo] → (BE chưa có)
 GET /kitchen/dry-stock · src/services/kitchen/api/kitchenApi.js [kitchen: demo] → (BE chưa có)
@@ -203,9 +199,9 @@ GET /nutrition/foods · src/services/nutritionCatalogApi.js [nutrition-catalog: 
 GET /nutrition/foods/{x} · src/services/nutritionCatalogApi.js [nutrition-catalog: api] → src/main/java/com/carenest/controller/meals/NutritionFoodController.java#getFood
 GET /nutrition/foods/{x}/dishes · src/services/nutritionCatalogApi.js [nutrition-catalog: api] → src/main/java/com/carenest/controller/meals/NutritionFoodController.java#getFoodDishes
 GET /nutrition/foods/{x}/history · src/services/nutritionCatalogApi.js [nutrition-catalog: api] → src/main/java/com/carenest/controller/meals/NutritionFoodController.java#getFoodHistory
-GET /nutrition/foods/{x}/prices · src/services/nutritionCatalogApi.js [nutrition-catalog: api] → src/main/java/com/carenest/controller/meals/NutritionFoodController.java#getFoodPrices
 GET /nutrition/fresh-checks · src/services/freshGoodsApi.js [fresh-goods: api] → src/main/java/com/carenest/controller/meals/FreshGoodsController.java#getChecks
 GET /nutrition/fresh-forecasts · src/services/freshGoodsApi.js [fresh-goods: api] → src/main/java/com/carenest/controller/meals/FreshGoodsController.java#getForecasts
+GET /nutrition/fresh-forecasts/school · src/services/freshGoodsApi.js [fresh-goods: api] → src/main/java/com/carenest/controller/meals/FreshGoodsController.java#getSchoolForecast
 GET /nutrition/fresh-forecasts/{x} · src/services/freshGoodsApi.js [fresh-goods: api] → src/main/java/com/carenest/controller/meals/FreshGoodsController.java#getForecast
 GET /nutrition/kitchen/day · src/services/kitchenRecordsApi.js [kitchen-records: api] → src/main/java/com/carenest/controller/meals/KitchenRecordsController.java#getKitchenDay
 GET /nutrition/meal-photo-windows · src/services/kitchenRecordsApi.js [kitchen-records: api] → src/main/java/com/carenest/controller/meals/KitchenRecordsController.java#getWindows
@@ -243,6 +239,7 @@ GET /school-structure · src/services/school-config/api/schoolConfigApi.js [scho
 GET /school-years · src/services/http/beClient.js [school-config: api] → src/main/java/com/carenest/controller/organization/SchoolYearController.java#getSchoolYears
 GET /school-years · src/services/http/schoolYearIds.js [children: api] → src/main/java/com/carenest/controller/organization/SchoolYearController.java#getSchoolYears
 GET /school-years · src/services/mealPlanApi.js [meal-plan: api] → src/main/java/com/carenest/controller/organization/SchoolYearController.java#getSchoolYears
+GET /school-years · src/services/nutritionCatalogApi.js [nutrition-catalog: api] → src/main/java/com/carenest/controller/organization/SchoolYearController.java#getSchoolYears
 GET /school-years · src/services/school-config/api/schoolConfigApi.js [school-config: api] → src/main/java/com/carenest/controller/organization/SchoolYearController.java#getSchoolYears
 GET /school-years/{x} · src/services/school-config/api/schoolConfigApi.js [school-config: api] → src/main/java/com/carenest/controller/organization/SchoolYearController.java#getSchoolYear
 GET /school-years/{x}/cutoff · src/services/school-config/api/schoolConfigApi.js [school-config: api] → src/main/java/com/carenest/controller/organization/AttendanceCutoffController.java#getCutoff
@@ -255,14 +252,13 @@ GET /school-years/{x}/readiness · src/services/school-config/api/schoolConfigAp
 GET /school-years/{x}/semester-locks · src/services/school-config/api/schoolConfigApi.js [school-config: api] → src/main/java/com/carenest/controller/organization/SchoolYearController.java#getSemesterLocks
 GET /school-years/{x}/vice-principal-assignments · src/services/school-config/api/schoolConfigApi.js [school-config: api] → src/main/java/com/carenest/controller/organization/VicePrincipalAssignmentController.java#getAssignments
 GET /school/appearance · src/services/appearance/api/appearanceApi.js [appearance: api] → src/main/java/com/carenest/controller/organization/SchoolAppearanceController.java#getAppearance
-GET /signatures/me · src/services/signatureService.js [signatures: api] → src/main/java/com/carenest/controller/account/UserSignatureController.java#listSignatures
-GET /signatures/me/{x}/content · src/services/signatureService.js [signatures: api] → src/main/java/com/carenest/controller/account/UserSignatureController.java#getSignatureContent
 GET /teacher-assignments · src/services/masterDataService.js [master-data: api] → src/main/java/com/carenest/controller/organization/TeacherAssignmentController.java#getTeacherAssignments
 GET /teacher-assignments · src/services/school-config/api/schoolConfigApi.js [school-config: api] → src/main/java/com/carenest/controller/organization/TeacherAssignmentController.java#getTeacherAssignments
 GET /team-leader-assignments · src/services/school-config/api/schoolConfigApi.js [school-config: api] → src/main/java/com/carenest/controller/organization/TeacherAssignmentController.java#getTeamLeaders
 GET /users · src/services/masterDataService.js [master-data: api] → (BE chưa có — pending)
 GET /users · src/services/school-config/api/schoolConfigApi.js [school-config: api] → (BE chưa có — pending)
 GET /users/{x}/role-change-impact · src/services/school-config/api/schoolConfigApi.js [school-config: api] → (BE chưa có — pending)
+PATCH /accounts/me/profile · src/services/account/api/accountApi.js [account: api] → src/main/java/com/carenest/controller/account/AccountController.java#updateMyProfile
 PATCH /accounts/{x}/profile · src/services/school-config/schoolConfigService.js [school-config: api] → src/main/java/com/carenest/controller/account/AccountController.java#updateProfile
 PATCH /accounts/{x}/status · src/services/school-config/schoolConfigService.js [school-config: api] → src/main/java/com/carenest/controller/account/AccountController.java#updateAccountStatus
 PATCH /campuses/{x}/status · src/services/school-config/api/schoolConfigApi.js [school-config: api] → src/main/java/com/carenest/controller/organization/CampusController.java#changeCampusStatus
@@ -273,7 +269,7 @@ PATCH /nutrition/menu-templates/{x}/status · src/services/menuTemplateApi.js [m
 PATCH /nutrition/suppliers/{x}/status · src/services/nutritionCatalogApi.js [nutrition-catalog: api] → src/main/java/com/carenest/controller/meals/SupplierController.java#changeSupplierStatus
 PATCH /parent-accounts/{x}/status · src/services/account/api/guardianApi.js [guardian: api] → src/main/java/com/carenest/controller/child/GuardianController.java#updateParentStatus
 PATCH /pickups/{x}/handover-time · src/services/pickup/api/pickupApi.js [pickup: api] → src/main/java/com/carenest/controller/attendance/PickupController.java#correctHandoverTime
-PATCH /signatures/me/{x}/default · src/services/signatureService.js [signatures: api] → src/main/java/com/carenest/controller/account/UserSignatureController.java#setDefaultSignature
+PATCH /staff-assignments/{x}/end · src/services/school-config/api/schoolConfigApi.js [school-config: api] → src/main/java/com/carenest/controller/organization/StaffAssignmentController.java#endAssignment
 PATCH /users/{x}/profile · src/services/school-config/api/schoolConfigApi.js [school-config: api] → (BE chưa có — pending)
 PATCH /users/{x}/status · src/services/school-config/api/schoolConfigApi.js [school-config: api] → (BE chưa có — pending)
 POST /accounts · src/services/school-config/schoolConfigService.js [school-config: api] → src/main/java/com/carenest/controller/account/AccountController.java#createAccount
@@ -315,6 +311,7 @@ POST /children/profile-change-requests/{x}/reject · src/services/children/api/c
 POST /children/{x}/guardians · src/services/account/api/guardianApi.js [guardian: api] → src/main/java/com/carenest/controller/child/GuardianController.java#addGuardian
 POST /children/{x}/guardians/activate · src/services/account/api/guardianApi.js [guardian: api] → src/main/java/com/carenest/controller/child/SelectedParentAccountController.java#activate
 POST /children/{x}/guardians/lookup · src/services/account/api/guardianApi.js [guardian: api] → src/main/java/com/carenest/controller/child/GuardianController.java#findGuardianCandidate
+POST /children/{x}/guardians/{x}/phone-change-requests · src/services/account/api/phoneChangeApi.js [guardian: api] → src/main/java/com/carenest/controller/child/ChildEnrollmentController.java#requestGuardianPhoneChange
 POST /children/{x}/health/measurements · src/services/children/api/childrenApi.js [children: api] → src/main/java/com/carenest/controller/health/HealthMeasurementController.java#createMeasurement
 POST /children/{x}/health/trend-analysis · src/services/children/api/childrenApi.js [children: api] → src/main/java/com/carenest/controller/health/HealthTrendController.java#analyzeTrend
 POST /children/{x}/health/trend-analysis/{x}/approve · src/services/children/api/childrenApi.js [children: api] → src/main/java/com/carenest/controller/health/HealthTrendController.java#approveTrend
@@ -326,8 +323,10 @@ POST /classes · src/services/school-config/api/schoolConfigApi.js [school-confi
 POST /classes/{x}/attendance/children/{x}/arrived · src/services/attendance/api/attendanceApi.js [attendance: api] → src/main/java/com/carenest/controller/attendance/AttendanceController.java#markArrived
 POST /classes/{x}/attendance/children/{x}/meal-participation · src/services/attendance/api/attendanceApi.js [attendance: api] → src/main/java/com/carenest/controller/attendance/AttendanceController.java#correctMealParticipation
 POST /daily-health-entries · src/services/daily-health/api/dailyHealthApi.js [daily-health: api] → src/main/java/com/carenest/controller/attendance/DailyHealthController.java#addEntry
+POST /daily-health-entries/{x}/mistake · src/services/daily-health/api/dailyHealthApi.js [daily-health: api] → src/main/java/com/carenest/controller/attendance/DailyHealthController.java#markMistaken
 POST /daily-health-entries/{x}/parent-notifications · src/services/daily-health/api/dailyHealthApi.js [daily-health: api] → (BE chưa có — pending)
 POST /education-plans/ai/activities · src/services/education-plan/api/educationPlanApi.js [education-plan: api] → src/main/java/com/carenest/controller/eduplan/EduAiController.java#suggestActivities
+POST /education-plans/ai/class-contents · src/services/education-plan/api/educationPlanApi.js [education-plan: api] → src/main/java/com/carenest/controller/eduplan/EduAiController.java#rewriteClassContents
 POST /education-plans/ai/class-docs/day/{x}/edit · src/services/education-plan/api/educationPlanApi.js [education-plan: api] → src/main/java/com/carenest/controller/eduplan/EduAiController.java#editDay
 POST /education-plans/ai/feedback · src/services/education-plan/api/educationPlanApi.js [education-plan: api] → src/main/java/com/carenest/controller/eduplan/EduAiController.java#logFeedback
 POST /education-plans/ai/lesson-steps · src/services/education-plan/api/educationPlanApi.js [education-plan: api] → src/main/java/com/carenest/controller/eduplan/EduAiController.java#suggestLessonSteps
@@ -341,8 +340,6 @@ POST /health-checks/{x}/cancel · src/services/children/api/healthCheckApi.js [c
 POST /health-checks/{x}/children/{x}/exam/review-preview · src/services/children/api/healthCheckApi.js [children: api] → src/main/java/com/carenest/controller/health/HealthExamController.java#reviewPreview
 POST /health-checks/{x}/close · src/services/children/api/healthCheckApi.js [children: api] → src/main/java/com/carenest/controller/health/HealthCheckController.java#closeHealthCheck
 POST /health-checks/{x}/reopen · src/services/children/api/healthCheckApi.js [children: api] → src/main/java/com/carenest/controller/health/HealthCheckController.java#reopenHealthCheck
-POST /inspections/approvals/{x}/{x} · src/services/kitchen/api/inspectionApi.js [kitchen-inspection: api] → (BE chưa có — pending)
-POST /inspections/day/{x}/approvals · src/services/kitchen/api/inspectionApi.js [kitchen-inspection: api] → src/main/java/com/carenest/controller/meals/InspectionController.java#requestApproval
 POST /inspections/day/{x}/reopen · src/services/kitchen/api/inspectionApi.js [kitchen-inspection: api] → src/main/java/com/carenest/controller/meals/InspectionController.java#reopenSheet
 POST /inspections/day/{x}/sign · src/services/kitchen/api/inspectionApi.js [kitchen-inspection: api] → src/main/java/com/carenest/controller/meals/InspectionController.java#signSheet
 POST /kitchen/food-samples/{x}/{x}/{x}/destroy · src/services/kitchen/api/kitchenApi.js [kitchen: demo] → (BE chưa có)
@@ -370,10 +367,10 @@ POST /nutrition/food-samples/{x}/approve · src/services/kitchenRecordsApi.js [k
 POST /nutrition/food-samples/{x}/approve-disposal · src/services/kitchenRecordsApi.js [kitchen-records: api] → src/main/java/com/carenest/controller/meals/KitchenRecordsController.java#approveDisposal
 POST /nutrition/foods · src/services/nutritionCatalogApi.js [nutrition-catalog: api] → src/main/java/com/carenest/controller/meals/NutritionFoodController.java#createFood
 POST /nutrition/foods/import · src/services/nutritionCatalogApi.js [nutrition-catalog: api] → src/main/java/com/carenest/controller/meals/NutritionFoodController.java#importFoods
-POST /nutrition/foods/{x}/prices · src/services/nutritionCatalogApi.js [nutrition-catalog: api] → src/main/java/com/carenest/controller/meals/NutritionFoodController.java#adjustFoodPrice
 POST /nutrition/fresh-checks/dry-receipts · src/services/freshGoodsApi.js [fresh-goods: api] → (BE chưa có — pending)
 POST /nutrition/fresh-forecasts · src/services/freshGoodsApi.js [fresh-goods: api] → src/main/java/com/carenest/controller/meals/FreshGoodsController.java#createForecast
 POST /nutrition/fresh-forecasts/preview · src/services/freshGoodsApi.js [fresh-goods: api] → src/main/java/com/carenest/controller/meals/FreshGoodsController.java#previewForecast
+POST /nutrition/fresh-forecasts/school/ensure · src/services/freshGoodsApi.js [fresh-goods: api] → src/main/java/com/carenest/controller/meals/FreshGoodsController.java#ensureSchoolForecast
 POST /nutrition/meal-plans/{x}/publish · src/services/mealPlanApi.js [meal-plan: api] → src/main/java/com/carenest/controller/meals/MealPlanController.java#publishMealPlan
 POST /nutrition/menu-ai-drafts · src/services/menuAiDraftApi.js [menu-ai: api] → (BE chưa có — pending)
 POST /nutrition/menu-ai-drafts/{x}/apply · src/services/menuAiDraftApi.js [menu-ai: api] → (BE chưa có — pending)
@@ -390,6 +387,7 @@ POST /nutrition/stock/returns · src/services/dryStockApi.js [dry-stock: api] �
 POST /nutrition/stock/write-offs · src/services/dryStockApi.js [dry-stock: api] → src/main/java/com/carenest/controller/meals/StockController.java#createWriteOff
 POST /nutrition/suppliers · src/services/nutritionCatalogApi.js [nutrition-catalog: api] → src/main/java/com/carenest/controller/meals/SupplierController.java#createSupplier
 POST /nutrition/suppliers/{x}/apply-contract · src/services/nutritionCatalogApi.js [nutrition-catalog: api] → src/main/java/com/carenest/controller/meals/SupplierController.java#applyContract
+POST /parent-accounts/{x}/activation-code · src/services/account/api/guardianApi.js [guardian: api] → src/main/java/com/carenest/controller/child/GuardianController.java#resendActivationCode
 POST /parent-accounts/{x}/temporary-password · src/services/account/api/guardianApi.js [guardian: api] → src/main/java/com/carenest/controller/child/GuardianController.java#resetParentPassword
 POST /pickups · src/services/pickup/api/pickupApi.js [pickup: api] → src/main/java/com/carenest/controller/attendance/PickupController.java#recordResult
 POST /school-years · src/services/school-config/api/schoolConfigApi.js [school-config: api] → src/main/java/com/carenest/controller/organization/SchoolYearController.java#createSchoolYear
@@ -398,11 +396,11 @@ POST /school-years/{x}/classes/copy · src/services/school-config/api/schoolConf
 POST /school-years/{x}/close · src/services/school-config/api/schoolConfigApi.js [school-config: api] → src/main/java/com/carenest/controller/organization/SchoolYearController.java#closeSchoolYear
 POST /school-years/{x}/copy · src/services/school-config/api/schoolConfigApi.js [school-config: api] → src/main/java/com/carenest/controller/organization/SchoolYearController.java#copyYear
 POST /school-years/{x}/placements/auto · src/services/school-config/api/schoolConfigApi.js [school-config: api] → src/main/java/com/carenest/controller/child/YearTransitionController.java#autoPlace
-POST /signatures/me · src/services/signatureService.js [signatures: api] → src/main/java/com/carenest/controller/account/UserSignatureController.java#uploadSignature
 POST /staff-assignments · src/services/school-config/api/schoolConfigApi.js [school-config: api] → src/main/java/com/carenest/controller/organization/StaffAssignmentController.java#assignStaff
 POST /users · src/services/school-config/api/schoolConfigApi.js [school-config: api] → (BE chưa có — pending)
 PUT /accounts/me/photo · src/services/account/api/accountPhotoApi.js [account: api] → src/main/java/com/carenest/controller/account/AccountPhotoController.java#updateMyPhoto
 PUT /accounts/{x}/permission-overrides · src/services/account/api/permissionApi.js [permission: api] → src/main/java/com/carenest/controller/account/PermissionController.java#updatePermissionOverrides
+PUT /accounts/{x}/staff-role · src/services/school-config/schoolConfigService.js [school-config: api] → src/main/java/com/carenest/controller/account/AccountController.java#changeStaffRole
 PUT /age-groups/{x} · src/services/school-config/api/schoolConfigApi.js [school-config: api] → src/main/java/com/carenest/controller/organization/AgeGroupController.java#updateAgeGroup
 PUT /announcement-schedules/{x} · src/services/announcement/api/announcementApi.js [announcements: api] → src/main/java/com/carenest/controller/announcement/AnnouncementScheduleController.java#updateScheduleWithFiles
 PUT /announcement-templates/{x} · src/services/announcement/api/announcementApi.js [announcements: api] → src/main/java/com/carenest/controller/announcement/AnnouncementTemplateController.java#updateTemplate
@@ -418,8 +416,10 @@ PUT /assessment/weekly-comments · src/services/assessment/api/assessmentApi.js 
 PUT /campuses/{x} · src/services/school-config/api/schoolConfigApi.js [school-config: api] → src/main/java/com/carenest/controller/organization/CampusController.java#updateCampus
 PUT /children/{x} · src/services/children/api/childrenApi.js [children: api] → src/main/java/com/carenest/controller/child/ChildEnrollmentController.java#update
 PUT /children/{x}/account-recipient · src/services/account/api/guardianApi.js [guardian: api] → src/main/java/com/carenest/controller/child/SelectedParentAccountController.java#select
+PUT /children/{x}/guardian-photos/{x} · src/services/children/api/childrenApi.js [children: api] → src/main/java/com/carenest/controller/child/ChildPhotoController.java#replaceGuardianPhoto
 PUT /children/{x}/health-declaration · src/services/children/api/childrenApi.js [children: api] → src/main/java/com/carenest/controller/child/ChildEnrollmentController.java#saveDeclaration
 PUT /children/{x}/health/measurements/{x} · src/services/children/api/childrenApi.js [children: api] → src/main/java/com/carenest/controller/health/HealthMeasurementController.java#updateMeasurement
+PUT /children/{x}/photo · src/services/children/api/childrenApi.js [children: api] → src/main/java/com/carenest/controller/child/ChildPhotoController.java#replaceChildPhoto
 PUT /classes/{x} · src/services/school-config/api/schoolConfigApi.js [school-config: api] → src/main/java/com/carenest/controller/organization/ClassController.java#updateClass
 PUT /classes/{x}/attendance · src/services/attendance/api/attendanceApi.js [attendance: api] → src/main/java/com/carenest/controller/attendance/AttendanceController.java#saveClassAttendance
 PUT /classes/{x}/daily-assessment/general · src/services/assessment/api/assessmentApi.js [assessment: api] → src/main/java/com/carenest/controller/observation/DailyAssessmentController.java#saveGeneral
@@ -427,7 +427,6 @@ PUT /classes/{x}/daily-assessment/skills · src/services/assessment/api/assessme
 PUT /classes/{x}/teachers · src/services/school-config/api/schoolConfigApi.js [school-config: api] → src/main/java/com/carenest/controller/organization/TeacherAssignmentController.java#assignClassTeachers
 PUT /education-plans/class-docs/{x}/{x} · src/services/education-plan/api/educationPlanApi.js [education-plan: api] → src/main/java/com/carenest/controller/eduplan/EduClassDocController.java#saveClassDoc
 PUT /education-plans/config · src/services/education-plan/api/educationPlanApi.js [education-plan: api] → src/main/java/com/carenest/controller/eduplan/EduConfigController.java#updateEduConfig
-PUT /education-plans/duration-policy · src/services/education-plan/api/educationPlanApi.js [education-plan: api] → src/main/java/com/carenest/controller/eduplan/EduDurationPolicyController.java#save
 PUT /health-checks/{x} · src/services/children/api/healthCheckApi.js [children: api] → src/main/java/com/carenest/controller/health/HealthCheckController.java#updateHealthCheck
 PUT /health-checks/{x}/children/{x}/exam · src/services/children/api/healthCheckApi.js [children: api] → src/main/java/com/carenest/controller/health/HealthExamController.java#saveExam
 PUT /inspections/day/{x} · src/services/kitchen/api/inspectionApi.js [kitchen-inspection: api] → src/main/java/com/carenest/controller/meals/InspectionController.java#saveSheet
@@ -448,7 +447,6 @@ PUT /notification-rules/{x} · src/services/announcement/api/announcementApi.js 
 PUT /nutrition/day-balances/{x} · src/services/dayBalanceApi.js [meal-plan: api] → src/main/java/com/carenest/controller/meals/DayBalanceController.java#saveBalance
 PUT /nutrition/dishes/{x} · src/services/nutritionCatalogApi.js [nutrition-catalog: api] → src/main/java/com/carenest/controller/meals/NutritionDishController.java#updateDish
 PUT /nutrition/foods/{x} · src/services/nutritionCatalogApi.js [nutrition-catalog: api] → src/main/java/com/carenest/controller/meals/NutritionFoodController.java#updateFood
-PUT /nutrition/foods/{x}/prices/{x} · src/services/nutritionCatalogApi.js [nutrition-catalog: api] → src/main/java/com/carenest/controller/meals/NutritionFoodController.java#updateFoodPrice
 PUT /nutrition/fresh-checks · src/services/freshGoodsApi.js [fresh-goods: api] → src/main/java/com/carenest/controller/meals/FreshGoodsController.java#recordCheck
 PUT /nutrition/meal-photo-windows · src/services/kitchenRecordsApi.js [kitchen-records: api] → src/main/java/com/carenest/controller/meals/KitchenRecordsController.java#updateWindows
 PUT /nutrition/meal-plans/{x} · src/services/mealPlanApi.js [meal-plan: api] → src/main/java/com/carenest/controller/meals/MealPlanController.java#saveMealPlan

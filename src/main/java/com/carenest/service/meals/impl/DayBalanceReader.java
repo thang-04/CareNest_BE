@@ -34,6 +34,7 @@ import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.temporal.TemporalAdjusters;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -90,7 +91,7 @@ class DayBalanceReader {
             DayBalance seed,
             String offReason) {
 
-        /** Ngày nghỉ: tuần đánh dấu nghỉ hoặc rơi vào cuối tuần, lịch nghỉ của trường. */
+        /** Ngày nghỉ: cuối tuần, lịch nghỉ của trường hoặc ngày không có món của tuần đã công bố. */
         boolean dayOff() {
             return offReason != null;
         }
@@ -127,15 +128,15 @@ class DayBalanceReader {
         }
     }
 
-    // Lý do ngày không phục vụ bữa; null = ngày học. Tuần đánh dấu nghỉ thắng, rồi tới cuối tuần, lịch nghỉ của trường
-    private String offReasonOf(LocalDate date, MealPlanDay day) {
-        if (day != null && day.isOff()) {
-            return day.getNote().isBlank()
-                    ? "Ngày nghỉ theo kế hoạch tuần"
-                    : day.getNote().trim();
-        }
+    // Lý do ngày không phục vụ bữa; null = ngày học. Lịch nghỉ của trường trước, rồi ngày không có món của tuần đã công
+    // bố (tuần nháp thì ngày trống là chưa xếp món)
+    private String offReasonOf(LocalDate date, MealPlanWeek week, MealPlanDay day) {
         if (schoolYearService.isSchoolDay(date)) {
-            return null;
+            if (week == null || !week.isPublished() || day == null || !day.isOff()) {
+                return null;
+            }
+            String reason = "Ngày nghỉ theo kế hoạch tuần";
+            return day.getNote() == null ? reason : reason + ": " + day.getNote();
         }
         if (date.getDayOfWeek() == java.time.DayOfWeek.SATURDAY || date.getDayOfWeek() == java.time.DayOfWeek.SUNDAY) {
             return "Cuối tuần";
@@ -201,7 +202,8 @@ class DayBalanceReader {
                 .distinct()
                 .sorted()
                 .toList();
-        return new Source(date, day, groups, dishes, foods, campusIds, saved, round, seed, offReasonOf(date, day));
+        return new Source(
+                date, day, groups, dishes, foods, campusIds, saved, round, seed, offReasonOf(date, week, day));
     }
 
     /**
@@ -385,6 +387,11 @@ class DayBalanceReader {
 
     /** Chấm khẩu phần đang xét theo cùng bộ kiểm với kế hoạch tuần, thay công thức món bằng gam của bản cân đối. */
     MealPlanEvaluator.Result evaluate(Source source, Draft draft) {
+        return evaluate(source, draft, List.of());
+    }
+
+    /** {@code sessions}: chỉ chấm các bữa này (NUT-38); trống = mọi bữa. */
+    MealPlanEvaluator.Result evaluate(Source source, Draft draft, Collection<MealSession> sessions) {
         Map<String, Long> syntheticIds = new LinkedHashMap<>();
         Map<Long, DishInfo> dishes = new HashMap<>();
         List<ItemPlan> items = new ArrayList<>();
@@ -406,7 +413,8 @@ class DayBalanceReader {
                 source.groups(),
                 dishes,
                 evaluationSupport.normsUntil(source.date()),
-                (foodId, date) -> draft.prices().get(foodId));
+                (foodId, date) -> draft.prices().get(foodId),
+                sessions);
     }
 
     private DishInfo dishInfo(Source source, Draft draft, Dish dish, MenuBlock block, MealSession session) {

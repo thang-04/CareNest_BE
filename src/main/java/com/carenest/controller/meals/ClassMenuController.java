@@ -3,12 +3,16 @@ package com.carenest.controller.meals;
 import com.carenest.dto.meals.ClassMenuResponse;
 import com.carenest.security.CurrentUser;
 import com.carenest.service.meals.ClassMenuService;
+import com.carenest.service.meals.MealPhotoService;
 import com.carenest.utils.ApiCode;
 import com.carenest.utils.ResponseJson;
 import java.time.LocalDate;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.core.io.Resource;
 import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.http.CacheControl;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -35,5 +39,17 @@ public class ClassMenuController {
         ClassMenuResponse week = classMenuService.getWeek(currentUser, classId, weekStart);
         log.info("{}|END", logPrefix);
         return ResponseJson.toJsonWithData(ApiCode.SUCCESSFUL, "Get class weekly menu success", week);
+    }
+
+    @GetMapping("/classes/{classId}/meal-photos/{photoId}/content")
+    @PreAuthorize("hasRole('TEACHER')")
+    public ResponseEntity<Resource> getClassMealPhotoContent(
+            @PathVariable Long classId, @PathVariable Long photoId, CurrentUser currentUser) {
+        MealPhotoService.Content content = classMenuService.getPhotoContent(currentUser, classId, photoId);
+        return ResponseEntity.ok()
+                .contentType(MediaType.parseMediaType(content.contentType()))
+                .cacheControl(CacheControl.noStore().cachePrivate())
+                .header("X-Content-Type-Options", "nosniff")
+                .body(content.resource());
     }
 }

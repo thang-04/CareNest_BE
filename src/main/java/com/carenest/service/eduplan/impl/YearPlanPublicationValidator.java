@@ -1,7 +1,9 @@
 package com.carenest.service.eduplan.impl;
 
+import com.carenest.dto.common.FieldErrorResponse;
 import com.carenest.dto.organization.SchoolYearResponse;
 import com.carenest.entity.eduplan.EduBreak;
+import com.carenest.entity.eduplan.EduContentThemeTick;
 import com.carenest.entity.eduplan.EduGoalContent;
 import com.carenest.entity.eduplan.EduGoalRow;
 import com.carenest.entity.eduplan.EduPlan;
@@ -9,6 +11,7 @@ import com.carenest.entity.eduplan.EduPlanBranchTemplate;
 import com.carenest.entity.eduplan.EduTheme;
 import com.carenest.exception.GlobalException;
 import com.carenest.repository.eduplan.EduBreakRepository;
+import com.carenest.repository.eduplan.EduContentThemeTickRepository;
 import com.carenest.repository.eduplan.EduGoalContentRepository;
 import com.carenest.repository.eduplan.EduPlanExpectedResultRepository;
 import com.carenest.repository.eduplan.EduPlanGoalRepository;
@@ -16,7 +19,9 @@ import com.carenest.repository.eduplan.EduPlanSubDomainRepository;
 import com.carenest.repository.eduplan.EduThemeRepository;
 import com.carenest.service.organization.SchoolStructureService;
 import com.carenest.utils.ApiCode;
+import com.carenest.utils.enums.EduDuration;
 import com.carenest.utils.enums.EduGoalRowKind;
+import com.carenest.utils.enums.EduPlanLevel;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -47,8 +52,8 @@ public class YearPlanPublicationValidator {
     private final EduPlanExpectedResultRepository expectedResultRepository;
     private final EduPlanGoalRepository goalRepository;
     private final EduGoalContentRepository goalContentRepository;
+    private final EduContentThemeTickRepository tickRepository;
     private final com.carenest.repository.eduplan.EduPlanBranchTemplateRepository templateRepository;
-    private final tools.jackson.databind.ObjectMapper objectMapper;
 
     public void validateForPublication(EduPlan plan) {
         if (plan.getTitle() == null || plan.getTitle().isBlank()) {
@@ -67,6 +72,11 @@ public class YearPlanPublicationValidator {
                     && item.getEndDate().isBefore(item.getStartDate())) {
                 throw GlobalException.of(ApiCode.BREAK_END_BEFORE_START);
             }
+        }
+        if (plan.getPlanLevel() == EduPlanLevel.SCHOOL_YEAR) {
+            requireNonOverlappingBreaks(breaks.stream()
+                    .map(item -> new EduTeachingCalendar.BreakRange(item.getStartDate(), item.getEndDate()))
+                    .toList());
         }
 
         List<EduTheme> themes = themeRepository.findAllByYearPlanIdOrderBySortOrderAsc(plan.getId());
@@ -92,48 +102,48 @@ public class YearPlanPublicationValidator {
             }
         }
 
-        if (plan.getPlanLevel() == com.carenest.utils.enums.EduPlanLevel.SCHOOL_YEAR) {
+        if (plan.getPlanLevel() == EduPlanLevel.SCHOOL_YEAR) {
             requireMinimumThemes(themes.size());
         }
         requireThemeWeeks(themes, breaks);
         requireDatesInSchoolYear(year, themes, breaks);
         List<EduPlanBranchTemplate> templates = validateBranchDates(plan.getId());
 
-        var limits = objectMapper.readTree(plan.getDurationPolicySnapshot());
-        if ("BOUNDED".equals(limits.path("mode").asText())) {
-            List<EduTeachingCalendar.BreakRange> calendarBreaks = breaks.stream()
-                    .map(b -> new EduTeachingCalendar.BreakRange(b.getStartDate(), b.getEndDate()))
-                    .toList();
-            for (EduTheme theme : themes)
+        List<EduTeachingCalendar.BreakRange> calendarBreaks = breaks.stream()
+                .map(b -> new EduTeachingCalendar.BreakRange(b.getStartDate(), b.getEndDate()))
+                .toList();
+        for (EduTheme theme : themes)
+            EduTeachingCalendar.validate(
+                    theme.getStartDate(),
+                    theme.getEndDate(),
+                    calendarBreaks,
+                    EduDuration.THEME.minWeeks(),
+                    EduDuration.THEME.maxWeeks());
+        for (var template : templates) {
+            if (template.getName().isBlank()) throw GlobalException.of(ApiCode.THEME_NAME_REQUIRED);
+            EduTheme parent = themes.stream()
+                    .filter(t -> t.getId().equals(template.getThemeId()))
+                    .findFirst()
+                    .orElseThrow(() -> GlobalException.of(ApiCode.CURRICULUM_SOURCE_INVALID));
+            if (template.getStartDate() != null || template.getEndDate() != null) {
                 EduTeachingCalendar.validate(
-                        theme.getStartDate(),
-                        theme.getEndDate(),
+                        template.getStartDate(),
+                        template.getEndDate(),
                         calendarBreaks,
-                        limits.path("theme").path("minWeeks").asInt(),
-                        limits.path("theme").path("maxWeeks").asInt());
-            for (var template : templates) {
-                if (template.getName().isBlank()) throw GlobalException.of(ApiCode.THEME_NAME_REQUIRED);
-                EduTheme parent = themes.stream()
-                        .filter(t -> t.getId().equals(template.getThemeId()))
-                        .findFirst()
-                        .orElseThrow(() -> GlobalException.of(ApiCode.CURRICULUM_SOURCE_INVALID));
-                if (template.getStartDate() != null || template.getEndDate() != null) {
-                    EduTeachingCalendar.validate(
-                            template.getStartDate(),
-                            template.getEndDate(),
-                            calendarBreaks,
-                            limits.path("branch").path("minWeeks").asInt(),
-                            limits.path("branch").path("maxWeeks").asInt());
-                    if (template.getStartDate().isBefore(parent.getStartDate())
-                            || template.getEndDate().isAfter(parent.getEndDate()))
-                        throw GlobalException.of(ApiCode.CURRICULUM_SOURCE_INVALID);
-                }
+                        EduDuration.BRANCH.minWeeks(),
+                        EduDuration.BRANCH.maxWeeks());
+                if (template.getStartDate().isBefore(parent.getStartDate())
+                        || template.getEndDate().isAfter(parent.getEndDate()))
+                    throw GlobalException.of(ApiCode.CURRICULUM_SOURCE_INVALID);
             }
         }
 
         List<EduGoalRow> rows = findRows(plan.getId());
-        boolean hasGoal = rows.stream().anyMatch(row -> row.getKind() == EduGoalRowKind.GOAL);
-        if (!hasGoal) {
+        Set<Long> goalIds = rows.stream()
+                .filter(row -> row.getKind() == EduGoalRowKind.GOAL)
+                .map(EduGoalRow::getId)
+                .collect(Collectors.toSet());
+        if (goalIds.isEmpty()) {
             throw GlobalException.of(ApiCode.PLAN_GOAL_REQUIRED);
         }
         if (rows.stream()
@@ -142,8 +152,85 @@ public class YearPlanPublicationValidator {
             throw GlobalException.of(ApiCode.GOAL_CONTENT_REQUIRED);
         }
 
-        requireUniqueNames(rows);
+        List<EduGoalContent> contents = goalContentRepository.findAllByGoalRowIdInOrderBySortOrderAsc(goalIds);
+        requireUniqueNames(rows, contents);
         requireAllOrNoSubDomains(rows);
+        if (plan.getPlanLevel() == EduPlanLevel.SCHOOL_YEAR) {
+            requireGoalsForExpectedResults(rows);
+        } else if (plan.getPlanLevel() == EduPlanLevel.TEAM && !themes.isEmpty()) {
+            List<Long> themeIds = themes.stream().map(EduTheme::getId).toList();
+            List<EduContentThemeTick> ticks = tickRepository.findAllByThemeIdIn(themeIds);
+            requireTickedContentForGoals(rows, contents, ticks);
+            requireContentsForThemes(themes, contents, ticks);
+        }
+    }
+
+    static void requireGoalsForExpectedResults(List<EduGoalRow> rows) {
+        Set<Long> groupsWithGoals = rows.stream()
+                .filter(row -> row.getKind() == EduGoalRowKind.GOAL
+                        && row.getText() != null
+                        && !row.getText().isBlank())
+                .map(EduGoalRow::getExpectedResultId)
+                .collect(Collectors.toSet());
+        rows.stream()
+                .filter(row -> row.getKind() == EduGoalRowKind.GROUP
+                        && row.getText() != null
+                        && !row.getText().isBlank()
+                        && !groupsWithGoals.contains(row.getId()))
+                .findFirst()
+                .ifPresent(group -> {
+                    throw GlobalException.withFieldErrors(
+                            ApiCode.INVALID_REQUEST_DATA,
+                            List.of(new FieldErrorResponse(
+                                    "group." + group.getId(),
+                                    "Nhóm kết quả mong đợi \"" + group.getText() + "\" cần ít nhất một mục tiêu.")));
+                });
+    }
+
+    /** EDU-69 (Tiền 06/12/2026): không cần tích hết nội dung, nhưng mỗi mục tiêu cần ít nhất một nội dung có chữ được tích. */
+    static void requireTickedContentForGoals(
+            List<EduGoalRow> rows, List<EduGoalContent> contents, List<EduContentThemeTick> ticks) {
+        Set<Long> tickedContentIds =
+                ticks.stream().map(EduContentThemeTick::getContentId).collect(Collectors.toSet());
+        Set<Long> allocatedGoals = contents.stream()
+                .filter(content -> content.getText() != null
+                        && !content.getText().isBlank()
+                        && tickedContentIds.contains(content.getId()))
+                .map(EduGoalContent::getGoalRowId)
+                .collect(Collectors.toSet());
+        rows.stream()
+                .filter(row -> row.getKind() == EduGoalRowKind.GOAL && !allocatedGoals.contains(row.getId()))
+                .findFirst()
+                .ifPresent(goal -> {
+                    throw GlobalException.withFieldErrors(
+                            ApiCode.INVALID_REQUEST_DATA,
+                            List.of(new FieldErrorResponse(
+                                    "goal." + goal.getId(),
+                                    "Mục tiêu \"" + goal.getText() + "\" cần chọn nội dung vào ít nhất một chủ đề.")));
+                });
+    }
+
+    static void requireContentsForThemes(
+            List<EduTheme> themes, List<EduGoalContent> contents, List<EduContentThemeTick> ticks) {
+        Set<Long> nonBlankContentIds = contents.stream()
+                .filter(content ->
+                        content.getText() != null && !content.getText().isBlank())
+                .map(EduGoalContent::getId)
+                .collect(Collectors.toSet());
+        Set<Long> allocatedThemes = ticks.stream()
+                .filter(tick -> nonBlankContentIds.contains(tick.getContentId()))
+                .map(EduContentThemeTick::getThemeId)
+                .collect(Collectors.toSet());
+        themes.stream()
+                .filter(theme -> !allocatedThemes.contains(theme.getId()))
+                .findFirst()
+                .ifPresent(theme -> {
+                    throw GlobalException.withFieldErrors(
+                            ApiCode.INVALID_REQUEST_DATA,
+                            List.of(new FieldErrorResponse(
+                                    "theme." + theme.getId(),
+                                    "Chủ đề \"" + theme.getName() + "\" cần được tích ít nhất một nội dung.")));
+                });
     }
 
     private void requireDatesInSchoolYear(SchoolYearResponse year, List<EduTheme> themes, List<EduBreak> breaks) {
@@ -157,6 +244,21 @@ public class YearPlanPublicationValidator {
                 dates.filter(Objects::nonNull).anyMatch(d -> d.isBefore(year.startDate()) || d.isAfter(year.endDate()));
         if (outside) {
             throw GlobalException.of(ApiCode.THEME_DATE_OUT_OF_YEAR, year.startDate(), year.endDate());
+        }
+    }
+
+    static void requireNonOverlappingBreaks(List<EduTeachingCalendar.BreakRange> breaks) {
+        LocalDate previousEnd = null;
+        var sortedBreaks = breaks.stream()
+                .filter(item -> item.start() != null
+                        && (item.end() == null || !item.end().isBefore(item.start())))
+                .sorted(java.util.Comparator.comparing(EduTeachingCalendar.BreakRange::start))
+                .toList();
+        for (var item : sortedBreaks) {
+            if (previousEnd != null && !item.start().isAfter(previousEnd)) {
+                throw GlobalException.of(ApiCode.EDUCATION_CALENDAR_INVALID, "Các đợt nghỉ không được trùng ngày");
+            }
+            previousEnd = item.end() == null ? item.start() : item.end();
         }
     }
 
@@ -222,26 +324,11 @@ public class YearPlanPublicationValidator {
                         ApiCode.EDUCATION_CALENDAR_INVALID, "Nhánh " + branch.getName() + " nằm ngoài chủ đề");
             }
         }
-        String snapshot = plan.getDurationPolicySnapshot();
-        if (snapshot == null || snapshot.isBlank()) {
-            throw GlobalException.of(
-                    ApiCode.EDUCATION_CALENDAR_INVALID, "cần kiểm tra và khôi phục giới hạn thời lượng");
-        }
-        var limits = objectMapper.readTree(snapshot);
-        String mode = limits.path("mode").asText();
-        if ("LEGACY_UNBOUNDED".equals(mode)) return;
-        if (!"BOUNDED".equals(mode)) {
-            throw GlobalException.of(
-                    ApiCode.EDUCATION_CALENDAR_INVALID, "cần kiểm tra và khôi phục giới hạn thời lượng");
-        }
-        int themeMin = limits.path("theme").path("minWeeks").asInt();
-        int themeMax = limits.path("theme").path("maxWeeks").asInt();
-        int branchMin = limits.path("branch").path("minWeeks").asInt();
-        int branchMax = limits.path("branch").path("maxWeeks").asInt();
-        if (themeMin < 1 || themeMax < themeMin || branchMin < 1 || branchMax < branchMin) {
-            throw GlobalException.of(
-                    ApiCode.EDUCATION_CALENDAR_INVALID, "cần kiểm tra và khôi phục giới hạn thời lượng");
-        }
+        // EDU-56: số tuần cố định trong BE
+        int themeMin = EduDuration.THEME.minWeeks();
+        int themeMax = EduDuration.THEME.maxWeeks();
+        int branchMin = EduDuration.BRANCH.minWeeks();
+        int branchMax = EduDuration.BRANCH.maxWeeks();
         List<EduTeachingCalendar.BreakRange> breaks =
                 breakRepository.findAllByYearPlanIdOrderBySortOrderAsc(plan.getId()).stream()
                         .map(b -> new EduTeachingCalendar.BreakRange(b.getStartDate(), b.getEndDate()))
@@ -313,15 +400,9 @@ public class YearPlanPublicationValidator {
                 });
     }
 
-    private void requireUniqueNames(List<EduGoalRow> rows) {
-        Set<Long> goalIds = rows.stream()
-                .filter(row -> row.getKind() == EduGoalRowKind.GOAL)
-                .map(EduGoalRow::getId)
-                .collect(Collectors.toSet());
-        Map<Long, List<EduGoalContent>> contentsByGoal = goalIds.isEmpty()
-                ? Map.of()
-                : goalContentRepository.findAllByGoalRowIdInOrderBySortOrderAsc(goalIds).stream()
-                        .collect(Collectors.groupingBy(EduGoalContent::getGoalRowId));
+    private void requireUniqueNames(List<EduGoalRow> rows, List<EduGoalContent> contents) {
+        Map<Long, List<EduGoalContent>> contentsByGoal =
+                contents.stream().collect(Collectors.groupingBy(EduGoalContent::getGoalRowId));
         Set<String> names = new HashSet<>();
         for (EduGoalRow row : rows) {
             String scope = row.getKind() == EduGoalRowKind.SUB
@@ -331,9 +412,9 @@ public class YearPlanPublicationValidator {
                 throw GlobalException.of(
                         ApiCode.GOAL_NAME_DUPLICATE, row.getText().trim());
             }
-            Set<String> contents = new HashSet<>();
+            Set<String> namesForGoal = new HashSet<>();
             for (EduGoalContent content : contentsByGoal.getOrDefault(row.getId(), List.of())) {
-                if (!contents.add(nameKey(content.getText()))) {
+                if (!namesForGoal.add(nameKey(content.getText()))) {
                     throw GlobalException.of(
                             ApiCode.GOAL_NAME_DUPLICATE, content.getText().trim());
                 }

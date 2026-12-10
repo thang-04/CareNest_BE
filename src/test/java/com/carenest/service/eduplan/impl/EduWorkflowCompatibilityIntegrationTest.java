@@ -37,9 +37,9 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 
 /**
  * T048 [US3]: Producer compatibility tests cho edu workflow:
- * - actual publisher ở published_by/completed_at
+ * - người ban hành = người duyệt cuối trong approvals, ngày = completed_at (V255)
  * - DTO issued đúng người ban hành
- * - issued_by legacy chỉ lưu actual VP approval hoặc null nếu không có VP
+ * - PHT có duyệt thì nằm trong approvals
  * - Trạng thái cuối luôn là APPROVED.
  */
 @SpringBootTest
@@ -56,7 +56,7 @@ class EduWorkflowCompatibilityIntegrationTest {
         @Bean
         @Primary
         Clock fixedClock() {
-            return Clock.fixed(Instant.parse("2026-10-22T03:00:00Z"), ZoneId.of("Asia/Ho_Chi_Minh"));
+            return new EduTestClock(Instant.parse("2026-10-22T03:00:00Z"), ZoneId.of("Asia/Ho_Chi_Minh"));
         }
     }
 
@@ -65,6 +65,9 @@ class EduWorkflowCompatibilityIntegrationTest {
 
     @Autowired
     private EduPlanRepository repository;
+
+    @Autowired
+    private com.carenest.service.eduplan.EduWorkflowService workflowService;
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -106,8 +109,8 @@ class EduWorkflowCompatibilityIntegrationTest {
                 null,
                 List.of());
         UUID vpSession = UUID.randomUUID();
-        var draft =
-                service.createYearPlan(vicePrincipal, req, new YearPlanEditRequest(vpSession, 0L, UUID.randomUUID()));
+        var draft = createYearPlanInConfiguredYear(
+                vicePrincipal, req, new YearPlanEditRequest(vpSession, 0L, UUID.randomUUID()));
         var sub = service.submitYearPlan(
                 vicePrincipal,
                 draft.id(),
@@ -124,9 +127,9 @@ class EduWorkflowCompatibilityIntegrationTest {
         themes.add(new YearPlanRequest.Theme(
                 "t-1", null, "Trường mầm non", "TMN", LocalDate.of(2026, 9, 7), LocalDate.of(2026, 9, 25), "", ""));
         for (int i = 0; i < 8; i++) {
-            LocalDate monday = LocalDate.of(2026, 9, 28).plusWeeks(i);
+            LocalDate monday = LocalDate.of(2026, 9, 28).plusWeeks(2L * i);
             themes.add(new YearPlanRequest.Theme(
-                    "t-x" + i, null, "Chủ đề phụ " + i, "CDX" + i, monday, monday.plusDays(4), "", ""));
+                    "t-x" + i, null, "Chủ đề phụ " + i, "CDX" + i, monday, monday.plusDays(11), "", ""));
         }
         return themes;
     }
@@ -138,11 +141,11 @@ class EduWorkflowCompatibilityIntegrationTest {
                 Long.class,
                 schoolYear,
                 ageGroupId);
-        // Kế hoạch năm không nhận tick: tick nội dung bản tổ vào chủ đề đầu để đủ điều kiện gửi duyệt
+        // Kế hoạch năm không nhận tick: tick nội dung bản tổ vào từng chủ đề để đủ điều kiện gửi duyệt
         jdbc.update(
                 "INSERT INTO edu_content_theme_ticks (content_id, theme_id) "
-                        + "SELECT c.id, (SELECT id FROM edu_themes WHERE team_plan_id = ? ORDER BY sort_order LIMIT 1) "
-                        + "FROM edu_goal_contents c WHERE c.goal_id IN (SELECT id FROM edu_plan_goals WHERE team_plan_id = ?) "
+                        + "SELECT c.id, t.id FROM edu_themes t CROSS JOIN edu_goal_contents c "
+                        + "WHERE t.team_plan_id = ? AND c.goal_id IN (SELECT id FROM edu_plan_goals WHERE team_plan_id = ?) "
                         + "ON CONFLICT DO NOTHING",
                 id,
                 id);
@@ -152,8 +155,6 @@ class EduWorkflowCompatibilityIntegrationTest {
 
     @BeforeEach
     void setUp() {
-        jdbc.update(
-                "UPDATE edu_settings SET duration_policy = '{\"theme\":{\"minWeeks\":1,\"maxWeeks\":4},\"branch\":{\"minWeeks\":1,\"maxWeeks\":2}}'::jsonb");
         long campus = insertId("INSERT INTO campuses (code, name) VALUES ('CS-COMPAT', 'Campus Compat') RETURNING id");
         schoolYear = insertId("INSERT INTO school_years (name, start_date, end_date) "
                 + "VALUES ('2026-2027', '2026-09-01', '2027-05-31') RETURNING id");
@@ -189,7 +190,7 @@ class EduWorkflowCompatibilityIntegrationTest {
 
     @Test
     @DisplayName(
-            "T048 [US3]: PHT duyệt và ban hành -> published_by = PHT, issued_by = PHT, completed_at != null, DTO issued = PHT, status = APPROVED")
+            "T048 [US3]: PHT duyệt và ban hành -> người ban hành = PHT, completed_at != null, DTO issued = PHT, status = APPROVED")
     void vicePrincipalReviewsAndPublishes() {
         // Cấu hình policy: TEAM_LEADER -> VICE_PRINCIPAL (mặc định)
         YearPlanDetailResponse draft = autoTeamPlan(leader3, ageGroup3);
@@ -211,14 +212,13 @@ class EduWorkflowCompatibilityIntegrationTest {
 
         EduPlan entity = repository.findById(draft.id()).orElseThrow();
         assertThat(entity.getStatus()).isEqualTo(EduPlanStatus.APPROVED);
-        assertThat(entity.getPublishedBy()).isEqualTo(vicePrincipal.userId());
-        assertThat(entity.getIssuedBy()).isEqualTo(vicePrincipal.userId());
+        assertThat(workflowService.publisherOf(entity).userId()).isEqualTo(vicePrincipal.userId());
         assertThat(entity.getCompletedAt()).isNotNull();
     }
 
     @Test
     @DisplayName(
-            "T048 [US3]: HT duyệt và ban hành thẳng (không qua PHT) -> published_by = HT, issued_by = null, completed_at != null, DTO issued = HT, status = APPROVED")
+            "T048 [US3]: HT duyệt và ban hành thẳng (không qua PHT) -> người ban hành = HT, không có PHT, completed_at != null, DTO issued = HT, status = APPROVED")
     void principalReviewsAndPublishesDirectlyWithoutVp() {
         // Cấu hình policy: TEAM_LEADER -> PRINCIPAL (chỉ HT duyệt)
         jdbc.update("UPDATE edu_settings SET workflow_policy = "
@@ -247,15 +247,16 @@ class EduWorkflowCompatibilityIntegrationTest {
 
         EduPlan entity = repository.findById(draft.id()).orElseThrow();
         assertThat(entity.getStatus()).isEqualTo(EduPlanStatus.APPROVED);
-        assertThat(entity.getPublishedBy()).isEqualTo(principal.userId());
-        // Vì không có Phó HT duyệt trong chuỗi, issued_by legacy phải là null
-        assertThat(entity.getIssuedBy()).isNull();
+        assertThat(workflowService.publisherOf(entity).userId()).isEqualTo(principal.userId());
+        // Không có Phó HT duyệt trong chuỗi
+        assertThat(workflowService.parseApprovals(entity.getApprovals()))
+                .noneMatch(a -> a.roleKey() == EduWorkflowPolicy.Role.VICE_PRINCIPAL);
         assertThat(entity.getCompletedAt()).isNotNull();
     }
 
     @Test
     @DisplayName(
-            "T048 [US3]: Chuỗi 2 bước PHT duyệt bước 1, HT ban hành bước 2 -> published_by = HT, issued_by = PHT, DTO issued = HT, status = APPROVED")
+            "T048 [US3]: Chuỗi 2 bước PHT duyệt bước 1, HT ban hành bước 2 -> người ban hành = HT, approvals có PHT, DTO issued = HT, status = APPROVED")
     void twoStepReviewVicePrincipalThenPrincipal() {
         // Cấu hình policy 2 bước: TEAM_LEADER -> [VICE_PRINCIPAL, PRINCIPAL]
         jdbc.update("UPDATE edu_settings SET workflow_policy = "
@@ -294,10 +295,11 @@ class EduWorkflowCompatibilityIntegrationTest {
 
         EduPlan entity = repository.findById(draft.id()).orElseThrow();
         assertThat(entity.getStatus()).isEqualTo(EduPlanStatus.APPROVED);
-        // published_by là actual publisher (HT)
-        assertThat(entity.getPublishedBy()).isEqualTo(principal.userId());
-        // issued_by legacy lưu PHT vì có PHT duyệt trong chuỗi
-        assertThat(entity.getIssuedBy()).isEqualTo(vicePrincipal.userId());
+        // Người ban hành = HT duyệt cuối; PHT vẫn có trong approvals
+        assertThat(workflowService.publisherOf(entity).userId()).isEqualTo(principal.userId());
+        assertThat(workflowService.parseApprovals(entity.getApprovals()))
+                .anyMatch(a -> a.roleKey() == EduWorkflowPolicy.Role.VICE_PRINCIPAL
+                        && vicePrincipal.userId().equals(a.userId()));
         assertThat(entity.getCompletedAt()).isNotNull();
     }
 
@@ -341,4 +343,20 @@ class EduWorkflowCompatibilityIntegrationTest {
     private long insertId(String sql, Object... args) {
         return jdbc.queryForObject(sql, Long.class, args);
     }
+
+    /** EDU-55: kế hoạch năm chỉ nhận nhóm tuổi đã cấu hình cho năm học; dữ liệu test chèn thẳng nên gắn mọi nhóm tuổi vào năm. */
+    private com.carenest.dto.eduplan.YearPlanDetailResponse createYearPlanInConfiguredYear(
+            com.carenest.security.CurrentUser user,
+            com.carenest.dto.eduplan.YearPlanRequest request,
+            com.carenest.dto.eduplan.YearPlanEditRequest edit) {
+        jdbc.update(
+                "INSERT INTO school_year_age_group_members (school_year_id, age_group_id, name, short_name,"
+                        + " age_from_months, age_to_months, meal_sessions, max_class_size, nutrition_note)"
+                        + " SELECT y.id, g.id, g.name, g.short_name, g.age_from_months, g.age_to_months, g.meal_sessions,"
+                        + " g.max_class_size, g.nutrition_note FROM school_years y CROSS JOIN age_groups g ON CONFLICT DO NOTHING");
+        return EduTestClock.beforeThemes(testClock, request, () -> service.createYearPlan(user, request, edit));
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    private java.time.Clock testClock;
 }

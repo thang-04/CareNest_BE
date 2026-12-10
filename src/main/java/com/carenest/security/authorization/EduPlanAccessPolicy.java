@@ -73,19 +73,11 @@ public class EduPlanAccessPolicy {
      * {@code fullAgeGroupIds} (mọi trạng thái) và {@code approvedAgeGroupIds} (chỉ đã ban hành).
      */
     public record ViewScope(
-            Set<EduPlanStatus> schoolWideStatuses,
-            Set<Long> fullAgeGroupIds,
-            Set<Long> approvedAgeGroupIds,
-            Set<Long> reviewAgeGroupIds) {
-        public ViewScope(Set<EduPlanStatus> statuses, Set<Long> full, Set<Long> approved) {
-            this(statuses, full, approved, Set.of());
-        }
-
+            Set<EduPlanStatus> schoolWideStatuses, Set<Long> fullAgeGroupIds, Set<Long> approvedAgeGroupIds) {
         public boolean allows(Long ageGroupId, EduPlanStatus status) {
             return schoolWideStatuses.contains(status)
                     || fullAgeGroupIds.contains(ageGroupId)
-                    || (status == EduPlanStatus.APPROVED && approvedAgeGroupIds.contains(ageGroupId))
-                    || (status == EduPlanStatus.REVIEW && reviewAgeGroupIds.contains(ageGroupId));
+                    || (status == EduPlanStatus.APPROVED && approvedAgeGroupIds.contains(ageGroupId));
         }
     }
 
@@ -180,32 +172,6 @@ public class EduPlanAccessPolicy {
             // EDU-64: tổ trưởng chỉ xem kế hoạch tổ của đúng nhóm tuổi đang được phân công.
         }
         return new ViewScope(Set.copyOf(schoolWide), full, approved);
-    }
-
-    public ViewScope annualViewScope(
-            CurrentUser user,
-            EduWorkflowPolicy.RolePolicy annualPolicy,
-            EduWorkflowPolicy.RolePolicy teamPolicy,
-            Set<Long> ageGroupIds) {
-        if (!canView(user)) return new ViewScope(Set.of(), Set.of(), Set.of());
-        boolean approver = canReviewDoc(user, annualPolicy.docType());
-        Set<Long> full = new java.util.HashSet<>();
-        Set<Long> review = new java.util.HashSet<>();
-        Set<Long> approved = new java.util.HashSet<>();
-        for (Long age : ageGroupIds) {
-            if (canAuthorYearPlan(user, annualPolicy, age)) full.add(age);
-            boolean reviewer =
-                    approver && annualPolicy.reviewers().stream().anyMatch(role -> canReviewYearPlan(user, role, age));
-            if (reviewer) {
-                review.add(age);
-                approved.add(age);
-                // PHT giữ quyền đọc bản nháp độc lập, không cấp quyền này từ tư cách lập tổ.
-                if (annualPolicy.reviewers().contains(EduWorkflowPolicy.Role.VICE_PRINCIPAL) && isVicePrincipal(user))
-                    full.add(age);
-            }
-            if (canAuthorYearPlan(user, teamPolicy, age)) approved.add(age);
-        }
-        return new ViewScope(Set.of(), Set.copyOf(full), Set.copyOf(approved), Set.copyOf(review));
     }
 
     /** Phó HT còn phân công có quyền duyệt; không giới hạn campus vì kế hoạch năm áp dụng toàn trường. */
@@ -455,7 +421,8 @@ public class EduPlanAccessPolicy {
             boolean inScope =
                     switch (creatorRole) {
                         case PRINCIPAL -> true;
-                        case VICE_PRINCIPAL -> isVicePrincipal(user) && inViceCampus(user, classroomId, today);
+                        // EDU-110 (12): PHT chuyên môn có mã soạn soạn hồ sơ lớp ở mọi điểm trường
+                        case VICE_PRINCIPAL -> isVicePrincipal(user) && classroomId != null;
                         case TEAM_LEADER ->
                             ageGroupId != null
                                     && ledAgeGroups(user, schoolYearId, today).contains(ageGroupId);
@@ -489,14 +456,11 @@ public class EduPlanAccessPolicy {
         };
     }
 
-    private boolean inViceCampus(CurrentUser user, Long classroomId, LocalDate today) {
-        return classroomId != null
-                && classroomService
-                        .findCampusId(classroomId)
-                        .map(campusId -> staffAssignmentService
-                                .findActiveCampusIds(user.userId(), StaffRole.VICE_PRINCIPAL, today)
-                                .contains(campusId))
-                        .orElse(false);
+    /** EDU-108, EDU-110 (12): PHT còn phân công có mã soạn/duyệt hồ sơ lớp ⇒ phạm vi lớp là mọi điểm trường. */
+    public boolean hasSchoolwideClassDocScope(CurrentUser user) {
+        return isVicePrincipal(user)
+                && java.util.stream.Stream.of(DocType.SEMESTER_PACKAGE, DocType.THEME_PLAN)
+                        .anyMatch(t -> hasPermission(user, t.edit()) || hasPermission(user, t.approve()));
     }
 
     public boolean canReviewClassDoc(

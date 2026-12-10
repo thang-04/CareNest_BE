@@ -26,18 +26,21 @@ public enum Permission {
             "child",
             "Tiếp nhận trẻ, nhập Excel, mở lại hồ sơ trẻ đã nghỉ",
             EnumSet.of(CareNestRole.PRINCIPAL, CareNestRole.VICE_PRINCIPAL),
-            EnumSet.of(CareNestRole.VICE_PRINCIPAL)),
+            EnumSet.of(CareNestRole.VICE_PRINCIPAL),
+            true),
     // AUTH-10 (user chốt 2026-11-15): HT cấp thêm được cho GV, GV chỉ sửa trẻ lớp đang dạy
     CHILD_PROFILE_EDIT(
             "child",
             "Sửa hồ sơ trẻ, khai báo sức khỏe",
             EnumSet.of(CareNestRole.PRINCIPAL, CareNestRole.VICE_PRINCIPAL),
-            EnumSet.of(CareNestRole.VICE_PRINCIPAL, CareNestRole.TEACHER)),
+            EnumSet.of(CareNestRole.VICE_PRINCIPAL, CareNestRole.TEACHER),
+            true),
     CHILD_PLACEMENT(
             "child",
             "Xếp lớp, chuyển lớp, cho trẻ nghỉ học",
             EnumSet.of(CareNestRole.PRINCIPAL, CareNestRole.VICE_PRINCIPAL),
-            EnumSet.of(CareNestRole.VICE_PRINCIPAL)),
+            EnumSet.of(CareNestRole.VICE_PRINCIPAL),
+            true),
     // AUTH-06: HT cấp tài khoản nghiệp vụ; PHT chỉ khi HT bật, và chỉ GV/bếp trong campus mình (StaffAccessPolicy)
     ACCOUNT_MANAGE(
             "account",
@@ -61,7 +64,8 @@ public enum Permission {
             "child",
             "Cấp, khóa/mở tài khoản phụ huynh và liên kết với trẻ",
             EnumSet.of(CareNestRole.PRINCIPAL, CareNestRole.VICE_PRINCIPAL),
-            EnumSet.of(CareNestRole.VICE_PRINCIPAL)),
+            EnumSet.of(CareNestRole.VICE_PRINCIPAL),
+            true),
     YEAR_PLACEMENT_MANAGE(
             "school",
             "Xếp lớp năm học mới cho trẻ trong điểm trường phụ trách",
@@ -169,11 +173,12 @@ public enum Permission {
             "Lập và công bố thực đơn tuần",
             EnumSet.of(CareNestRole.PRINCIPAL),
             EnumSet.of(CareNestRole.VICE_PRINCIPAL)),
-    // NUT-11 + AUTH-20: phiếu nhập kho khô theo điểm trường; HT cấp cho PHT, có thể nâng lên cả trường
+    // NUT-11 + AUTH-20: kho khô, dự trù, kiểm nhận theo điểm trường; PHT mặc định bật ở cơ sở mình,
+    // HT thu hồi hoặc nâng lên cả trường
     STOCK_MANAGE(
             "meals",
             "Nhập kho khô theo điểm trường",
-            EnumSet.of(CareNestRole.PRINCIPAL),
+            EnumSet.of(CareNestRole.PRINCIPAL, CareNestRole.VICE_PRINCIPAL),
             EnumSet.of(CareNestRole.VICE_PRINCIPAL),
             true),
     // AUTH-21, AUTH-22: tài khoản bếp chung mỗi điểm trường ghi lưu mẫu, hủy mẫu, ảnh bữa; HT tắt được
@@ -182,11 +187,12 @@ public enum Permission {
             "Ghi lưu mẫu, hủy mẫu, đăng ảnh bữa ăn",
             EnumSet.of(CareNestRole.KITCHEN_STAFF),
             EnumSet.of(CareNestRole.KITCHEN_STAFF)),
-    // NUT-21 + AUTH-20: duyệt lưu mẫu, hủy mẫu theo điểm trường; PHT mặc định tắt, HT cấp và có thể nâng lên cả trường
+    // NUT-21, INS-01 + AUTH-20: duyệt lưu/hủy mẫu, kiểm thực theo điểm trường; PHT mặc định bật ở cơ sở mình,
+    // HT thu hồi hoặc nâng lên cả trường
     FOOD_SAFETY_APPROVE(
             "meals",
             "Duyệt lưu mẫu thức ăn, duyệt hủy mẫu",
-            EnumSet.of(CareNestRole.PRINCIPAL),
+            EnumSet.of(CareNestRole.PRINCIPAL, CareNestRole.VICE_PRINCIPAL),
             EnumSet.of(CareNestRole.VICE_PRINCIPAL),
             true),
     // EDU-108: mã theo loại hồ sơ × soạn/duyệt; ai soạn, ai duyệt, đến lượt ai vẫn theo policy EDU-54
@@ -220,7 +226,7 @@ public enum Permission {
             EnumSet.of(CareNestRole.PRINCIPAL, CareNestRole.VICE_PRINCIPAL, CareNestRole.TEAM_LEADER)),
     EDU_SEMESTER_PACKAGE_EDIT(
             "education-plan",
-            "Soạn gói học kỳ (chủ đề nhánh, kế hoạch chủ đề, kế hoạch tuần theo kỳ)",
+            "Soạn kế hoạch giáo dục chủ đề (chủ đề nhánh, kế hoạch chủ đề, kế hoạch tuần theo kỳ)",
             EnumSet.of(
                     CareNestRole.PRINCIPAL,
                     CareNestRole.VICE_PRINCIPAL,
@@ -233,12 +239,12 @@ public enum Permission {
                     CareNestRole.TEAM_LEADER)),
     EDU_SEMESTER_PACKAGE_APPROVE(
             "education-plan",
-            "Duyệt gói học kỳ",
+            "Duyệt kế hoạch giáo dục chủ đề",
             EnumSet.of(CareNestRole.PRINCIPAL, CareNestRole.VICE_PRINCIPAL, CareNestRole.TEAM_LEADER),
             EnumSet.of(CareNestRole.PRINCIPAL, CareNestRole.VICE_PRINCIPAL, CareNestRole.TEAM_LEADER)),
     EDU_THEME_PLAN_EDIT(
             "education-plan",
-            "Soạn hồ sơ chủ đề (kế hoạch tuần, kế hoạch ngày)",
+            "Soạn kế hoạch giáo dục ngày (kế hoạch tuần, kế hoạch ngày)",
             EnumSet.of(
                     CareNestRole.PRINCIPAL,
                     CareNestRole.VICE_PRINCIPAL,
@@ -251,7 +257,7 @@ public enum Permission {
                     CareNestRole.TEAM_LEADER)),
     EDU_THEME_PLAN_APPROVE(
             "education-plan",
-            "Duyệt hồ sơ chủ đề",
+            "Duyệt kế hoạch giáo dục ngày",
             EnumSet.of(CareNestRole.PRINCIPAL, CareNestRole.VICE_PRINCIPAL, CareNestRole.TEAM_LEADER),
             EnumSet.of(CareNestRole.PRINCIPAL, CareNestRole.VICE_PRINCIPAL, CareNestRole.TEAM_LEADER)),
     // Quyết định 11/11/2026: cấu hình kế hoạch chỉ HT; PHT mặc định tắt, HT bật được

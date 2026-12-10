@@ -1,6 +1,9 @@
 package com.carenest.service.eduplan.impl;
 
+import com.carenest.exception.GlobalException;
+import com.carenest.utils.ApiCode;
 import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
 
 /**
@@ -25,6 +28,20 @@ final class EduDeadline {
     }
 
     private EduDeadline() {}
+
+    static void requireExtensionDate(LocalDate deadline, LocalDate today, LocalDate extensionBefore) {
+        if (deadline == null || !deadline.isAfter(today)) {
+            throw GlobalException.of(ApiCode.INVALID_VALUE, "hạn mới phải sau hôm nay");
+        }
+        if (extensionBefore == null) {
+            throw GlobalException.of(ApiCode.INVALID_VALUE, "chưa có ngày kết thúc của hồ sơ để mở hạn");
+        }
+        if (!deadline.isBefore(extensionBefore)) {
+            throw GlobalException.of(
+                    ApiCode.INVALID_VALUE,
+                    "hạn mới phải trước " + extensionBefore.format(DateTimeFormatter.ofPattern("dd/MM/yyyy")));
+        }
+    }
 
     /**
      * @param approved trạng thái hiện tại là Đã ban hành

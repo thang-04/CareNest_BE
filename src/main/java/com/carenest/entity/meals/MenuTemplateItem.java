@@ -15,11 +15,13 @@ import jakarta.persistence.Table;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.SQLRestriction;
 
 /** Một món trong một bữa của một ngày (tuần 1–4, thứ 2–6) thuộc bộ thực đơn mẫu. */
 @Getter
 @Entity
-@Table(name = "menu_template_items")
+@Table(name = "meal_plan_items")
+@SQLRestriction("week_no IS NOT NULL")
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class MenuTemplateItem {
 
@@ -28,7 +30,7 @@ public class MenuTemplateItem {
     private Long id;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "set_id")
+    @JoinColumn(name = "week_id")
     private MenuTemplateSet set;
 
     @Column(name = "week_no", nullable = false)

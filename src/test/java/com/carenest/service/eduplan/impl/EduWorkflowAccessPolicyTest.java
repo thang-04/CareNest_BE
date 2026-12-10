@@ -44,8 +44,8 @@ class EduWorkflowAccessPolicyTest {
     }
 
     @Test
-    @DisplayName("EDU-108 FR4.1: PHT có mã duyệt duyệt lớp mọi điểm trường; soạn vẫn theo campus phân công")
-    void vicePrincipalReviewsAnyCampusButAuthorsOwnCampus() {
+    @DisplayName("EDU-108 FR4.1, EDU-110 (12): PHT có mã soạn/duyệt hồ sơ lớp làm ở mọi điểm trường")
+    void vicePrincipalReviewsAndAuthorsAnyCampus() {
         CurrentUser vp = user(25L, CareNestRole.VICE_PRINCIPAL);
         given(staffAssignmentService.findActiveCampusIds(25L, StaffRole.VICE_PRINCIPAL, TODAY))
                 .willReturn(Set.of(1L));
@@ -56,7 +56,7 @@ class EduWorkflowAccessPolicyTest {
         assertThat(accessPolicy.canReviewClassDoc(vp, "theme", Role.VICE_PRINCIPAL, 3L, 100L))
                 .isTrue();
         var policy = new RolePolicy(List.of(Role.VICE_PRINCIPAL), List.of(Role.PRINCIPAL));
-        assertThat(accessPolicy.canAuthorClassDoc(vp, policy, 3L, 200L)).isFalse();
+        assertThat(accessPolicy.canAuthorClassDoc(vp, policy, 3L, 200L)).isTrue();
         assertThat(accessPolicy.canAuthorClassDoc(vp, policy, 3L, 100L)).isTrue();
     }
 
@@ -224,69 +224,6 @@ class EduWorkflowAccessPolicyTest {
                 .willReturn(Set.of());
 
         assertThat(accessPolicy.canReviewYearPlan(vpUser, Role.VICE_PRINCIPAL, 1L))
-                .isFalse();
-    }
-
-    @Test
-    @DisplayName("EDU-60: tổ trưởng xem annual ban hành đúng tuổi, thu hồi phân công mất scope")
-    void annualLeaderScopeUsesCurrentAssignment() {
-        var leader = user(50L, CareNestRole.TEACHER);
-        given(staffAssignmentService.findScopedTeamLeaderAgeGroupIds(50L, null, TODAY))
-                .willReturn(Set.of(1L));
-        var annual = new RolePolicy(List.of(Role.VICE_PRINCIPAL), List.of(Role.PRINCIPAL));
-        var team = new RolePolicy(List.of(Role.TEAM_LEADER), List.of(Role.VICE_PRINCIPAL));
-        var scope = accessPolicy.annualViewScope(leader, annual, team, Set.of(1L, 2L));
-        assertThat(scope.allows(1L, com.carenest.utils.enums.EduPlanStatus.APPROVED))
-                .isTrue();
-        assertThat(scope.allows(2L, com.carenest.utils.enums.EduPlanStatus.APPROVED))
-                .isFalse();
-        assertThat(scope.allows(1L, com.carenest.utils.enums.EduPlanStatus.DRAFT))
-                .isFalse();
-        assertThat(scope.allows(1L, com.carenest.utils.enums.EduPlanStatus.REVIEW))
-                .isFalse();
-        given(staffAssignmentService.findScopedTeamLeaderAgeGroupIds(50L, null, TODAY))
-                .willReturn(Set.of());
-        assertThat(accessPolicy
-                        .annualViewScope(leader, annual, team, Set.of(1L, 2L))
-                        .approvedAgeGroupIds())
-                .isEmpty();
-    }
-
-    @Test
-    @DisplayName("EDU-60: PHT chỉ tạo TEAM xem mọi tuổi đã ban hành, không bypass policy năm")
-    void managementTeamCreatorSeesAllApprovedAgesOnly() {
-        var vp = user(51L, CareNestRole.VICE_PRINCIPAL);
-        given(staffAssignmentService.findActiveCampusIds(51L, StaffRole.VICE_PRINCIPAL, TODAY))
-                .willReturn(Set.of(1L));
-        var annual = new RolePolicy(List.of(Role.TEAM_LEADER), List.of(Role.PRINCIPAL));
-        var team = new RolePolicy(List.of(Role.VICE_PRINCIPAL), List.of(Role.PRINCIPAL));
-        var scope = accessPolicy.annualViewScope(vp, annual, team, Set.of(1L, 2L));
-        assertThat(scope.approvedAgeGroupIds()).containsExactlyInAnyOrder(1L, 2L);
-        assertThat(scope.allows(1L, com.carenest.utils.enums.EduPlanStatus.DRAFT))
-                .isFalse();
-        assertThat(scope.allows(1L, com.carenest.utils.enums.EduPlanStatus.REVIEW))
-                .isFalse();
-        var independent = new RolePolicy(List.of(Role.VICE_PRINCIPAL), List.of(Role.PRINCIPAL));
-        assertThat(accessPolicy
-                        .annualViewScope(vp, independent, team, Set.of(1L, 2L))
-                        .fullAgeGroupIds())
-                .containsExactlyInAnyOrder(1L, 2L);
-    }
-
-    @Test
-    @DisplayName("EDU-60: reviewer tổ trưởng đúng tuổi không nhận quyền DRAFT từ TEAM")
-    void annualReviewerHasStatusScopedVisibility() {
-        var leader = user(52L, CareNestRole.TEACHER);
-        given(staffAssignmentService.findScopedTeamLeaderAgeGroupIds(52L, null, TODAY))
-                .willReturn(Set.of(1L));
-        var annual = new RolePolicy(List.of(Role.TEACHER), List.of(Role.TEAM_LEADER));
-        var team = new RolePolicy(List.of(Role.TEAM_LEADER), List.of(Role.VICE_PRINCIPAL));
-        var scope = accessPolicy.annualViewScope(leader, annual, team, Set.of(1L, 2L));
-        assertThat(scope.allows(1L, com.carenest.utils.enums.EduPlanStatus.REVIEW))
-                .isTrue();
-        assertThat(scope.allows(1L, com.carenest.utils.enums.EduPlanStatus.DRAFT))
-                .isFalse();
-        assertThat(scope.allows(2L, com.carenest.utils.enums.EduPlanStatus.REVIEW))
                 .isFalse();
     }
 }

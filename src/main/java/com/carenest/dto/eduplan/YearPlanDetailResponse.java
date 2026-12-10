@@ -41,7 +41,6 @@ public record YearPlanDetailResponse(
         com.carenest.utils.enums.EduPlanLevel planLevel,
         Long curriculumSourcePlanId,
         String sourceMode,
-        @com.fasterxml.jackson.annotation.JsonRawValue String durationPolicySnapshot,
         List<BranchTemplate> branchTemplates,
         boolean canEditCurriculum,
         boolean canAssignContents,
@@ -51,7 +50,9 @@ public record YearPlanDetailResponse(
         List<ReviewItem> reviewItems,
         List<NewItem> newItems,
         TimeLock timeLock,
-        boolean returned) {
+        boolean returned,
+        // EDU-21 (Tiền 08/12/2026): người soạn cuối, hiện ở cột/ô Người soạn
+        PlanActorResponse lastAuthor) {
 
     /** Spec 004: hạn = ngày bắt đầu năm học; khóa từ ngày đó tới khi Hiệu trưởng mở khóa. */
     public record TimeLock(
@@ -61,7 +62,8 @@ public record YearPlanDetailResponse(
             boolean timeLocked,
             boolean canUnlock,
             ReviewDeadline reviewDeadline,
-            Long daysLeft) {
+            Long daysLeft,
+            LocalDate extensionBefore) {
         public TimeLock(
                 LocalDate deadline,
                 LocalDate extendedTo,
@@ -69,7 +71,7 @@ public record YearPlanDetailResponse(
                 boolean timeLocked,
                 boolean canUnlock,
                 ReviewDeadline reviewDeadline) {
-            this(deadline, extendedTo, deadlineState, timeLocked, canUnlock, reviewDeadline, null);
+            this(deadline, extendedTo, deadlineState, timeLocked, canUnlock, reviewDeadline, null, null);
         }
     }
 
@@ -146,7 +148,6 @@ public record YearPlanDetailResponse(
             com.carenest.utils.enums.EduPlanLevel planLevel,
             Long curriculumSourcePlanId,
             String sourceMode,
-            String durationPolicySnapshot,
             List<BranchTemplate> branchTemplates,
             boolean canEditCurriculum,
             boolean canAssignContents,
@@ -184,7 +185,6 @@ public record YearPlanDetailResponse(
                 planLevel,
                 curriculumSourcePlanId,
                 sourceMode,
-                durationPolicySnapshot,
                 branchTemplates,
                 canEditCurriculum,
                 canAssignContents,
@@ -194,7 +194,8 @@ public record YearPlanDetailResponse(
                 List.of(),
                 List.of(),
                 null,
-                false);
+                false,
+                null);
     }
 
     public YearPlanDetailResponse(
@@ -258,7 +259,6 @@ public record YearPlanDetailResponse(
                 com.carenest.utils.enums.EduPlanLevel.TEAM,
                 null,
                 "LEGACY",
-                "{\"mode\":\"LEGACY_UNBOUNDED\"}",
                 List.of(),
                 false,
                 false,

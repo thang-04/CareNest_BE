@@ -113,10 +113,6 @@ class DryStockOutlookIntegrationTest {
                         + " kcal, protein, lipid, glucid, nutrient_source, waste_pct, storage, origin) VALUES ('GAO',"
                         + " 'Gạo', 'OTHER', 'g', 'kg', 1000, 20000, 100, 5, 1, 10, 'TEST', 20, 'DRY', 'PLANT')"
                         + " RETURNING id");
-        jdbc.update(
-                "INSERT INTO food_prices (food_id, price, effective_from, reason)"
-                        + " SELECT id, unit_price, DATE '2000-01-01', 'Giá ban đầu' FROM foods WHERE id = ?",
-                rice);
         long com = insertId("INSERT INTO dishes (code, name, dish_type) VALUES ('COM', 'Cơm', 'MAIN') RETURNING id");
         jdbc.update(
                 "INSERT INTO dish_ingredients (dish_id, food_id, age_group_id, grams_per_child) VALUES (?, ?, ?, 60)",
@@ -125,7 +121,7 @@ class DryStockOutlookIntegrationTest {
                 ag3);
         week(MONDAY, "PUBLISHED", com);
         supplier = insertId("INSERT INTO suppliers (name, phone) VALUES ('NCC khô', '0900000009') RETURNING id");
-        jdbc.update("UPDATE food_prices SET supplier_id = ?", supplier);
+        jdbc.update("UPDATE foods SET supplier_id = ?", supplier);
         principal = user("principal", CareNestRole.PRINCIPAL);
         jdbc.update(
                 "INSERT INTO staff_assignments (user_id, staff_role, valid_from) VALUES (?, 'PRINCIPAL', '2026-01-01')",
@@ -152,14 +148,6 @@ class DryStockOutlookIntegrationTest {
             assertThat(line.availableQty()).isEqualByComparingTo("375");
             assertThat(line.shortQty()).isEqualByComparingTo("375");
             assertThat(line.shortFrom()).isEqualTo(MONDAY.plusDays(2));
-        });
-
-        // Số dự kiến của bản dự trù 4 trẻ ⇒ 300 g/ngày, thiếu từ thứ Ba
-        FreshForecastResponse expected = freshService.previewForecast(
-                principal, request(List.of(new FreshForecastRequest.FreshForecastCountInput(ag3, 4))));
-        assertThat(expected.dryLines()).singleElement().satisfies(line -> {
-            assertThat(line.shortQty()).isEqualByComparingTo("1125");
-            assertThat(line.shortFrom()).isEqualTo(MONDAY.plusDays(1));
         });
     }
 
@@ -275,15 +263,10 @@ class DryStockOutlookIntegrationTest {
 
     /** Thứ Hai–Sáu: bữa trưa khối mẫu giáo. */
     private void week(LocalDate start, String status, long dish) {
-        long week = insertId("INSERT INTO meal_plan_weeks (week_start, status, published_at) VALUES ('" + start + "', '"
+        long week = insertId("INSERT INTO meal_plans (week_start, status, published_at) VALUES ('" + start + "', '"
                 + status + "', " + ("PUBLISHED".equals(status) ? "now()" : "NULL") + ") RETURNING id");
         for (int i = 0; i < 5; i++) {
             LocalDate day = start.plusDays(i);
-            jdbc.update(
-                    "UPDATE meal_plan_weeks SET days = days || jsonb_build_array("
-                            + "jsonb_build_object('date', ?::date, 'off', false, 'note', '')) WHERE id = ?",
-                    day,
-                    week);
             jdbc.update(
                     "INSERT INTO meal_plan_items (week_id, menu_date, session, menu_block, dish_id)"
                             + " VALUES (?, ?, 'LUNCH', 'KINDERGARTEN', ?)",

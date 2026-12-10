@@ -376,7 +376,7 @@ Entity và quan hệ: `docs/business/DOMAIN_MODEL.md` (tên chuẩn, vd. `Classr
 - Giáo viên chỉ sửa điểm danh của lớp được phân công và ngày học đang mở.
 - Một trẻ chỉ có **một** trạng thái điểm danh cho một ngày/lớp; gửi lặp KHÔNG tạo bản ghi trùng (upsert + unique constraint).
 - Số suất ăn = trẻ **có mặt** và **có đăng ký ăn**; KHÔNG tính từ tổng sĩ số lớp.
-- Thay đổi sau khi BGH xác nhận PHẢI tạo lịch sử và yêu cầu xác nhận lại.
+- Sau khi BGH xác nhận, số suất khóa cứng (ATT-07): sửa chuyên cần không được thêm hoặc bớt suất đã xác nhận; không có bước xác nhận lại.
 - Bếp chỉ thấy số đã xác nhận; chưa xác nhận PHẢI trả trạng thái chờ, không trả như số cuối cùng.
 - Trẻ đến muộn/nghỉ sau lần tổng hợp: đánh dấu số liệu đã thay đổi và thông báo vai trò cần xử lý.
 

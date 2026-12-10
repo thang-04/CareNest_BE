@@ -3,6 +3,7 @@ package com.carenest.repository.account;
 import com.carenest.entity.account.UserAccount;
 import com.carenest.utils.enums.CareNestRole;
 import com.carenest.utils.enums.UserStatus;
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -11,6 +12,7 @@ import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Transactional;
 
 public interface UserAccountRepository extends JpaRepository<UserAccount, Long>, JpaSpecificationExecutor<UserAccount> {
 
@@ -55,4 +57,14 @@ public interface UserAccountRepository extends JpaRepository<UserAccount, Long>,
     List<UserAccount> findAllByUsernameIn(Collection<String> usernames);
 
     List<UserAccount> findAllByPrimaryRoleAndStatusOrderByFullNameAsc(CareNestRole primaryRole, UserStatus status);
+
+    long countByPrimaryRoleAndStatus(CareNestRole primaryRole, UserStatus status);
+
+    /** L-15: ghi lần gửi SMS tài khoản gần nhất; gọi sau khi giao dịch tạo/sửa tài khoản đã commit nên tự mở giao dịch. */
+    @Transactional
+    @Modifying
+    @Query(
+            value = "UPDATE user_accounts SET last_sms_status = :status, last_sms_at = :sentAt WHERE id = :userId",
+            nativeQuery = true)
+    int recordLastSms(@Param("userId") Long userId, @Param("status") String status, @Param("sentAt") Instant sentAt);
 }

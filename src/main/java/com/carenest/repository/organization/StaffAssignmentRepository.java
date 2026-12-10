@@ -112,8 +112,7 @@ public interface StaffAssignmentRepository extends JpaRepository<StaffAssignment
             select distinct u.fullName from StaffAssignment a, UserAccount u
             where u.id = a.userId and a.campusId = :campusId
               and a.staffRole = com.carenest.utils.enums.StaffRole.VICE_PRINCIPAL
-              and (a.validTo >= :date or (a.validTo is null and not exists (
-                  select y from SchoolYear y where y.endDate >= a.validFrom and y.endDate < :date)))
+              and (a.validTo is null or a.validTo >= :date)
               order by u.fullName
             """)
     List<String> findOpenVicePrincipalNames(@Param("campusId") Long campusId, @Param("date") LocalDate date);
@@ -209,6 +208,14 @@ public interface StaffAssignmentRepository extends JpaRepository<StaffAssignment
             @Param("replacedUserId") Long replacedUserId,
             @Param("from") LocalDate from,
             @Param("to") LocalDate to);
+
+    // Phân công GV (dạy chính, dạy thay) của các người dùng giao với khoảng [from, to]
+    @Query("select a from StaffAssignment a where a.staffRole = com.carenest.utils.enums.StaffRole.TEACHER"
+            + " and a.userId in :userIds and a.validFrom <= :to and (a.validTo is null or a.validTo >= :from)")
+    List<StaffAssignment> findTeacherAssignmentsBetween(
+            @Param("userIds") Collection<Long> userIds, @Param("from") LocalDate from, @Param("to") LocalDate to);
+
+    List<StaffAssignment> findByClassroomId(Long classroomId);
 
     // GV hiện tại của lớp: phân công chưa kết thúc tính tới ngày :date (gồm phân công bắt đầu sau, cho năm sắp tới)
     @Query("select a from StaffAssignment a where a.staffRole = com.carenest.utils.enums.StaffRole.TEACHER"

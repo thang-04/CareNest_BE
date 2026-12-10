@@ -68,6 +68,7 @@ public class StaffAssignmentServiceImpl implements StaffAssignmentService {
     private final SchoolYearRepository schoolYearRepository;
     private final TeacherClassRules teacherClassRules;
     private final TeacherWorkCampusRepository teacherWorkCampusRepository;
+    private final SubstituteCoverageRule substituteCoverageRule;
     private final Clock clock;
 
     @Override
@@ -701,12 +702,26 @@ public class StaffAssignmentServiceImpl implements StaffAssignmentService {
             StaffAssignment assignment = staffAssignmentRepository
                     .findById(assignmentId)
                     .orElseThrow(() -> GlobalException.of(ApiCode.STAFF_ASSIGNMENT_NOT_FOUND));
+            // Đợt dạy thay chưa bắt đầu: kết thúc trước ngày bắt đầu là hủy đợt, chưa có gì để lưu lịch sử
+            if (assignment.isSubstitute()
+                    && assignment.getValidFrom().isAfter(LocalDate.now(clock))
+                    && lastDay.isBefore(assignment.getValidFrom())) {
+                substituteCoverageRule.checkEndingCover(
+                        assignment, assignment.getValidFrom().minusDays(1));
+                StaffAssignmentResponse cancelled = staffAssignmentMapper.toResponse(assignment);
+                staffAssignmentRepository.delete(assignment);
+                log.info("{}|cancelled|END", logPrefix);
+                return cancelled;
+            }
             if (lastDay.isBefore(assignment.getValidFrom())) {
                 throw GlobalException.of(ApiCode.ASSIGNMENT_END_BEFORE_START);
             }
             // Đã kết thúc sớm hơn thì không kéo dài ngược: muốn tiếp tục ⇒ tạo phân công mới
             if (assignment.getValidTo() != null && assignment.getValidTo().isBefore(lastDay)) {
                 throw GlobalException.of(ApiCode.ASSIGNMENT_ALREADY_ENDED);
+            }
+            if (assignment.isSubstitute()) {
+                substituteCoverageRule.checkEndingCover(assignment, lastDay);
             }
             assignment.endOn(lastDay);
             StaffAssignment saved = staffAssignmentRepository.saveAndFlush(assignment);
@@ -740,7 +755,12 @@ public class StaffAssignmentServiceImpl implements StaffAssignmentService {
             checkReplacedTeacher(assignment);
         }
         LocalDate validTo = assignment.validTo();
-        return validTo == null || validTo.isAfter(year.getEndDate()) ? year.getEndDate() : validTo;
+        LocalDate clipped = validTo == null || validTo.isAfter(year.getEndDate()) ? year.getEndDate() : validTo;
+        if (assignment.substitute()) {
+            substituteCoverageRule.checkLeaving(
+                    assignment.userId(), assignment.classroomId(), assignment.validFrom(), clipped);
+        }
+        return clipped;
     }
 
     // SCH-04, AUTH-16 (Cần chốt 10/11/2026): dạy thay phải chọn dạy thay cho 1 trong 2 GV đứng lớp; người dạy thay

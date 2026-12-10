@@ -54,7 +54,7 @@ class EduClassDocServiceIntegrationTest {
         @Bean
         @Primary
         Clock fixedClock() {
-            return Clock.fixed(Instant.parse("2026-10-22T03:00:00Z"), ZoneId.of("Asia/Ho_Chi_Minh"));
+            return new EduTestClock(Instant.parse("2026-10-22T03:00:00Z"), ZoneId.of("Asia/Ho_Chi_Minh"));
         }
     }
 
@@ -121,8 +121,8 @@ class EduClassDocServiceIntegrationTest {
                 + "VALUES ('2026-2027', '2026-09-01', '2027-05-31', 'ACTIVE') RETURNING id");
         // Spec 003: HK1 gồm chủ đề 1–2; lớp mở sau ngày bắt đầu nên hạn đã qua không tính quá hạn (C2)
         jdbc.update(
-                "UPDATE school_years SET semester1_start='2026-09-01', semester1_end='2026-10-04', "
-                        + "semester2_start='2026-10-05', semester2_end='2027-05-31' WHERE id=?",
+                "UPDATE school_years SET semester1_start='2026-09-01', semester1_end='2026-10-11', "
+                        + "semester2_start='2026-10-12', semester2_end='2027-05-31' WHERE id=?",
                 schoolYear);
         ageGroup3 = jdbc.queryForObject("SELECT id FROM age_groups WHERE code = 'ag-3'", Long.class);
         long domain = jdbc.queryForObject("SELECT id FROM edu_domains WHERE sort_order = 1", Long.class);
@@ -161,8 +161,6 @@ class EduClassDocServiceIntegrationTest {
                 "INSERT INTO staff_assignments (user_id, staff_role, valid_from) "
                         + "VALUES (?, 'PRINCIPAL', '2026-09-01')",
                 principal.userId());
-        jdbc.update(
-                "UPDATE edu_settings SET duration_policy = '{\"theme\":{\"minWeeks\":1,\"maxWeeks\":4},\"branch\":{\"minWeeks\":1,\"maxWeeks\":2}}'::jsonb");
 
         YearPlanRequest annualReq = new YearPlanRequest(
                 schoolYear,
@@ -194,7 +192,7 @@ class EduClassDocServiceIntegrationTest {
                                 "Gia đình",
                                 "GĐ",
                                 LocalDate.of(2026, 9, 28),
-                                LocalDate.of(2026, 10, 2),
+                                LocalDate.of(2026, 10, 9),
                                 "",
                                 ""),
                         // Quy tắc hiện hành: kế hoạch năm cần tối thiểu 9 chủ đề (YearPlanPublicationValidator)
@@ -212,7 +210,7 @@ class EduClassDocServiceIntegrationTest {
                         "tmpl-1", null, "t-1", "Dự án mẫu", LocalDate.of(2026, 9, 7), LocalDate.of(2026, 9, 11))));
 
         java.util.UUID vpSession = java.util.UUID.randomUUID();
-        YearPlanDetailResponse annualDraft = yearPlanService.createYearPlan(
+        YearPlanDetailResponse annualDraft = createYearPlanInConfiguredYear(
                 vicePrincipal,
                 annualReq,
                 new com.carenest.dto.eduplan.YearPlanEditRequest(vpSession, 0L, java.util.UUID.randomUUID()));
@@ -247,9 +245,11 @@ class EduClassDocServiceIntegrationTest {
                 "SELECT id FROM edu_goal_contents WHERE goal_id IN (SELECT id FROM edu_plan_goals WHERE team_plan_id = ?) LIMIT 1",
                 Long.class,
                 draft.id());
-        Long themeId1 = jdbc.queryForObject(
-                "SELECT id FROM edu_themes WHERE team_plan_id = ? AND abbr = 'TMN'", Long.class, draft.id());
-        jdbc.update("INSERT INTO edu_content_theme_ticks (content_id, theme_id) VALUES (?, ?)", contentId, themeId1);
+        jdbc.update(
+                "INSERT INTO edu_content_theme_ticks (content_id, theme_id)"
+                        + " SELECT ?, id FROM edu_themes WHERE team_plan_id = ?",
+                contentId,
+                draft.id());
 
         YearPlanDetailResponse submitted = yearPlanService.submitYearPlan(
                 leader,
@@ -290,7 +290,8 @@ class EduClassDocServiceIntegrationTest {
     @Test
     @DisplayName("EDU-47: xem trước ghép tuần hệ thống, báo chủ đề lạ/thừa và không ghi tài liệu")
     void previewBranchesUsesCurrentScheduleWithoutWriting() {
-        long before = jdbc.queryForObject("SELECT count(*) FROM edu_class_docs", Long.class);
+        long before = jdbc.queryForObject(
+                "SELECT count(*) FROM " + com.carenest.support.ClassDocTables.ALL + " d", Long.class);
         var preview = service.previewBranchFile(
                 teacher,
                 classId,
@@ -306,7 +307,8 @@ class EduClassDocServiceIntegrationTest {
                 .extracting(com.carenest.dto.eduplan.BranchFilePreviewResponse.Match::name)
                 .containsExactly("Bé đến trường", "Lớp của bé", "Gia đình bé");
         assertThat(preview.warnings()).hasSize(2);
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM edu_class_docs", Long.class))
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM " + com.carenest.support.ClassDocTables.ALL + " d", Long.class))
                 .isEqualTo(before);
     }
 
@@ -378,7 +380,7 @@ class EduClassDocServiceIntegrationTest {
                 () -> service.previewBranchFile(teacher, classId, plan.id(), file), ApiCode.YEAR_PLAN_NOT_ISSUED);
         jdbc.update("UPDATE edu_team_plans SET status = 'APPROVED' WHERE id = ?", plan.id());
         jdbc.update(
-                "INSERT INTO edu_team_plans (code, school_year_id, age_group_id, version_no, source_plan_id, title, description, status, owner_id, content_revision, legacy_team_without_source, created_at, updated_at) SELECT code || '-V2', school_year_id, age_group_id, 2, id, title, description, 'APPROVED', owner_id, 0, true, now(), now() FROM edu_team_plans WHERE id = ?",
+                "INSERT INTO edu_team_plans (code, school_year_id, age_group_id, version_no, source_plan_id, title, description, status, created_by, content_revision, legacy_team_without_source, created_at, updated_at) SELECT code || '-V2', school_year_id, age_group_id, 2, id, title, description, 'APPROVED', created_by, 0, true, now(), now() FROM edu_team_plans WHERE id = ?",
                 plan.id());
         entityManager.clear();
         assertApiError(
@@ -416,7 +418,7 @@ class EduClassDocServiceIntegrationTest {
         service.saveClassDoc(teacher, "branch", key, content, versionOf(key), rootVersionOf("branch", content));
         act(teacher, "branch", key, submit());
         jdbc.update(
-                "INSERT INTO edu_team_plans (code, school_year_id, age_group_id, version_no, source_plan_id, title, description, status, owner_id, content_revision, legacy_team_without_source, created_at, updated_at) SELECT code || '-V2', school_year_id, age_group_id, 2, id, title, description, 'APPROVED', owner_id, 0, true, now(), now() FROM edu_team_plans WHERE id = ?",
+                "INSERT INTO edu_team_plans (code, school_year_id, age_group_id, version_no, source_plan_id, title, description, status, created_by, content_revision, legacy_team_without_source, created_at, updated_at) SELECT code || '-V2', school_year_id, age_group_id, 2, id, title, description, 'APPROVED', created_by, 0, true, now(), now() FROM edu_team_plans WHERE id = ?",
                 plan.id());
         entityManager.clear();
 
@@ -441,7 +443,8 @@ class EduClassDocServiceIntegrationTest {
                 versionOf(key),
                 rootVersionOf("branch", branch(names("2026-09-07", "2026-09-21", "2026-09-28"))));
         act(teacher, "branch", key, submit());
-        jdbc.update("UPDATE edu_class_docs SET sign_chain=NULL WHERE doc_key=?", key);
+        jdbc.update(
+                "UPDATE " + com.carenest.support.ClassDocTables.of(key) + " SET sign_chain=NULL WHERE doc_key=?", key);
         jdbc.update(
                 "UPDATE edu_settings SET workflow_policy=jsonb_set(workflow_policy,'{branch,reviewers}','[\"VICE_PRINCIPAL\"]'::jsonb),workflow_revision=workflow_revision+1 WHERE id=1");
         entityManager.flush();
@@ -527,7 +530,8 @@ class EduClassDocServiceIntegrationTest {
         // hành (FR-005)
         service.saveClassDoc(
                 teacher, "theme", themeKey, theme(theme1), versionOf(themeKey), rootVersionOf("theme", theme(theme1)));
-        assertErrorCode(() -> act(teacher, "theme", themeKey, submit()), ApiCode.SEMESTER_PACKAGE_NOT_RELEASED);
+        // EDU-98 (Tiền 09/12/2026): hồ sơ chủ đề chỉ được tạo khi gói học kỳ ban hành ⇒ trước đó chưa có hồ sơ để gửi
+        assertErrorCode(() -> act(teacher, "theme", themeKey, submit()), ApiCode.CLASS_DOC_NOT_FOUND);
 
         approveBranch();
         service.saveClassDoc(
@@ -593,9 +597,9 @@ class EduClassDocServiceIntegrationTest {
         act(leader, "theme", themeKey, new ClassDocActionRequest("reject", "Sửa mục đích tuần"));
 
         ClassDocsResponse docs = service.getClassDocs(teacher, schoolYear);
-        // Spec 004: gói HK1 chứa kế hoạch tuần của cả hai chủ đề (3 tuần học), đang ở phiên bản điều chỉnh
+        // Spec 004: gói HK1 chứa kế hoạch tuần của cả hai chủ đề (4 tuần học), đang ở phiên bản điều chỉnh
         assertThat(docs.weekPlans())
-                .hasSize(3)
+                .hasSize(4)
                 .allMatch(w -> w.path("status").asString().equals("DRAFT"));
         assertThat(docs.dayPlans()).allMatch(d -> d.path("status").asString().equals("DRAFT"));
         assertThat(docs.dayPlans().getFirst().path("days")).hasSize(5);
@@ -710,7 +714,8 @@ class EduClassDocServiceIntegrationTest {
     }
 
     @Test
-    @DisplayName("EDU-73 (Tiền 24/11/2026): GV không chủ nhiệm không nhận lịch nhánh đang soạn; GVCN nhận, sửa được")
+    @DisplayName(
+            "EDU-73 (Tiền 24/11/2026): GV không phụ trách chính không nhận lịch nhánh đang soạn; GV phụ trách chính nhận, sửa được")
     void secondTeacherDoesNotSeeDraftBranchSchedule() {
         String key = "bp_" + classId + "_" + plan.id();
         ObjectNode content = branch(names("2026-09-07", "2026-09-21", "2026-09-28"));
@@ -723,7 +728,7 @@ class EduClassDocServiceIntegrationTest {
                 classId);
         entityManager.clear();
 
-        // EDU-111 (5): GV không chủ nhiệm xem lịch nhánh hiện tại, chỉ xem
+        // EDU-111 (5): GV không phụ trách chính xem lịch nhánh hiện tại, chỉ xem
         assertThat(service.getClassDocs(second, schoolYear).branchPlans())
                 .filteredOn(d -> d.path("id").asString().equals(key))
                 .singleElement()
@@ -766,11 +771,13 @@ class EduClassDocServiceIntegrationTest {
         jdbc.update("DELETE FROM staff_assignments WHERE staff_role = 'AGE_GROUP_TEAM_LEADER'");
 
         assertThat(service.getClassDocs(vicePrincipal, schoolYear).semesterPackages())
-                .filteredOn(d -> d.path("semesterNo").asInt() == 1)
+                .filteredOn(d -> d.path("semesterNo").asInt() == 1
+                        && d.path("classId").asString().equals(String.valueOf(classId)))
                 .singleElement()
                 .satisfies(d -> assertThat(d.has("status")).isFalse());
         assertThat(service.getClassDocsForReview(vicePrincipal, schoolYear).semesterPackages())
-                .filteredOn(d -> d.path("semesterNo").asInt() == 1)
+                .filteredOn(d -> d.path("semesterNo").asInt() == 1
+                        && d.path("classId").asString().equals(String.valueOf(classId)))
                 .singleElement()
                 .extracting(d -> d.path("status").asString())
                 .isEqualTo("REVIEW");
@@ -809,7 +816,10 @@ class EduClassDocServiceIntegrationTest {
         jdbc.update("UPDATE edu_settings SET signers = "
                 + "'{\"year\":[\"VICE_PRINCIPAL\"],\"branch\":[\"TEAM_LEADER\"],\"week\":[\"VICE_PRINCIPAL\"]}'");
         act(otherTeacher, "branch", otherKey, submit());
-        jdbc.update("UPDATE edu_class_docs SET sign_chain = NULL WHERE doc_key = ?", otherKey);
+        jdbc.update(
+                "UPDATE " + com.carenest.support.ClassDocTables.of(otherKey)
+                        + " SET sign_chain = NULL WHERE doc_key = ?",
+                otherKey);
         jdbc.update("UPDATE edu_settings SET signers = "
                 + "'{\"year\":[\"VICE_PRINCIPAL\"],\"branch\":[\"VICE_PRINCIPAL\"],\"week\":[\"VICE_PRINCIPAL\"]}'");
         assertThat(act(leader, "branch", otherKey, approve()).path("status").asString())
@@ -843,7 +853,9 @@ class EduClassDocServiceIntegrationTest {
         String branchKey = "bp_" + cls + "_" + plan.id();
         ObjectNode names = (ObjectNode) objectMapper
                 .readTree(jdbc.queryForObject(
-                        "SELECT content::text FROM edu_class_docs WHERE doc_key=?", String.class, branchKey))
+                        "SELECT content::text FROM " + com.carenest.support.ClassDocTables.ALL + " d WHERE doc_key=?",
+                        String.class,
+                        branchKey))
                 .path("names");
         boolean renamed = false;
         for (var part : pkg.path("missing"))
@@ -910,10 +922,16 @@ class EduClassDocServiceIntegrationTest {
                 codes);
         assertErrorCode(() -> act(nutritionVp, "branch", key, approve()), ApiCode.NOT_YOUR_REVIEW_STEP);
         String packageKey = "sp_" + key.substring(3) + "_1";
-        assertThat(jdbc.queryForObject("SELECT status FROM edu_class_docs WHERE doc_key=?", String.class, packageKey))
+        assertThat(jdbc.queryForObject(
+                        "SELECT status FROM " + com.carenest.support.ClassDocTables.ALL + " d WHERE doc_key=?",
+                        String.class,
+                        packageKey))
                 .isEqualTo("REVIEW");
         act(vicePrincipal, "branch", key, approve());
-        assertThat(jdbc.queryForObject("SELECT status FROM edu_class_docs WHERE doc_key=?", String.class, packageKey))
+        assertThat(jdbc.queryForObject(
+                        "SELECT status FROM " + com.carenest.support.ClassDocTables.ALL + " d WHERE doc_key=?",
+                        String.class,
+                        packageKey))
                 .isNotEqualTo("REVIEW");
     }
 
@@ -1017,8 +1035,8 @@ class EduClassDocServiceIntegrationTest {
 
     @Test
     @DisplayName(
-            "Spec 901 FR-004, FR-011: V128 đổi nhãn chủ đề cũ thành nhãn tự thêm theo dòng gắn (tên, năm học); gỡ là mất")
-    void v128ConvertsThemeTagsToAttachmentTags() throws Exception {
+            "EDU-87: gắn học liệu ở giáo án ngày tự thêm nhãn chủ đề (tên, năm học, dòng gắn); gỡ dòng gắn là mất nhãn")
+    void attachingResourceAddsThemeTagRemovedOnDetach() {
         approveBranch();
         String dayKey = "dd_" + classId + "_2026-09-07";
         ObjectNode day = base();
@@ -1026,40 +1044,29 @@ class EduClassDocServiceIntegrationTest {
         day.put("weekStart", "2026-09-07");
         day.putArray("days").addObject().put("date", "2026-09-07");
         service.saveClassDoc(teacher, "day", dayKey, day, -1L, rootVersionOf("day", day));
+        String themeName =
+                jdbc.queryForObject("SELECT name FROM edu_themes WHERE id=?", String.class, Long.valueOf(theme1));
         var saved = learningResources.addLink(
                 teacher,
                 dayKey,
                 new com.carenest.dto.eduplan.ResourceLinkRequest(
-                        "https://youtu.be/dQw4w9WgXcQ", null, "2026-09-07#hoc", "Hoạt động học", null));
-        // Như dữ liệu V126: một nhãn chủ đề không tên, không gắn dòng gắn
-        jdbc.update(
-                "INSERT INTO edu_resource_item_tags (item_id, kind, ref_id) VALUES (?, 'THEME', ?)",
-                saved.itemId(),
-                Long.valueOf(theme1));
-        String script = new String(
-                getClass()
-                        .getResourceAsStream("/db/migration/V128__edu_resource_personal_library.sql")
-                        .readAllBytes(),
-                java.nio.charset.StandardCharsets.UTF_8);
-        String data = script.substring(script.indexOf("-- 3."), script.indexOf("-- 4."));
-        for (String sql : data.split(";\\s*\\n")) if (!sql.isBlank()) jdbc.execute(sql);
+                        "https://youtu.be/dQw4w9WgXcQ",
+                        null,
+                        "2026-09-07#hoc",
+                        "Hoạt động học",
+                        new com.carenest.dto.eduplan.ResourceTagsRequest(Long.valueOf(theme1), themeName, List.of())));
         var tags = jdbc.queryForList(
                 "SELECT t.name, t.school_year_id, t.attachment_id FROM edu_resource_item_tags t WHERE t.item_id=?",
                 saved.itemId());
-        String themeName =
-                jdbc.queryForObject("SELECT name FROM edu_themes WHERE id=?", String.class, Long.valueOf(theme1));
         assertThat(tags).singleElement().satisfies(t -> {
             assertThat(t.get("name")).isEqualTo(themeName);
             assertThat(t.get("school_year_id")).isNotNull();
             assertThat(t.get("attachment_id")).isEqualTo(saved.id());
         });
-        // EDU-87: gỡ dòng gắn ⇒ nhãn tự thêm mất theo
         learningResources.detach(teacher, dayKey, saved.id());
         assertThat(jdbc.queryForObject(
                         "SELECT count(*) FROM edu_resource_item_tags WHERE item_id=?", Long.class, saved.itemId()))
                 .isZero();
-        assertThat(jdbc.queryForObject("SELECT to_regclass('edu_learning_resources') IS NULL", Boolean.class))
-                .isTrue();
     }
 
     @Autowired
@@ -1083,7 +1090,8 @@ class EduClassDocServiceIntegrationTest {
         assertThat(saved.path("permissions").has("canAdjust")).isFalse();
         assertThat(saved.path("permissions").has("canEditAdjustments")).isFalse();
         assertThat(jdbc.queryForObject(
-                        "SELECT count(*) FROM information_schema.columns WHERE table_name='edu_class_docs' "
+                        "SELECT count(*) FROM information_schema.columns WHERE table_name IN ('edu_branch_calendars',"
+                                + " 'edu_semester_packages', 'edu_theme_plans', 'edu_week_plans', 'edu_day_dossiers', 'edu_day_plans') "
                                 + "AND column_name='adjustments'",
                         Long.class))
                 .isZero();
@@ -1164,25 +1172,14 @@ class EduClassDocServiceIntegrationTest {
     }
 
     @Test
-    @DisplayName("EDU-95/96: còn phần AI chưa Giữ / Bỏ thì chặn gửi; khung Kiểm tra báo từng tiêu chí đạt / chưa đạt")
-    void dossierChecksListCriteriaAndBlockPendingAi() {
+    @DisplayName("EDU-95: còn phần AI chưa Giữ / Bỏ thì chặn gửi")
+    void dossierSubmitBlocksPendingAi() {
         approveBranch();
         saveDays(
                 "2026-09-07",
                 days -> ((ObjectNode) days.get(0)).putArray("aiSteps").add("hoc.0.teacher"));
         saveDays("2026-09-21", days -> {});
         String ds = "ds_" + classId + "_" + theme1;
-        assertErrorCode(() -> service.getClassDocChecks(leader, "dossier", ds), ApiCode.EDU_PLAN_NOT_RELEASED);
-        tools.jackson.databind.JsonNode checks = service.getClassDocChecks(teacher, "dossier", ds);
-        java.util.Map<String, Boolean> ok = new java.util.HashMap<>();
-        checks.path("items")
-                .forEach(i -> ok.put(i.path("key").asString(), i.path("ok").asBoolean()));
-        assertThat(ok)
-                .containsEntry("aiSettled", false)
-                .containsEntry("branchNames", true)
-                .containsEntry("daySections", true)
-                .containsKey("deadline");
-        assertThat(checks.path("passed").asInt()).isEqualTo(checks.path("total").asInt() - 1);
         assertErrorCode(
                 () -> service.actOnClassDoc(teacher, "dossier", ds, submit(), versionOf(ds)), ApiCode.AI_DRAFT_PENDING);
         saveDays("2026-09-07", days -> {});
@@ -1195,10 +1192,9 @@ class EduClassDocServiceIntegrationTest {
     private YearPlanDetailResponse internalTeamUpdate(java.util.UUID session) {
         EduPlan source = planRepository.findById(plan.id()).orElseThrow();
         Instant now = Instant.parse("2026-10-22T03:00:00Z");
-        EduPlan update = EduPlan.createVersion(source, source.getCode() + "-V2", leader.userId(), "Tổ trưởng", now);
+        EduPlan update = EduPlan.createVersion(source, source.getCode() + "-V2", leader.userId(), now);
         update.initializeSave(java.util.UUID.randomUUID());
         update = planRepository.saveAndFlush(update);
-        workflow.recordAuthor(update.getId(), null, leader.userId(), "CREATOR", now);
         org.springframework.test.util.ReflectionTestUtils.invokeMethod(
                 org.springframework.test.util.AopTestUtils.getTargetObject(yearPlanService),
                 "copyContent",
@@ -1522,8 +1518,10 @@ class EduClassDocServiceIntegrationTest {
         assertThat(saved.path("version").asLong()).isZero();
         assertThat(saved.path("permissions").path("canApprove").asBoolean()).isFalse();
         assertThat(saved.path("review").path("waitingRole").isNull()).isTrue();
-        String stored =
-                jdbc.queryForObject("SELECT content::text FROM edu_class_docs WHERE doc_key=?", String.class, key);
+        String stored = jdbc.queryForObject(
+                "SELECT content::text FROM " + com.carenest.support.ClassDocTables.ALL + " d WHERE doc_key=?",
+                String.class,
+                key);
         assertThat(stored).doesNotContain("permissions", "review", "version");
         assertErrorCode(
                 () -> service.actOnClassDoc(teacher, "semester", "sp_" + key.substring(3) + "_1", submit(), null),
@@ -1565,8 +1563,8 @@ class EduClassDocServiceIntegrationTest {
         if (!branch && "submit".equals(request.action())) {
             String[] parts = key.split("_");
             for (var row : jdbc.queryForList(
-                    "SELECT doc_key, week_start::text AS ws FROM edu_class_docs w WHERE kind='week' AND classroom_id=? "
-                            + "AND theme_id=? AND NOT EXISTS (SELECT 1 FROM edu_class_docs d WHERE d.doc_key='dd_' || "
+                    "SELECT doc_key, week_start::text AS ws FROM edu_week_plans w WHERE classroom_id=? "
+                            + "AND theme_id=? AND NOT EXISTS (SELECT 1 FROM edu_day_plan_weeks d WHERE d.doc_key='dd_' || "
                             + "substring(w.doc_key FROM 4))",
                     Long.valueOf(parts[1]),
                     Long.valueOf(parts[2]))) {
@@ -1586,7 +1584,7 @@ class EduClassDocServiceIntegrationTest {
                 try {
                     service.saveClassDoc(user, "day", "dd_" + weekKey.substring(3), day, -1L, versionOf(rootKey));
                 } catch (GlobalException ignored) {
-                    // người gửi không phải GVCN: để lỗi của bước gửi tự báo
+                    // người gửi không phải GV phụ trách chính: để lỗi của bước gửi tự báo
                 }
             }
         }
@@ -1612,10 +1610,12 @@ class EduClassDocServiceIntegrationTest {
     @DisplayName(
             "Spec 005 FR-021: quá hạn khóa gửi kế hoạch giáo dục chủ đề; chỉ HT mở hạn (lý do + hạn mới) rồi gửi được, có thông báo")
     void overdueSemesterPackageNeedsExtension() {
+        semesterOneEndsAfterToday();
         enableDeadlines();
         String key = "bp_" + classId + "_" + plan.id();
-        service.saveClassDoc(
+        ObjectNode savedBranch = service.saveClassDoc(
                 teacher, "branch", key, branch(names("2026-09-07", "2026-09-21", "2026-09-28")), versionOf(key), null);
+        assertThat(savedBranch.path("permissions").path("canEdit").asBoolean()).isTrue();
         String sp = "sp_" + classId + "_" + plan.id() + "_1";
         String link = "/education/class/" + classId + "/semesters/1";
         assertErrorCode(
@@ -1688,7 +1688,6 @@ class EduClassDocServiceIntegrationTest {
     @Test
     @DisplayName("EDU-109 (9): gửi cũ thiếu submissionCutoff, lớp mở sau hạn vẫn quá hạn và khóa duyệt")
     void legacySubmitWithoutCutoffStillLocksReviewAfterDeadline() {
-        enableDeadlines();
         String branchKey = "bp_" + classId + "_" + plan.id();
         service.saveClassDoc(
                 teacher,
@@ -1697,10 +1696,11 @@ class EduClassDocServiceIntegrationTest {
                 branch(names("2026-09-07", "2026-09-21", "2026-09-28")),
                 versionOf(branchKey),
                 null);
+        enableDeadlines();
         String semester = "sp_" + classId + "_" + plan.id() + "_1";
         entityManager.flush();
         jdbc.update(
-                "UPDATE edu_class_docs SET status='REVIEW', review_round=1, "
+                "UPDATE edu_semester_packages SET status='REVIEW', review_round=1, "
                         + "history='[{\"action\":\"submit\",\"round\":1,\"at\":\"2026-08-01T03:00:00Z\"}]'::jsonb"
                         + " WHERE doc_key=?",
                 semester);
@@ -1717,8 +1717,8 @@ class EduClassDocServiceIntegrationTest {
     }
 
     @Test
-    void principalCanListAndReopenExpiredSemesterReviewOutsideApprovalChain() {
-        enableDeadlines();
+    @DisplayName("EDU-109 (Tiền 06/12/2026): màn quá hạn bỏ hồ sơ Nháp của bản tổ cũ, giữ hồ sơ Chờ duyệt")
+    void overdueListSkipsDraftsOfSupersededTeamPlan() {
         String branchKey = "bp_" + classId + "_" + plan.id();
         service.saveClassDoc(
                 teacher,
@@ -1727,10 +1727,44 @@ class EduClassDocServiceIntegrationTest {
                 branch(names("2026-09-07", "2026-09-21", "2026-09-28")),
                 versionOf(branchKey),
                 null);
+        enableDeadlines();
+        String semester = "sp_" + classId + "_" + plan.id() + "_1";
+        entityManager.flush();
+        entityManager.clear();
+        java.util.function.Supplier<List<String>> listed =
+                () -> service.getOverdueClassDocs(principal, schoolYear).semesterPackages().stream()
+                        .map(doc -> doc.path("id").asString())
+                        .toList();
+        assertThat(listed.get()).contains(semester);
+
+        jdbc.update(
+                "INSERT INTO edu_team_plans (code, school_year_id, age_group_id, version_no, source_plan_id, title, description, status, created_by, content_revision, legacy_team_without_source, created_at, updated_at) SELECT code || '-V2', school_year_id, age_group_id, 2, id, title, description, 'APPROVED', created_by, 0, true, now(), now() FROM edu_team_plans WHERE id = ?",
+                plan.id());
+        entityManager.clear();
+        assertThat(listed.get()).doesNotContain(semester);
+
+        // EDU-26: người duyệt vẫn xử lý hồ sơ đang chờ của bản cũ ⇒ Hiệu trưởng còn mở hạn duyệt được
+        jdbc.update("UPDATE edu_semester_packages SET status='REVIEW', review_round=1 WHERE doc_key=?", semester);
+        entityManager.clear();
+        assertThat(listed.get()).contains(semester);
+    }
+
+    @Test
+    void principalCanListAndReopenExpiredSemesterReviewOutsideApprovalChain() {
+        semesterOneEndsAfterToday();
+        String branchKey = "bp_" + classId + "_" + plan.id();
+        service.saveClassDoc(
+                teacher,
+                "branch",
+                branchKey,
+                branch(names("2026-09-07", "2026-09-21", "2026-09-28")),
+                versionOf(branchKey),
+                null);
+        enableDeadlines();
         String semester = "sp_" + classId + "_" + plan.id() + "_1";
         entityManager.flush();
         int changed = jdbc.update(
-                "UPDATE edu_class_docs SET status='REVIEW', review_round=1, "
+                "UPDATE edu_semester_packages SET status='REVIEW', review_round=1, "
                         + "history='[{\"action\":\"submit\",\"round\":1,\"at\":\"2026-10-01T03:00:00Z\","
                         + "\"submissionCutoff\":\"2026-10-01\"}]'::jsonb WHERE doc_key=?",
                 semester);
@@ -1824,6 +1858,8 @@ class EduClassDocServiceIntegrationTest {
                 teacher, "semester", sp, new ClassDocActionRequest("revise", null), versionOf(sp));
         assertThat(revised.path("status").asString()).isEqualTo("DRAFT");
         assertThat(revised.path("releases").size()).isEqualTo(1);
+        // Phiên bản = lần ban hành thứ n, không phải bộ đếm khóa lạc quan của gói
+        assertThat(revised.path("releases").get(0).path("version").asLong()).isEqualTo(1L);
         assertErrorCode(
                 () -> service.actOnClassDoc(
                         teacher, "semester", sp, new ClassDocActionRequest("revise", null), versionOf(sp)),
@@ -1842,8 +1878,8 @@ class EduClassDocServiceIntegrationTest {
 
     @Test
     @DisplayName(
-            "Spec 004 Q1, FR-010a: giáo án ngày soạn/lưu được khi kế hoạch giáo dục chủ đề chưa ban hành; kế hoạch giáo dục ngày chưa gửi được")
-    void dayPlanSavesBeforeSemesterRelease() {
+            "EDU-118 (thay Spec 004 Q1): giáo án ngày mới chưa tạo được khi kế hoạch giáo dục chủ đề chưa ban hành; kế hoạch giáo dục ngày chưa gửi được")
+    void newDayPlanBlockedBeforeSemesterRelease() {
         String key = "bp_" + classId + "_" + plan.id();
         service.saveClassDoc(
                 teacher, "branch", key, branch(names("2026-09-07", "2026-09-21", "2026-09-28")), versionOf(key), null);
@@ -1855,24 +1891,25 @@ class EduClassDocServiceIntegrationTest {
         var days = day.putArray("days");
         for (int i = 0; i < 5; i++)
             days.addObject().put("date", LocalDate.of(2026, 9, 7).plusDays(i).toString());
-        ObjectNode saved =
-                service.saveClassDoc(teacher, "day", dayKey, day, -1L, versionOf("ds_" + classId + "_" + theme1));
-        assertThat(saved.path("status").asString()).isEqualTo("DRAFT");
-        assertThat(saved.path("containerKey").asString()).isEqualTo("ds_" + classId + "_" + theme1);
         String ds = "ds_" + classId + "_" + theme1;
         assertErrorCode(
+                () -> service.saveClassDoc(teacher, "day", dayKey, day, -1L, versionOf(ds)),
+                ApiCode.DAY_PLAN_SEMESTER_NOT_RELEASED);
+        // EDU-98 (Tiền 09/12/2026): gói học kỳ chưa ban hành thì chưa có hồ sơ chủ đề
+        assertErrorCode(
                 () -> service.actOnClassDoc(teacher, "dossier", ds, submit(), versionOf(ds)),
-                ApiCode.SEMESTER_PACKAGE_NOT_RELEASED);
+                ApiCode.CLASS_DOC_NOT_FOUND);
     }
 
     @Test
     @DisplayName(
             "Spec 004 Q2, Q5 + spec 005 FR-021: gói đã ban hành qua hạn thì khóa tạo phiên bản/sửa, không mở khóa nữa")
     void releasedPackageLocksAfterSemesterStartUntilUnlocked() {
-        enableDeadlines();
+        semesterOneEndsAfterToday();
         String key = "bp_" + classId + "_" + plan.id();
         service.saveClassDoc(
                 teacher, "branch", key, branch(names("2026-09-07", "2026-09-21", "2026-09-28")), versionOf(key), null);
+        enableDeadlines();
         String sp = "sp_" + classId + "_" + plan.id() + "_1";
         service.actOnClassDoc(principal, "semester", sp, extend("Lớp mới nhận", "2026-10-28"), versionOf(sp));
         fillSemesterPackage(teacher, String.valueOf(classId), 1);
@@ -1881,7 +1918,7 @@ class EduClassDocServiceIntegrationTest {
         service.actOnClassDoc(vicePrincipal, "semester", sp, approve(), versionOf(sp));
         // Hạn mở khóa đã qua (giả lập ngày hôm qua) ⇒ gói đã ban hành bị khóa theo thời gian
         jdbc.update(
-                "UPDATE edu_class_docs SET history = jsonb_set(history, '{0,deadline}', '\"2026-10-21\"') WHERE doc_key=?",
+                "UPDATE edu_semester_packages SET history = jsonb_set(history, '{0,deadline}', '\"2026-10-21\"') WHERE doc_key=?",
                 sp);
         entityManager.clear();
         assertThat(service.getClassDocs(teacher, schoolYear).semesterPackages())
@@ -1910,10 +1947,11 @@ class EduClassDocServiceIntegrationTest {
     @Test
     @DisplayName("Spec 005 khóa cứng: bản đã từng ban hành đang điều chỉnh qua hạn thì Hiệu trưởng không mở hạn")
     void revisedReleasedPackageCannotBeExtendedAfterStart() {
-        enableDeadlines();
+        semesterOneEndsAfterToday();
         String key = "bp_" + classId + "_" + plan.id();
         service.saveClassDoc(
                 teacher, "branch", key, branch(names("2026-09-07", "2026-09-21", "2026-09-28")), versionOf(key), null);
+        enableDeadlines();
         String sp = "sp_" + classId + "_" + plan.id() + "_1";
         service.actOnClassDoc(principal, "semester", sp, extend("Lớp mới nhận", "2026-10-28"), versionOf(sp));
         fillSemesterPackage(teacher, String.valueOf(classId), 1);
@@ -1923,7 +1961,7 @@ class EduClassDocServiceIntegrationTest {
         service.actOnClassDoc(teacher, "semester", sp, new ClassDocActionRequest("revise", null), versionOf(sp));
         // Bản điều chỉnh còn Nháp khi tới hạn ⇒ khóa, bản ban hành cũ tiếp tục hiệu lực
         jdbc.update(
-                "UPDATE edu_class_docs SET history = jsonb_set(history, '{0,deadline}', '\"2026-10-21\"') WHERE doc_key=?",
+                "UPDATE edu_semester_packages SET history = jsonb_set(history, '{0,deadline}', '\"2026-10-21\"') WHERE doc_key=?",
                 sp);
         entityManager.clear();
         assertThat(service.getClassDocs(principal, schoolYear).semesterPackages())
@@ -1953,7 +1991,7 @@ class EduClassDocServiceIntegrationTest {
         act(leader, "theme", themeKey, approve());
         act(vicePrincipal, "theme", themeKey, approve());
         assertThat(jdbc.queryForObject(
-                        "SELECT count(*) FROM edu_class_docs WHERE kind='day' AND status='APPROVED' AND classroom_id=?",
+                        "SELECT count(*) FROM edu_day_plan_weeks WHERE status='APPROVED' AND classroom_id=?",
                         Long.class,
                         classId))
                 .isEqualTo(2L);
@@ -1972,17 +2010,17 @@ class EduClassDocServiceIntegrationTest {
         service.actOnClassDoc(leader, "semester", sp, approve(), versionOf(sp));
         service.actOnClassDoc(vicePrincipal, "semester", sp, approve(), versionOf(sp));
         assertThat(jdbc.queryForObject(
-                        "SELECT status FROM edu_class_docs WHERE doc_key=?",
+                        "SELECT status FROM " + com.carenest.support.ClassDocTables.ALL + " d WHERE doc_key=?",
                         String.class,
                         "dd_" + classId + "_2026-09-07"))
                 .isEqualTo("DRAFT");
         assertThat(jdbc.queryForObject(
-                        "SELECT status FROM edu_class_docs WHERE doc_key=?",
+                        "SELECT status FROM " + com.carenest.support.ClassDocTables.ALL + " d WHERE doc_key=?",
                         String.class,
                         "dd_" + classId + "_2026-09-21"))
                 .isEqualTo("APPROVED");
         assertThat(jdbc.queryForObject(
-                        "SELECT status FROM edu_class_docs WHERE doc_key=?",
+                        "SELECT status FROM " + com.carenest.support.ClassDocTables.ALL + " d WHERE doc_key=?",
                         String.class,
                         "ds_" + classId + "_" + theme1))
                 .isEqualTo("DRAFT");
@@ -2005,7 +2043,7 @@ class EduClassDocServiceIntegrationTest {
                 teacher,
                 "branch",
                 key,
-                branch(names("2026-09-07", "2026-09-21", "2026-09-28", "2026-10-05")),
+                branch(names("2026-09-07", "2026-09-21", "2026-09-28", "2026-10-12")),
                 versionOf(key),
                 null);
 
@@ -2023,10 +2061,11 @@ class EduClassDocServiceIntegrationTest {
                         .collect(java.util.stream.Collectors.toSet()));
         for (CurrentUser viewer : List.of(second, principal, vicePrincipal, nutritionVp, leader)) {
             ClassDocsResponse docs = service.getClassDocs(viewer, schoolYear);
-            // EDU-111 (5): GV không chủ nhiệm, HT/PHT/Tổ trưởng xem lịch nhánh hiện tại (kể cả nhánh chưa ban hành),
+            // EDU-111 (5): GV không phụ trách chính, HT/PHT/Tổ trưởng xem lịch nhánh hiện tại (kể cả nhánh chưa ban
+            // hành),
             // chỉ xem
             assertThat(docs.branchPlans()).singleElement().satisfies(current -> {
-                assertThat(current.path("names").has("2026-10-05")).isTrue();
+                assertThat(current.path("names").has("2026-10-12")).isTrue();
                 assertThat(current.path("permissions").path("canEdit").asBoolean())
                         .isFalse();
             });
@@ -2036,7 +2075,7 @@ class EduClassDocServiceIntegrationTest {
                     .satisfies(published -> {
                         assertThat(published.path("branchNames").has("2026-09-07"))
                                 .isTrue();
-                        assertThat(published.path("branchNames").has("2026-10-05"))
+                        assertThat(published.path("branchNames").has("2026-10-12"))
                                 .isFalse();
                         assertThat(published.has("canExtend")).isFalse();
                     });
@@ -2045,7 +2084,7 @@ class EduClassDocServiceIntegrationTest {
                         .branchPlans()
                         .getFirst()
                         .path("names")
-                        .has("2026-10-05"))
+                        .has("2026-10-12"))
                 .isTrue();
     }
 
@@ -2054,9 +2093,8 @@ class EduClassDocServiceIntegrationTest {
             "EDU-111 (8): bản ban hành cũ chưa lưu lịch nhánh không lấy lịch hiện hành, chỉ giữ tên nhánh lúc ban hành")
     void legacyReleaseWithoutCalendarKeepsOnlyReleasedNames() {
         approveBranch();
-        jdbc.update(
-                "UPDATE edu_class_docs SET content = content || "
-                        + "'{\"schemaVersion\":2,\"themeSchedules\":{},\"branches\":{}}'::jsonb, status = 'APPROVED' WHERE kind = 'branch'");
+        jdbc.update("UPDATE edu_branch_calendars SET content = content || "
+                + "'{\"schemaVersion\":2,\"themeSchedules\":{},\"branches\":{}}'::jsonb, status = 'APPROVED'");
         jdbc.update(
                 "UPDATE edu_class_doc_releases SET print_snapshot = jsonb_set(print_snapshot, '{members}', "
                         + "(SELECT jsonb_agg(CASE WHEN m->>'kind' = 'branch' THEN m - 'content' ELSE m END) FROM jsonb_array_elements(print_snapshot->'members') m))");
@@ -2074,11 +2112,14 @@ class EduClassDocServiceIntegrationTest {
     @Test
     @DisplayName("EDU-109 FR6: có hồ sơ quá hạn ⇒ Hiệu trưởng nhận đúng một báo tổng hợp trong ngày")
     void overdueDigestIsSentOnceToActivePrincipal() {
-        enableDeadlines();
         String theme = String.valueOf(jdbc.queryForObject(
                 "SELECT id FROM edu_themes WHERE team_plan_id=? AND start_date='2026-10-26'", Long.class, plan.id()));
+        // Đặt ngày học kỳ trước khi lưu: test chạy trong một transaction, năm học đã nạp sẽ không thấy UPDATE bằng SQL
+        semesterOneEndsAfterToday();
         String themeKey = "tp_" + classId + "_" + theme;
         service.saveClassDoc(teacher, "theme", themeKey, theme(theme), versionOf(themeKey), null);
+        approveBranch();
+        enableDeadlines();
         // Dời ngày bắt đầu chủ đề về trước hôm nay (22/10) ⇒ kế hoạch giáo dục ngày quá hạn
         jdbc.update("UPDATE edu_themes SET start_date='2026-10-20' WHERE id=?", Long.valueOf(theme));
         entityManager.clear();
@@ -2101,13 +2142,16 @@ class EduClassDocServiceIntegrationTest {
     }
 
     @Test
-    @DisplayName("Spec 003 FR-013: kế hoạch giáo dục ngày vào 'Gần đến hạn' thì nhắc GVCN đúng một lần")
+    @DisplayName("Spec 003 FR-013: kế hoạch giáo dục ngày vào 'Gần đến hạn' thì nhắc GV phụ trách chính đúng một lần")
     void nearDeadlineReminderIsSentOnce() {
-        enableDeadlines();
         String near = String.valueOf(jdbc.queryForObject(
                 "SELECT id FROM edu_themes WHERE team_plan_id=? AND start_date='2026-10-26'", Long.class, plan.id()));
+        // Đặt ngày học kỳ trước khi lưu: test chạy trong một transaction, năm học đã nạp sẽ không thấy UPDATE bằng SQL
+        semesterOneEndsAfterToday();
         String themeKey = "tp_" + classId + "_" + near;
         service.saveClassDoc(teacher, "theme", themeKey, theme(near), versionOf(themeKey), null);
+        approveBranch();
+        enableDeadlines();
         String dossierKey = "ds_" + classId + "_" + near;
         ObjectNode dossier = service.getClassDocs(teacher, schoolYear).themeDossiers().stream()
                 .filter(d -> d.path("id").asString().equals(dossierKey))
@@ -2122,7 +2166,8 @@ class EduClassDocServiceIntegrationTest {
         assertThat(service.remindNearDeadlines()).isPositive();
         service.remindNearDeadlines();
         assertThat(notificationsOf(teacher, "EDU_DEADLINE_NEAR", link)).isEqualTo(1);
-        // Đổi GVCN giữa năm: lần nhắc sau tới GVCN mới (một lần), GVCN cũ không nhận thêm
+        // Đổi GV phụ trách chính giữa năm: lần nhắc sau tới GV phụ trách chính mới (một lần), GV phụ trách chính cũ
+        // không nhận thêm
         jdbc.update(
                 "UPDATE staff_assignments SET is_homeroom=false WHERE user_id=? AND classroom_id=?",
                 teacher.userId(),
@@ -2202,7 +2247,7 @@ class EduClassDocServiceIntegrationTest {
         assertErrorCode(
                 () -> service.saveClassDoc(teacher, "theme", themeKey, newBlankSlot, versionOf(themeKey), null),
                 ApiCode.INVALID_VALUE);
-        // FR-007: giáo viên không chủ nhiệm lớp không lưu được thẻ
+        // FR-007: giáo viên không phụ trách chính lớp không lưu được thẻ
         assertApiError(
                 () -> service.saveClassDoc(otherTeacher, "theme", themeKey, doc, versionOf(themeKey), null),
                 ApiCode.FORBIDDEN);
@@ -2234,21 +2279,21 @@ class EduClassDocServiceIntegrationTest {
         edited.putObject("base");
         String dayKey = "dd_" + classId + "_2026-09-07";
         String ds = "ds_" + classId + "_" + theme1;
-        // EDU-14 (13/11/2026): tuần chưa có tên nhánh thì chưa tạo được kế hoạch tuần/ngày
+        // EDU-14: mẫu tổ chỉ đặt tên nhánh cho tuần 07/09, tuần 21/09 vẫn chưa có tên.
+        String unnamedWeek = "2026-09-21";
         assertErrorCode(
-                () -> service.saveClassDoc(teacher, "day", dayKey, dayWith("2026-09-07", edited), -1L, versionOf(ds)),
+                () -> service.saveClassDoc(
+                        teacher,
+                        "day",
+                        "dd_" + classId + "_" + unnamedWeek,
+                        dayWith(unnamedWeek, edited),
+                        -1L,
+                        versionOf(ds)),
                 ApiCode.BRANCH_WEEKS_UNNAMED);
-        String branchKey = "bp_" + classId + "_" + plan.id();
-        service.saveClassDoc(
-                teacher,
-                "branch",
-                branchKey,
-                branch(names("2026-09-07", "2026-09-21", "2026-09-28")),
-                versionOf(branchKey),
-                rootVersionOf("branch", branch(names("2026-09-07", "2026-09-21", "2026-09-28"))));
+        // EDU-118: tuần 07/09 nhận tên nhánh từ mẫu tổ và còn chờ học kỳ ban hành.
         assertErrorCode(
                 () -> service.saveClassDoc(teacher, "day", dayKey, dayWith("2026-09-07", edited), -1L, versionOf(ds)),
-                ApiCode.SEMESTER_PACKAGE_NOT_RELEASED);
+                ApiCode.DAY_PLAN_SEMESTER_NOT_RELEASED);
 
         approveBranch();
         ObjectNode saved = saveDay("2026-09-07", edited);
@@ -2296,10 +2341,14 @@ class EduClassDocServiceIntegrationTest {
         service.actOnClassDoc(leader, "semester", sp, approve(), versionOf(sp));
         service.actOnClassDoc(vicePrincipal, "semester", sp, approve(), versionOf(sp));
         String dayKey = "dd_" + classId + "_2026-09-07";
-        assertThat(jdbc.queryForObject("SELECT status FROM edu_class_docs WHERE doc_key=?", String.class, dayKey))
+        assertThat(jdbc.queryForObject(
+                        "SELECT status FROM " + com.carenest.support.ClassDocTables.ALL + " d WHERE doc_key=?",
+                        String.class,
+                        dayKey))
                 .isEqualTo("DRAFT");
         assertThat(jdbc.queryForObject(
-                        "SELECT content->'week' IS NOT NULL FROM edu_class_docs WHERE doc_key=?",
+                        "SELECT content->'week' IS NOT NULL FROM " + com.carenest.support.ClassDocTables.ALL
+                                + " d WHERE doc_key=?",
                         Boolean.class,
                         dayKey))
                 .isTrue();
@@ -2334,6 +2383,13 @@ class EduClassDocServiceIntegrationTest {
                     assertThat(ex.getMessage())
                             .contains("MT" + details.get(0).path("goalNo").asInt());
                 });
+        // EDU-58: kế hoạch đặt nhãn MT ⇒ câu lỗi dùng nhãn đó
+        entityManager.flush();
+        jdbc.update("UPDATE edu_plan_goals SET display_label = 'TC1.1' WHERE id = ?", goal1);
+        entityManager.clear();
+        assertThatThrownBy(() -> service.actOnClassDoc(teacher, "dossier", ds, submit(), versionOf(ds)))
+                .isInstanceOfSatisfying(
+                        GlobalException.class, ex -> assertThat(ex.getMessage()).contains("TC1.1"));
         // Bỏ bản tuần sửa ⇒ dùng bản theo kỳ (có MT) ⇒ gửi được
         saveDay("2026-09-07", null);
         saveDay("2026-09-21", null);
@@ -2374,7 +2430,13 @@ class EduClassDocServiceIntegrationTest {
     @Test
     @DisplayName("EDU-80 FR-031: hồ sơ của chủ đề cuối năm, bản tuần sửa bỏ MT duy nhất của năm ⇒ 7397")
     void lastThemeDossierChecksYearGoals() {
-        String lastWeek = "2026-11-16";
+        String lastWeek = "2027-01-04";
+        Long lastThemeId = jdbc.queryForObject(
+                "SELECT id FROM edu_themes WHERE team_plan_id=? ORDER BY start_date DESC LIMIT 1",
+                Long.class,
+                plan.id());
+        // Bản tổ đã ban hành trước EDU-120 chưa phân bổ MT vào chủ đề cuối.
+        jdbc.update("DELETE FROM edu_content_theme_ticks WHERE theme_id=?", lastThemeId);
         pickGoal = lastWeek::equals;
         String key = "bp_" + classId + "_" + plan.id();
         service.saveClassDoc(
@@ -2384,36 +2446,41 @@ class EduClassDocServiceIntegrationTest {
         service.actOnClassDoc(teacher, "semester", sp2, submit(), versionOf(sp2));
         service.actOnClassDoc(leader, "semester", sp2, approve(), versionOf(sp2));
         service.actOnClassDoc(vicePrincipal, "semester", sp2, approve(), versionOf(sp2));
-        String lastTheme = String.valueOf(jdbc.queryForObject(
-                "SELECT id FROM edu_themes WHERE team_plan_id=? ORDER BY start_date DESC LIMIT 1",
-                Long.class,
-                plan.id()));
+        String lastTheme = String.valueOf(lastThemeId);
         ObjectNode edited = objectMapper.createObjectNode();
         edited.set("picks", picksOf(null));
-        ObjectNode day = dayWith(lastWeek, edited);
-        day.put("themeId", lastTheme);
-        String dayKey = "dd_" + classId + "_" + lastWeek;
         String ds = "ds_" + classId + "_" + lastTheme;
-        service.saveClassDoc(teacher, "day", dayKey, day, versionOf(dayKey), versionOf(ds));
+        // Chủ đề cuối 2 tuần học (EDU-56): đủ giáo án ngày cả hai tuần, không tuần nào dạy MT duy nhất của năm
+        for (String week : List.of(lastWeek, "2027-01-11")) {
+            ObjectNode day = dayWith(week, edited);
+            day.put("themeId", lastTheme);
+            String dayKey = "dd_" + classId + "_" + week;
+            service.saveClassDoc(teacher, "day", dayKey, day, versionOf(dayKey), versionOf(ds));
+        }
         assertErrorCode(
                 () -> service.actOnClassDoc(teacher, "dossier", ds, submit(), versionOf(ds)),
                 ApiCode.YEAR_GOALS_NOT_COVERED);
     }
 
     private Long versionOf(String key) {
-        var versions = jdbc.queryForList("SELECT version FROM edu_class_docs WHERE doc_key=?", Long.class, key);
+        var versions = jdbc.queryForList(
+                "SELECT version FROM " + com.carenest.support.ClassDocTables.ALL + " d WHERE doc_key=?",
+                Long.class,
+                key);
         return versions.isEmpty() ? -1L : versions.getFirst();
     }
 
     private Long rootVersionOf(String kind, ObjectNode content) {
         if (!"week".equals(kind) && !"day".equals(kind)) return null;
         if ("week".equals(kind)) {
-            // Spec 004: kế hoạch tuần thuộc kế hoạch giáo dục chủ đề của chủ đề (HK1 tới 04/10/2026)
+            // Spec 004: kế hoạch tuần thuộc kế hoạch giáo dục chủ đề của chủ đề (HK1 theo ngày kết thúc HK1 của năm)
             LocalDate start = jdbc.queryForObject(
                     "SELECT start_date FROM edu_themes WHERE id=?",
                     LocalDate.class,
                     Long.valueOf(content.path("themeId").asText()));
-            int no = start.isAfter(LocalDate.of(2026, 10, 4)) ? 2 : 1;
+            LocalDate semesterOneEnd = jdbc.queryForObject(
+                    "SELECT semester1_end FROM school_years WHERE id=?", LocalDate.class, schoolYear);
+            int no = start.isAfter(semesterOneEnd) ? 2 : 1;
             return versionOf("sp_" + content.path("classId").asText() + "_" + plan.id() + "_" + no);
         }
         return versionOf("ds_" + content.path("classId").asText() + "_"
@@ -2422,15 +2489,40 @@ class EduClassDocServiceIntegrationTest {
 
     private Long rootVersionOfWeek(String key) {
         return jdbc.queryForObject(
-                "SELECT r.version FROM edu_class_docs w JOIN edu_class_docs r ON r.classroom_id=w.classroom_id AND r.team_plan_id=w.team_plan_id AND r.theme_id=w.theme_id AND r.kind='dossier' WHERE w.doc_key=?",
+                "SELECT r.version FROM " + com.carenest.support.ClassDocTables.ALL
+                        + " w JOIN edu_day_dossiers r ON r.classroom_id=w.classroom_id"
+                        + " AND r.team_plan_id=w.team_plan_id AND r.theme_id=w.theme_id WHERE w.doc_key=?",
                 Long.class,
                 key);
     }
 
-    /** Chủ đề phụ 1 tuần, nối tiếp sau chủ đề 2 (từ 05/10/2026). */
+    /** Chủ đề phụ 2 tuần (EDU-56: chủ đề 2–4 tuần), nối tiếp sau chủ đề 2 (từ 12/10/2026). */
     private static YearPlanRequest.Theme extraTheme(int no) {
-        LocalDate monday = LocalDate.of(2026, 10, 5).plusWeeks(no - 3);
+        LocalDate monday = LocalDate.of(2026, 10, 12).plusWeeks(2L * (no - 3));
         return new YearPlanRequest.Theme(
-                "t-" + no, null, "Chủ đề " + no, "CĐ" + no, monday, monday.plusDays(4), "", "");
+                "t-" + no, null, "Chủ đề " + no, "CĐ" + no, monday, monday.plusDays(11), "", "");
+    }
+
+    /** EDU-55: kế hoạch năm chỉ nhận nhóm tuổi đã cấu hình cho năm học; dữ liệu test chèn thẳng nên gắn mọi nhóm tuổi vào năm. */
+    private com.carenest.dto.eduplan.YearPlanDetailResponse createYearPlanInConfiguredYear(
+            com.carenest.security.CurrentUser user,
+            com.carenest.dto.eduplan.YearPlanRequest request,
+            com.carenest.dto.eduplan.YearPlanEditRequest edit) {
+        jdbc.update(
+                "INSERT INTO school_year_age_group_members (school_year_id, age_group_id, name, short_name,"
+                        + " age_from_months, age_to_months, meal_sessions, max_class_size, nutrition_note)"
+                        + " SELECT y.id, g.id, g.name, g.short_name, g.age_from_months, g.age_to_months, g.meal_sessions,"
+                        + " g.max_class_size, g.nutrition_note FROM school_years y CROSS JOIN age_groups g ON CONFLICT DO NOTHING");
+        return EduTestClock.beforeThemes(testClock, request, () -> yearPlanService.createYearPlan(user, request, edit));
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    private java.time.Clock testClock;
+
+    /** EDU-109: hạn mới của gói học kỳ phải trước ngày kết thúc học kỳ; HK1 kéo tới 30/11, vẫn gồm đúng hai chủ đề. */
+    private void semesterOneEndsAfterToday() {
+        jdbc.update(
+                "UPDATE school_years SET semester1_end='2026-11-30', semester2_start='2026-12-01' WHERE id=?",
+                schoolYear);
     }
 }

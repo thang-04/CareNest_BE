@@ -613,6 +613,81 @@ class MealPlanEvaluatorTest {
                 micro);
     }
 
+    @Test
+    @DisplayName("NUT-37: tỷ lệ đạm động vật ≥ 60%, béo động vật 60–80% chấm theo chuẩn cố định, chỉ cảnh báo")
+    void originSharesUseFixedStandard() {
+        MealPlanEvaluator.Result result = MealPlanEvaluator.evaluate(
+                List.of(lunch(MONDAY)), List.of(GROUP), DISHES, (g, d) -> norm("280", "340"));
+
+        Evaluation evaluation = result.evaluations().getFirst();
+        // Đạm ĐV 8 / 12,2 g = 65,6% ⇒ đạt; béo ĐV 7,2 / 7,8 g = 92,3% ⇒ cao hơn 80%
+        NormRow protein = row(evaluation, "animalProteinShare");
+        assertThat(protein.value()).isEqualByComparingTo("65.6");
+        assertThat(protein.min()).isEqualByComparingTo("60");
+        assertThat(protein.status()).isEqualTo("OK");
+        NormRow lipid = row(evaluation, "animalLipidShare");
+        assertThat(lipid.value()).isEqualByComparingTo("92.3");
+        assertThat(lipid.max()).isEqualByComparingTo("80");
+        assertThat(lipid.status()).isEqualTo("HIGH");
+        assertThat(evaluation.status()).isEqualTo("OK");
+        assertThat(result.issues())
+                .filteredOn(i -> "NUTRIENT_GRAM_OFF".equals(i.code()))
+                .singleElement()
+                .satisfies(i ->
+                        assertThat(i.message()).contains("Tỷ lệ béo động vật cao hơn định mức (92.3% so với 60–80%)"));
+        assertThat(result.publishable()).isTrue();
+    }
+
+    @Test
+    @DisplayName("NUT-38: chỉ chấm bữa đã chọn ⇒ định mức thu theo % năng lượng bữa, giá suất = tổng giá bữa đã chọn")
+    void selectedSessionsScaleNorm() {
+        AgeGroupInfo nursery = new AgeGroupInfo(
+                AG3, "Mẫu giáo", MenuBlock.KINDERGARTEN, List.of(MealSession.LUNCH, MealSession.AFTERNOON));
+        Norm base = new Norm(
+                        new BigDecimal("30000"),
+                        range("600", "700"),
+                        range("13", "20"),
+                        range("20", "30"),
+                        range("50", "65"),
+                        Range.NONE,
+                        Range.NONE,
+                        Range.NONE,
+                        Range.NONE,
+                        Range.NONE,
+                        Map.of(MealSession.LUNCH, range("30", "35"), MealSession.AFTERNOON, range("15", "25")),
+                        new BigDecimal("1000"),
+                        Map.of(),
+                        new BigDecimal("3000"))
+                .withSessionPrices(Map.of(
+                        MealSession.LUNCH, new BigDecimal("20000"), MealSession.AFTERNOON, new BigDecimal("10000")));
+
+        Evaluation evaluation = MealPlanEvaluator.evaluate(
+                        List.of(lunch(MONDAY)),
+                        List.of(nursery),
+                        DISHES,
+                        (g, d) -> base,
+                        (foodId, date) -> null,
+                        List.of(MealSession.LUNCH))
+                .evaluations()
+                .getFirst();
+
+        // Trưa giữa 32,5% trên tổng 52,5% ⇒ hệ số 0,619048: kcal 600–700 ⇒ 371,43–433,33
+        assertThat(row(evaluation, "kcal").min()).isEqualByComparingTo("371.43");
+        assertThat(row(evaluation, "kcal").max()).isEqualByComparingTo("433.33");
+        assertThat(evaluation.mealPrice()).isEqualByComparingTo("20000");
+        assertThat(evaluation.serviceFee()).isEqualByComparingTo("2000");
+        assertThat(evaluation.sessions()).extracting(SessionRow::session).containsExactly(MealSession.LUNCH);
+    }
+
+    @Test
+    @DisplayName("NUT-38: chọn đủ mọi bữa ⇒ giữ nguyên định mức cả ngày")
+    void allSessionsKeepNorm() {
+        Norm base = norm("280", "340");
+
+        assertThat(base.forSessions(List.of(MealSession.LUNCH), List.of(MealSession.LUNCH)))
+                .isSameAs(base);
+    }
+
     private static DayPlan lunch(LocalDate date) {
         return new DayPlan(
                 date,

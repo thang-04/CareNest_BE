@@ -1,7 +1,5 @@
 package com.carenest.service.meals;
 
-import com.carenest.dto.meals.FoodPriceRequest;
-import com.carenest.dto.meals.FoodPriceResponse;
 import com.carenest.dto.meals.SupplierContractRequest;
 import com.carenest.dto.meals.SupplierFoodResponse;
 import com.carenest.dto.meals.SupplierResponse;
@@ -14,7 +12,10 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 
-/** Giá và NCC của thực phẩm theo ngày hiệu lực, hợp đồng NCC (NUT-27). */
+/**
+ * Giá và NCC đang áp dụng của thực phẩm, hợp đồng NCC (NUT-27). Thắng chốt 07/12/2026 (G94-559): giá nằm trên
+ * {@code foods}, đổi giá có hiệu lực ngay khi lưu và ghi lịch sử thực phẩm; không còn bảng giá theo ngày hiệu lực.
+ */
 public interface FoodPriceService {
 
     /** Nạp bảng giá cho các thực phẩm; mọi phép tính chi phí tra giá qua đây. */
@@ -23,29 +24,21 @@ public interface FoodPriceService {
     /** Bảng giá của toàn bộ danh mục (danh sách thực phẩm). */
     FoodPriceBook bookAll();
 
-    /** Mức giá đầu tiên khi tạo thực phẩm, hiệu lực từ hôm nay. */
+    /** Gán NCC lúc tạo thực phẩm (giá ban đầu đã nằm trên thực phẩm). */
     void recordInitialPrice(Long foodId, Long supplierId, BigDecimal price, Long userId);
 
-    List<FoodPriceResponse> getPrices(Long foodId);
-
-    FoodPriceResponse adjustPrice(CurrentUser currentUser, Long foodId, FoodPriceRequest request);
-
-    FoodPriceResponse updatePrice(CurrentUser currentUser, Long foodId, Long priceId, FoodPriceRequest request);
-
-    void deletePrice(CurrentUser currentUser, Long foodId, Long priceId);
+    /** Đổi giá và/hoặc NCC, áp dụng ngay; lý do bắt buộc khi NCC đang áp dụng còn hạn hợp đồng. */
+    void changePrice(CurrentUser currentUser, Long foodId, Long supplierId, BigDecimal price, String reason);
 
     List<SupplierFoodResponse> getSupplierFoods(Long supplierId, LocalDate date);
 
     SupplierResponse applyContract(CurrentUser currentUser, Long supplierId, SupplierContractRequest request);
 
-    /**
-     * Bảng giá đã nạp cho một nhóm thực phẩm (NUT-27): giá và NCC tại ngày D = mức có ngày hiệu lực gần nhất ≤ D; trước
-     * mức đầu tiên dùng mức đầu tiên (giá ban đầu áp cho cả quá khứ).
-     */
+    /** Bảng giá đã nạp cho một nhóm thực phẩm: giá và NCC đang áp dụng của từng thực phẩm. */
     final class FoodPriceBook {
 
-        /** Một mức giá; {@code supplierId} null khi chưa gán NCC. */
-        public record Entry(Long id, Long supplierId, BigDecimal price, LocalDate effectiveFrom, String reason) {}
+        /** Giá đang áp dụng; {@code supplierId} null khi chưa gán NCC. */
+        public record Entry(Long supplierId, BigDecimal price) {}
 
         /** Thông tin NCC cần cho hiển thị và kiểm hạn hợp đồng. */
         public record SupplierInfo(
@@ -59,42 +52,27 @@ public interface FoodPriceService {
             }
         }
 
-        /** Giá và NCC của thực phẩm tại một ngày. */
+        /** Giá và NCC của thực phẩm. */
         public record PriceAt(BigDecimal price, Long supplierId, String supplierName, ContractStatus contractStatus) {}
 
-        private final Map<Long, List<Entry>> entriesByFood;
+        private final Map<Long, Entry> entries;
         private final Map<Long, SupplierInfo> suppliers;
         private final LocalDate today;
 
-        public FoodPriceBook(Map<Long, List<Entry>> entriesByFood, Map<Long, SupplierInfo> suppliers, LocalDate today) {
-            this.entriesByFood = entriesByFood;
+        public FoodPriceBook(Map<Long, Entry> entries, Map<Long, SupplierInfo> suppliers, LocalDate today) {
+            this.entries = entries;
             this.suppliers = suppliers;
             this.today = today;
         }
 
-        /** Mức giá áp dụng tại ngày; null khi thực phẩm chưa có giá. Danh sách mức đã sắp tăng dần theo ngày. */
-        public Entry entryAt(Long foodId, LocalDate date) {
-            List<Entry> entries = foodId == null ? List.of() : entriesByFood.getOrDefault(foodId, List.of());
-            if (entries.isEmpty()) {
-                return null;
-            }
-            Entry found = entries.getFirst();
-            for (Entry entry : entries) {
-                if (entry.effectiveFrom().isAfter(date)) {
-                    break;
-                }
-                found = entry;
-            }
-            return found;
-        }
-
+        /** Giá đang áp dụng; {@code date} chỉ để các nơi gọi theo ngày giữ nguyên chữ ký (giá không còn theo ngày). */
         public BigDecimal price(Long foodId, LocalDate date) {
-            Entry entry = entryAt(foodId, date);
+            Entry entry = foodId == null ? null : entries.get(foodId);
             return entry == null ? null : entry.price();
         }
 
         public PriceAt at(Long foodId, LocalDate date) {
-            Entry entry = entryAt(foodId, date);
+            Entry entry = foodId == null ? null : entries.get(foodId);
             if (entry == null) {
                 return new PriceAt(null, null, null, ContractStatus.NONE);
             }
@@ -104,10 +82,6 @@ public interface FoodPriceService {
                     entry.supplierId(),
                     supplier == null ? null : supplier.name(),
                     contractStatus(supplier, today));
-        }
-
-        public List<Entry> entries(Long foodId) {
-            return foodId == null ? List.of() : entriesByFood.getOrDefault(foodId, List.of());
         }
 
         public SupplierInfo supplier(Long supplierId) {

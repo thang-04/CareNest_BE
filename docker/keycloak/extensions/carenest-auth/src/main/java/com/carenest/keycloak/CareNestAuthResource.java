@@ -83,8 +83,9 @@ public final class CareNestAuthResource {
                 .authenticate();
         ServiceAccountAuthorizer.require(auth, realm.getClientByClientId("carenest-backend"));
         ClientModel gateway = realm.getClientByClientId(SetupCapabilities.GATEWAY_CLIENT);
-        if (gateway == null || !gateway.isEnabled())
-            throw new ServiceUnavailableException("Web auth gateway is disabled");
+        ClientModel mobileGateway = realm.getClientByClientId(SetupCapabilities.MOBILE_GATEWAY_CLIENT);
+        if ((gateway == null || !gateway.isEnabled()) && (mobileGateway == null || !mobileGateway.isEnabled()))
+            throw new ServiceUnavailableException("CareNest auth gateways are disabled");
         return new AuthOperations(session, realm, Clock.systemUTC());
     }
 

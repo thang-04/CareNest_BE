@@ -366,6 +366,7 @@ jobs:
       CADDY_DIR: /data/thangnd/CAPSTONE/caddy
       SITE_FILE: carenest-auth-dev.caddy
       AUTH_DISCOVERY_URL: https://auth-dev.carenest.edu.vn/realms/carenest/.well-known/openid-configuration
+      CARENEST_PWA_ORIGIN: https://app-dev.carenest.edu.vn
       VPS_HOST: ${{ secrets.VPS_HOST }}
       VPS_PORT: ${{ secrets.VPS_PORT }}
       VPS_USER: ${{ secrets.VPS_USER }}
@@ -442,6 +443,18 @@ jobs:
         run: |
           curl -fsS --retry 10 --retry-delay 6 --retry-all-errors "$AUTH_DISCOVERY_URL" \
             | grep -F '"issuer":"https://auth-dev.carenest.edu.vn/realms/carenest"'
+
+      - name: Sync PWA client on existing dev realm
+        run: |
+          ssh -p "$VPS_PORT" "$VPS_USER@$VPS_HOST" "mkdir -p '$APP_DIR/.incoming/pwa-client-sync'"
+          rsync -az -e "ssh -p $VPS_PORT" \
+            docker/keycloak/auth/bootstrap.mjs \
+            docker/keycloak/auth/pwa-client.mjs \
+            docker/keycloak/auth/sync-pwa-client.mjs \
+            deploy/sync-pwa-client-dev.sh \
+            "$VPS_USER@$VPS_HOST:$APP_DIR/.incoming/pwa-client-sync/"
+          ssh -p "$VPS_PORT" "$VPS_USER@$VPS_HOST" \
+            "bash '$APP_DIR/.incoming/pwa-client-sync/sync-pwa-client-dev.sh'"
 
       - name: Roll back after failed smoke test
         if: ${{ failure() && steps.smoke.outcome == 'failure' }}

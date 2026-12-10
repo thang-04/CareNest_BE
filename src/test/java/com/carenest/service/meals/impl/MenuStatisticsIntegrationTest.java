@@ -13,6 +13,7 @@ import com.carenest.utils.enums.CareNestRole;
 import com.carenest.utils.enums.FoodStorage;
 import com.carenest.utils.enums.MealSession;
 import com.carenest.utils.enums.MenuBlock;
+import jakarta.persistence.EntityManager;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Set;
@@ -48,6 +49,9 @@ class MenuStatisticsIntegrationTest {
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    private EntityManager entityManager;
 
     private CurrentUser principal;
     private long ag3;
@@ -149,19 +153,15 @@ class MenuStatisticsIntegrationTest {
     }
 
     @Test
-    @DisplayName("NUT-27: giá và NCC lấy tại ngày thống kê; ngày trước mức mới giữ giá cũ")
-    void priceAndSupplierFollowEffectiveDate() {
+    @DisplayName("NUT-27: thống kê lấy giá và NCC đang áp dụng trên thực phẩm")
+    void priceAndSupplierFollowCatalog() {
         long supplier = jdbc.queryForObject(
                 "INSERT INTO suppliers (name, phone, contract_no, contract_start, contract_end)"
                         + " VALUES ('NCC Gạo', '0900000001', 'HĐ-01', '2026-09-01', '2027-08-31') RETURNING id",
                 Long.class);
-        jdbc.update(
-                "INSERT INTO food_prices (food_id, supplier_id, price, effective_from, reason)"
-                        + " SELECT id, ?, 20000, ?, 'Phụ lục 1' FROM foods WHERE code = 'GAO'",
-                supplier,
-                DAY);
-
-        MenuStatisticsResponse before = riceStats(DAY.minusDays(3), null);
+        MenuStatisticsResponse before = riceStats(DAY, null);
+        jdbc.update("UPDATE foods SET supplier_id = ?, unit_price = 20000 WHERE code = 'GAO'", supplier);
+        entityManager.clear();
         MenuStatisticsResponse after = riceStats(DAY, null);
 
         assertThat(before.ingredients()).singleElement().satisfies(rice -> {
@@ -465,10 +465,6 @@ class MenuStatisticsIntegrationTest {
                 new java.math.BigDecimal(p),
                 new java.math.BigDecimal(l),
                 new java.math.BigDecimal(g));
-        jdbc.update(
-                "INSERT INTO food_prices (food_id, price, effective_from, reason)"
-                        + " SELECT id, unit_price, DATE '2000-01-01', 'Giá ban đầu' FROM foods WHERE id = ?",
-                foodId);
         return foodId;
     }
 

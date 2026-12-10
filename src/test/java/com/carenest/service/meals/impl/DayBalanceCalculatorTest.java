@@ -32,20 +32,33 @@ class DayBalanceCalculatorTest {
     private static final Map<Long, Integer> CHILDREN = Map.of(BE, 73, LON, 62);
 
     @Test
-    @DisplayName("Làm tròn lên trên tổng toàn trường theo từng thực phẩm rồi tính ngược gam mỗi trẻ")
-    void roundsSchoolTotalAndBackCalculatesGrams() {
+    @DisplayName(
+            "Làm tròn gần nhất từng nhóm tuổi theo bước rồi tính ngược gam mỗi trẻ; tổng toàn trường là cộng các nhóm")
+    void roundsEachAgeGroupAndBackCalculatesGrams() {
         List<Line> lines = List.of(line(BE, PORK, "31.7"), line(LON, PORK, "40.3"));
-        // (73 × 31,7 + 62 × 40,3) ÷ 0,8 = 6015,875 g ⇒ làm tròn lên 6,1 kg
+        // Nhóm BE: 73 × 31,7 ÷ 0,8 = 2892,625 g ⇒ 2,9 kg; nhóm LON: 62 × 40,3 ÷ 0,8 = 3123,25 g ⇒ 3,1 kg
         List<Line> rounded = DayBalanceCalculator.round(lines, CHILDREN, FOODS, STEP);
 
+        assertThat(DayBalanceCalculator.purchaseTotal(rounded.subList(0, 1), CHILDREN, PORK, FOODS.get(PORK), STEP))
+                .isEqualByComparingTo("2900");
+        assertThat(DayBalanceCalculator.purchaseTotal(rounded.subList(1, 2), CHILDREN, PORK, FOODS.get(PORK), STEP))
+                .isEqualByComparingTo("3100");
         assertThat(DayBalanceCalculator.purchaseTotal(rounded, CHILDREN, PORK, FOODS.get(PORK), STEP))
-                .isEqualByComparingTo("6100");
+                .isEqualByComparingTo("6000");
         assertThat(rounded.get(0).grams()).isGreaterThan(new BigDecimal("31.7"));
+        // Nhóm LON làm tròn xuống (3123 ⇒ 3100) nên gam mỗi trẻ giảm
+        assertThat(rounded.get(1).grams()).isLessThan(new BigDecimal("40.3"));
         assertThat(rounded.get(0).baseGrams()).isEqualByComparingTo("31.7");
-        // Tỷ lệ giữa hai nhóm tuổi giữ nguyên
-        double ratio =
-                rounded.get(1).grams().doubleValue() / rounded.get(0).grams().doubleValue();
-        assertThat(ratio).isCloseTo(40.3 / 31.7, org.assertj.core.data.Offset.offset(1e-6));
+    }
+
+    @Test
+    @DisplayName("Hàng có lượng nhỏ hơn nửa bước vẫn mua tối thiểu 1 bước")
+    void smallQuantityKeepsAtLeastOneStep() {
+        // 73 × 0,5 ÷ 0,8 = 45,6 g < nửa bước 100 g
+        List<Line> rounded = DayBalanceCalculator.round(List.of(line(BE, PORK, "0.5")), CHILDREN, FOODS, STEP);
+
+        assertThat(DayBalanceCalculator.purchaseTotal(rounded, CHILDREN, PORK, FOODS.get(PORK), STEP))
+                .isEqualByComparingTo("100");
     }
 
     @Test

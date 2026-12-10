@@ -1,5 +1,18 @@
 # Module — health
 
+## Đồng bộ BR bổ sung 27/11/2026
+
+- GEN-01, mục 33–34 trong file BR yêu cầu ngoài repo: PHT còn phân công đọc đợt khám/kỳ cân đo, danh sách lớp và báo cáo tăng trưởng ở mọi điểm trường, lọc được từng điểm trường. `visibleCampusIds` tách biệt `canManage`; quyền tạo/sửa/hủy/đóng/mở lại không mở rộng theo quyền đọc.
+- Phiếu khám dùng `canReadChild` để mở dữ liệu, còn quyền nhập/sửa vẫn qua kiểm tra giáo viên/lớp và cờ `canEdit` từng dòng.
+- Xem [plan 27/11](../plans/active/2026-11-27-br-read-scope-parent-password.md).
+
+## Đối chiếu BR ngày 26/11/2026
+
+- HLT-06 của bản BR ngoài repo bổ sung chế độ xem phiếu đã có của trẻ nghỉ học hoặc chuyển điểm trường. GET phiếu trả `canEdit=false`, `locked=true`, dùng lớp lưu trên kết quả để đọc lịch sử. Người không có quyền xem trẻ và trẻ chưa có phiếu vẫn nhận lỗi không tìm thấy. PUT phiếu chỉ đọc trả `HEALTH_MEASUREMENT_ACCESS_DENIED`.
+- Lưu nháp kiểm khoảng cho giá trị đã nhập ở mạch, nhịp thở, SD theo tuổi và vòng cánh tay, dùng chung giới hạn và câu lỗi với validator phiếu. Trường tùy chọn bỏ trống được giữ trống.
+- HLT-11 của bản BR ngoài repo mở rộng kiểm từ ngữ chẩn đoán/điều trị tới nội dung giáo viên sửa khi duyệt diễn giải xu hướng. Lỗi gắn vào từng trường `content`, gồm tổng quan, điểm chú ý, điểm tích cực, theo dõi và giới hạn.
+- Lỗi ngày ngoài năm học dùng “Ngày khám” cho EXAM và “Ngày cân đo” cho MEASUREMENT. Thông báo kết quả hướng phụ huynh mở “Sổ sức khỏe”.
+
 Feature: `health` (trong `controller/`, `service/`, `repository/`, ... — `docs/architecture/PACKAGE_STRUCTURE.md`) · Status: đợt khám/kỳ cân đo, số đo trong kỳ, phiếu khám Phụ lục II, mức theo dõi đã có (2026-10-31); cảnh báo ở sổ sức khỏe, mức BMI theo tuổi WHO của kỳ cân đo đã có, phiếu theo dõi đã bỏ, kỳ cân đo bỏ vòng đầu, ngày đo/ngày khám do hệ thống ghi, báo cáo tăng trưởng mẫu 5.1 với cân nặng/tuổi, chiều cao/tuổi WHO (2026-11-04); phụ huynh xem kết quả đã công bố + biểu đồ tăng trưởng, cảnh báo xu hướng xác định, giải thích AI nháp ⇒ duyệt, thông báo công bố/cập nhật kết quả và mở đợt/kỳ (2026-11-10)
 
 ## Mục đích
@@ -29,6 +42,7 @@ Plan: `docs/plans/completed/2026-10-31-health-check-rounds.md` (phạm vi B1, m�
 - Mã lỗi 5009–5034 (`docs/contracts/ERROR_CONTRACT.md`); 5021 (ngày đo ngoài kỳ) bỏ 2026-11-04 và 5035–5039 của phiếu theo dõi đã bỏ, không dùng lại.
 - `/health-checks/growth-report?month=yyyy-MM[&campusId=]` (GET, HT/PHT) — báo cáo tổng hợp tăng trưởng mẫu 5.1 (HLT-20): mỗi điểm trường đợt/kỳ của tháng, lớp (cấp `PRESCHOOL`/`NURSERY`/null), số đếm, tổng MG/NT/điểm trường; khối ngoài cộng các điểm trường. Contract `specs/011-health-growth-report/contracts/health-growth-report.md`.
 - `/children/{childId}/health/published` (GET; phụ huynh liên kết, nhân sự xem trước — PAR-01, PAR-03, HLT-11): kết quả đã công bố (lần đo, nguồn kỳ cân đo/đợt khám, mức BMI, kết luận bác sĩ), `growth` (điểm biểu đồ có z cân nặng/tuổi, chiều cao/tuổi, BMI/tuổi WHO), `latestExam`, `latestBmi`, `interpretation` (chỉ bản đã duyệt, kèm cảnh báo; `content` bản cho phụ huynh không có `followUps`, `summary` ghép từ bản đó; `stale` khi đã có số đo mới hơn lần phân tích — vẫn hiện, FE ghi chú — HLT-21). Không có nháp phiếu khám, lịch sử sửa, người đo.
+- `/children/{childId}/health/published/exams/{resultId}` (GET; cùng phạm vi với `/published` — HLT-11, PAR-03; TBD-4, user chốt 25/11/2026): phiếu khám **đã kết luận** đủ các phần Phụ lục II cho Sổ sức khỏe App (tiền sử, sinh tồn, dinh dưỡng, phát triển, tiêm chủng, khám lâm sàng, kết luận kèm ý kiến phụ huynh); không có phần hành chính (số định danh, địa chỉ, người đi cùng). `resultId` = id kết quả khám của `/published`; nháp, số đo kỳ cân đo ⇒ 404/5027.
 - `/children/{childId}/health/trend-analysis` (POST phân tích `?period=MONTHS_6|MONTHS_12|ALL` — mặc định `ALL`, cùng bộ lọc biểu đồ, chỉ lần đo trong khoảng tính lùi từ hôm nay; GET bản mới nhất; POST `/{interpretationId}/approve` body `{ content }` tùy chọn) — HT, PHT, GV xem được trẻ (HLT-02..05, HLT-21, AI-07). Dưới 2 lần đo đã công bố trong khoảng ⇒ `status: NOT_ENOUGH_DATA` (kèm `period`), không gọi AI. Response và `interpretation` của phụ huynh có `period`. Có ⇒ `warnings` xác định (mỗi cảnh báo có `code`) + `content` AI 5 mục (`overview`, `attentionPoints[{warningCode,text}]`, `positives`, `followUps[{type,text}]`, `limitations`) + `summary` ghép từ `content`, lưu DRAFT; chỉ khi cảnh báo duy nhất là `NORMAL` thì `overview` mở đầu "Trẻ phát triển ổn định" — có cảnh báo khác mà AI vẫn viết cụm này ⇒ BE thay `overview` bằng câu hệ thống; `stale` khi tập lần đo đã công bố trong khoảng `period` khác lúc phân tích. Duyệt (chỉ GV đang phân công lớp hiện tại của trẻ; người khác ⇒ 403 `HEALTH_INTERPRETATION_APPROVE_DENIED` 5041 — HLT-21): gửi `content` đã sửa (kiểm như bản AI; sai ⇒ 400 field `content.*`), khác bản lưu ⇒ `source: HUMAN`, `summary` ghép lại; không gửi ⇒ giữ bản AI. Phụ huynh chỉ thấy bản đã duyệt; duyệt bản nháp ⇒ `HealthNotifier.trendApproved` báo phụ huynh (`HEALTH_TREND_APPROVED`, body = tổng quan; duyệt lại bản đã duyệt không gửi).
 - Mã lỗi 5040 (bản giải thích không tìm thấy), AI 8001/8002.
 - Chưa có: điều chỉnh tay mức BMI (P-40), báo cáo 5.3 (hoãn). Sức khỏe trong ngày, kiểm tra đầu ngày (HLT-07, HLT-14) ghi ở module attendance (`DailyHealthController`, bảng `daily_health_entries`); chưa báo phụ huynh (`notification_status` luôn `PENDING`).
@@ -75,3 +89,12 @@ Chưa có.
 
 ## Đọc thêm khi
 Đụng AI ⇒ card ai-assistance. Đụng hiển thị phụ huynh ⇒ ADR-0010.
+
+- 25/11/2026 (TBD-4): `GET /children/{childId}/health/published?schoolYearId=` tùy chọn — chỉ kết quả có ngày trong năm trẻ có học (`ChildSchoolYearService.findChildYear`), biểu đồ, `latestExam`, `latestBmi` tính trên các kết quả đó; năm trẻ không học ⇒ 404 2001; không tham số ⇒ như cũ. Test `HealthRecordIntegrationTest#parentSeesPublishedOfOneYear`.
+
+
+## Đối chiếu BR bổ sung ngày 27/11/2026
+
+- Nút Phân tích chỉ hiện trong phạm vi quản lý/class đang dạy; PHT xem ngoài campus vẫn đọc được lịch sử nhưng không gọi phân tích.
+- Trẻ vắng: chỉ khóa tạo phiếu khám mới/nhập số đo mới; phiếu khám nháp vẫn tiếp tục, giữ kiểm quyền, năm học và tải danh sách. Sổ sức khỏe có nhãn Vắng hôm nay.
+- Danh mục campus cho báo cáo dùng SchoolStructureService.findCampusOptions, caller lọc theo quyền đọc. listCampuses cho nhân sự giữ phạm vi quản lý.

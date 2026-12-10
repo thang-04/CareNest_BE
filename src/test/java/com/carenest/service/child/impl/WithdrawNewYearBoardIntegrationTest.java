@@ -8,6 +8,7 @@ import com.carenest.dto.child.WithdrawChildRequest;
 import com.carenest.dto.child.YearReadinessResponse;
 import com.carenest.exception.GlobalException;
 import com.carenest.security.CurrentUser;
+import com.carenest.security.TestPermissions;
 import com.carenest.service.child.ChildRecordService;
 import com.carenest.service.child.EnrollmentService;
 import com.carenest.service.child.YearTransitionService;
@@ -20,7 +21,6 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.List;
-import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -143,8 +143,7 @@ class WithdrawNewYearBoardIntegrationTest {
                 "INSERT INTO attendance_cutoffs (school_year_id, cutoff_time, effective_from) VALUES (?, '08:30',"
                         + " '2027-09-05')",
                 newYear);
-        principal =
-                new CurrentUser(principalId, "kc-principal", "principal", "P", null, Set.of(CareNestRole.PRINCIPAL));
+        principal = TestPermissions.userWithDefaults(principalId, CareNestRole.PRINCIPAL);
     }
 
     @Test

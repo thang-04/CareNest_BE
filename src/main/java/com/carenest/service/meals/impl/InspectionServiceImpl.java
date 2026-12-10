@@ -1,7 +1,5 @@
 package com.carenest.service.meals.impl;
 
-import com.carenest.dto.common.FileUrlResponse;
-import com.carenest.dto.common.ImageContent;
 import com.carenest.dto.meals.InspectionDayResponse;
 import com.carenest.dto.meals.InspectionReopenRequest;
 import com.carenest.dto.meals.InspectionSaveRequest;
@@ -10,18 +8,15 @@ import com.carenest.dto.meals.InspectionSignRequest;
 import com.carenest.entity.meals.InspectionEvent;
 import com.carenest.entity.meals.InspectionSheet;
 import com.carenest.entity.meals.InspectionSignature;
+import com.carenest.entity.meals.MealCount;
 import com.carenest.exception.GlobalException;
-import com.carenest.integration.storage.FileStorage;
 import com.carenest.repository.meals.FoodSampleRepository;
 import com.carenest.repository.meals.InspectionSheetRepository;
+import com.carenest.repository.meals.MealCountRepository;
 import com.carenest.security.CurrentUser;
 import com.carenest.security.authorization.CampusAccessPolicy;
-import com.carenest.service.account.UserSignatureService;
-import com.carenest.service.meals.InspectionGrantService;
 import com.carenest.service.meals.InspectionService;
 import com.carenest.utils.ApiCode;
-import com.carenest.utils.ImageFiles;
-import com.carenest.utils.enums.FileCategory;
 import com.carenest.utils.enums.FoodSampleStatus;
 import com.carenest.utils.enums.InspectionStatus;
 import com.carenest.utils.enums.InspectionTab;
@@ -29,15 +24,13 @@ import com.carenest.utils.enums.Permission;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.EnumMap;
-import java.util.EnumSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.regex.Pattern;
-import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -51,18 +44,13 @@ public class InspectionServiceImpl implements InspectionService {
     private static final String LOG_PREFIX = "[InspectionServiceImpl]";
     private static final int MIN_REASON = 3;
     private static final Set<String> HEADER_KEYS = Set.of("place", "checkedAt");
-    // Mã ảnh: UUID (tệp cũ) hoặc tên tệp theo quy tắc kho (không thư mục), chỉ chữ/số/_/-/. nên an toàn khi nhúng vào
-    // JSON
-    private static final Pattern IMAGE_KEY =
-            Pattern.compile("[a-f0-9-]{36}|[a-z]+_[0-9A-Za-z-]{1,40}_\\d{8}-\\d{6}_[a-z0-9]{4}\\.[a-z]+");
+    private static final int MAX_SIGNER_NAME = 100;
 
     private final InspectionSheetRepository sheetRepository;
     private final FoodSampleRepository campusLookup;
     private final InspectionSkeleton skeleton;
+    private final MealCountRepository mealCountRepository;
     private final CampusAccessPolicy campusAccessPolicy;
-    private final UserSignatureService userSignatureService;
-    private final FileStorage imageStorage;
-    private final InspectionGrantService grantService;
     private final Clock clock;
 
     @Override
@@ -80,19 +68,8 @@ public class InspectionServiceImpl implements InspectionService {
             for (InspectionTab tab : InspectionTab.values()) {
                 sheets.add(view(tab, saved.get(tab), campusId, day));
             }
-            InspectionDayResponse response = new InspectionDayResponse(
-                    campusId,
-                    day,
-                    canEdit(currentUser, campusId),
-                    sheets,
-                    grantService.dayApprovals(
-                            currentUser,
-                            campusId,
-                            day,
-                            sheets.stream()
-                                    .filter(sheet -> !sheet.rows().isEmpty())
-                                    .map(InspectionSheetResponse::tab)
-                                    .collect(Collectors.toCollection(() -> EnumSet.noneOf(InspectionTab.class)))));
+            InspectionDayResponse response =
+                    new InspectionDayResponse(campusId, day, canEdit(currentUser, campusId), sheets);
             log.info("{}|END", logPrefix);
             return response;
         } catch (RuntimeException ex) {
@@ -110,9 +87,9 @@ public class InspectionServiceImpl implements InspectionService {
         try {
             Instant now = clock.instant();
             requireWritable(currentUser, campusId, date);
+            // INS-05: ngày đã qua vẫn ghi được nhưng phải có lý do, lý do vào lịch sử biên bản
+            String pastReason = date.isBefore(LocalDate.now(clock)) ? requireReason(request.reason()) : null;
             InspectionSheet sheet = lockedSheet(campusId, date, tab);
-            // INS-05: ngày đã qua phải có quyền mở của HT (kiểm sau khi giữ khóa điểm trường)
-            grantService.requireOpenDay(campusId, date, tab);
             if (sheet != null && sheet.isSigned()) {
                 throw GlobalException.of(ApiCode.INSPECTION_SIGNED);
             }
@@ -125,6 +102,10 @@ public class InspectionServiceImpl implements InspectionService {
                 sheet = InspectionSheet.draft(campusId, date, tab, now);
             }
             sheet.saveDraft(cleanHeader(request.header()), rows, currentUser.userId(), now);
+            if (pastReason != null) {
+                sheet.recordPastEdit(new InspectionEvent(
+                        InspectionEvent.PAST_EDITED, currentUser.userId(), currentUser.fullName(), now, pastReason));
+            }
             InspectionSheet saved = sheetRepository.saveAndFlush(sheet);
             log.info("{}|version={}|END", logPrefix, saved.getDocVersion());
             return view(tab, saved, campusId, date);
@@ -144,12 +125,15 @@ public class InspectionServiceImpl implements InspectionService {
             Instant now = clock.instant();
             requireWritable(currentUser, campusId, date);
             InspectionSheet sheet = lockedSheet(campusId, date, tab);
-            grantService.requireOpenDay(campusId, date, tab);
             if (sheet == null || sheet.getSheetRows().isEmpty()) {
                 throw GlobalException.of(ApiCode.INSPECTION_NOT_SAVED);
             }
             if (sheet.isSigned()) {
                 throw GlobalException.of(ApiCode.INSPECTION_SIGNED);
+            }
+            if (signBlockedReason(tab, campusId, date) != null) {
+                throw GlobalException.of(
+                        ApiCode.INSPECTION_MEAL_COUNT_UNCONFIRMED, date.format(DateTimeFormatter.ofPattern("dd/MM")));
             }
             // NUT-21/INS-02: sổ M5 soát toàn bộ mẫu của ngày ⇒ phải duyệt hết mẫu chờ của ngày trước khi ký
             if (tab == InspectionTab.SAMPLE) {
@@ -171,33 +155,13 @@ public class InspectionServiceImpl implements InspectionService {
                     throw GlobalException.of(ApiCode.INSPECTION_ACTION_MISSING, withoutAction);
                 }
             }
-            ImageContent image = userSignatureService
-                    .findForSigning(currentUser, request == null ? null : request.signatureId())
-                    .orElseThrow(() -> GlobalException.of(ApiCode.INSPECTION_SIGNATURE_REQUIRED));
-            // INS-03: chép ảnh sang kho riêng của biên bản để đổi/xóa chữ ký tài khoản không làm mất ảnh trên chứng từ
-            // Biên bản lưu tên tệp (thư mục cố định theo loại) để mã ảnh dùng thẳng được trên URL
-            String imageKey = FileStorage.fileName(imageStorage
-                    .store(FileCategory.INSPECTION_SIGNATURE, campusId, image.content())
-                    .key());
-            try {
-                InspectionSignature signature = new InspectionSignature(
-                        currentUser.userId(),
-                        currentUser.fullName(),
-                        now,
-                        sheet.getDocVersion(),
-                        imageKey,
-                        image.contentType(),
-                        image.content().length);
-                InspectionEvent event = new InspectionEvent(
-                        InspectionEvent.SIGNED, currentUser.userId(), currentUser.fullName(), now, null, imageKey);
-                sheet.sign(signature, event, rows, now);
-                sheetRepository.saveAndFlush(sheet);
-                // INS-05: ký xong đóng quyền mở của ngày cũ, sửa lại lần sau cần yêu cầu mới
-                grantService.consume(campusId, date, tab);
-            } catch (RuntimeException ex) {
-                imageStorage.removeQuietly(FileCategory.INSPECTION_SIGNATURE, imageKey);
-                throw ex;
-            }
+            // INS-03: không lưu ảnh chữ ký; tên trống ⇒ bản in chừa chỗ để trường ký tay
+            InspectionSignature signature = new InspectionSignature(
+                    currentUser.userId(), currentUser.fullName(), signerName(request), now, sheet.getDocVersion());
+            InspectionEvent event = new InspectionEvent(
+                    InspectionEvent.SIGNED, currentUser.userId(), currentUser.fullName(), now, null);
+            sheet.sign(signature, event, rows, now);
+            sheetRepository.saveAndFlush(sheet);
             log.info("{}|version={}|END", logPrefix, sheet.getDocVersion());
             return view(tab, sheet, campusId, date);
         } catch (RuntimeException ex) {
@@ -218,27 +182,16 @@ public class InspectionServiceImpl implements InspectionService {
         log.info("{}|START", logPrefix);
         try {
             Instant now = clock.instant();
-            // INS-04: sửa lại cần lý do; ngày đã qua còn cần quyền mở của HT (INS-05, kiểm sau khi giữ khóa)
+            // INS-04: sửa lại luôn cần lý do, kể cả ngày đã qua (INS-05)
             requireEdit(currentUser, campusId);
             requireCampus(campusId);
-            String reason = request == null || request.reason() == null
-                    ? ""
-                    : request.reason().strip();
-            if (reason.length() < MIN_REASON) {
-                throw GlobalException.of(ApiCode.INSPECTION_REASON_REQUIRED);
-            }
+            String reason = requireReason(request == null ? null : request.reason());
             InspectionSheet sheet = lockedSheet(campusId, date, tab);
-            grantService.requireOpenDay(campusId, date, tab);
             if (sheet == null || !sheet.isSigned()) {
                 throw GlobalException.of(ApiCode.INSPECTION_NOT_SIGNED);
             }
             InspectionEvent event = new InspectionEvent(
-                    InspectionEvent.REOPENED,
-                    currentUser.userId(),
-                    currentUser.fullName(),
-                    now,
-                    reason,
-                    sheet.getSignature().imageKey());
+                    InspectionEvent.REOPENED, currentUser.userId(), currentUser.fullName(), now, reason);
             sheet.reopen(event, currentUser.userId(), now);
             sheetRepository.saveAndFlush(sheet);
             log.info("{}|version={}|END", logPrefix, sheet.getDocVersion());
@@ -246,55 +199,6 @@ public class InspectionServiceImpl implements InspectionService {
         } catch (RuntimeException ex) {
             log.warn("{}|ERROR|type={}", logPrefix, ex.getClass().getSimpleName());
             throw ex;
-        }
-    }
-
-    @Override
-    @Transactional(readOnly = true)
-    public ImageContent getSignatureImage(CurrentUser currentUser, Long campusId, String imageKey) {
-        String logPrefix = LOG_PREFIX + "|getSignatureImage|userId=" + currentUser.userId() + "|campusId=" + campusId;
-        log.info("{}|START", logPrefix);
-        try {
-            checkSignatureImage(currentUser, campusId, imageKey);
-            byte[] content = imageStorage.loadBytes(FileCategory.INSPECTION_SIGNATURE, imageKey);
-            String contentType = ImageFiles.sniff(content);
-            if (contentType == null) {
-                throw GlobalException.of(ApiCode.SIGNATURE_NOT_FOUND);
-            }
-            log.info("{}|END", logPrefix);
-            return new ImageContent(content, contentType);
-        } catch (RuntimeException ex) {
-            log.warn("{}|ERROR|type={}", logPrefix, ex.getClass().getSimpleName());
-            throw ex;
-        }
-    }
-
-    @Override
-    @Transactional(readOnly = true)
-    public FileUrlResponse getSignatureImageUrl(CurrentUser currentUser, Long campusId, String imageKey) {
-        String logPrefix =
-                LOG_PREFIX + "|getSignatureImageUrl|userId=" + currentUser.userId() + "|campusId=" + campusId;
-        log.info("{}|START", logPrefix);
-        try {
-            checkSignatureImage(currentUser, campusId, imageKey);
-            var url = imageStorage.presignGet(FileCategory.INSPECTION_SIGNATURE, imageKey, null, null);
-            FileUrlResponse result = new FileUrlResponse(url.url(), url.expiresAt());
-            log.info("{}|END", logPrefix);
-            return result;
-        } catch (RuntimeException ex) {
-            log.warn("{}|ERROR|type={}", logPrefix, ex.getClass().getSimpleName());
-            throw ex;
-        }
-    }
-
-    /** Ảnh chữ ký chỉ xem được khi nằm trên biên bản của điểm trường người xem được đọc. */
-    private void checkSignatureImage(CurrentUser currentUser, Long campusId, String imageKey) {
-        requireCampus(campusId);
-        campusAccessPolicy.checkCanReadCampus(currentUser, campusId);
-        if (imageKey == null
-                || !IMAGE_KEY.matcher(imageKey).matches()
-                || !sheetRepository.existsWithImage(campusId, imageKey, "[{\"imageKey\":\"" + imageKey + "\"}]")) {
-            throw GlobalException.of(ApiCode.SIGNATURE_NOT_FOUND);
         }
     }
 
@@ -310,7 +214,8 @@ public class InspectionServiceImpl implements InspectionService {
                     skeleton.rows(tab, campusId, date),
                     null,
                     List.of(),
-                    null);
+                    null,
+                    signBlockedReason(tab, campusId, date));
         }
         List<Map<String, Object>> rows = sheet.isSigned()
                 ? sheet.getSnapshot()
@@ -328,14 +233,27 @@ public class InspectionServiceImpl implements InspectionService {
                         : new InspectionSheetResponse.Signature(
                                 signature.signedBy(),
                                 signature.signedByName(),
+                                signature.signerName(),
                                 signature.signedAt(),
-                                signature.documentVersion(),
-                                signature.imageKey()),
+                                signature.documentVersion()),
                 sheet.getHistory().stream()
-                        .map(e -> new InspectionSheetResponse.Event(
-                                e.action(), e.actorName(), e.at(), e.note(), e.imageKey()))
+                        .map(e -> new InspectionSheetResponse.Event(e.action(), e.actorName(), e.at(), e.note()))
                         .toList(),
-                sheet.getUpdatedAt());
+                sheet.getUpdatedAt(),
+                sheet.isSigned() ? null : signBlockedReason(tab, campusId, date));
+    }
+
+    /**
+     * Biên bản chế biến, chia ăn ghi số suất đã chốt: sổ báo ăn của điểm trường–ngày phải xác nhận xong (không còn bữa chờ
+     * xác nhận) mới ký, nếu không biên bản chốt số suất 0 rồi lại khóa luôn việc xác nhận sổ (INS-03).
+     */
+    private String signBlockedReason(InspectionTab tab, Long campusId, LocalDate date) {
+        if (tab != InspectionTab.PROCESS && tab != InspectionTab.SERVE) {
+            return null;
+        }
+        List<MealCount> counts = mealCountRepository.findByCampusIdAndDate(campusId, date);
+        boolean confirmed = !counts.isEmpty() && counts.stream().allMatch(c -> c.isConfirmed() && !c.hasPending());
+        return confirmed ? null : "Sổ báo ăn ngày này chưa xác nhận, xác nhận suất ăn xong mới ký được biên bản";
     }
 
     /**
@@ -364,6 +282,16 @@ public class InspectionServiceImpl implements InspectionService {
         return merged;
     }
 
+    private static String signerName(InspectionSignRequest request) {
+        String name = request == null || request.signerName() == null
+                ? ""
+                : request.signerName().strip();
+        if (name.length() > MAX_SIGNER_NAME) {
+            throw GlobalException.of(ApiCode.INSPECTION_SIGNER_NAME_INVALID, MAX_SIGNER_NAME);
+        }
+        return name.isEmpty() ? null : name;
+    }
+
     private Map<String, Object> cleanHeader(Map<String, Object> header) {
         Map<String, Object> clean = new LinkedHashMap<>();
         if (header != null) {
@@ -386,6 +314,14 @@ public class InspectionServiceImpl implements InspectionService {
         return sheetRepository
                 .findByCampusIdAndSheetDateAndTab(campusId, date, tab)
                 .orElse(null);
+    }
+
+    private static String requireReason(String raw) {
+        String reason = raw == null ? "" : raw.strip();
+        if (reason.length() < MIN_REASON) {
+            throw GlobalException.of(ApiCode.INSPECTION_REASON_REQUIRED);
+        }
+        return reason;
     }
 
     private void requireWritable(CurrentUser currentUser, Long campusId, LocalDate date) {

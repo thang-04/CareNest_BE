@@ -26,8 +26,6 @@ public interface EduWorkflowService {
 
     Map<Long, EduWorkflowPolicy.Evaluation> evaluateClassDocs(java.util.Collection<EduClassDoc> docs, LocalDate date);
 
-    void recordAuthor(Long yearPlanId, Long classDocId, Long userId, String origin, Instant now);
-
     Set<Long> getAuthorUserIdsForYearPlan(Long yearPlanId);
 
     Set<Long> getUnionAuthorUserIdsForDossier(EduClassDoc doc);
@@ -86,6 +84,9 @@ public interface EduWorkflowService {
 
     List<EduWorkflowPolicy.Approval> parseApprovals(String approvalsJson);
 
+    /** EDU-21 (Tiền 08/12/2026): người ban hành = người duyệt cuối của lượt đã ban hành, ngày = completedAt. */
+    com.carenest.dto.eduplan.PlanActorResponse publisherOf(EduPlan plan);
+
     String serializeApprovals(List<EduWorkflowPolicy.Approval> approvals);
 
     com.carenest.dto.eduplan.EduReviewStateResponse toReviewStateResponse(
@@ -94,9 +95,6 @@ public interface EduWorkflowService {
             EduWorkflowPolicy.RolePolicy policy,
             EduWorkflowPolicy.Evaluation evaluation,
             String approvalsJson,
-            String authorCoverage,
-            Instant authorTrackingSince,
-            String completionMode,
             Instant completedAt,
             String completionPolicyJson,
             String printSnapshotJson);

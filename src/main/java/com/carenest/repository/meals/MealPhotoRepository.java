@@ -5,17 +5,23 @@ import com.carenest.utils.enums.MealSession;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface MealPhotoRepository extends JpaRepository<MealPhoto, Long> {
 
-    Optional<MealPhoto> findByCampusIdAndPhotoDateAndSession(Long campusId, LocalDate photoDate, MealSession session);
+    long countByCampusIdAndPhotoDateAndSession(Long campusId, LocalDate photoDate, MealSession session);
 
-    List<MealPhoto> findByCampusIdAndPhotoDateOrderBySessionAsc(Long campusId, LocalDate photoDate);
+    boolean existsByCampusIdAndPhotoDateAndSession(Long campusId, LocalDate photoDate, MealSession session);
 
-    List<MealPhoto> findByCampusIdAndPhotoDateBetweenOrderByPhotoDateAscSessionAsc(
+    Optional<MealPhoto> findByCampusIdAndPhotoDateAndSessionAndCaptureId(
+            Long campusId, LocalDate photoDate, MealSession session, UUID captureId);
+
+    List<MealPhoto> findByCampusIdAndPhotoDateOrderBySessionAscIdAsc(Long campusId, LocalDate photoDate);
+
+    List<MealPhoto> findByCampusIdAndPhotoDateBetweenOrderByPhotoDateAscSessionAscIdAsc(
             Long campusId, LocalDate from, LocalDate to);
 
     /** Khóa dòng điểm trường tới hết transaction: đăng ảnh cùng (điểm trường, ngày, bữa) chạy tuần tự. */

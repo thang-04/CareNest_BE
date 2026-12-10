@@ -1,6 +1,8 @@
 package com.carenest.repository.meals;
 
 import com.carenest.entity.meals.MealCount;
+import com.carenest.utils.enums.MealCountStatus;
+import com.carenest.utils.enums.MealSession;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
@@ -9,6 +11,9 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 
 public interface MealCountRepository extends JpaRepository<MealCount, Long> {
+
+    boolean existsByCampusIdAndDateAndSessionAndStatusAndNeedsReconfirmationFalse(
+            Long campusId, LocalDate date, MealSession session, MealCountStatus status);
 
     interface Scope {
         Long getCampusId();

@@ -132,8 +132,8 @@ class MealPlanPublishConcurrencyIntegrationTest {
             editor.get(30, TimeUnit.SECONDS);
             Throwable outcome = publisher.get(30, TimeUnit.SECONDS);
 
-            String status = jdbc.queryForObject(
-                    "SELECT status FROM meal_plan_weeks WHERE week_start = ?", String.class, MONDAY);
+            String status =
+                    jdbc.queryForObject("SELECT status FROM meal_plans WHERE week_start = ?", String.class, MONDAY);
             Long afternoonDish = jdbc.queryForObject(
                     "SELECT i.dish_id FROM meal_plan_items i WHERE i.menu_date = ? AND i.session = 'AFTERNOON'",
                     Long.class,
@@ -163,13 +163,12 @@ class MealPlanPublishConcurrencyIntegrationTest {
         days.add(new MealPlanRequest.DayInput(
                 MONDAY,
                 false,
-                "",
                 List.of(
                         new MealPlanRequest.ItemInput(MealSession.LUNCH, MenuBlock.KINDERGARTEN, com),
                         new MealPlanRequest.ItemInput(MealSession.LUNCH, MenuBlock.KINDERGARTEN, thit),
                         new MealPlanRequest.ItemInput(MealSession.AFTERNOON, MenuBlock.KINDERGARTEN, afternoonDish))));
         for (int i = 1; i < 5; i++) {
-            days.add(new MealPlanRequest.DayInput(MONDAY.plusDays(i), true, "Nghỉ", List.of()));
+            days.add(new MealPlanRequest.DayInput(MONDAY.plusDays(i), true, List.of()));
         }
         return new MealPlanRequest(days);
     }
@@ -197,10 +196,6 @@ class MealPlanPublishConcurrencyIntegrationTest {
                         + code
                         + "', 'OTHER', 'g', 'kg', 1000, 20000, " + kcal + ", " + p + ", " + l + ", " + g + ", 'TEST', '"
                         + storage + "', '" + origin + "') RETURNING id");
-        jdbc.update(
-                "INSERT INTO food_prices (food_id, price, effective_from, reason)"
-                        + " SELECT id, unit_price, DATE '2000-01-01', 'Giá ban đầu' FROM foods WHERE id = ?",
-                foodId);
         return foodId;
     }
 

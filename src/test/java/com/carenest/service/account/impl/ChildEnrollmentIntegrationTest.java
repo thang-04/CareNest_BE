@@ -52,6 +52,7 @@ import com.carenest.utils.enums.Permission;
 import com.carenest.utils.enums.SmsStatus;
 import com.carenest.utils.enums.YesNo;
 import jakarta.persistence.EntityManager;
+import jakarta.persistence.EntityManagerFactory;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -63,6 +64,8 @@ import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
+import org.hibernate.SessionFactory;
+import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -85,11 +88,24 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
  * Tiếp nhận trẻ trên PostgreSQL thật (V10 + school-structure): kiểm trùng, lớp tiếp nhận, tra tài khoản theo CCCD,
  * lưu form kèm tạo/liên kết tài khoản (Keycloak, SMS giả lập), mở lại hồ sơ. Hôm nay = 29/10/2026.
  */
-@SpringBootTest
+@SpringBootTest(
+        properties = {
+            "spring.jpa.properties.hibernate.generate_statistics=true",
+            "spring.jpa.properties.hibernate.session_factory.statement_inspector=com.carenest.service.account.impl.ChildEnrollmentIntegrationTest$LookupStatements"
+        })
 @Transactional
 @Testcontainers(disabledWithoutDocker = true)
 @RecordApplicationEvents
 class ChildEnrollmentIntegrationTest {
+    public static class LookupStatements implements org.hibernate.resource.jdbc.spi.StatementInspector {
+        private static final ThreadLocal<java.util.List<String>> SQL = new ThreadLocal<>();
+
+        @Override
+        public String inspect(String sql) {
+            if (SQL.get() != null) SQL.get().add(sql.toLowerCase(java.util.Locale.ROOT));
+            return sql;
+        }
+    }
     // Mã phòng duy nhất trong lần chạy (nanoTime % 100000 trùng khi hai lần gọi sát nhau)
     private static final AtomicInteger ROOM_SEQ = new AtomicInteger();
 
@@ -114,6 +130,9 @@ class ChildEnrollmentIntegrationTest {
     @MockitoBean
     private SmsGateway smsGateway;
 
+    @org.springframework.test.context.bean.override.mockito.MockitoSpyBean
+    private ParentSmsSender parentSmsSender;
+
     // Spy kho thật: giới hạn/định dạng lấy từ cấu hình, chỉ chặn phần gọi S3
     @org.springframework.test.context.bean.override.mockito.MockitoSpyBean
     private com.carenest.integration.storage.FileStorage childPhotoStorage;
@@ -135,6 +154,9 @@ class ChildEnrollmentIntegrationTest {
 
     @Autowired
     private EntityManager entityManager;
+
+    @Autowired
+    private EntityManagerFactory entityManagerFactory;
 
     private CurrentUser principal;
     private CurrentUser vicePrincipal;
@@ -269,6 +291,30 @@ class ChildEnrollmentIntegrationTest {
     }
 
     @Test
+    @DisplayName("G94-180/CHD-15: tiếp nhận thiếu ảnh của trẻ hoặc phụ huynh bị chặn theo ô, không tạo hồ sơ")
+    void enrollmentWithoutPhotosIsRejected() throws Exception {
+        var request =
+                request("Trẻ thiếu ảnh giả", "2023-03-01", null, campusA, newGuardian("0900000714", "999000000714"));
+        assertThatThrownBy(() -> enrollmentService.enrollWithPhotos(principal, request, Map.of()))
+                .isInstanceOfSatisfying(
+                        GlobalException.class,
+                        ex -> assertThat(ex.getFieldErrors())
+                                .extracting(com.carenest.dto.common.FieldErrorResponse::field)
+                                .containsExactly("photo", "guardians.0.photo"));
+        assertThatThrownBy(() -> enrollmentService.enrollWithPhotos(
+                        principal, request, Map.of("childPhoto", List.of(portrait("childPhoto")))))
+                .isInstanceOfSatisfying(
+                        GlobalException.class,
+                        ex -> assertThat(ex.getFieldErrors())
+                                .extracting(com.carenest.dto.common.FieldErrorResponse::field)
+                                .containsExactly("guardians.0.photo"));
+        assertThat(jdbc.queryForObject(
+                        "select count(*) from children where full_name = ?", Integer.class, "Trẻ thiếu ảnh giả"))
+                .isZero();
+        verifyNoInteractions(identityProviderClient, smsGateway);
+    }
+
+    @Test
     @DisplayName("CHD-02: S3 lỗi giữa chừng rollback hồ sơ, dọn object ảnh mới và bù trừ Keycloak")
     void uploadFailureRollsBackEnrollment() throws Exception {
         org.mockito.Mockito.doReturn(
@@ -375,6 +421,7 @@ class ChildEnrollmentIntegrationTest {
         });
         assertThat(response.guardianAccounts()).singleElement().satisfies(g -> {
             assertThat(g.result()).isEqualTo(GuardianAccountResult.CREATED);
+            assertThat(g.credential()).isEqualTo("TEMPORARY_PASSWORD");
             assertThat(g.smsStatus()).isEqualTo(SmsStatus.SENT);
             assertThat(g.phone()).isEqualTo("0912345678");
         });
@@ -393,7 +440,7 @@ class ChildEnrollmentIntegrationTest {
                         child.id()))
                 .isEqualTo(1);
         assertThat(count(
-                        "SELECT count(*) FROM parent_sms_logs WHERE user_id = ? AND purpose = 'ACTIVATION' AND status = 'SENT'",
+                        "SELECT count(*) FROM user_accounts WHERE id = ? AND last_sms_status = 'SENT' AND last_sms_at IS NOT NULL",
                         accountId))
                 .isEqualTo(1);
         assertThat(count("SELECT count(*) FROM enrollments WHERE child_id = ?", child.id()))
@@ -686,6 +733,17 @@ class ChildEnrollmentIntegrationTest {
     }
 
     @Test
+    void newParentAccountReportsActivationCodeWhenSmsUsesCodes() {
+        org.mockito.Mockito.doReturn(true).when(parentSmsSender).activationCodeMode();
+        var response = enrollmentService.enroll(
+                principal,
+                request("Trẻ Mã Kích Hoạt", "2023-03-03", null, campusA, newGuardian("0918999941", "999900009941")));
+        assertThat(response.guardianAccounts())
+                .singleElement()
+                .satisfies(g -> assertThat(g.credential()).isEqualTo("ACTIVATION_CODE"));
+    }
+
+    @Test
     @DisplayName("CHD-04: trẻ đã nghỉ ở lớp Cơ sở B ⇒ duplicate-check trả campusId của trẻ; ngoài phạm vi thì null")
     void duplicateOfLeftChildReturnsCampus() {
         Long childId = enrollmentService
@@ -828,8 +886,8 @@ class ChildEnrollmentIntegrationTest {
             assertThat(g.result()).isEqualTo(GuardianAccountResult.CREATED);
             assertThat(g.smsStatus()).isEqualTo(SmsStatus.FAILED);
         });
-        assertThat(count("SELECT count(*) FROM parent_sms_logs p JOIN user_accounts u ON u.id = p.user_id "
-                        + "WHERE u.username = '0918000001' AND p.status = 'FAILED'"))
+        assertThat(count("SELECT count(*) FROM user_accounts u "
+                        + "WHERE u.username = '0918000001' AND u.last_sms_status = 'FAILED'"))
                 .isEqualTo(1);
     }
 
@@ -1057,10 +1115,14 @@ class ChildEnrollmentIntegrationTest {
         assertThat(activated).singleElement().satisfies(a -> {
             assertThat(a.username()).isEqualTo("0918888012");
             assertThat(a.newAccount()).isTrue();
+            assertThat(a.credential()).isEqualTo("TEMPORARY_PASSWORD");
         });
         assertThat(selectedAccounts.activate(vicePrincipal, childId, next))
                 .singleElement()
-                .satisfies(a -> assertThat(a.newAccount()).isFalse());
+                .satisfies(a -> {
+                    assertThat(a.newAccount()).isFalse();
+                    assertThat(a.credential()).isNull();
+                });
         assertThat(count("SELECT count(*) FROM child_guardians WHERE child_id = ? AND user_id IS NOT NULL", childId))
                 .isEqualTo(1);
         expectCode(() -> selectedAccounts.select(vicePrincipal, childId, old), ApiCode.GUARDIAN_IDENTITY_CONFLICT);
@@ -1075,7 +1137,7 @@ class ChildEnrollmentIntegrationTest {
                                 List.of(row), campusB, null, TODAY))
                 .ids()
                 .getFirst();
-        expectCode(() -> selectedAccounts.candidates(vicePrincipal, childId), ApiCode.CHILD_GUARDIAN_MANAGE_DENIED);
+        assertThat(selectedAccounts.candidates(vicePrincipal, childId)).isNotEmpty();
         var candidates = selectedAccounts.candidates(principal, childId);
         expectCode(
                 () -> selectedAccounts.select(
@@ -1173,10 +1235,33 @@ class ChildEnrollmentIntegrationTest {
                 .contains(
                         "Phụ huynh đã có tài khoản (trùng CCCD): Mẹ Đã Có Tài Khoản · 0918888931. Dùng thông tin tài khoản,"
                                 + " chỉ liên kết người được chọn khi kích hoạt sau khi nhập.");
-        assertThat(rows.get(1).errors()).isEmpty();
-        assertThat(rows.get(1).notes())
+        assertThat(rows.get(1).errors())
                 .contains("Trẻ từng học ở trường (hồ sơ cũ " + leftCode
-                        + ", đã nghỉ học): nên mở lại hồ sơ cũ ở Tiếp nhận trẻ thay vì nhập mới.");
+                        + ", đã nghỉ học): mở lại hồ sơ cũ ở Tiếp nhận trẻ, không nhập mới.");
+        expectCode(
+                () -> enrollmentService.enroll(
+                        principal,
+                        request(
+                                "Trẻ Đã Nghỉ Nhập",
+                                "2023-03-03",
+                                null,
+                                campusA,
+                                newGuardian("0918888941", "999900000941"))),
+                ApiCode.CHILD_DUPLICATE_LEFT);
+        expectCode(
+                () -> imports.importRows(
+                        principal,
+                        new com.carenest.service.child.ChildEnrollmentImportService.ImportRequest(
+                                List.of(request(
+                                        "Trẻ Đã Nghỉ Nhập",
+                                        "2023-03-03",
+                                        null,
+                                        campusA,
+                                        newGuardian("0918888941", "999900000941"))),
+                                campusA,
+                                null,
+                                TODAY)),
+                ApiCode.CHILD_DUPLICATE_LEFT);
         assertThat(rows.get(2).errors())
                 .contains("Trẻ đã có hồ sơ trong hệ thống (trùng họ tên, ngày sinh và phụ huynh)");
         assertThat(rows.get(2).notes()).noneMatch(n -> n.startsWith("Trẻ từng học ở trường"));
@@ -1274,7 +1359,7 @@ class ChildEnrollmentIntegrationTest {
                 TODAY,
                 childId);
         entityManager.clear();
-        expectCode(() -> selectedAccounts.candidates(vicePrincipal, childId), ApiCode.CHILD_GUARDIAN_MANAGE_DENIED);
+        assertThat(selectedAccounts.candidates(vicePrincipal, childId)).isNotEmpty();
         expectCode(() -> selectedAccounts.checkParentScope(vicePrincipal, accountId), ApiCode.ACCOUNT_MANAGE_DENIED);
     }
 
@@ -1506,7 +1591,7 @@ class ChildEnrollmentIntegrationTest {
     }
 
     @Test
-    @DisplayName("CHD-11, AUTH-02: PHT điểm trường B không thấy trẻ năm sau của A")
+    @DisplayName("CHD-11, GEN-01: PHT điểm trường B xem trẻ năm sau của A, không quản lý tài khoản")
     void plannedListFollowsCampusScope() {
         long childId = enrollPlannedAn();
 
@@ -1515,11 +1600,93 @@ class ChildEnrollmentIntegrationTest {
                         vicePrincipalOfB,
                         new com.carenest.dto.child.ChildListFilter(plannedYear, null, null, null, null, 0, 100))
                 .items();
-        assertThat(items).extracting(i -> i.id()).doesNotContain(childId);
+        assertThat(items).extracting(i -> i.id()).contains(childId);
+        assertThat(items).filteredOn(i -> i.id().equals(childId)).allMatch(i -> !i.canManage());
     }
 
     @Autowired
     private com.carenest.service.child.ChildEnrollmentImportService importService;
+
+    @Test
+    void activeIntakeLookupQueriesDoNotGrowWithImportRows() {
+        assertThat(importLookupCounts(activeYear, TODAY, 10, 100))
+                .isEqualTo(importLookupCounts(activeYear, TODAY, 5, 200));
+    }
+
+    @Test
+    void implicitActiveYearLookupQueriesDoNotGrowWithImportRows() {
+        assertThat(importLookupCounts(null, TODAY, 10, 300)).isEqualTo(importLookupCounts(null, TODAY, 5, 400));
+    }
+
+    @Test
+    void plannedIntakeLookupQueriesDoNotGrowWithImportRows() {
+        openPrep("2026-10-29");
+        assertThat(importLookupCounts(plannedYear, null, 10, 500))
+                .isEqualTo(importLookupCounts(plannedYear, null, 5, 600));
+    }
+
+    @Test
+    void batchIntakeKeepsFirstRowErrorBeforeLaterNullRow() {
+        var row = request("Trẻ lỗi theo dòng", "2023-04-10", null, campusA, newGuardian("0900990999", "999900009999"));
+        expectField(
+                () -> intakeService.prepareEnrollments(vicePrincipal, java.util.Arrays.asList(row, row, null)),
+                ApiCode.INVALID_REQUEST_DATA,
+                "file",
+                "Trùng trẻ trong file");
+    }
+
+    @Test
+    void batchIntakeDoesNotReuseTargetOrCampusAcrossCalls() {
+        var row = request("Trẻ phạm vi lô", "2023-04-10", null, campusA, newGuardian("0900990888", "999900008888"));
+        intakeService.prepareEnrollments(vicePrincipal, List.of(row));
+        var outside = new EnrollChildRequest(row.child(), row.declaration(), null, campusB, null, TODAY);
+        expectField(
+                () -> intakeService.prepareEnrollments(vicePrincipal, List.of(outside)),
+                ApiCode.INVALID_REQUEST_DATA,
+                "campusId",
+                "Chỉ tiếp nhận trẻ vào điểm trường bạn được giao");
+    }
+
+    private Map<String, Long> importLookupCounts(Long schoolYearId, LocalDate startDate, int size, int offset) {
+        List<EnrollChildRequest> rows = java.util.stream.IntStream.range(0, size)
+                .mapToObj(i -> request(
+                        "Trẻ đếm truy vấn " + (offset + i),
+                        "2023-04-10",
+                        classA,
+                        campusB,
+                        newGuardian(
+                                "09009" + String.format("%05d", offset + i),
+                                "9999000" + String.format("%05d", offset + i))))
+                .toList();
+        entityManager.flush();
+        entityManager.clear();
+        Statistics statistics =
+                entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
+        statistics.clear();
+        LookupStatements.SQL.set(new java.util.ArrayList<>());
+        var result = importService.importRows(
+                vicePrincipal,
+                new com.carenest.service.child.ChildEnrollmentImportService.ImportRequest(
+                        rows, campusA, schoolYearId, startDate));
+        entityManager.flush();
+        assertThat(result.created()).isEqualTo(size);
+        Map<String, Long> counts = new java.util.LinkedHashMap<>();
+        for (String table : List.of("school_years", "campuses", "staff_assignments")) {
+            java.util.regex.Pattern read = java.util.regex.Pattern.compile("\\b(from|join)\\s+" + table + "\\b");
+            long count = LookupStatements.SQL.get().stream()
+                    .filter(sql -> read.matcher(sql).find())
+                    .count();
+            assertThat(count).as(table + " lookup statements").isPositive();
+            counts.put(table, count);
+        }
+        assertThat(statistics.getPrepareStatementCount())
+                .isGreaterThan(counts.values().stream()
+                        .mapToLong(Long::longValue)
+                        .max()
+                        .orElseThrow());
+        LookupStatements.SQL.remove();
+        return counts;
+    }
 
     @Test
     @DisplayName("CHD-11: nhập Excel vào năm sau ⇒ mỗi trẻ một đăng ký chưa có lớp")
@@ -1721,7 +1888,7 @@ class ChildEnrollmentIntegrationTest {
                 () -> importService.importRows(principal, body),
                 ApiCode.INVALID_REQUEST_DATA,
                 "dateOfBirth",
-                "Trẻ phải đủ 3 tháng tuổi tại ngày tiếp nhận");
+                "Chỉ tiếp nhận trẻ từ đủ 3 tháng đến 6 tuổi (không quá 72 tháng tròn) tại ngày tiếp nhận");
         assertThat(count("SELECT count(*) FROM children")).isEqualTo(before);
     }
 
@@ -1918,25 +2085,30 @@ class ChildEnrollmentIntegrationTest {
                                 TODAY))
                 .child()
                 .id();
-        // 74 tháng tại 01/09/2026: không thuộc nhóm nào của năm
-        long noGroup = enrollmentService
-                .enroll(
-                        principal,
-                        withStartDate(
-                                request(
-                                        "Bé Ngoài Nhóm Tuổi",
-                                        "2020-06-20",
-                                        classB,
-                                        campusB,
-                                        newGuardian("0915000066", "001500000066")),
-                                TODAY))
-                .child()
-                .id();
-
         assertThat(jdbc.queryForObject("SELECT classroom_id FROM enrollments WHERE child_id = ?", Long.class, older))
                 .isEqualTo(classA);
-        assertThat(jdbc.queryForObject("SELECT classroom_id FROM enrollments WHERE child_id = ?", Long.class, noGroup))
-                .isEqualTo(classB);
+    }
+
+    @Test
+    void intakeOver72CompletedMonthsRejectedForFormImportAndPlannedYear() {
+        var row = withStartDate(
+                request("Bé Quá Tuổi", "2020-06-20", null, campusA, newGuardian("0915000066", "001500000066")), TODAY);
+        String message = "Chỉ tiếp nhận trẻ từ đủ 3 tháng đến 6 tuổi (không quá 72 tháng tròn) tại ngày tiếp nhận";
+        expectField(
+                () -> enrollmentService.enroll(principal, row), ApiCode.INVALID_REQUEST_DATA, "dateOfBirth", message);
+        var imported = new com.carenest.service.child.ChildEnrollmentImportService.ImportRequest(
+                List.of(row), campusA, null, TODAY);
+        expectField(
+                () -> importService.importRows(principal, imported),
+                ApiCode.INVALID_REQUEST_DATA,
+                "dateOfBirth",
+                message);
+        var planned = new EnrollChildRequest(row.child(), row.declaration(), null, campusA, plannedYear, null);
+        expectField(
+                () -> enrollmentService.enroll(principal, planned),
+                ApiCode.INVALID_REQUEST_DATA,
+                "dateOfBirth",
+                message);
     }
 
     private static EnrollChildRequest withStartDate(EnrollChildRequest base, LocalDate startDate) {

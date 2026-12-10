@@ -79,6 +79,11 @@ public class EduClassDocController {
         log.info("{}|START", logPrefix);
         if (view == ClassDocView.OVERDUE && classId == null)
             throw GlobalException.of(ApiCode.REQUIRED_FIELD_MISSING, "classId");
+        if (view == ClassDocView.BRANCH) {
+            var result = classDocService.getBranchView(currentUser, schoolYearId, classId);
+            log.info("{}|END", logPrefix);
+            return ResponseJson.toJsonWithData(ApiCode.SUCCESSFUL, "Get class documents success", result);
+        }
         ClassDocsResponse docs = view == ClassDocView.OVERDUE
                 ? classDocService.getClassDocsOverdueView(currentUser, schoolYearId, classId)
                 : classId != null
@@ -94,6 +99,7 @@ public class EduClassDocController {
     public enum ClassDocView {
         MAIN,
         REVIEW,
+        BRANCH,
         OVERDUE
     }
 
@@ -230,19 +236,6 @@ public class EduClassDocController {
         ObjectNode release = classDocService.getClassDocRelease(currentUser, releaseId);
         log.info("{}|END", logPrefix);
         return ResponseJson.toJsonWithData(ApiCode.SUCCESSFUL, "Get class document release success", release);
-    }
-
-    /** EDU-96: tiêu chí gửi duyệt đạt / chưa đạt của kế hoạch giáo dục chủ đề / kế hoạch giáo dục ngày (khung Kiểm tra). */
-    @GetMapping("/{kind}/{docKey}/checks")
-    @PreAuthorize("hasAnyRole('PRINCIPAL', 'VICE_PRINCIPAL', 'TEACHER')")
-    public ResponseEntity<ResponseJson<ObjectNode>> getClassDocChecks(
-            @PathVariable String kind, @PathVariable String docKey, CurrentUser currentUser) {
-        String logPrefix = LOG_PREFIX + "|getClassDocChecks|userId=" + currentUser.userId() + "|kind=" + kind
-                + "|docKey=" + docKey;
-        log.info("{}|START", logPrefix);
-        ObjectNode checks = classDocService.getClassDocChecks(currentUser, kind, docKey);
-        log.info("{}|END", logPrefix);
-        return ResponseJson.toJsonWithData(ApiCode.SUCCESSFUL, "Get class document checks success", checks);
     }
 
     @PostMapping("/{kind}/{docKey}/actions")

@@ -82,15 +82,17 @@ class ParentMenuControllerTest {
                                 List.of(new ParentMenuMeal(
                                         MealSession.LUNCH,
                                         List.of(new ParentMenuDish("Cá kho", List.of(fish), List.of(fish))),
-                                        new ParentMenuPhoto(10L, Instant.parse("2026-11-09T04:05:00Z"))))))));
+                                        new ParentMenuPhoto(10L, Instant.parse("2026-11-09T04:05:00Z")),
+                                        List.of(new ParentMenuPhoto(10L, Instant.parse("2026-11-09T04:05:00Z")))))))));
 
         mockMvc.perform(get("/api/children/9/menu?weekStart=2026-11-09").with(token(CareNestRole.PARENT)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(200))
                 .andExpect(jsonPath("$.data", aMapWithSize(6)))
                 .andExpect(jsonPath("$.data.unmatchedAllergies[0]").value("Dâu tây"))
-                .andExpect(jsonPath("$.data.days[0]", aMapWithSize(4)))
-                .andExpect(jsonPath("$.data.days[0].meals[0]", aMapWithSize(3)))
+                // offNote: lý do nghỉ thêm của thực đơn đã công bố, không phải thông tin nhân sự
+                .andExpect(jsonPath("$.data.days[0]", aMapWithSize(5)))
+                .andExpect(jsonPath("$.data.days[0].meals[0]", aMapWithSize(4)))
                 .andExpect(jsonPath("$.data.days[0].meals[0].dishes[0]", aMapWithSize(3)))
                 .andExpect(jsonPath("$.data.days[0].meals[0].dishes[0].childAllergens[0].code")
                         .value("FISH"))

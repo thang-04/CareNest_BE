@@ -2,6 +2,7 @@ package com.carenest.service.meals.impl;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.assertj.core.api.Assertions.within;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
@@ -72,7 +73,7 @@ class AgeGroupMealConfigServiceImplTest {
                 com.carenest.utils.enums.Permission.fixedPermissionsOf(CareNestRole.PRINCIPAL));
         service.saveConfigs(
                 principal, List.of(), List.of(new com.carenest.dto.meals.NutritionGroupStatus(AGE_GROUP, false)));
-        verify(repository).setNutritionGroupEnabled(AGE_GROUP, false, 7L);
+        verify(repository).setNutritionGroupEnabled(AGE_GROUP, false);
         verify(repository, never()).save(any());
         given(repository.findDisabledNutritionGroupIds()).willReturn(Set.of(AGE_GROUP));
         assertThat(service.getGroupStatuses().getFirst().enabled()).isFalse();
@@ -185,6 +186,51 @@ class AgeGroupMealConfigServiceImplTest {
         assertThatThrownBy(() -> service.createConfig(
                         VICE_PRINCIPAL,
                         feeRequest(TODAY.plusDays(1), null, null, null, null, null, null, new BigDecimal("30001"))))
+                .extracting(ex -> ((GlobalException) ex).getApiCode())
+                .isEqualTo(ApiCode.MEAL_SERVICE_FEE_INVALID);
+    }
+
+    @Test
+    @DisplayName("NUT-38: nhập giá theo bữa thì giá suất ngày = tổng các bữa và phí dịch vụ so với tổng đó")
+    void sessionPricesSumIntoMealPrice() {
+        given(ageGroupService.getAgeGroups()).willReturn(List.of(ageGroup()));
+        given(repository.existsByAgeGroupId(AGE_GROUP)).willReturn(false);
+        given(repository.save(any())).willAnswer(invocation -> invocation.getArgument(0));
+
+        AgeGroupMealConfigResponse created = service.createConfig(
+                VICE_PRINCIPAL,
+                withSessionPrices(
+                        feeRequest(TODAY.plusDays(1), null, null, null, null, null, null, new BigDecimal("5000")),
+                        null,
+                        new BigDecimal("22000"),
+                        new BigDecimal("8000")));
+
+        assertThat(created.mealPrice()).isEqualByComparingTo("30000");
+        assertThat(created.morningPrice()).isNull();
+        assertThat(created.lunchPrice()).isEqualByComparingTo("22000");
+        assertThat(created.afternoonPrice()).isEqualByComparingTo("8000");
+        // NUT-37: mẫu giáo có khoảng % năng lượng mặc định cho bữa trưa và bữa chiều để màn điền sẵn
+        assertThat(created.sessionKcalDefaults())
+                .extracting(
+                        AgeGroupMealConfigResponse.SessionKcalDefault::session,
+                        d -> d.min().intValue(),
+                        d -> d.max().intValue())
+                .containsExactly(tuple(MealSession.LUNCH, 30, 35), tuple(MealSession.AFTERNOON, 15, 25));
+    }
+
+    @Test
+    @DisplayName("NUT-38: phí dịch vụ lớn hơn tổng giá các bữa thì từ chối dù giá suất cũ lớn hơn")
+    void rejectsServiceFeeAboveSessionPriceTotal() {
+        given(ageGroupService.getAgeGroups()).willReturn(List.of(ageGroup()));
+
+        assertThatThrownBy(() -> service.createConfig(
+                        VICE_PRINCIPAL,
+                        withSessionPrices(
+                                feeRequest(
+                                        TODAY.plusDays(1), null, null, null, null, null, null, new BigDecimal("12000")),
+                                null,
+                                new BigDecimal("8000"),
+                                new BigDecimal("2000"))))
                 .extracting(ex -> ((GlobalException) ex).getApiCode())
                 .isEqualTo(ApiCode.MEAL_SERVICE_FEE_INVALID);
     }
@@ -424,6 +470,60 @@ class AgeGroupMealConfigServiceImplTest {
                 p,
                 l,
                 g);
+    }
+
+    /** Gắn giá suất theo bữa vào yêu cầu {@code base} (NUT-38). */
+    private static AgeGroupMealConfigRequest withSessionPrices(
+            AgeGroupMealConfigRequest base, BigDecimal morning, BigDecimal lunch, BigDecimal afternoon) {
+        return new AgeGroupMealConfigRequest(
+                base.ageGroupId(),
+                base.effectiveFrom(),
+                base.mealPrice(),
+                base.serviceFee(),
+                base.animalProteinGMin(),
+                base.animalProteinGMax(),
+                base.plantProteinGMin(),
+                base.plantProteinGMax(),
+                base.animalLipidGMin(),
+                base.animalLipidGMax(),
+                base.plantLipidGMin(),
+                base.plantLipidGMax(),
+                base.glucidGMin(),
+                base.glucidGMax(),
+                base.morningKcalPctMin(),
+                base.morningKcalPctMax(),
+                base.lunchKcalPctMin(),
+                base.lunchKcalPctMax(),
+                base.afternoonKcalPctMin(),
+                base.afternoonKcalPctMax(),
+                base.dailyKcalMin(),
+                base.dailyKcalMax(),
+                base.calciumMin(),
+                base.calciumMax(),
+                base.phosphorusMin(),
+                base.phosphorusMax(),
+                base.ironMin(),
+                base.ironMax(),
+                base.vitaminAMin(),
+                base.vitaminAMax(),
+                base.vitaminB1Min(),
+                base.vitaminB1Max(),
+                base.vitaminB2Min(),
+                base.vitaminB2Max(),
+                base.vitaminPpMin(),
+                base.vitaminPpMax(),
+                base.vitaminCMin(),
+                base.vitaminCMax(),
+                base.zincMin(),
+                base.zincMax(),
+                base.appliedProteinPct(),
+                base.appliedLipidPct(),
+                base.appliedGlucidPct(),
+                base.normBasis(),
+                base.budgetTolerancePct(),
+                morning,
+                lunch,
+                afternoon);
     }
 
     /** Dựng yêu cầu bằng tên thay cho chuỗi null dài; {@code grams} theo thứ tự min,max của đạm ĐV, đạm TV, béo ĐV, béo TV, bột đường. */

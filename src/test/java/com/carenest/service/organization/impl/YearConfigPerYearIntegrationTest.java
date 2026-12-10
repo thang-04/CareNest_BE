@@ -151,7 +151,7 @@ class YearConfigPerYearIntegrationTest {
                         "Tên tắt gửi từ client bị bỏ qua",
                         0,
                         1,
-                        List.of(MealSession.LUNCH),
+                        List.of(MealSession.LUNCH, MealSession.AFTERNOON),
                         24,
                         "Ghi chú năm sau"),
                 planned);
@@ -181,12 +181,54 @@ class YearConfigPerYearIntegrationTest {
     }
 
     @Test
+    @DisplayName("SCH-01: năm đang hoạt động giữ tên, độ tuổi cũ khi sửa; năm sao chép lấy lại chuẩn và bữa theo khối")
+    void activeYearKeepsOldIdentityAndCopiedYearFollowsStandard() {
+        long ag2 = jdbc.queryForObject("SELECT id FROM age_groups WHERE code = 'ag-2'", Long.class);
+        jdbc.update(
+                "DELETE FROM school_year_age_group_members WHERE school_year_id = ? AND age_group_id = ?", active, ag2);
+        jdbc.update(
+                "INSERT INTO school_year_age_group_members (school_year_id, age_group_id, name, short_name,"
+                        + " age_from_months, age_to_months, meal_sessions, max_class_size, nutrition_note)"
+                        + " VALUES (?, ?, 'Nhà trẻ (24–36 tháng)', 'Nhà trẻ', 24, 36, 'LUNCH', 25, '')",
+                active,
+                ag2);
+        List<MealSession> three = List.of(MealSession.MORNING, MealSession.LUNCH, MealSession.AFTERNOON);
+
+        AgeGroupDetailResponse saved = ageGroupService.updateAgeGroup(
+                principal, ag2, new AgeGroupRequest("x", "x", 0, 1, three, 22, ""), active);
+
+        assertThat(saved.name()).isEqualTo("Nhà trẻ (24–36 tháng)");
+        assertThat(saved.ageFromMonths()).isEqualTo(24);
+        assertThat(saved.mealSessions()).containsExactlyElementsOf(three);
+        // Danh mục chọn nhóm vẫn theo chuẩn dù bảng chung nhận cấu hình năm đang hoạt động
+        assertThat(ageGroupService.getStandardAgeGroupCatalog())
+                .filteredOn(g -> g.id().equals(ag2))
+                .extracting(AgeGroupDetailResponse::ageFromMonths)
+                .containsExactly(25);
+
+        long next = insertId("INSERT INTO school_years (name, start_date, end_date, status) "
+                + "VALUES ('2030-2031', '2030-09-01', '2031-05-31', 'PLANNED') RETURNING id");
+        ageGroupService.copyYearAgeGroups(active, next);
+
+        assertThat(ageGroupService.getYearAgeGroups(next))
+                .filteredOn(g -> g.id().equals(ag2))
+                .singleElement()
+                .satisfies(g -> {
+                    assertThat(g.name()).isEqualTo("Nhóm trẻ 25–36 tháng");
+                    assertThat(g.ageFromMonths()).isEqualTo(25);
+                    assertThat(g.mealSessions()).containsExactlyElementsOf(three);
+                    assertThat(g.maxClassSize()).isEqualTo(22);
+                });
+    }
+
+    @Test
     @DisplayName("Sửa nhóm tuổi ở năm đang hoạt động: bảng chung đổi theo, năm sau giữ nguyên")
     void activeYearUpdatesSharedTable() {
         ageGroupService.updateAgeGroup(
                 principal,
                 group,
-                new AgeGroupRequest("Mẫu giáo bé", "MG bé", 36, 48, List.of(MealSession.LUNCH), 24, ""),
+                new AgeGroupRequest(
+                        "Mẫu giáo bé", "MG bé", 36, 48, List.of(MealSession.LUNCH, MealSession.AFTERNOON), 24, ""),
                 active);
 
         assertThat(jdbc.queryForObject("SELECT max_class_size FROM age_groups WHERE id = ?", Integer.class, group))

@@ -19,7 +19,7 @@ recomputed AS (
           JOIN classrooms cl ON cl.id = l.classroom_id
           WHERE mc.status = 'CONFIRMED' GROUP BY 1, 2, 3, 4) p
     JOIN age_groups g ON g.id = p.age_group_id
-    JOIN meal_plan_weeks w ON w.week_start = p.date - (EXTRACT(ISODOW FROM p.date)::int - 1) AND w.status = 'PUBLISHED'
+    JOIN meal_plans w ON w.week_start = p.date - (EXTRACT(ISODOW FROM p.date)::int - 1) AND w.status = 'PUBLISHED'
     JOIN meal_plan_items i ON i.week_id = w.id AND i.menu_date = p.date AND i.session = p.session
         AND i.menu_block = CASE WHEN g.age_to_months <= 36 THEN 'NURSERY' ELSE 'KINDERGARTEN' END
     JOIN dish_ingredients di ON di.dish_id = i.dish_id AND di.age_group_id = p.age_group_id
@@ -49,21 +49,19 @@ WHERE m.movement_type = 'DEDUCT' AND (r.status <> 'CONFIRMED' OR l.expiry_date <
 UNION ALL
 SELECT 'week_not_published_until_next_week', count(*) FROM ctx
 CROSS JOIN LATERAL generate_series(DATE '2026-09-07', ctx.monday + 7, INTERVAL '7 days') g
-WHERE NOT EXISTS (SELECT 1 FROM meal_plan_weeks w WHERE w.week_start = g::date AND w.status = 'PUBLISHED'
+WHERE NOT EXISTS (SELECT 1 FROM meal_plans w WHERE w.week_start = g::date AND w.status = 'PUBLISHED'
                     AND EXISTS (SELECT 1 FROM meal_plan_items i WHERE i.week_id = w.id))
 UNION ALL
-SELECT 'week_days_json_invalid', count(*) FROM meal_plan_weeks w
-WHERE jsonb_array_length(w.days) <> 5
-   OR EXISTS (SELECT 1 FROM jsonb_array_elements(w.days) e
-              WHERE (e ->> 'date')::date NOT BETWEEN w.week_start AND w.week_start + 4
-                 OR NOT (e ? 'off') OR NOT (e ? 'note'))
+SELECT 'week_days_invalid', count(*) FROM meal_plans w
+WHERE EXISTS (SELECT 1 FROM meal_plan_items i
+              WHERE i.week_id = w.id AND i.menu_date NOT BETWEEN w.week_start AND w.week_start + 4)
 UNION ALL
-SELECT 'published_day_session_without_dish', count(*) FROM meal_plan_weeks w
-CROSS JOIN LATERAL jsonb_array_elements(w.days) e
+SELECT 'published_day_session_without_dish', count(*) FROM meal_plans w
+JOIN (SELECT DISTINCT week_id, menu_date FROM meal_plan_items) e ON e.week_id = w.id
 CROSS JOIN (VALUES ('NURSERY', 'MORNING'), ('NURSERY', 'LUNCH'), ('NURSERY', 'AFTERNOON'),
                    ('KINDERGARTEN', 'LUNCH'), ('KINDERGARTEN', 'AFTERNOON')) b (block, session)
-WHERE w.status = 'PUBLISHED' AND NOT (e ->> 'off')::boolean
-  AND NOT EXISTS (SELECT 1 FROM meal_plan_items i WHERE i.week_id = w.id AND i.menu_date = (e ->> 'date')::date
+WHERE w.status = 'PUBLISHED'
+  AND NOT EXISTS (SELECT 1 FROM meal_plan_items i WHERE i.week_id = w.id AND i.menu_date = e.menu_date
                     AND i.menu_block = b.block AND i.session = b.session)
 UNION ALL
 SELECT 'past_school_day_without_confirmed_count', count(*) FROM school_days d CROSS JOIN served s
@@ -86,7 +84,7 @@ WHERE (SELECT count(*) FROM meal_count_history h WHERE h.meal_count_id = mc.id A
 UNION ALL
 SELECT 'fresh_forecast_missing_next_week', count(*) FROM ctx CROSS JOIN campuses c
 WHERE c.code IN ('CS-A', 'CS-B') AND NOT EXISTS (SELECT 1 FROM fresh_forecasts f
-        WHERE f.campus_id = c.id AND f.period_from = ctx.monday + 7 AND jsonb_array_length(f.counts) > 0
+        WHERE f.campus_id = c.id AND f.period_from = ctx.monday + 7
           AND EXISTS (SELECT 1 FROM fresh_forecast_lines l WHERE l.forecast_id = f.id))
 UNION ALL
 SELECT 'fresh_check_without_lines', count(*) FROM fresh_checks c
@@ -103,10 +101,19 @@ WHERE NOT EXISTS (SELECT 1 FROM fresh_forecast_lines f WHERE f.forecast_id = c.f
                     AND f.menu_date = c.check_date AND f.food_id = l.food_id AND f.quantity = l.expected_qty)
 UNION ALL
 SELECT 'food_sample_dish_details_invalid', count(*) FROM food_samples s
-WHERE cardinality(s.dish_ids) = 0 OR jsonb_array_length(s.dish_details) <> cardinality(s.dish_ids)
+WHERE NOT EXISTS (SELECT 1 FROM food_sample_dishes d WHERE d.sample_id = s.id)
+   OR EXISTS (SELECT 1 FROM food_sample_dishes d WHERE d.sample_id = s.id AND (d.weight = '' OR d.temperature = ''))
 UNION ALL
 SELECT 'food_sample_disposed_before_24h', count(*) FROM food_samples s
 WHERE s.disposed_at IS NOT NULL AND s.disposed_at < s.sampled_at + INTERVAL '24 hours'
 UNION ALL
 SELECT 'food_sample_in_future', count(*) FROM food_samples s
 WHERE s.sampled_at > now() OR s.disposed_at > now() OR s.approved_at > now() OR s.disposal_approved_at > now()
+UNION ALL
+-- Định mức seed có cơ cấu áp dụng P:L:G (NUT-28): đủ ba số, tổng 100, mỗi số trong khoảng của chính phiên bản
+SELECT 'meal_config_applied_structure_invalid', count(*) FROM age_group_meal_configs c
+WHERE c.applied_protein_pct IS NULL OR c.applied_lipid_pct IS NULL OR c.applied_glucid_pct IS NULL
+   OR c.applied_protein_pct + c.applied_lipid_pct + c.applied_glucid_pct <> 100
+   OR c.applied_protein_pct NOT BETWEEN c.protein_pct_min AND c.protein_pct_max
+   OR c.applied_lipid_pct NOT BETWEEN c.lipid_pct_min AND c.lipid_pct_max
+   OR c.applied_glucid_pct NOT BETWEEN c.glucid_pct_min AND c.glucid_pct_max

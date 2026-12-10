@@ -48,8 +48,8 @@ AI tắt/lỗi/hết deadline ⇒ domain dùng phương án không AI, nghiệp 
 
   | Provider | `may-train-on-data` | Dùng cho |
   |---|---|---|
-  | `gemini` (OpenAI-compat `/v1beta/openai`) | true (free tier có thể dùng dữ liệu để train) | task `PUBLIC_CATALOG` (thực đơn), đứng đầu chuỗi |
-  | `groq` | false (theo docs Groq: không giữ dữ liệu inference) | dự phòng thực đơn; task dữ liệu trẻ |
+  | `gemini` (OpenAI-compat `/v1beta/openai`) | true (free tier có thể dùng dữ liệu để train) | task `PUBLIC_CATALOG`: đứng đầu chuỗi thực đơn; dự phòng sau Groq ở `EDU_PLAN`, `EDU_MATCH` (Tiền 08/12/2026) |
+  | `groq` | false (theo docs Groq: không giữ dữ liệu inference) | dự phòng thực đơn; đứng đầu `EDU_PLAN`, `EDU_MATCH`; task dữ liệu trẻ |
 
 ## Guardrail đã enforce bằng code
 - **Chọn provider:** task dữ liệu trẻ không đi qua provider có thể train (kiểm lúc khởi động và lúc gọi).

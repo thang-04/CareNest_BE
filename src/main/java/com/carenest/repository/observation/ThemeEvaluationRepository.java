@@ -46,6 +46,9 @@ public interface ThemeEvaluationRepository extends JpaRepository<ThemeEvaluation
         Short getGoalNo();
 
         String getText();
+
+        /** Nhãn MT tổ đặt, chưa đặt thì "MT" + số. */
+        String getLabel();
     }
 
     @Query(
@@ -61,13 +64,17 @@ public interface ThemeEvaluationRepository extends JpaRepository<ThemeEvaluation
     // PHT chuyên môn ban hành kế hoạch năm của nhóm tuổi (EDU-30): người ký "Phó hiệu trưởng" trên bản in
     @Query(
             value =
-                    "SELECT p.issued_by FROM edu_team_plans p WHERE p.school_year_id = :schoolYearId"
+                    // V255: người duyệt PHT lấy từ approvals (bỏ cột issued_by)
+                    "SELECT (SELECT CAST(a ->> 'userId' AS BIGINT) FROM jsonb_array_elements(p.approvals) a"
+                            + " WHERE a ->> 'roleKey' = 'VICE_PRINCIPAL' ORDER BY a ->> 'at' DESC LIMIT 1)"
+                            + " FROM edu_team_plans p WHERE p.school_year_id = :schoolYearId"
                             + " AND p.age_group_id = :ageGroupId AND p.status = 'APPROVED' ORDER BY p.version_no DESC, p.id DESC LIMIT 1",
             nativeQuery = true)
     Long findApprovedPlanIssuer(@Param("schoolYearId") Long schoolYearId, @Param("ageGroupId") Long ageGroupId);
 
     @Query(
-            value = "SELECT g.id AS id, COALESCE(g.lineage_id, g.id) AS lineage, g.goal_no AS goalNo, g.text AS text"
+            value = "SELECT g.id AS id, COALESCE(g.lineage_id, g.id) AS lineage, g.goal_no AS goalNo, g.text AS text,"
+                    + " COALESCE(g.display_label, 'MT' || g.goal_no) AS label"
                     + " FROM edu_plan_goals g WHERE EXISTS (SELECT 1 FROM edu_goal_contents c"
                     + " JOIN edu_content_theme_ticks k ON k.content_id = c.id WHERE c.goal_id = g.id AND k.theme_id = :themeId)"
                     + " ORDER BY g.goal_no, g.sort_order, g.id",
@@ -82,6 +89,8 @@ public interface ThemeEvaluationRepository extends JpaRepository<ThemeEvaluation
 
         String getText();
 
+        String getLabel();
+
         Long getDomainId();
 
         String getDomainName();
@@ -89,7 +98,7 @@ public interface ThemeEvaluationRepository extends JpaRepository<ThemeEvaluation
 
     @Query(
             value = "SELECT COALESCE(g.lineage_id, g.id) AS lineage, g.goal_no AS goalNo, g.text AS text,"
-                    + " d.id AS domainId, d.name AS domainName FROM edu_plan_goals g"
+                    + " COALESCE(g.display_label, 'MT' || g.goal_no) AS label, d.id AS domainId, d.name AS domainName FROM edu_plan_goals g"
                     + " LEFT JOIN edu_domains d ON d.id = g.domain_id"
                     + " WHERE g.team_plan_id = (SELECT p.id FROM edu_team_plans p WHERE p.school_year_id = :schoolYearId"
                     + " AND p.age_group_id = :ageGroupId AND p.status = 'APPROVED' ORDER BY p.version_no DESC, p.id DESC LIMIT 1)"
@@ -101,7 +110,7 @@ public interface ThemeEvaluationRepository extends JpaRepository<ThemeEvaluation
     @Query(
             value = "SELECT DISTINCT ON (COALESCE(g.lineage_id, g.id))"
                     + " COALESCE(g.lineage_id, g.id) AS lineage, g.goal_no AS goalNo, g.text AS text,"
-                    + " d.id AS domainId, d.name AS domainName FROM edu_plan_goals g"
+                    + " COALESCE(g.display_label, 'MT' || g.goal_no) AS label, d.id AS domainId, d.name AS domainName FROM edu_plan_goals g"
                     + " JOIN edu_team_plans p ON p.id=g.team_plan_id LEFT JOIN edu_domains d ON d.id=g.domain_id"
                     + " WHERE p.school_year_id=:schoolYearId AND p.age_group_id=:ageGroupId AND p.status='APPROVED'"
                     + " AND COALESCE(g.lineage_id,g.id) IN (:lineages)"

@@ -18,11 +18,14 @@ SELECT d.id AS doc_id, d.kind, d.classroom_id, cl.campus_id, cl.age_group_id,
        (h.e->>'actorId')::bigint AS actor_id, COALESCE(h.e->>'note', '') AS note, (h.e->>'at')::timestamptz AS at,
        -- bước cuối của hồ sơ còn chờ duyệt ⇒ thông báo vẫn chưa đọc
        d.status = 'REVIEW' AND h.ord = jsonb_array_length(d.history) AS pending
-FROM edu_class_docs d
+FROM (SELECT id, 'semester' AS kind, classroom_id, semester_no, NULL::bigint AS theme_id, status, history
+      FROM edu_semester_packages
+      UNION ALL
+      SELECT id, 'dossier', classroom_id, NULL, theme_id, status, history FROM edu_day_dossiers) d
 JOIN classrooms cl ON cl.id = d.classroom_id
 LEFT JOIN edu_themes t ON t.id = d.theme_id
 CROSS JOIN LATERAL jsonb_array_elements(d.history) WITH ORDINALITY AS h (e, ord)
-WHERE d.kind IN ('dossier', 'semester') AND h.e->>'action' IN ('submit', 'approve', 'reject');
+WHERE h.e->>'action' IN ('submit', 'approve', 'reject');
 
 -- Gửi duyệt: chờ tổ trưởng nhóm tuổi; người gửi chính là tổ trưởng thì bỏ bước tổ, chờ PHT điểm trường
 INSERT INTO n7
@@ -65,12 +68,12 @@ SELECT hr.user_id, 'EDU_DEADLINE_NEAR', 'Gần đến hạn: Hồ sơ chủ đ�
        'Chưa gửi duyệt, còn ' || (t.start_date - 1 - CURRENT_DATE) || ' ngày tới hạn ' || to_char(t.start_date - 1, 'DD/MM/YYYY'),
        NULL, '/education/class/' || d.classroom_id || '/themes/' || d.theme_id,
        (CURRENT_DATE + time '06:30') AT TIME ZONE 'Asia/Ho_Chi_Minh', true
-FROM edu_class_docs d
+FROM edu_day_dossiers d
 JOIN edu_themes t ON t.id = d.theme_id
 JOIN classrooms cl ON cl.id = d.classroom_id
 JOIN staff_assignments hr ON hr.staff_role = 'TEACHER' AND hr.is_homeroom AND hr.classroom_id = d.classroom_id
     AND hr.valid_to IS NULL
-WHERE d.kind = 'dossier' AND d.status = 'DRAFT' AND t.start_date - 1 BETWEEN CURRENT_DATE AND CURRENT_DATE + 10;
+WHERE d.status = 'DRAFT' AND t.start_date - 1 BETWEEN CURRENT_DATE AND CURRENT_DATE + 10;
 
 -- 2. Mở đợt khám/kỳ cân đo ⇒ GV các lớp của điểm trường và PHT điểm trường
 INSERT INTO n7
@@ -93,7 +96,7 @@ WHERE c.cancelled_at IS NULL;
 -- 3. Kết quả cân đo/khám được công bố lần đầu trong mỗi đợt ⇒ phụ huynh có tài khoản
 INSERT INTO n7
 SELECT g.user_id, 'HEALTH_RESULT_PUBLISHED', 'Kết quả sức khỏe mới',
-       'Đã có kết quả cân đo, khám sức khỏe mới của ' || ch.full_name || '. Mở mục Sức khỏe để xem.', ch.id, NULL, m.at, false
+       'Đã có kết quả cân đo, khám sức khỏe mới của ' || ch.full_name || '. Mở Sổ sức khỏe để xem.', ch.id, NULL, m.at, false
 FROM (SELECT child_id, campaign_id, min(published_at) AS at FROM health_measurements
       WHERE published_at IS NOT NULL GROUP BY child_id, campaign_id) m
 JOIN children ch ON ch.id = m.child_id

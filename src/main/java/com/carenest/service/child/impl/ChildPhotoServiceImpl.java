@@ -7,9 +7,11 @@ import com.carenest.dto.common.FileUrlResponse;
 import com.carenest.dto.common.ImageContent;
 import com.carenest.entity.child.Child;
 import com.carenest.entity.child.ChildGuardian;
+import com.carenest.entity.child.ChildHistory;
 import com.carenest.exception.GlobalException;
 import com.carenest.integration.storage.FileStorage;
 import com.carenest.repository.child.ChildGuardianRepository;
+import com.carenest.repository.child.ChildHistoryRepository;
 import com.carenest.repository.child.ChildRepository;
 import com.carenest.security.CurrentUser;
 import com.carenest.security.authorization.CampusAccessPolicy;
@@ -17,8 +19,10 @@ import com.carenest.security.authorization.ChildAccessPolicy;
 import com.carenest.security.authorization.StaffAccessPolicy;
 import com.carenest.service.child.ChildIntakeService;
 import com.carenest.service.child.ChildPhotoService;
+import com.carenest.service.child.ChildRecordService;
 import com.carenest.utils.ApiCode;
 import com.carenest.utils.ImageFiles;
+import com.carenest.utils.enums.ChildHistoryAction;
 import com.carenest.utils.enums.FileCategory;
 import com.carenest.utils.enums.Permission;
 import java.awt.image.BufferedImage;
@@ -53,6 +57,73 @@ public class ChildPhotoServiceImpl implements ChildPhotoService {
     private final CampusAccessPolicy campusAccess;
     private final StaffAccessPolicy staffAccess;
     private final Clock clock;
+    private final ChildRecordService records;
+    private final ChildHistoryRepository history;
+
+    @Override
+    @Transactional
+    public ChildViewResponse replaceChildPhoto(CurrentUser actor, Long childId, MultipartFile photo, String reason) {
+        String logPrefix = LOG_PREFIX + "|replaceChildPhoto|childId=" + childId + "|userId=" + actor.userId();
+        log.info("{}|START", logPrefix);
+        try {
+            ChildViewResponse result = replacePhoto(actor, childId, null, photo, reason);
+            log.info("{}|END", logPrefix);
+            return result;
+        } catch (RuntimeException ex) {
+            log.warn("{}|ERROR|type={}", logPrefix, ex.getClass().getSimpleName());
+            throw ex;
+        }
+    }
+
+    @Override
+    @Transactional
+    public ChildViewResponse replaceGuardianPhoto(
+            CurrentUser actor, Long childId, Long guardianId, MultipartFile photo, String reason) {
+        String logPrefix = LOG_PREFIX + "|replaceGuardianPhoto|childId=" + childId + "|guardianId=" + guardianId
+                + "|userId=" + actor.userId();
+        log.info("{}|START", logPrefix);
+        try {
+            ChildViewResponse result = replacePhoto(actor, childId, guardianId, photo, reason);
+            log.info("{}|END", logPrefix);
+            return result;
+        } catch (RuntimeException ex) {
+            log.warn("{}|ERROR|type={}", logPrefix, ex.getClass().getSimpleName());
+            throw ex;
+        }
+    }
+
+    private ChildViewResponse replacePhoto(
+            CurrentUser actor, Long childId, Long guardianId, MultipartFile photo, String reason) {
+        Child child = records.lockForPhotoEdit(actor, childId);
+        String note = reason == null ? "" : reason.strip();
+        if (note.isEmpty()) invalid("reason", "Nhập lý do chỉnh sửa hồ sơ");
+        if (note.length() > 300) invalid("reason", "Lý do tối đa 300 ký tự");
+        ChildGuardian guardian = guardianId == null
+                ? null
+                : guardianRepository
+                        .findById(guardianId)
+                        .filter(g -> childId.equals(g.getChildId()))
+                        .orElseThrow(() -> GlobalException.of(ApiCode.CHILD_GUARDIAN_NOT_FOUND));
+        ImageContent image =
+                inspect(photo, guardian == null ? "photo" : "guardians." + guardian.getPosition() + ".photo");
+        String key = store(childId, image);
+        var at = clock.instant();
+        String oldKey = guardian == null
+                ? child.replacePhoto(key, image.contentType(), image.content().length, at)
+                : guardian.replacePhoto(key, image.contentType(), image.content().length, at);
+        if (oldKey != null && !oldKey.equals(key)) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    storage.removeQuietly(FileCategory.CHILD_AVATAR, oldKey);
+                }
+            });
+        }
+        String label = guardian == null ? "Đổi ảnh của trẻ" : "Đổi ảnh phụ huynh " + (guardian.getPosition() + 1);
+        String changes = "[{\"field\":\"photo\",\"label\":\"" + label + "\"}]";
+        history.save(ChildHistory.record(childId, ChildHistoryAction.UPDATED, actor.userId(), note, changes, at));
+        return getProfile(actor, childId);
+    }
 
     @Override
     public EnrollmentPhotos validatePhotos(int guardianCount, Map<String, List<MultipartFile>> files) {
@@ -223,11 +294,9 @@ public class ChildPhotoServiceImpl implements ChildPhotoService {
         log.info("{}|START", logPrefix);
         try {
             ChildViewResponse view = readableProfile(actor, childId);
-            boolean manageAccounts = actor.hasPermission(Permission.PARENT_ACCOUNT_MANAGE)
-                    && (staffAccess.managesWholeSchool(actor)
-                            || (view.campusId() != null
-                                    && staffAccess.managedCampusIds(actor).contains(view.campusId())));
-            if (!manageAccounts) view = view.withoutGuardianAccounts();
+            boolean readAccounts =
+                    actor.hasPermission(Permission.PARENT_ACCOUNT_MANAGE) && campusAccess.canReadAllCampuses(actor);
+            if (!readAccounts) view = view.withoutGuardianAccounts();
             log.info("{}|END", logPrefix);
             return view;
         } catch (RuntimeException ex) {

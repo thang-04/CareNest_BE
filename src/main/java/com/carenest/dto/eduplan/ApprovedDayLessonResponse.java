@@ -13,5 +13,6 @@ public record ApprovedDayLessonResponse(
     /** key: khóa dòng hoạt động của bảng tuần (edu_settings.week_rows). */
     public record Activity(String key, String label, String topic, List<Goal> goals) {}
 
-    public record Goal(Long id, Short goalNo, String text) {}
+    /** label: nhãn MT tổ đặt, chưa đặt thì "MT" + số. */
+    public record Goal(Long id, Short goalNo, String text, String label) {}
 }

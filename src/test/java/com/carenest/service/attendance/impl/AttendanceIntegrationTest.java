@@ -106,6 +106,9 @@ class AttendanceIntegrationTest {
     private DailyHealthService healthService;
 
     @Autowired
+    private com.carenest.service.attendance.ParentAttendanceService parentAttendanceService;
+
+    @Autowired
     private MovableClock clock;
 
     @Autowired
@@ -679,6 +682,32 @@ class AttendanceIntegrationTest {
     }
 
     @Test
+    void referralKeepsEscortPhoneAndRejectsInvalidOne() {
+        service.saveClassAttendance(teacherA, classA, request(TODAY, present(child1)));
+
+        expectError(() -> healthService.addEntry(teacherA, referral("p1", "12345")), ApiCode.PHONE_NUMBER_INVALID);
+
+        var saved = healthService.addEntry(teacherA, referral("p2", "+84 912 000 111"));
+
+        assertThat(saved.referral().escort()).isEqualTo("Cô đi cùng");
+        assertThat(saved.referral().escortPhone()).isEqualTo("0912000111");
+    }
+
+    private DailyHealthRequest referral(String requestId, String escortPhone) {
+        return new DailyHealthRequest(
+                requestId,
+                classA,
+                child1,
+                TODAY,
+                new java.math.BigDecimal("39.1"),
+                HealthObservation.NOTED,
+                List.of(HealthSymptom.FEVER),
+                "",
+                List.of(HealthAction.REFERRAL),
+                new DailyHealthRequest.Referral("Trạm y tế", java.time.LocalTime.of(8, 0), "Cô đi cùng", escortPhone));
+    }
+
+    @Test
     void teacherRecordsHealthOnlyForPresentChildToday() {
         expectError(
                 () -> healthService.addEntry(teacherA, health("r1", child1, HealthObservation.NO_CONCERN)),
@@ -911,6 +940,8 @@ class AttendanceIntegrationTest {
     void healthCheckJustAfterMidnightSchoolTimeCountsForThatDay() {
         // 00:30 giờ trường ngày 21/10 = 17:30 UTC ngày 20/10
         clock.now = Instant.parse("2026-10-20T17:30:00Z");
+        // Test ranh giới ngày theo giờ trường: mở đón trẻ từ 00:00 để ghi được điểm danh lúc 00:30 (ATT-01c)
+        jdbc.update("UPDATE attendance_cutoffs SET dropoff_open_from = '00:00'");
         service.saveClassAttendance(teacherA, classA, request(TODAY, present(child1)));
         healthService.addEntry(teacherA, health("r-midnight", child1, HealthObservation.NO_CONCERN));
         ClassAttendanceResponse.HealthSummary health = service.getClassAttendance(teacherA, classA, TODAY)
@@ -938,6 +969,107 @@ class AttendanceIntegrationTest {
         assertThat(TemperatureLevel.of(new BigDecimal("39.0"))).isEqualTo(TemperatureLevel.HIGH);
         assertThat(TemperatureLevel.of(new BigDecimal("39.9"))).isEqualTo(TemperatureLevel.HIGH);
         assertThat(TemperatureLevel.of(new BigDecimal("40.0"))).isEqualTo(TemperatureLevel.VERY_HIGH);
+    }
+
+    @Test
+    @DisplayName("HLT-22: cô của lớp đánh dấu ghi nhầm trong ngày; dòng còn trong lịch sử, không tính ở nơi khác")
+    void teacherMarksMistakenHealthEntry() {
+        service.saveClassAttendance(teacherA, classA, request(TODAY, present(child1)));
+        long parent = insertId("INSERT INTO user_accounts (keycloak_user_id, username, full_name)"
+                + " VALUES ('kc-parent-m', 'parentm', 'parentm') RETURNING id");
+        jdbc.update(
+                "INSERT INTO child_guardians (child_id, position, full_name, relationship, phone, citizen_id, user_id,"
+                        + " linked_at) VALUES (?, 0, 'Mẹ', 'MOTHER', '0918888102', '999900000582', ?, now())",
+                child1,
+                parent);
+        CurrentUser coTeacher = user("teacherco", CareNestRole.TEACHER);
+        jdbc.update(
+                "INSERT INTO staff_assignments (user_id, staff_role, classroom_id, valid_from)"
+                        + " VALUES (?, 'TEACHER', ?, '2026-09-01')",
+                coTeacher.userId(),
+                classA);
+        var wrong = healthService.addEntry(teacherA, referral("m1", "0912000111"));
+        assertThat(healthService
+                        .getClassChildHealth(teacherA, classA, child1, TODAY)
+                        .canMarkMistake())
+                .isTrue();
+
+        expectError(() -> healthService.markMistaken(teacherB, wrong.id(), "Nhầm trẻ"), ApiCode.CLASS_ACCESS_DENIED);
+        expectError(() -> healthService.markMistaken(principal, wrong.id(), "Nhầm trẻ"), ApiCode.CLASS_ACCESS_DENIED);
+
+        var marked = healthService.markMistaken(coTeacher, wrong.id(), "  Ghi nhầm trẻ  ");
+
+        assertThat(marked.mistake().reason()).isEqualTo("Ghi nhầm trẻ");
+        assertThat(marked.mistake().markedByName()).isEqualTo("teacherco");
+        assertThat(marked.mistake().markedAt()).isNotNull();
+        entityManager.flush();
+        // Lịch sử của cô vẫn thấy dòng sai; điểm danh, tổng hợp, đánh giá, phụ huynh không tính
+        assertThat(healthService
+                        .getClassChildHealth(teacherA, classA, child1, TODAY)
+                        .entries())
+                .singleElement()
+                .satisfies(e -> assertThat(e.mistake()).isNotNull());
+        assertThat(service.getClassAttendance(teacherA, classA, TODAY)
+                        .children()
+                        .getFirst()
+                        .health()
+                        .checked())
+                .isFalse();
+        assertThat(healthService
+                        .getOverview(vpA, TODAY, null, null, null, classA)
+                        .attention())
+                .isEmpty();
+        assertThat(healthService.findLatestDaySigns(List.of(child1), TODAY, TODAY))
+                .isEmpty();
+        assertThat(healthService.findDayEntries(List.of(child1), TODAY, TODAY)).isEmpty();
+        CurrentUser parentUser = new CurrentUser(
+                parent, "kc-parent-m", "parentm", "parentm", null, Set.of(CareNestRole.PARENT), Set.of());
+        assertThat(parentAttendanceService.getDailyHealth(parentUser, child1, TODAY, TODAY))
+                .isEmpty();
+        assertThat(jdbc.queryForList(
+                        "SELECT title FROM notifications WHERE type = 'DAILY_HEALTH_NOTED' AND child_id = ?"
+                                + " ORDER BY id",
+                        String.class,
+                        child1))
+                .hasSize(2)
+                .last()
+                .isEqualTo("Đính chính ghi nhận sức khỏe của bé");
+
+        expectCode(
+                () -> healthService.markMistaken(teacherA, wrong.id(), "Lần nữa"),
+                ApiCode.HEALTH_ENTRY_ALREADY_MISTAKEN);
+        expectCode(() -> healthService.markMistaken(teacherA, -1L, "x"), ApiCode.HEALTH_ENTRY_NOT_FOUND);
+        // Ghi lại sau khi đánh dấu: lần "cần lưu ý" đúng vẫn báo phụ huynh
+        healthService.addEntry(teacherA, referral("m2", "0912000111"));
+        assertThat(count(
+                        "SELECT count(*) FROM notifications WHERE type = 'DAILY_HEALTH_NOTED' AND child_id = ?",
+                        child1))
+                .isEqualTo(3);
+    }
+
+    @Test
+    @DisplayName("HLT-22: đã trả trẻ hoặc sang ngày sau (kể cả mở lại điểm danh) thì không đánh dấu được")
+    void mistakeMarkingClosesAtHandoverAndEndOfDay() {
+        service.saveClassAttendance(teacherA, classA, request(TODAY, present(child1), present(child2)));
+        var first = healthService.addEntry(teacherA, health("n1", child1, HealthObservation.NO_CONCERN));
+        var second = healthService.addEntry(teacherA, health("n2", child2, HealthObservation.NO_CONCERN));
+        jdbc.update(
+                "INSERT INTO pickup_records (child_id, classroom_id, campus_id, date, outcome, verification,"
+                        + " handed_over_at, recorded_by, recorded_at) SELECT ?, id, campus_id, ?, 'HANDED_OVER',"
+                        + " 'PHONE_CONFIRMED', now(), ?, now() FROM classrooms WHERE id = ?",
+                child1,
+                TODAY,
+                teacherA.userId(),
+                classA);
+
+        expectCode(() -> healthService.markMistaken(teacherA, first.id(), "Nhầm"), ApiCode.HEALTH_MISTAKE_CLOSED);
+        assertThat(healthService
+                        .getClassChildHealth(teacherA, classA, child1, TODAY)
+                        .canMarkMistake())
+                .isFalse();
+
+        clock.now = clock.now.plus(Duration.ofDays(1));
+        expectCode(() -> healthService.markMistaken(teacherA, second.id(), "Nhầm"), ApiCode.HEALTH_MISTAKE_CLOSED);
     }
 
     private DailyHealthRequest health(String requestId, long childId, HealthObservation observation) {

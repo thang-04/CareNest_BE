@@ -386,30 +386,44 @@ FROM (VALUES
     ('00000000-0000-4000-b000-000000000018', 'CHILD_PROFILE_EDIT', 'GRANT', 'CAMPUS', 'Hỗ trợ Phó hiệu trưởng cập nhật hồ sơ trẻ Cơ sở 2 đầu năm học', '00000000-0000-4000-a000-000000000002'),
     ('00000000-0000-4000-b000-000000000015', 'ASSESSMENT_CONFIRM', 'REVOKE', NULL, 'Giáo viên tập sự, giáo viên chủ nhiệm xác nhận đánh giá thay', '00000000-0000-4000-a000-000000000002'),
     ('00000000-0000-4000-a000-000000000003', 'NUTRITION_MANAGE', 'GRANT', 'CAMPUS', 'Phó hiệu trưởng phụ trách dinh dưỡng quản lý danh mục bán trú toàn trường', '00000000-0000-4000-a000-000000000002'),
-    ('00000000-0000-4000-a000-000000000003', 'MENU_MANAGE', 'GRANT', 'CAMPUS', 'Phó hiệu trưởng phụ trách dinh dưỡng lập và công bố thực đơn chung hai cơ sở', '00000000-0000-4000-a000-000000000002'),
-    ('00000000-0000-4000-a000-000000000003', 'STOCK_MANAGE', 'GRANT', 'CAMPUS', 'Phó hiệu trưởng nhập kho khô tại cơ sở phụ trách', '00000000-0000-4000-a000-000000000002'),
-    ('00000000-0000-4000-a000-000000000003', 'FOOD_SAFETY_APPROVE', 'GRANT', 'CAMPUS', 'Phó hiệu trưởng duyệt lưu mẫu, hủy mẫu thức ăn tại cơ sở phụ trách', '00000000-0000-4000-a000-000000000002'),
-    ('00000000-0000-4000-b000-000000000001', 'STOCK_MANAGE', 'GRANT', 'CAMPUS', 'Phó hiệu trưởng nhập kho khô tại cơ sở phụ trách', '00000000-0000-4000-a000-000000000002'),
-    ('00000000-0000-4000-b000-000000000001', 'FOOD_SAFETY_APPROVE', 'GRANT', 'CAMPUS', 'Phó hiệu trưởng duyệt lưu mẫu, hủy mẫu thức ăn tại cơ sở phụ trách', '00000000-0000-4000-a000-000000000002')
+    ('00000000-0000-4000-a000-000000000003', 'MENU_MANAGE', 'GRANT', 'CAMPUS', 'Phó hiệu trưởng phụ trách dinh dưỡng lập và công bố thực đơn chung hai cơ sở', '00000000-0000-4000-a000-000000000002')
 ) AS v (keycloak_user_id, permission_code, effect, scope, reason, granted_by)
 JOIN user_accounts u ON u.keycloak_user_id = v.keycloak_user_id
 JOIN user_accounts gb ON gb.keycloak_user_id = v.granted_by
 WHERE NOT EXISTS (SELECT 1 FROM permission_grants p WHERE p.user_id = u.id AND p.permission_code = v.permission_code);
 
+-- AUTH-20 (chốt 09/12/2026): mỗi PHT tự làm suất, kho, kiểm thực ở cơ sở mình theo quyền mặc định;
+-- gỡ ngoại lệ seed cũ (PHT dinh dưỡng cả trường, thu hồi suất của PHT CS-B) cùng lịch sử của chúng
+DELETE FROM audit_events l
+USING user_accounts u
+WHERE l.entity_type = 'PERMISSION' AND l.entity_id = u.id
+  AND ((u.keycloak_user_id = '00000000-0000-4000-a000-000000000003'
+        AND l.action IN ('STOCK_MANAGE', 'FOOD_SAFETY_APPROVE', 'MEAL_COUNT_CONFIRM'))
+    OR (u.keycloak_user_id = '00000000-0000-4000-b000-000000000001' AND l.action = 'MEAL_COUNT_CONFIRM'));
+DELETE FROM permission_grants p
+USING user_accounts u
+WHERE p.user_id = u.id
+  AND ((u.keycloak_user_id = '00000000-0000-4000-a000-000000000003'
+        AND p.permission_code IN ('STOCK_MANAGE', 'FOOD_SAFETY_APPROVE', 'MEAL_COUNT_CONFIRM'))
+    OR (u.keycloak_user_id = '00000000-0000-4000-b000-000000000001' AND p.permission_code = 'MEAL_COUNT_CONFIRM'));
+
 -- AUTH-20: chỉ mã sửa theo mảng mới có phạm vi cả trường; sửa dòng seed cũ đã ghi SCHOOL cho mã khác
 UPDATE permission_grants SET scope = 'CAMPUS'
 WHERE effect = 'GRANT' AND scope = 'SCHOOL' AND permission_code IN ('NUTRITION_MANAGE', 'MENU_MANAGE');
-UPDATE permission_change_log SET after_scope = 'CAMPUS'
-WHERE after_state = 'GRANT' AND after_scope = 'SCHOOL' AND permission_code IN ('NUTRITION_MANAGE', 'MENU_MANAGE');
+UPDATE audit_events SET changes = jsonb_set(changes, '{afterScope}', '"CAMPUS"')
+WHERE entity_type = 'PERMISSION' AND changes ->> 'afterState' = 'GRANT' AND changes ->> 'afterScope' = 'SCHOOL'
+  AND action IN ('NUTRITION_MANAGE', 'MENU_MANAGE');
 
 -- Lịch sử đổi quyền tương ứng (màn lịch sử phân quyền): trước đó kế thừa vai trò
-INSERT INTO permission_change_log (batch_id, actor_user_id, target_user_id, permission_code, before_state, after_state,
-                                   after_scope, reason, changed_at)
-SELECT md5('perm:' || p.user_id || ':' || p.permission_code)::uuid, p.granted_by, p.user_id, p.permission_code, 'INHERIT',
-       p.effect, p.scope, p.reason, TIMESTAMPTZ '2026-09-10 14:00+07'
+INSERT INTO audit_events (entity_type, entity_id, action, reason, changes, actor_id, at)
+SELECT 'PERMISSION', p.user_id, p.permission_code, p.reason,
+       jsonb_build_object('batchId', md5('perm:' || p.user_id || ':' || p.permission_code)::uuid,
+                          'beforeState', 'INHERIT', 'afterState', p.effect, 'afterScope', p.scope),
+       p.granted_by, TIMESTAMPTZ '2026-09-10 14:00+07'
 FROM permission_grants p
 WHERE p.user_id IS NOT NULL
-  AND NOT EXISTS (SELECT 1 FROM permission_change_log l WHERE l.target_user_id = p.user_id AND l.permission_code = p.permission_code);
+  AND NOT EXISTS (SELECT 1 FROM audit_events l
+                  WHERE l.entity_type = 'PERMISSION' AND l.entity_id = p.user_id AND l.action = p.permission_code);
 
 INSERT INTO children (code, full_name, date_of_birth, gender, status, intake_campus_id, enrolled_on, left_on, left_reason)
 SELECT v.code, v.full_name, v.dob::date, v.gender, v.status, c.id, v.enrolled_on::date, v.left_on::date, v.left_reason

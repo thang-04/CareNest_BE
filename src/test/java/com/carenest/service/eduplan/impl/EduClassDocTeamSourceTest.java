@@ -21,6 +21,7 @@ import com.carenest.service.organization.ClassroomService;
 import com.carenest.service.organization.StaffAssignmentService;
 import com.carenest.utils.ApiCode;
 import com.carenest.utils.enums.CareNestRole;
+import com.carenest.utils.enums.EduClassDocStatus;
 import com.carenest.utils.enums.EduPlanLevel;
 import com.carenest.utils.enums.EduPlanStatus;
 import java.time.Clock;
@@ -61,6 +62,9 @@ class EduClassDocTeamSourceTest {
 
     @Mock
     com.carenest.repository.eduplan.EduPlanBranchTemplateRepository templateRepository;
+
+    @Mock
+    com.carenest.repository.eduplan.EduBreakRepository breakRepository;
 
     @Mock
     Clock clock;
@@ -120,7 +124,7 @@ class EduClassDocTeamSourceTest {
         EduPlan annual = plan(EduPlanLevel.SCHOOL_YEAR);
         when(accessPolicy.canView(user)).thenReturn(true);
         when(classroomService.findClassroomInfo(1L)).thenReturn(Optional.of(classroom));
-        // Quyền ghi hồ sơ lớp hiện chỉ theo GV chủ nhiệm đang hiệu lực
+        // Quyền ghi hồ sơ lớp hiện chỉ theo GV phụ trách chính đang hiệu lực
         when(clock.getZone()).thenReturn(java.time.ZoneId.of("Asia/Ho_Chi_Minh"));
         when(clock.instant()).thenReturn(Instant.parse("2026-11-09T00:00:00Z"));
         when(staffAssignmentService.findHomeroomTeacherIds(eq(List.of(1L)), any()))
@@ -221,7 +225,75 @@ class EduClassDocTeamSourceTest {
                 .isEqualTo(ApiCode.CLASS_DOC_TEACHER_ONLY);
     }
 
-    // EDU-110 (11): người soạn hồ sơ lớp theo policy; GV soạn ⇒ giữ luật GV chủ nhiệm của lớp
+    @Test
+    void classDraftEditPermissionsAndSaveGuardFollowRootStatus() {
+        var theme = EduClassDoc.create("tp_1_31", EduClassDoc.THEME, 1L, 20L, 31L, null, 10L);
+        var day = EduClassDoc.create("dd_1_2026-11-09", EduClassDoc.DAY, 1L, 20L, 31L, LocalDate.of(2026, 11, 9), 10L);
+        var semester = EduClassDoc.createSemester(1L, 20L, 1, 10L);
+        var dossier = EduClassDoc.create("ds_1_31", EduClassDoc.DOSSIER, 1L, 20L, 31L, null, 10L);
+
+        assertDraftMemberEditable(theme, semester);
+        assertDraftMemberEditable(day, dossier);
+    }
+
+    @Test
+    void unsavedClassInheritsTeamBranchNamesButSavedCalendarWins() {
+        var theme = mock(com.carenest.entity.eduplan.EduTheme.class);
+        when(theme.getId()).thenReturn(31L);
+        when(theme.getStartDate()).thenReturn(LocalDate.of(2026, 9, 7));
+        when(theme.getEndDate()).thenReturn(LocalDate.of(2026, 9, 25));
+        when(themeRepository.findAllByYearPlanIdOrderBySortOrderAsc(20L)).thenReturn(List.of(theme));
+        when(breakRepository.findAllByYearPlanIdOrderBySortOrderAsc(20L)).thenReturn(List.of());
+        when(templateRepository.findAllByYearPlanIdOrderBySortOrderAsc(20L))
+                .thenReturn(List.of(
+                        com.carenest.entity.eduplan.EduPlanBranchTemplate.create(
+                                20L,
+                                31L,
+                                null,
+                                null,
+                                "Gia đình",
+                                LocalDate.of(2026, 9, 7),
+                                LocalDate.of(2026, 9, 18),
+                                0),
+                        // mẫu chưa có ngày không tự phủ tuần
+                        com.carenest.entity.eduplan.EduPlanBranchTemplate.create(
+                                20L, 31L, null, null, "Không ngày", null, null, 1)));
+        ReflectionTestUtils.setField(service, "objectMapper", new tools.jackson.databind.ObjectMapper());
+
+        var inherited = (tools.jackson.databind.JsonNode)
+                ReflectionTestUtils.invokeMethod(service, "branchNames", 20L, List.<EduClassDoc>of());
+
+        assertThat(inherited.path("2026-09-07").asString()).isEqualTo("Gia đình");
+        assertThat(inherited.path("2026-09-14").asString()).isEqualTo("Gia đình");
+        assertThat(inherited.has("2026-09-21")).isFalse();
+
+        var saved = EduClassDoc.create("bp_1_20", EduClassDoc.BRANCH, 1L, 20L, null, null, 9L);
+        saved.changeContent("{\"names\":{\"2026-09-07\":\"\"}}", 9L);
+        var own = (tools.jackson.databind.JsonNode)
+                ReflectionTestUtils.invokeMethod(service, "branchNames", 20L, List.of(saved));
+
+        assertThat(own.path("2026-09-07").asString()).isEmpty();
+        assertThat(own.has("2026-09-14")).isFalse();
+    }
+
+    private void assertDraftMemberEditable(EduClassDoc member, EduClassDoc root) {
+        assertThat((boolean) ReflectionTestUtils.invokeMethod(service, "memberEditable", member, root, List.of(root)))
+                .isTrue();
+        ReflectionTestUtils.invokeMethod(service, "requireRootEditable", root);
+
+        for (EduClassDocStatus status : List.of(EduClassDocStatus.REVIEW, EduClassDocStatus.APPROVED)) {
+            root.changeStatus(status, "[]", "[]", 10L);
+            assertThat((boolean)
+                            ReflectionTestUtils.invokeMethod(service, "memberEditable", member, root, List.of(root)))
+                    .isFalse();
+            assertThatThrownBy(() -> ReflectionTestUtils.invokeMethod(service, "requireRootEditable", root))
+                    .isInstanceOfSatisfying(
+                            GlobalException.class,
+                            error -> assertThat(error.getApiCode()).isEqualTo(ApiCode.CLASS_DOC_LOCKED));
+        }
+    }
+
+    // EDU-110 (11): người soạn hồ sơ lớp theo policy; GV soạn ⇒ giữ luật GV phụ trách chính của lớp
     private void teacherAuthorsBranch() {
         when(eduWorkflowService.loadPolicy(EduClassDoc.BRANCH))
                 .thenReturn(new EduWorkflowPolicy.RolePolicy(

@@ -8,6 +8,7 @@ import com.carenest.dto.eduplan.YearPlanRequest;
 import com.carenest.security.CurrentUser;
 import com.carenest.service.eduplan.EduClassDocService;
 import com.carenest.service.eduplan.EduYearPlanService;
+import com.carenest.support.ClassDocTables;
 import com.carenest.utils.enums.CareNestRole;
 import com.carenest.utils.enums.EduPlanLevel;
 import java.time.Clock;
@@ -47,7 +48,7 @@ class EduBranchRangeIntegrationTest {
         @Bean
         @Primary
         Clock fixedClock() {
-            return Clock.fixed(Instant.parse("2026-10-22T03:00:00Z"), ZoneId.of("Asia/Ho_Chi_Minh"));
+            return new EduTestClock(Instant.parse("2026-10-22T03:00:00Z"), ZoneId.of("Asia/Ho_Chi_Minh"));
         }
     }
 
@@ -160,7 +161,7 @@ class EduBranchRangeIntegrationTest {
                 List.of(new YearPlanRequest.BranchTemplate(
                         "tmpl1", null, "th1", "Mẫu dự án 1", LocalDate.of(2026, 9, 7), LocalDate.of(2026, 9, 11))));
         UUID vpSession = UUID.randomUUID();
-        var annualDraft = yearPlanService.createYearPlan(
+        var annualDraft = createYearPlanInConfiguredYear(
                 vicePrincipal, annualReq, new YearPlanEditRequest(vpSession, 0L, UUID.randomUUID()));
         var annualSub = yearPlanService.submitYearPlan(
                 vicePrincipal,
@@ -180,11 +181,11 @@ class EduBranchRangeIntegrationTest {
                 Long.class,
                 schoolYear,
                 ageGroup);
-        // Kế hoạch năm không nhận tick: tick nội dung bản tổ vào chủ đề đầu để đủ điều kiện gửi duyệt
+        // Kế hoạch năm không nhận tick: tick nội dung bản tổ vào từng chủ đề để đủ điều kiện gửi duyệt
         jdbc.update(
                 "INSERT INTO edu_content_theme_ticks (content_id, theme_id) "
-                        + "SELECT c.id, (SELECT id FROM edu_themes WHERE team_plan_id = ? ORDER BY sort_order LIMIT 1) "
-                        + "FROM edu_goal_contents c WHERE c.goal_id IN (SELECT id FROM edu_plan_goals WHERE team_plan_id = ?) "
+                        + "SELECT c.id, t.id FROM edu_themes t CROSS JOIN edu_goal_contents c "
+                        + "WHERE t.team_plan_id = ? AND c.goal_id IN (SELECT id FROM edu_plan_goals WHERE team_plan_id = ?) "
                         + "ON CONFLICT DO NOTHING",
                 teamId,
                 teamId);
@@ -247,14 +248,16 @@ class EduBranchRangeIntegrationTest {
 
     @Test
     void calendarPreviewRejectsNonAuthorAndStaleVersionWithoutWriting() {
-        Long before = jdbc.queryForObject("SELECT count(*) FROM edu_class_docs", Long.class);
+        Long before = jdbc.queryForObject(
+                "SELECT count(*) FROM " + com.carenest.support.ClassDocTables.ALL + " d", Long.class);
         org.assertj.core.api.Assertions.assertThatThrownBy(
                         () -> classDocService.previewClassCalendar(vicePrincipal, previewRequest(teamPlanId, -1)))
                 .isInstanceOf(com.carenest.exception.GlobalException.class);
         org.assertj.core.api.Assertions.assertThatThrownBy(
                         () -> classDocService.previewClassCalendar(teacher, previewRequest(teamPlanId, 9)))
                 .isInstanceOf(com.carenest.exception.GlobalException.class);
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM edu_class_docs", Long.class))
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM " + com.carenest.support.ClassDocTables.ALL + " d", Long.class))
                 .isEqualTo(before);
     }
 
@@ -285,12 +288,14 @@ class EduBranchRangeIntegrationTest {
                         branch(b, themeId, "2026-11-09", "2026-11-13", "Nhánh B")),
                 -1L,
                 null);
+        ClassDocTables.insertThemePlan(jdbc, classroomId, teamPlanId, themeId, teacher.userId());
+        ClassDocTables.insertDayDossier(jdbc, classroomId, teamPlanId, themeId, teacher.userId());
         for (String prefix : List.of("wp_", "dd_"))
             jdbc.update(
-                    "INSERT INTO edu_class_docs (doc_key, kind, classroom_id, theme_id, week_start, created_by, updated_by, team_plan_id) "
-                            + "VALUES (?, ?, ?, ?, '2026-11-09', ?, ?, ?)",
+                    "INSERT INTO " + com.carenest.support.ClassDocTables.of(prefix)
+                            + " (doc_key, classroom_id, theme_id, week_start, created_by, updated_by, team_plan_id) "
+                            + "VALUES (?, ?, ?, '2026-11-09', ?, ?, ?)",
                     prefix + classroomId + "_2026-11-09",
-                    prefix.equals("wp_") ? "week" : "day",
                     classroomId,
                     themeId,
                     teacher.userId(),
@@ -308,7 +313,8 @@ class EduBranchRangeIntegrationTest {
                 saved.path("version").asLong(),
                 null);
         assertThat(jdbc.queryForObject(
-                        "SELECT count(*) FROM edu_class_docs WHERE classroom_id = ? AND week_start = '2026-11-09'",
+                        "SELECT count(*) FROM " + com.carenest.support.ClassDocTables.ALL
+                                + " d WHERE classroom_id = ? AND week_start = '2026-11-09'",
                         Long.class,
                         classroomId))
                 .isZero();
@@ -316,7 +322,7 @@ class EduBranchRangeIntegrationTest {
         // (2) EDU-111 (1) Tiền 25/11/2026: khóa theo hồ sơ chủ đề, không theo học kỳ ⇒ học kỳ 1 đã duyệt mà chủ đề chưa
         // gửi thì vẫn thêm, đổi tên/ngày nhánh được
         String sp = "sp_" + classroomId + "_" + teamPlanId + "_1";
-        assertThat(jdbc.update("UPDATE edu_class_docs SET status = 'APPROVED' WHERE doc_key = ?", sp))
+        assertThat(jdbc.update("UPDATE edu_semester_packages SET status = 'APPROVED' WHERE doc_key = ?", sp))
                 .isOne();
         entityManager.clear();
         long version = saved.path("version").asLong();
@@ -343,11 +349,11 @@ class EduBranchRangeIntegrationTest {
         // (2b) phiên bản điều chỉnh: kế hoạch giáo dục chủ đề về Nháp, còn bản ban hành cũ ⇒ sửa như Nháp, thêm nhánh
         // được
         jdbc.update(
-                "INSERT INTO edu_class_doc_releases (class_doc_id, dossier_version, print_snapshot, approved_by, released_at) "
-                        + "SELECT id, version, '{}', ?, now() FROM edu_class_docs WHERE doc_key = ?",
+                "INSERT INTO edu_class_doc_releases (semester_package_id, dossier_version, print_snapshot, approved_by, released_at) "
+                        + "SELECT id, version, '{}', ?, now() FROM edu_semester_packages WHERE doc_key = ?",
                 teacher.userId(),
                 sp);
-        jdbc.update("UPDATE edu_class_docs SET status = 'DRAFT' WHERE doc_key = ?", sp);
+        jdbc.update("UPDATE edu_semester_packages SET status = 'DRAFT' WHERE doc_key = ?", sp);
         entityManager.clear();
         saved = classDocService.saveClassDoc(
                 teacher,
@@ -363,8 +369,8 @@ class EduBranchRangeIntegrationTest {
 
         // (2a) kế hoạch giáo dục ngày của chủ đề đã ban hành ⇒ nhánh của chủ đề khóa
         jdbc.update(
-                "INSERT INTO edu_class_docs (doc_key, kind, classroom_id, theme_id, status, created_by, updated_by, team_plan_id) "
-                        + "VALUES (?, 'dossier', ?, ?, 'APPROVED', ?, ?, ?) "
+                "INSERT INTO edu_day_dossiers (doc_key, classroom_id, theme_id, status, created_by, updated_by, team_plan_id) "
+                        + "VALUES (?, ?, ?, 'APPROVED', ?, ?, ?) "
                         + "ON CONFLICT (doc_key) DO UPDATE SET status = 'APPROVED'",
                 "ds_" + classroomId + "_" + themeId,
                 classroomId,
@@ -384,7 +390,7 @@ class EduBranchRangeIntegrationTest {
 
         // (2b) phiên bản điều chỉnh của kế hoạch giáo dục ngày (về Nháp) ⇒ nhánh của chủ đề sửa lại được
         jdbc.update(
-                "UPDATE edu_class_docs SET status = 'DRAFT' WHERE kind = 'dossier' AND classroom_id = ? AND theme_id = ?",
+                "UPDATE edu_day_dossiers SET status = 'DRAFT' WHERE classroom_id = ? AND theme_id = ?",
                 classroomId,
                 themeId);
         entityManager.clear();
@@ -443,4 +449,20 @@ class EduBranchRangeIntegrationTest {
                         () -> classDocService.previewClassCalendar(teacher, previewRequest(source, -1)))
                 .isInstanceOf(com.carenest.exception.GlobalException.class);
     }
+
+    /** EDU-55: kế hoạch năm chỉ nhận nhóm tuổi đã cấu hình cho năm học; dữ liệu test chèn thẳng nên gắn mọi nhóm tuổi vào năm. */
+    private com.carenest.dto.eduplan.YearPlanDetailResponse createYearPlanInConfiguredYear(
+            com.carenest.security.CurrentUser user,
+            com.carenest.dto.eduplan.YearPlanRequest request,
+            com.carenest.dto.eduplan.YearPlanEditRequest edit) {
+        jdbc.update(
+                "INSERT INTO school_year_age_group_members (school_year_id, age_group_id, name, short_name,"
+                        + " age_from_months, age_to_months, meal_sessions, max_class_size, nutrition_note)"
+                        + " SELECT y.id, g.id, g.name, g.short_name, g.age_from_months, g.age_to_months, g.meal_sessions,"
+                        + " g.max_class_size, g.nutrition_note FROM school_years y CROSS JOIN age_groups g ON CONFLICT DO NOTHING");
+        return EduTestClock.beforeThemes(testClock, request, () -> yearPlanService.createYearPlan(user, request, edit));
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    private java.time.Clock testClock;
 }

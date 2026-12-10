@@ -44,7 +44,7 @@ import tools.jackson.databind.ObjectMapper;
  * - Policy change giữ nguyên round và approvals của round hiện tại.
  * - Trả lại (reject) về DRAFT, sau đó sửa và gửi lại bắt đầu round mới (round + 1) và reset approvals về rỗng.
  * - Tạo phiên bản mới (createVersion) khởi tạo document mới với reviewRound = 0 và approvals = [].
- * - Policy change làm cho tất cả các reviewer trong chuỗi mới đều đã được duyệt trước đó -> auto completion với completionMode = "POLICY_CHANGE" và không tạo fake approval.
+ * - Policy change làm cho tất cả các reviewer trong chuỗi mới đều đã được duyệt trước đó -> auto completion và không tạo fake approval.
  */
 @SpringBootTest
 @Testcontainers
@@ -59,7 +59,7 @@ class EduReviewRoundIntegrationTest {
         @Bean
         @Primary
         Clock testClock() {
-            return Clock.fixed(Instant.parse("2026-10-01T08:00:00Z"), ZoneId.of("Asia/Ho_Chi_Minh"));
+            return new EduTestClock(Instant.parse("2026-10-01T08:00:00Z"), ZoneId.of("Asia/Ho_Chi_Minh"));
         }
     }
 
@@ -112,8 +112,6 @@ class EduReviewRoundIntegrationTest {
                 "UPDATE staff_assignments SET valid_to='2026-09-01' WHERE staff_role='AGE_GROUP_TEAM_LEADER' "
                         + "AND age_group_id=? AND valid_to IS NULL",
                 ageGroup3);
-        jdbc.update(
-                "UPDATE edu_settings SET duration_policy = '{\"theme\":{\"minWeeks\":1,\"maxWeeks\":4},\"branch\":{\"minWeeks\":1,\"maxWeeks\":2}}'::jsonb");
         // Test khác có thể đổi chính sách kế hoạch năm; khôi phục mặc định PHT soạn, HT duyệt
         jdbc.update("UPDATE edu_settings SET workflow_policy = workflow_policy || "
                 + "'{\"schoolYear\":{\"creators\":[\"VICE_PRINCIPAL\"],\"reviewers\":[\"PRINCIPAL\"]}}'::jsonb");
@@ -143,7 +141,7 @@ class EduReviewRoundIntegrationTest {
                 List.of(new YearPlanRequest.BranchTemplate(
                         "tmpl-1", null, "t-1", "Mẫu 1", LocalDate.of(2026, 9, 7), LocalDate.of(2026, 9, 11))));
         UUID vpSession = UUID.randomUUID();
-        var annualDraft = yearPlanService.createYearPlan(
+        var annualDraft = createYearPlanInConfiguredYear(
                 vicePrincipal, annualReq, new YearPlanEditRequest(vpSession, 0L, UUID.randomUUID()));
         var annualSub = yearPlanService.submitYearPlan(
                 vicePrincipal,
@@ -199,9 +197,9 @@ class EduReviewRoundIntegrationTest {
         themes.add(new YearPlanRequest.Theme(
                 "t-1", null, "Chủ đề 1", "CD1", LocalDate.of(2026, 9, 7), LocalDate.of(2026, 9, 25), "", ""));
         for (int i = 0; i < 8; i++) {
-            LocalDate monday = LocalDate.of(2026, 9, 28).plusWeeks(i);
+            LocalDate monday = LocalDate.of(2026, 9, 28).plusWeeks(2L * i);
             themes.add(new YearPlanRequest.Theme(
-                    "t-x" + i, null, "Chủ đề phụ " + i, "CDX" + i, monday, monday.plusDays(4), "", ""));
+                    "t-x" + i, null, "Chủ đề phụ " + i, "CDX" + i, monday, monday.plusDays(11), "", ""));
         }
         return new YearPlanRequest(
                 yearId,
@@ -231,11 +229,11 @@ class EduReviewRoundIntegrationTest {
                 Long.class,
                 schoolYear,
                 ageGroup3);
-        // Kế hoạch năm không nhận tick: tick nội dung bản tổ vào chủ đề đầu để đủ điều kiện gửi duyệt
+        // Kế hoạch năm không nhận tick: tick nội dung bản tổ vào từng chủ đề để đủ điều kiện gửi duyệt
         jdbc.update(
                 "INSERT INTO edu_content_theme_ticks (content_id, theme_id) "
-                        + "SELECT c.id, (SELECT id FROM edu_themes WHERE team_plan_id = ? ORDER BY sort_order LIMIT 1) "
-                        + "FROM edu_goal_contents c WHERE c.goal_id IN (SELECT id FROM edu_plan_goals WHERE team_plan_id = ?) "
+                        + "SELECT c.id, t.id FROM edu_themes t CROSS JOIN edu_goal_contents c "
+                        + "WHERE t.team_plan_id = ? AND c.goal_id IN (SELECT id FROM edu_plan_goals WHERE team_plan_id = ?) "
                         + "ON CONFLICT DO NOTHING",
                 teamId,
                 teamId);
@@ -366,7 +364,7 @@ class EduReviewRoundIntegrationTest {
         insertAssignment(author.userId(), "TEACHER", null, null, classroom);
         // Bản tổ tự tạo giao cho tổ trưởng; giao lại cho giáo viên để tổ trưởng vẫn là người duyệt
         Long teamId = autoTeamPlanId();
-        jdbc.update("UPDATE edu_team_plans SET owner_id=? WHERE id=?", author.userId(), teamId);
+        jdbc.update("UPDATE edu_team_plans SET created_by=? WHERE id=?", author.userId(), teamId);
         var created = yearPlanService.getYearPlan(author, teamId);
         var submitted = yearPlanService.submitYearPlan(
                 author,
@@ -419,8 +417,8 @@ class EduReviewRoundIntegrationTest {
     }
 
     @Test
-    @DisplayName("EDU-54: đổi thứ tự sau duyệt giữ người duyệt của vai trò cuối khi hoàn tất")
-    void completingEarlierStepUsesActualFinalRolePublisher() {
+    @DisplayName("EDU-54, EDU-21: đổi thứ tự sau duyệt, người ban hành là người bấm duyệt hoàn tất")
+    void completingAfterReorderRecordsActualIssuerAsPublisher() {
         var submitted = createAndSubmitSamplePlan();
         var partial = yearPlanService.issueYearPlan(
                 vicePrincipal,
@@ -442,8 +440,11 @@ class EduReviewRoundIntegrationTest {
         var current = yearPlanService.getYearPlan(principal, partial.id());
         yearPlanService.issueYearPlan(
                 principal, current.id(), "", new YearPlanEditRequest(null, current.revision(), UUID.randomUUID()));
-        assertThat(yearPlanRepository.findById(current.id()).orElseThrow().getPublishedBy())
-                .isEqualTo(vicePrincipal.userId());
+        assertThat(workflowService
+                        .publisherOf(yearPlanRepository.findById(current.id()).orElseThrow())
+                        .userId())
+                // EDU-54, EDU-21 (Tiền 08/12/2026): người ban hành lấy từ lịch sử = người bấm duyệt cuối của lượt
+                .isEqualTo(principal.userId());
     }
 
     @Test
@@ -523,8 +524,6 @@ class EduReviewRoundIntegrationTest {
                 new YearPlanEditRequest(session(leader), returned.revision(), UUID.randomUUID()));
 
         // Tác giả sửa kế hoạch
-        var firstTheme = editingStarted.themes().getFirst();
-        String themeKey = "t-" + firstTheme.id();
         List<YearPlanRequest.Theme> updateThemes = editingStarted.themes().stream()
                 .map(t -> new YearPlanRequest.Theme(
                         "t-" + t.id(), t.id(), t.name(), t.abbr(), t.startDate(), t.endDate(), t.festivals(), t.note()))
@@ -540,7 +539,11 @@ class EduReviewRoundIntegrationTest {
                                         r.text(),
                                         r.contents().stream()
                                                 .map(c -> new YearPlanRequest.Content(
-                                                        c.id(), c.text(), List.of(themeKey)))
+                                                        c.id(),
+                                                        c.text(),
+                                                        c.themeIds().stream()
+                                                                .map(themeId -> "t-" + themeId)
+                                                                .toList()))
                                                 .toList()))
                                 .toList()))
                 .toList();
@@ -559,7 +562,7 @@ class EduReviewRoundIntegrationTest {
                         .map(t -> new YearPlanRequest.BranchTemplate(
                                 t.id().toString(), t.id(), "t-" + t.themeId(), t.name(), t.startDate(), t.endDate()))
                         .toList());
-        YearPlanDetailResponse updated = yearPlanService.updateYearPlan(
+        YearPlanDetailResponse updated = updateYearPlanBeforeThemes(
                 leader,
                 submitted.id(),
                 updateReq,
@@ -634,7 +637,7 @@ class EduReviewRoundIntegrationTest {
                 "INSERT INTO school_years(name,start_date,end_date) VALUES (?, '2026-09-01','2027-05-31') RETURNING id",
                 "V-" + UUID.randomUUID().toString().substring(0, 8));
         var request = annualRequest(versionYear, "Kế hoạch năm kiểm tra vòng duyệt", List.of());
-        var created = yearPlanService.createYearPlan(
+        var created = createYearPlanInConfiguredYear(
                 leader, request, new YearPlanEditRequest(session(leader), 0L, UUID.randomUUID()));
         return yearPlanService.submitYearPlan(
                 leader,
@@ -675,9 +678,8 @@ class EduReviewRoundIntegrationTest {
         // ReconcilePending đã chạy tự động trong updatePolicy
         EduPlan reloaded = yearPlanRepository.findById(submitted.id()).orElseThrow();
         assertThat(reloaded.publicStatus()).isEqualTo(EduPlanStatus.APPROVED);
-        assertThat(reloaded.getCompletionMode()).isEqualTo("POLICY_CHANGE");
         assertThat(reloaded.getCompletedAt()).isNotNull();
-        assertThat(reloaded.getPublishedBy()).isEqualTo(vicePrincipal.userId());
+        assertThat(workflowService.publisherOf(reloaded).userId()).isEqualTo(vicePrincipal.userId());
         assertThat(reloaded.getContentRevision()).isGreaterThan(approvedByVp.revision());
         assertThat(jdbc.queryForObject(
                         "SELECT actor_id FROM edu_plan_events WHERE team_plan_id=? AND action='COMPLETED_BY_POLICY'",
@@ -727,11 +729,9 @@ class EduReviewRoundIntegrationTest {
         workflowService.savePolicy(
                 principal, new EduWorkflowPolicyRequest(workflowService.getPolicyRevision(), entries));
         var completed = yearPlanRepository.findById(submitted.id()).orElseThrow();
-        assertThat(completed.getPublishedBy()).isEqualTo(principal.userId());
-        assertThat(completed.getIssuedBy()).isNull();
+        assertThat(workflowService.publisherOf(completed).userId()).isEqualTo(principal.userId());
         assertThat(completed.getApprovals()).contains(principal.fullName());
         assertThat(completed.getReviewRound()).isEqualTo(approved.review().round());
-        assertThat(completed.getCompletionMode()).isEqualTo("POLICY_CHANGE");
     }
 
     private CurrentUser user(String username, CareNestRole... roles) {
@@ -763,5 +763,30 @@ class EduReviewRoundIntegrationTest {
 
     private long insertId(String sql, Object... args) {
         return jdbc.queryForObject(sql, Long.class, args);
+    }
+
+    /** EDU-55: kế hoạch năm chỉ nhận nhóm tuổi đã cấu hình cho năm học; dữ liệu test chèn thẳng nên gắn mọi nhóm tuổi vào năm. */
+    private com.carenest.dto.eduplan.YearPlanDetailResponse createYearPlanInConfiguredYear(
+            com.carenest.security.CurrentUser user,
+            com.carenest.dto.eduplan.YearPlanRequest request,
+            com.carenest.dto.eduplan.YearPlanEditRequest edit) {
+        jdbc.update(
+                "INSERT INTO school_year_age_group_members (school_year_id, age_group_id, name, short_name,"
+                        + " age_from_months, age_to_months, meal_sessions, max_class_size, nutrition_note)"
+                        + " SELECT y.id, g.id, g.name, g.short_name, g.age_from_months, g.age_to_months, g.meal_sessions,"
+                        + " g.max_class_size, g.nutrition_note FROM school_years y CROSS JOIN age_groups g ON CONFLICT DO NOTHING");
+        return EduTestClock.beforeThemes(testClock, request, () -> yearPlanService.createYearPlan(user, request, edit));
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    private java.time.Clock testClock;
+
+    private com.carenest.dto.eduplan.YearPlanDetailResponse updateYearPlanBeforeThemes(
+            com.carenest.security.CurrentUser user,
+            Long planId,
+            com.carenest.dto.eduplan.YearPlanRequest request,
+            com.carenest.dto.eduplan.YearPlanEditRequest edit) {
+        return EduTestClock.beforeThemes(
+                testClock, request, () -> yearPlanService.updateYearPlan(user, planId, request, edit));
     }
 }

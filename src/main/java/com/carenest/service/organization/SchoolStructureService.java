@@ -27,7 +27,13 @@ public interface SchoolStructureService {
     /** campusId → tên điểm trường; không kiểm phạm vi (nơi gọi đã kiểm). */
     Map<Long, String> findCampusNames(Collection<Long> campusIds);
 
+    /** Tên ngắn các điểm trường của một năm học, chưa đặt thì tên đầy đủ. */
+    Map<Long, String> findCampusShortNames(Long schoolYearId);
+
     List<CampusOptionResponse> listCampuses(CurrentUser actor);
+
+    /** Danh mục nội bộ; nơi gọi phải kiểm phạm vi đọc trước. */
+    List<CampusOptionResponse> findCampusOptions();
 
     /** Lớp của năm học đang diễn ra tại campus. */
     List<ClassroomResponse> listCurrentClassrooms(CurrentUser actor, Long campusId);

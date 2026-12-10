@@ -2,24 +2,21 @@ package com.carenest.service.meals.impl;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.any;
 
-import com.carenest.dto.common.ImageContent;
 import com.carenest.dto.meals.FoodSampleRequest;
 import com.carenest.dto.meals.FoodSampleResponse;
 import com.carenest.dto.meals.InspectionDayResponse;
 import com.carenest.dto.meals.InspectionReopenRequest;
 import com.carenest.dto.meals.InspectionSaveRequest;
 import com.carenest.dto.meals.InspectionSheetResponse;
+import com.carenest.dto.meals.InspectionSignRequest;
 import com.carenest.exception.GlobalException;
-import com.carenest.integration.storage.FileStorage;
 import com.carenest.security.CurrentUser;
 import com.carenest.security.TestPermissions;
 import com.carenest.service.meals.FoodSampleService;
 import com.carenest.service.meals.InspectionService;
 import com.carenest.utils.ApiCode;
 import com.carenest.utils.enums.CareNestRole;
-import com.carenest.utils.enums.FileCategory;
 import com.carenest.utils.enums.InspectionStatus;
 import com.carenest.utils.enums.InspectionTab;
 import com.carenest.utils.enums.MealSession;
@@ -58,9 +55,6 @@ class InspectionIntegrationTest {
     private static final LocalDate MONDAY = LocalDate.of(2026, 11, 9);
     private static final ZoneId ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
     private static final Instant NOW = MONDAY.atTime(10, 30).atZone(ZONE).toInstant();
-    private static final String SIGNATURE_KEY = "11111111-1111-1111-1111-111111111111";
-    private static final String COPY_KEY = "33333333-3333-3333-3333-333333333333";
-    private static final byte[] PNG = {(byte) 0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 0};
 
     @Container
     @ServiceConnection
@@ -74,10 +68,6 @@ class InspectionIntegrationTest {
             return Clock.fixed(NOW, ZONE);
         }
     }
-
-    // Spy kho thật: chỉ chặn phần gọi S3 của ảnh chữ ký
-    @org.springframework.test.context.bean.override.mockito.MockitoSpyBean
-    private FileStorage fileStorage;
 
     @Autowired
     private InspectionService inspectionService;
@@ -120,19 +110,10 @@ class InspectionIntegrationTest {
         week(com, thit);
 
         CurrentUser vp = user("vp-i", CareNestRole.VICE_PRINCIPAL, campus);
-        plainVp = vp;
+        // PHT mặc định có mã ở cơ sở mình (AUTH-20, 09/12/2026); plainVp = PHT bị HT thu hồi
+        plainVp = withPermissions(vp, TestPermissions.without(vp.permissions(), Permission.FOOD_SAFETY_APPROVE));
         approver = withPermissions(vp, Set.of(Permission.FOOD_SAFETY_APPROVE));
         kitchen = user("kitchen-i", CareNestRole.KITCHEN_STAFF, campus);
-        jdbc.update(
-                "INSERT INTO user_signatures (user_id, storage_key, content_type, size_bytes, is_default)"
-                        + " VALUES (?, ?, 'image/png', 12, TRUE)",
-                approver.userId(),
-                SIGNATURE_KEY);
-        org.mockito.Mockito.doReturn(PNG).when(fileStorage).loadBytes(FileCategory.USER_SIGNATURE, SIGNATURE_KEY);
-        org.mockito.Mockito.doReturn(new FileStorage.StoredFile(COPY_KEY, "image/png", PNG.length))
-                .when(fileStorage)
-                .store(org.mockito.ArgumentMatchers.eq(FileCategory.INSPECTION_SIGNATURE), any(), any(byte[].class));
-        org.mockito.Mockito.doReturn(PNG).when(fileStorage).loadBytes(FileCategory.INSPECTION_SIGNATURE, COPY_KEY);
     }
 
     @Test
@@ -189,7 +170,7 @@ class InspectionIntegrationTest {
         long checkSupplier = supplier();
         long vegSupplier = insertId("INSERT INTO suppliers (name, phone, address, delivery_person)"
                 + " VALUES ('Hợp tác xã Rau sạch', '0912345678', '5 Trần Phú', 'Chị Lan') RETURNING id");
-        jdbc.update("UPDATE food_prices SET supplier_id = ? WHERE food_id = ?", vegSupplier, veg);
+        jdbc.update("UPDATE foods SET supplier_id = ? WHERE id = ?", vegSupplier, veg);
         long check = insertId("INSERT INTO fresh_checks (campus_id, check_date, round, checked_by, checked_at,"
                 + " supplier_id) VALUES (" + campus + ", '" + MONDAY + "', 2, " + approver.userId() + ", '" + NOW
                 + "', " + checkSupplier + ") RETURNING id");
@@ -323,7 +304,7 @@ class InspectionIntegrationTest {
                 campus,
                 MONDAY,
                 InspectionTab.SERVE,
-                new InspectionSaveRequest(0, Map.of("place", "Bếp ăn"), input));
+                new InspectionSaveRequest(0, Map.of("place", "Bếp ăn"), input, null));
         assertThat(saved.version()).isEqualTo(1);
         entityManager.flush();
         entityManager.clear();
@@ -338,11 +319,12 @@ class InspectionIntegrationTest {
         entityManager.flush();
         entityManager.clear();
         assertThat(signed.status()).isEqualTo(InspectionStatus.SIGNED);
+        // Không nhập tên ⇒ ô người ký để trống cho trường ký tay
         assertThat(jdbc.queryForObject(
-                        "SELECT signature ->> 'imageKey' FROM inspection_sheets WHERE campus_id = ? AND tab = 'SERVE'",
+                        "SELECT signature ->> 'signerName' FROM inspection_sheets WHERE campus_id = ? AND tab = 'SERVE'",
                         String.class,
                         campus))
-                .isEqualTo(COPY_KEY);
+                .isNull();
 
         // Bản chụp có đủ ô hệ thống dù client chỉ gửi ô PHT nhập
         assertThat(signed.rows())
@@ -357,7 +339,11 @@ class InspectionIntegrationTest {
 
         expectCode(
                 () -> inspectionService.save(
-                        approver, campus, MONDAY, InspectionTab.SERVE, new InspectionSaveRequest(1, Map.of(), input)),
+                        approver,
+                        campus,
+                        MONDAY,
+                        InspectionTab.SERVE,
+                        new InspectionSaveRequest(1, Map.of(), input, null)),
                 ApiCode.INSPECTION_SIGNED);
 
         InspectionSheetResponse reopened = inspectionService.reopen(
@@ -375,9 +361,9 @@ class InspectionIntegrationTest {
     }
 
     @Test
-    @DisplayName("AC-6: PHT không có mã duyệt hoặc ở điểm trường khác không ghi được")
+    @DisplayName("AC-6: PHT bị thu hồi mã duyệt hoặc ở điểm trường khác không ghi được")
     void writeNeedsPermissionOnCampus() {
-        InspectionSaveRequest request = new InspectionSaveRequest(0, Map.of(), List.of());
+        InspectionSaveRequest request = new InspectionSaveRequest(0, Map.of(), List.of(), null);
 
         expectCode(
                 () -> inspectionService.save(plainVp, campus, MONDAY, InspectionTab.PROCESS, request),
@@ -396,16 +382,18 @@ class InspectionIntegrationTest {
                 new FoodSampleRequest(
                         MONDAY,
                         MealSession.LUNCH,
-                        List.of(com),
+                        List.of(com, thit),
                         null,
                         null,
-                        List.of(new FoodSampleRequest.DishDetailInput(com, "100 g", "Hộp nhựa", "2-8 °C"))));
+                        List.of(
+                                new FoodSampleRequest.DishDetailInput(com, "100 g", "Hộp nhựa", "2-8 °C"),
+                                new FoodSampleRequest.DishDetailInput(thit, "80 g", "Hộp nhựa", "2-8 °C"))));
         inspectionService.save(
                 approver,
                 campus,
                 MONDAY,
                 InspectionTab.SAMPLE,
-                new InspectionSaveRequest(0, Map.of(), List.of(row("sample:" + pending.id()))));
+                new InspectionSaveRequest(0, Map.of(), List.of(row("sample:" + pending.id())), null));
 
         expectCode(
                 () -> inspectionService.sign(approver, campus, MONDAY, InspectionTab.SAMPLE, null),
@@ -419,32 +407,29 @@ class InspectionIntegrationTest {
     }
 
     @Test
-    @DisplayName("AC-8: ảnh trên biên bản chỉ tải được ở đúng điểm trường chứa nó")
-    void signatureImageScopedToCampus() {
+    @DisplayName(
+            "INS-03: chốt lưu tên người ký trong jsonb, đọc lại sau khi xóa cache; sửa lại giữ lần chốt trong lịch sử")
+    void signerNamePersists() {
         List<Map<String, Object>> rows = List.of(row("a"));
         inspectionService.save(
-                approver, campus, MONDAY, InspectionTab.SAMPLE, new InspectionSaveRequest(0, Map.of(), rows));
-        inspectionService.sign(approver, campus, MONDAY, InspectionTab.SAMPLE, null);
+                approver, campus, MONDAY, InspectionTab.SAMPLE, new InspectionSaveRequest(0, Map.of(), rows, null));
+        inspectionService.sign(
+                approver, campus, MONDAY, InspectionTab.SAMPLE, new InspectionSignRequest(" Trần Thị Mai "));
         entityManager.flush();
         entityManager.clear();
 
-        ImageContent image = inspectionService.getSignatureImage(approver, campus, COPY_KEY);
-        assertThat(image.contentType()).isEqualTo("image/png");
+        InspectionSheetResponse signed = sheet(approver, InspectionTab.SAMPLE);
+        assertThat(signed.signature().signerName()).isEqualTo("Trần Thị Mai");
 
-        // Lịch sử giữ ảnh của lần ký bị thay: vẫn tải được sau khi sửa lại
         inspectionService.reopen(
                 approver, campus, MONDAY, InspectionTab.SAMPLE, new InspectionReopenRequest("Soát lại số liệu"));
         entityManager.flush();
         entityManager.clear();
-        assertThat(inspectionService
-                        .getSignatureImage(approver, campus, COPY_KEY)
-                        .content())
-                .isEqualTo(PNG);
-
-        CurrentUser otherCampusUser = user("vp-j", CareNestRole.VICE_PRINCIPAL, otherCampus);
-        expectCode(
-                () -> inspectionService.getSignatureImage(otherCampusUser, otherCampus, COPY_KEY),
-                ApiCode.SIGNATURE_NOT_FOUND);
+        InspectionSheetResponse reopened = sheet(approver, InspectionTab.SAMPLE);
+        assertThat(reopened.signature()).isNull();
+        assertThat(reopened.history())
+                .extracting(InspectionSheetResponse.Event::action)
+                .containsExactly("SIGNED", "REOPENED");
     }
 
     private static Map<String, Object> row(String key) {
@@ -486,13 +471,8 @@ class InspectionIntegrationTest {
 
     /** Thứ Hai công bố: bữa trưa khối mẫu giáo đủ hai món, khối nhà trẻ chỉ món đầu. */
     private void week(long first, long second) {
-        long week = insertId("INSERT INTO meal_plan_weeks (week_start, status, published_at)" + " VALUES ('" + MONDAY
+        long week = insertId("INSERT INTO meal_plans (week_start, status, published_at)" + " VALUES ('" + MONDAY
                 + "', 'PUBLISHED', now()) RETURNING id");
-        jdbc.update(
-                "UPDATE meal_plan_weeks SET days = jsonb_build_array("
-                        + "jsonb_build_object('date', ?::date, 'off', false, 'note', '')) WHERE id = ?",
-                MONDAY,
-                week);
         item(week, "KINDERGARTEN", first);
         item(week, "KINDERGARTEN", second);
         item(week, "NURSERY", first);
@@ -514,10 +494,6 @@ class InspectionIntegrationTest {
                         + " kcal, protein, lipid, glucid, nutrient_source, waste_pct, storage, origin) VALUES ('" + code
                         + "', '" + name + "', 'OTHER', 'g', 'kg', 1000, 20000, 100, 5, 1, 10, 'TEST', 0, '" + storage
                         + "', 'PLANT') RETURNING id");
-        jdbc.update(
-                "INSERT INTO food_prices (food_id, price, effective_from, reason)"
-                        + " SELECT id, unit_price, DATE '2000-01-01', 'Giá ban đầu' FROM foods WHERE id = ?",
-                foodId);
         return foodId;
     }
 

@@ -1,6 +1,7 @@
 package com.carenest.dto.attendance;
 
 import com.carenest.utils.enums.DayPart;
+import com.carenest.utils.enums.HealthAction;
 import com.carenest.utils.enums.HealthSymptom;
 import com.carenest.utils.enums.MealSession;
 import com.carenest.utils.enums.ParentAttendanceStatus;
@@ -29,8 +30,8 @@ public final class ParentAttendanceDtos {
             String className) {}
 
     /**
-     * mealsEaten: bữa trẻ ăn; cancelledMeals: bữa của nhóm tuổi không ăn vì vắng / nghỉ buổi; pickedUpByName: người đón
-     * (chưa có nguồn cho phụ huynh, luôn null).
+     * mealsEaten: bữa trẻ ăn; cancelledMeals: bữa của nhóm tuổi không ăn vì vắng / nghỉ buổi;
+     * pickedUpByName và pickedUpAt: người đón và thời điểm trả trẻ thành công.
      */
     public record ParentAttendanceDay(
             LocalDate date,
@@ -42,7 +43,8 @@ public final class ParentAttendanceDtos {
             List<MealSession> cancelledMeals,
             String pickedUpByName,
             Long classId,
-            String className) {}
+            String className,
+            Instant pickedUpAt) {}
 
     /** Ngày học trẻ đang học tới hôm nay; present / excused / absent quy đổi nửa buổi 0,5 (ATT-14). */
     public record ParentAttendanceTotals(int schoolDays, double present, double excused, double absent) {}
@@ -70,7 +72,10 @@ public final class ParentAttendanceDtos {
             List<ParentAttendanceDay> days,
             ParentAttendanceTotals totals) {}
 
-    /** Một lần ghi nhận sức khỏe đầu ngày; note là ghi chú GV gửi phụ huynh (bảng không có ghi chú nội bộ). */
+    /**
+     * Một lần ghi nhận sức khỏe đầu ngày. recordedAt: thời điểm ghi; note: ghi chú GV gửi phụ huynh.
+     * actions: việc GV đã làm (PAR-01, HLT-14); referral: chỉ có khi chuyển cơ sở y tế.
+     */
     public record ParentDailyHealthResponse(
             LocalDate date,
             BigDecimal temperature,
@@ -78,5 +83,8 @@ public final class ParentAttendanceDtos {
             String note,
             String recordedByName,
             Long classId,
-            String className) {}
+            String className,
+            Instant recordedAt,
+            List<HealthAction> actions,
+            DailyHealthEntryResponse.Referral referral) {}
 }

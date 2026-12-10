@@ -15,4 +15,7 @@ public interface MealChangeGuard {
      * nếu bất kỳ bữa nào trong {@code sessions} đã khóa. Tập rỗng thì bỏ qua.
      */
     void ensureChangeAllowed(Long campusId, Long schoolYearId, LocalDate date, Set<MealSession> sessions);
+
+    /** Khóa cơ sở–ngày rồi trả các bữa trong {@code sessions} đã khóa. */
+    Set<MealSession> lockedSessions(Long campusId, Long schoolYearId, LocalDate date, Set<MealSession> sessions);
 }

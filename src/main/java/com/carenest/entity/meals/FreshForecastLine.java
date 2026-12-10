@@ -14,11 +14,13 @@ import java.time.LocalDate;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.SQLRestriction;
 
 /** Lượng một thực phẩm tươi cần mua cho một ngày của kỳ dự trù, theo đơn vị gốc (g/ml), đã tính thải bỏ. */
 @Getter
 @Entity
 @Table(name = "fresh_forecast_lines")
+@SQLRestriction("menu_date IS NOT NULL")
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class FreshForecastLine {
 
@@ -45,6 +47,10 @@ public class FreshForecastLine {
         line.foodId = foodId;
         line.quantity = quantity;
         return line;
+    }
+
+    void changeQuantity(BigDecimal value) {
+        this.quantity = value;
     }
 
     void attachTo(FreshForecast forecast) {

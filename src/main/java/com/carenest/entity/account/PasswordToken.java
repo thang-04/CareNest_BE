@@ -6,15 +6,21 @@ import java.time.Instant;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.SQLRestriction;
 
 @Getter
 @Entity
-@Table(name = "password_tokens")
+@Table(name = "auth_tokens")
+@SQLRestriction("kind = 'PASSWORD'")
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class PasswordToken {
     @Id
-    @Column(name = "token_hash", length = 64)
+    @Column(name = "token_key", length = 64)
     private String tokenHash;
+
+    @Getter(AccessLevel.NONE)
+    @Column(nullable = false, updatable = false, length = 20)
+    private String kind = "PASSWORD";
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
@@ -32,7 +38,7 @@ public class PasswordToken {
     @Column(name = "provider_cipher", columnDefinition = "text")
     private String providerCipher;
 
-    @Column(name = "otp_hmac", length = 64)
+    @Column(name = "secret_hash", length = 64)
     private String otpHmac;
 
     @Column(name = "created_at", nullable = false, updatable = false)

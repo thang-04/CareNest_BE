@@ -98,6 +98,7 @@ public class AttendanceServiceImpl implements AttendanceService {
     private final com.carenest.repository.attendance.PickupRecordRepository pickupRecordRepository;
     private final EarlyPickupRule earlyPickupRule;
     private final com.carenest.service.attendance.MealChangeGuard mealChangeGuard;
+    private final com.carenest.service.organization.SchoolStructureService schoolStructureService;
 
     @Override
     @Transactional(readOnly = true)
@@ -108,7 +109,12 @@ public class AttendanceServiceImpl implements AttendanceService {
             // Phân công hôm nay đọc một lần cho mọi lớp; mỗi lớp chỉ xét quyền một lần
             Set<Long> active = rules.activeTeacherClassIds(currentUser);
             List<AttendanceClassResponse> classes = new ArrayList<>();
-            for (ClassroomInfoResponse c : classroomService.findYearClassrooms(schoolYearId)) {
+            List<ClassroomInfoResponse> yearClasses = classroomService.findYearClassrooms(schoolYearId);
+            Map<Long, String> campusNames = yearClasses.isEmpty()
+                    ? Map.of()
+                    : schoolStructureService.findCampusShortNames(
+                            yearClasses.getFirst().schoolYearId());
+            for (ClassroomInfoResponse c : yearClasses) {
                 LocalDate last = rules.lastReadableDay(currentUser, c);
                 // Người dạy thay đã hết đợt vẫn thấy lớp để mở ngày được mở lại trong đợt (xem / ghi xét theo ngày)
                 if (last == null && !rules.canView(currentUser, c, active)) {
@@ -126,7 +132,8 @@ public class AttendanceServiceImpl implements AttendanceService {
                         records,
                         c.yearStatus() == SchoolYearStatus.ACTIVE && rules.canUnlock(currentUser, c.campusId()),
                         !teaches && last != null,
-                        last));
+                        last,
+                        campusNames.get(c.campusId())));
             }
             log.info("{}|END", logPrefix);
             return classes;
@@ -232,6 +239,7 @@ public class AttendanceServiceImpl implements AttendanceService {
                     healthEntryRepository
                             .findByClassroomIdInAndDateOrderByRecordedAtDescIdDesc(List.of(classId), day)
                             .stream()
+                            .filter(e -> !e.isMistaken())
                             .collect(Collectors.groupingBy(DailyHealthEntry::getChildId));
             Map<Long, LeaveTag> leaves =
                     leaveTags(children.stream().map(ClassChildResponse::id).collect(Collectors.toSet()), day, cls);
@@ -269,7 +277,8 @@ public class AttendanceServiceImpl implements AttendanceService {
                     cls.yearStatus() == SchoolYearStatus.ACTIVE && rules.canRecordAttendanceDay(currentUser, cls, day),
                     rows,
                     rules.afternoonStart(cls.schoolYearId(), day),
-                    rules.latestArrival(cls.schoolYearId(), day));
+                    rules.latestArrival(cls.schoolYearId(), day),
+                    rules.dropoffOpenFrom(cls.schoolYearId(), day));
             log.info("{}|END", logPrefix);
             return sheet;
         } catch (RuntimeException ex) {
@@ -310,6 +319,11 @@ public class AttendanceServiceImpl implements AttendanceService {
             }
             if (info.locked()) {
                 throw GlobalException.of(ApiCode.ATTENDANCE_LOCKED, info.cutoff());
+            }
+            // ATT-01c: hôm nay chưa tới giờ mở đón trẻ thì chưa điểm danh (Cần chốt 09/12/2026)
+            LocalTime opensAt = rules.dropoffOpenFrom(cls.schoolYearId(), date);
+            if (date.equals(info.today()) && info.unlock() == null && !rules.reachedToday(opensAt)) {
+                throw GlobalException.of(ApiCode.ATTENDANCE_NOT_OPEN_YET, opensAt);
             }
             List<ClassChildResponse> classChildren = enrollmentService.findChildrenInClassroom(classId, date);
             Set<Long> classChildIds =
@@ -409,6 +423,11 @@ public class AttendanceServiceImpl implements AttendanceService {
                     mealsByChild.put(entry.childId(), current == null ? List.of() : current.getMeals());
                     continue;
                 }
+                // ATT-07: trẻ vắng đang giữ suất đã khóa, client gửi lại đúng suất đó không phải chọn bữa mới
+                if (resendsKeptMeals(entry, current)) {
+                    mealsByChild.put(entry.childId(), current.getMeals());
+                    continue;
+                }
                 mealsByChild.put(
                         entry.childId(),
                         mealsOf(
@@ -418,6 +437,7 @@ public class AttendanceServiceImpl implements AttendanceService {
                                 absentParts.get(entry.childId()),
                                 tag == null || !Boolean.FALSE.equals(tag.eats())));
             }
+            keepLockedMeals(cls, date, request.entries(), existing, mealsByChild);
             // Một lần mở lại vẫn có thể sửa hồ sơ chuyên cần, nhưng tuyệt đối không
             // được làm tăng/giảm suất của bữa đã xác nhận hoặc đã khóa ở bếp.
             // So cả bữa cũ lẫn bữa mới để chặn đúng trường hợp bỏ một suất đã chốt.
@@ -929,6 +949,65 @@ public class AttendanceServiceImpl implements AttendanceService {
     }
 
     // NUT-01, ATT-02: suất = trẻ có mặt và có bật tham gia bữa đó; trẻ chưa điểm danh không tính suất.
+    private static boolean resendsKeptMeals(SaveAttendanceRequest.Entry entry, AttendanceRecord current) {
+        if (current == null
+                || !current.getStatus().isAbsent()
+                || !entry.status().isAbsent()
+                || current.getMeals().isEmpty()
+                || entry.meals() == null) {
+            return false;
+        }
+        return entry.meals().entrySet().stream()
+                .filter(e -> Boolean.TRUE.equals(e.getValue()))
+                .map(Map.Entry::getKey)
+                .sorted()
+                .toList()
+                .equals(current.getMeals());
+    }
+
+    /**
+     * ATT-07: sửa chuyên cần (Có mặt / Vắng) trên ngày có suất đã khóa vẫn lưu được; bữa đã khóa giữ như bản ghi cũ,
+     * không thêm không bớt. Đổi riêng bữa ăn (trạng thái giữ nguyên Có mặt) vẫn bị từ chối.
+     */
+    private void keepLockedMeals(
+            ClassroomInfoResponse cls,
+            LocalDate date,
+            List<SaveAttendanceRequest.Entry> entries,
+            Map<Long, AttendanceRecord> existing,
+            Map<Long, List<MealSession>> mealsByChild) {
+        Map<Long, List<MealSession>> previous = new HashMap<>();
+        Set<MealSession> affected = new LinkedHashSet<>();
+        for (SaveAttendanceRequest.Entry entry : entries) {
+            AttendanceRecord record = existing.get(entry.childId());
+            boolean attendanceChanged = record == null
+                    || record.getStatus() != entry.status()
+                    || entry.status() != AttendanceStatus.PRESENT;
+            List<MealSession> before = record == null ? List.of() : record.getMeals();
+            if (!attendanceChanged || before.equals(mealsByChild.get(entry.childId()))) {
+                continue;
+            }
+            previous.put(entry.childId(), before);
+            affected.addAll(before);
+            affected.addAll(mealsByChild.get(entry.childId()));
+        }
+        if (affected.isEmpty()) {
+            return;
+        }
+        Set<MealSession> locked = mealChangeGuard.lockedSessions(cls.campusId(), cls.schoolYearId(), date, affected);
+        if (locked.isEmpty()) {
+            return;
+        }
+        previous.forEach((childId, before) -> {
+            List<MealSession> after = mealsByChild.get(childId);
+            mealsByChild.put(
+                    childId,
+                    affected.stream()
+                            .filter(s -> locked.contains(s) ? before.contains(s) : after.contains(s))
+                            .sorted()
+                            .toList());
+        });
+    }
+
     private ClassMealTally tally(
             ClassroomInfoResponse cls, Set<Long> childIds, Map<Long, AttendanceRecord> recordsByChild) {
         // Trẻ của lớp ngày đó: bản ghi đơn nghỉ gửi trước khi chuyển lớp tính cho lớp mới (một trẻ một bản ghi / ngày)
@@ -937,6 +1016,8 @@ public class AttendanceServiceImpl implements AttendanceService {
                 .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
         int present = 0;
         int absent = 0;
+        int presentMorning = 0;
+        int presentAfternoon = 0;
         Map<MealSession, Integer> meals = new EnumMap<>(MealSession.class);
         cls.mealSessions().forEach(s -> meals.put(s, 0));
         // Bữa đã ghi là lịch sử thực tế, không loại khi cấu hình nhóm tuổi thay đổi.
@@ -946,6 +1027,9 @@ public class AttendanceServiceImpl implements AttendanceService {
                 absent++;
             } else {
                 present++;
+                // NUT-39: đơn nghỉ nửa buổi ⇒ trẻ chỉ có mặt buổi còn lại
+                presentMorning += r.getAbsentPart() == DayPart.MORNING ? 0 : 1;
+                presentAfternoon += r.getAbsentPart() == DayPart.AFTERNOON ? 0 : 1;
             }
             // ATT-13: trẻ nghỉ sáng vẫn có bữa xế theo công tắc ăn dù chưa đến; trẻ vắng cả ngày không có bữa
             r.getMeals().stream().filter(meals::containsKey).forEach(s -> meals.merge(s, 1, Integer::sum));
@@ -958,7 +1042,9 @@ public class AttendanceServiceImpl implements AttendanceService {
                 present,
                 absent,
                 childIds.size() - present - absent,
-                meals);
+                meals,
+                presentMorning,
+                presentAfternoon);
     }
 
     // ATT-04: đơn nghỉ còn hiệu lực của trẻ trong ngày (đơn đã hủy từ ngày này trở đi thì không tính);

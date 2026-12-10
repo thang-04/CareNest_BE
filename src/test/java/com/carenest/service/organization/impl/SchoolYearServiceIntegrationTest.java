@@ -57,6 +57,9 @@ class SchoolYearServiceIntegrationTest {
     @Autowired
     private JdbcTemplate jdbc;
 
+    @Autowired
+    private jakarta.persistence.EntityManager entityManager;
+
     private CurrentUser principal;
     private long currentYear;
 
@@ -388,9 +391,60 @@ class SchoolYearServiceIntegrationTest {
         assertThat(service.getSemesterLocks(principal, currentYear))
                 .isEqualTo(new com.carenest.dto.organization.SemesterLockResponse(false, true));
 
+        // HK I không bị khóa vì dữ liệu cuối năm, nhưng đã kết thúc theo thời gian nên cũng không đổi được
+        assertThatThrownBy(() -> service.updateSemester(
+                        principal, currentYear, semesters("2026-09-01", "2027-01-14", "2027-01-18", "2027-05-31")))
+                .isInstanceOf(GlobalException.class)
+                .extracting(ex -> ((GlobalException) ex).getApiCode())
+                .isEqualTo(ApiCode.SEMESTER_STARTED);
+    }
+
+    @Test
+    @DisplayName("EDU-76: kế hoạch học kỳ đã nộp, duyệt thì không dời ngày làm chủ đề đổi học kỳ hoặc dời hạn")
+    void approvedSemesterPlanGuardsSemesterDates() {
+        long year = insertId("INSERT INTO school_years (name, start_date, end_date, status) "
+                + "VALUES ('2027-2028', '2027-09-06', '2028-05-31', 'PLANNED') RETURNING id");
+        service.updateSemester(principal, year, semesters("2027-09-06", "2028-01-14", "2028-01-17", "2028-05-31"));
+        long campus = insertId("INSERT INTO campuses (code, name) VALUES ('CS-SP', 'Campus SP') RETURNING id");
+        long ageGroup = jdbc.queryForObject("SELECT id FROM age_groups WHERE code = 'ag-3'", Long.class);
+        long classroom = insertId("INSERT INTO classrooms (campus_id, school_year_id, name, age_group_id) VALUES ("
+                + campus + ", " + year + ", 'Lớp SP', " + ageGroup + ") RETURNING id");
+        long plan = insertId(
+                "INSERT INTO edu_team_plans (legacy_team_without_source, code, school_year_id, age_group_id, title,"
+                        + " status, created_by, version_no) VALUES (true, 'KH-SP', " + year + ", " + ageGroup
+                        + ", 'KH', 'APPROVED', " + principal.userId() + ", 1) RETURNING id");
+        jdbc.update(
+                "INSERT INTO edu_themes (team_plan_id, sort_order, name, start_date, end_date)"
+                        + " VALUES (?, 1, 'Tết', '2028-01-17', '2028-01-28')",
+                plan);
+        long doc = insertId("INSERT INTO edu_semester_packages (doc_key, classroom_id, team_plan_id, semester_no,"
+                + " created_by, updated_by) VALUES ('sp-test', " + classroom + ", " + plan + ", 2, "
+                + principal.userId() + ", " + principal.userId() + ") RETURNING id");
+
+        // Hồ sơ còn nháp: đổi tự do
+        service.updateSemester(principal, year, semesters("2027-09-06", "2028-01-14", "2028-01-18", "2028-05-31"));
+        service.updateSemester(principal, year, semesters("2027-09-06", "2028-01-14", "2028-01-17", "2028-05-31"));
+        jdbc.update("UPDATE edu_semester_packages SET status = 'APPROVED' WHERE id = ?", doc);
+        // Đổi trạng thái bằng SQL: bỏ bản đã nạp trong phiên để đọc lại
+        entityManager.clear();
+
+        // Chủ đề Tết nhảy từ học kỳ II sang học kỳ I
+        assertThatThrownBy(() -> service.updateSemester(
+                        principal, year, semesters("2027-09-06", "2028-01-21", "2028-01-24", "2028-05-31")))
+                .isInstanceOf(GlobalException.class)
+                .hasMessageContaining("Tết")
+                .extracting(ex -> ((GlobalException) ex).getApiCode())
+                .isEqualTo(ApiCode.SEMESTER_PLAN_CONFLICT);
+        // Dời ngày bắt đầu học kỳ II là dời hạn của hồ sơ đã duyệt
+        assertThatThrownBy(() -> service.updateSemester(
+                        principal, year, semesters("2027-09-06", "2028-01-12", "2028-01-13", "2028-05-31")))
+                .isInstanceOf(GlobalException.class)
+                .extracting(ex -> ((GlobalException) ex).getApiCode())
+                .isEqualTo(ApiCode.SEMESTER_PLAN_CONFLICT);
+        // Không chủ đề nào đổi học kỳ, ngày bắt đầu giữ nguyên: đổi được
         SchoolYearDetailResponse updated = service.updateSemester(
-                principal, currentYear, semesters("2026-09-01", "2027-01-14", "2027-01-18", "2027-05-31"));
-        assertThat(updated.semester1End()).isEqualTo(LocalDate.of(2027, 1, 14));
+                principal, year, semesters("2027-09-06", "2028-01-12", "2028-01-17", "2028-05-26"));
+        assertThat(updated.semester2End()).isEqualTo(LocalDate.of(2028, 5, 26));
     }
 
     private static com.carenest.dto.organization.SchoolYearSemesterRequest semesters(

@@ -6,14 +6,17 @@ import com.carenest.dto.organization.ClassTeachersResponse;
 import com.carenest.dto.organization.TeacherAssignmentResponse;
 import com.carenest.dto.organization.TeamLeaderRequest;
 import com.carenest.dto.organization.TeamLeaderResponse;
+import com.carenest.dto.organization.UnavailableSubstituteResponse;
 import com.carenest.security.CurrentUser;
 import com.carenest.service.organization.TeacherAssignmentService;
 import com.carenest.utils.ApiCode;
 import com.carenest.utils.ResponseJson;
 import jakarta.validation.Valid;
+import java.time.LocalDate;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -48,6 +51,22 @@ public class TeacherAssignmentController {
                 teacherAssignmentService.getTeacherAssignments(currentUser, schoolYearId, campusId);
         log.info("{}|END", logPrefix);
         return ResponseJson.toJsonWithData(ApiCode.SUCCESSFUL, "Get teacher assignments success", assignments);
+    }
+
+    @GetMapping("/classes/{classId}/substitute-unavailable")
+    @PreAuthorize("@permissionGuard.has('STAFF_ASSIGNMENT_MANAGE')")
+    public ResponseEntity<ResponseJson<List<UnavailableSubstituteResponse>>> getUnavailableSubstitutes(
+            @PathVariable Long classId,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+            CurrentUser currentUser) {
+        String logPrefix =
+                LOG_PREFIX + "|getUnavailableSubstitutes|userId=" + currentUser.userId() + "|classId=" + classId;
+        log.info("{}|START", logPrefix);
+        List<UnavailableSubstituteResponse> result =
+                teacherAssignmentService.getUnavailableSubstitutes(currentUser, classId, from, to);
+        log.info("{}|END", logPrefix);
+        return ResponseJson.toJsonWithData(ApiCode.SUCCESSFUL, "Get unavailable substitutes success", result);
     }
 
     @GetMapping("/classes/{classId}/teacher-assignments/history")

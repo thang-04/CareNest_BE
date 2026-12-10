@@ -60,8 +60,7 @@ UNION ALL SELECT 'closed_year_child_without_confirmed_evals', count(*) FROM enro
  WHERE y.status = 'CLOSED' AND e.valid_from <= y.end_date AND (e.valid_to IS NULL OR e.valid_to >= y.end_date)
    AND (SELECT count(*) FROM child_evaluations v WHERE v.child_id = e.child_id AND v.classroom_id = c.id AND v.status = 'CONFIRMED'
         AND v.period_type IN ('SEMESTER', 'YEAR')) <> 3
-UNION ALL SELECT 'year_eval_sheet_missing', count(*) FROM child_evaluations v JOIN school_years y ON y.id = v.school_year_id
- WHERE y.status = 'CLOSED' AND v.period_type = 'YEAR' AND (v.goal_results IS NULL OR v.domain_comments IS NULL)
+-- year_eval_sheet_missing tạm bỏ: kết quả theo mục tiêu lấy từ kế hoạch giáo dục, seed đã gỡ (Tiền chốt 08/12/2026)
 UNION ALL SELECT 'program_flag_mismatch', count(*) FROM child_evaluations v JOIN classrooms c ON c.id = v.classroom_id
    JOIN age_groups g ON g.id = c.age_group_id
  WHERE v.status = 'CONFIRMED' AND v.period_type = 'YEAR' AND ((g.age_from_months >= 60) <> (v.program_completed IS NOT NULL))

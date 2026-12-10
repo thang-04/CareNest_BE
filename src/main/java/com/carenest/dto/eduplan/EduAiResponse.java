@@ -15,13 +15,11 @@ public final class EduAiResponse {
 
     public record Step(String teacher, String child) {}
 
-    /** ref: mẩu RAG AI ghi "from" (bước b, EDU-113); null khi AI không dựa vào mẩu nào. */
-    public record Activity(String goalId, String slot, String name, RagRef ref) {}
-
-    /** path: đường dẫn ô trong nội dung giáo án ngày (vd. days.0.sections.hoc.aims). */
-    public record DayEdit(List<CellChange> changes) {}
-
-    public record CellChange(String path, String label, String before, String after) {}
+    /**
+     * ref: mẩu RAG AI ghi "from" (bước b, EDU-113); null khi AI không dựa vào mẩu nào. lines: chỉ số các dòng nội dung (theo
+     * danh sách gửi lên) mà hoạt động dạy (EDU-114).
+     */
+    public record Activity(String goalId, String slot, String name, RagRef ref, List<Integer> lines) {}
 
     /** EDU-103: cặp chủ đề–nội dung AI gợi ý (đã lọc chống bịa); lĩnh vực lỗi/quá hạn nằm ở failedDomains. */
     @Schema(name = "EduAiThemeContentMapResponse")
@@ -37,8 +35,12 @@ public final class EduAiResponse {
     @Schema(name = "EduAiGoalContentMapResponse")
     public record GoalContentMap(List<GoalContentMatch> matches, List<FailedDomain> failedDomains) {}
 
+    /**
+     * EDU-106/115: source CURRICULUM_C | CURRICULUM_D | PREVIOUS_YEAR | RAG (chữ chép từ nguồn) | AI (AI tự viết khi không
+     * khớp nguồn nào); ref chỉ có với RAG.
+     */
     @Schema(name = "EduAiGoalContentMatchResponse")
-    public record GoalContentMatch(Long goalId, Long curriculumContentId, String text, String from) {}
+    public record GoalContentMatch(Long goalId, String text, String source, RagRef ref, String from) {}
 
     /** Đoạn tham khảo RAG (thử tìm kiếm): sim là điểm đã xếp hạng (WEB ×0,8, cộng thưởng khớp tuổi/mã). */
     @Schema(name = "EduAiRagHitResponse")

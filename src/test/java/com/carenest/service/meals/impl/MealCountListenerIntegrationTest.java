@@ -73,7 +73,7 @@ class MealCountListenerIntegrationTest {
     private JdbcTemplate jdbc;
 
     @Test
-    void savingAttendanceAfterConfirmationIsRejected() {
+    void savingAttendanceAfterConfirmationKeepsConfirmedServings() {
         long campus = insertId("INSERT INTO campuses (code, name, is_main) VALUES ('CS-L', 'L', TRUE) RETURNING id");
         long ag3 = jdbc.queryForObject("SELECT id FROM age_groups WHERE code = 'ag-3'", Long.class);
         long year = insertId("INSERT INTO school_years (name, start_date, end_date, status) "
@@ -111,11 +111,13 @@ class MealCountListenerIntegrationTest {
         MealCountResponse lunch = lunch(vp);
         service.confirm(vp, lunch.id());
 
-        // ATT-07: sổ đã xác nhận khóa cứng, lưu lại trong lần mở lại bị từ chối, sổ không đổi
-        assertThatThrownBy(() -> attendanceService.saveClassAttendance(
-                        teacher, classroom, request(present(child1), present(child2))))
+        // ATT-07: sổ đã xác nhận khóa cứng, đổi riêng bữa ăn bị từ chối; sửa chuyên cần được nhưng sổ không đổi
+        Entry noLunch = new Entry(child1, AttendanceStatus.PRESENT, Map.of(MealSession.LUNCH, false));
+        assertThatThrownBy(() ->
+                        attendanceService.saveClassAttendance(teacher, classroom, request(noLunch, absent(child2))))
                 .isInstanceOf(GlobalException.class)
                 .hasMessageContaining("đã được xác nhận");
+        attendanceService.saveClassAttendance(teacher, classroom, request(present(child1), present(child2)));
 
         MealCountResponse review = lunch(vp);
         assertThat(review.needsReconfirmation()).isFalse();

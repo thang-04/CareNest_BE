@@ -143,16 +143,16 @@ const DISHES = [
 ];
 
 // ---- Định mức nhóm tuổi (chương trình GDMN, 01/VBHN-BGDĐT): năng lượng tại trường, cơ cấu P:L:G ----
-const NORM_BASIS_NT = 'Chương trình GDMN (văn bản hợp nhất 01/VBHN-BGDĐT): nhà trẻ ăn tại trường 600–651 kcal (60–70% nhu cầu cả ngày), đạm 13–20%, béo 30–40%, bột đường 40–57% năng lượng';
+const NORM_BASIS_NT = 'Chương trình GDMN (văn bản hợp nhất 01/VBHN-BGDĐT): nhà trẻ ăn tại trường 600–770 kcal (60–70% nhu cầu cả ngày), đạm 13–20%, béo 30–40%, bột đường 47–50% năng lượng';
 const NORM_BASIS_MG = 'Chương trình GDMN (văn bản hợp nhất 01/VBHN-BGDĐT): mẫu giáo ăn tại trường 615–726 kcal (50–55% nhu cầu cả ngày), đạm 13–20%, béo 25–35%, bột đường 52–60% năng lượng';
 // Vi chất mỗi trẻ mỗi ngày trên các bữa ở trường (khoảng 50–60% nhu cầu khuyến nghị); max trống = chỉ cần đạt tối thiểu
 const MICRO_NT = { calcium: [180, null], phosphorus: [200, null], iron: [3, null], zinc: [null, null], vitaminA: [180, null], vitaminB1: [0.25, null], vitaminB2: [0.25, null], vitaminPp: [3, null], vitaminC: [15, null] };
 const MICRO_MG = { calcium: [200, null], phosphorus: [250, null], iron: [3.5, null], zinc: [null, null], vitaminA: [200, null], vitaminB1: [0.3, null], vitaminB2: [0.3, null], vitaminPp: [4, null], vitaminC: [18, null] };
 const CONFIGS = {
-  'ag-2': { price: 32000, kcal: [600, 651], p: [13, 20], l: [30, 40], g: [40, 57], need: 980, morning: [8, 15], lunch: [28, 35], afternoon: [15, 25], basis: NORM_BASIS_NT, micro: MICRO_NT },
-  'ag-3': { price: 34000, kcal: [615, 726], p: [13, 20], l: [25, 35], g: [52, 60], need: 1290, morning: null, lunch: [28, 35], afternoon: [15, 25], basis: NORM_BASIS_MG, micro: MICRO_MG },
-  'ag-4': { price: 34000, kcal: [615, 726], p: [13, 20], l: [25, 35], g: [52, 60], need: 1290, morning: null, lunch: [28, 35], afternoon: [15, 25], basis: NORM_BASIS_MG, micro: MICRO_MG },
-  'ag-5': { price: 34000, kcal: [615, 726], p: [13, 20], l: [25, 35], g: [52, 60], need: 1290, morning: null, lunch: [28, 35], afternoon: [15, 25], basis: NORM_BASIS_MG, micro: MICRO_MG },
+  'ag-2': { price: 32000, kcal: [600, 770], p: [13, 20], l: [30, 40], g: [47, 50], need: [1000, 1100], applied: [15, 35, 50], serviceFee: 5000, budgetTolerancePct: 10, morning: [8, 15], lunch: [28, 35], afternoon: [15, 25], basis: NORM_BASIS_NT, micro: MICRO_NT },
+  'ag-3': { price: 34000, kcal: [615, 726], p: [13, 20], l: [25, 35], g: [52, 60], need: [1230, 1320], applied: [14, 26, 60], serviceFee: 5000, budgetTolerancePct: 10, morning: null, lunch: [28, 35], afternoon: [15, 25], basis: NORM_BASIS_MG, micro: MICRO_MG },
+  'ag-4': { price: 34000, kcal: [615, 726], p: [13, 20], l: [25, 35], g: [52, 60], need: [1230, 1320], applied: [14, 26, 60], serviceFee: 5000, budgetTolerancePct: 10, morning: null, lunch: [28, 35], afternoon: [15, 25], basis: NORM_BASIS_MG, micro: MICRO_MG },
+  'ag-5': { price: 34000, kcal: [615, 726], p: [13, 20], l: [25, 35], g: [52, 60], need: [1230, 1320], applied: [14, 26, 60], serviceFee: 5000, budgetTolerancePct: 10, morning: null, lunch: [28, 35], afternoon: [15, 25], basis: NORM_BASIS_MG, micro: MICRO_MG },
 };
 
 // ---- Nhà cung cấp: hộ kinh doanh/công ty quanh Thượng Hồng (tên, địa chỉ giả nhưng hợp lệ) ----
@@ -334,7 +334,7 @@ function evalDay(block, w, d, dayItems, dishBy, foodBy) {
     if (day.cost > cfg.price) problems.push(`${where}: chi phí ${day.cost} > giá suất ${cfg.price}`);
     for (const [session, range] of [['MORNING', cfg.morning], ['LUNCH', cfg.lunch], ['AFTERNOON', cfg.afternoon]]) {
       if (!range || sessionKcal[session] == null) continue;
-      const p = r1((sessionKcal[session] * 100) / cfg.need);
+      const p = r1((sessionKcal[session] * 100) / cfg.need[1]);
       if (p < range[0] || p > range[1]) warnings.push(`${where}: bữa ${session} ${p}% nhu cầu`);
     }
     for (const [k, [lo]] of Object.entries(cfg.micro)) {
@@ -365,6 +365,89 @@ function evaluateTemplates(dishBy, foodBy) {
 // ================= Sinh SQL =================
 const q = (v) => (v === null || v === undefined ? 'NULL' : typeof v === 'number' ? String(v) : `'${String(v).replace(/'/g, "''")}'`);
 
+// Nhóm chuẩn V176 trường không mở lớp, chưa có định mức có nguồn ⇒ không áp dụng
+const UNUSED_AGE_GROUPS = ['ag-0', 'ag-1'];
+
+/**
+ * Bù định mức cho môi trường đã nạp bản seed cũ (trước G94-508: nhu cầu cả ngày một số, thiếu cơ cấu áp dụng, phí, biên)
+ * và phiên bản dev 24/11 còn đúng dấu vết dữ liệu cũ. Giữ các phiên bản khác đã được chỉnh.
+ */
+export function renderNormBackfill() {
+  const rows = AGE_GROUPS.map((ag) => {
+    const c = CONFIGS[ag];
+    return `    (${[ag, ...c.need, ...c.kcal, ...c.p, ...c.l, ...c.g, ...c.applied, c.serviceFee, c.budgetTolerancePct, c.basis].map(q).join(', ')})`;
+  });
+  return [
+    '-- Môi trường nạp bản định mức trên trước G94-508 còn số cũ (nhu cầu cả ngày một số 980/1290, V205 chép làm cả hai đầu)',
+    '-- và thiếu cơ cấu áp dụng, phí dịch vụ, biên tiền. Bù bản seed gốc cùng bản dev 24/11 còn đúng dấu vết cũ;',
+    '-- không đè phiên bản khác. Cơ cấu áp dụng (NUT-28): mẫu giáo 14:26:60 theo bộ số nghiệm thu của BA; nhà trẻ 15:35:50',
+    '-- chọn trong khoảng Thông tư 28 của nhà trẻ. Phí 5.000 đ, biên ±10% (NUT-19): thực đơn mẫu tốn ~23–34 nghìn/trẻ/ngày.',
+    'UPDATE age_group_meal_configs c',
+    'SET daily_kcal_min = v.daily_min, daily_kcal_max = v.daily_max, kcal_min = v.kcal_min, kcal_max = v.kcal_max,',
+    '    protein_pct_min = v.p_min, protein_pct_max = v.p_max, lipid_pct_min = v.l_min, lipid_pct_max = v.l_max,',
+    '    glucid_pct_min = v.g_min, glucid_pct_max = v.g_max,',
+    '    applied_protein_pct = v.ap, applied_lipid_pct = v.al, applied_glucid_pct = v.ag,',
+    '    service_fee = v.fee, budget_tolerance_pct = v.tolerance, norm_basis = v.basis',
+    'FROM (VALUES',
+    rows.join(',\n'),
+    ') AS v (code, daily_min, daily_max, kcal_min, kcal_max, p_min, p_max, l_min, l_max, g_min, g_max, ap, al, ag, fee, tolerance, basis)',
+    'JOIN age_groups g ON g.code = v.code',
+    'WHERE c.age_group_id = g.id',
+    '  AND c.meal_price >= v.fee',
+    '  AND (',
+    "    (c.effective_from = DATE '2026-08-24' AND c.updated_at = c.created_at",
+    '     AND (c.applied_protein_pct IS NULL OR c.daily_kcal_min IS DISTINCT FROM v.daily_min OR c.service_fee <> v.fee))',
+    "    OR (c.effective_from = DATE '2026-11-24'",
+    '        AND c.service_fee = 0 AND c.budget_tolerance_pct = 5',
+    "        AND c.meal_price = CASE WHEN v.code = 'ag-2' THEN 32000 ELSE 34000 END",
+    '        AND (',
+    '          (c.applied_protein_pct IS NULL AND c.applied_lipid_pct IS NULL AND c.applied_glucid_pct IS NULL',
+    "           AND c.daily_kcal_min = CASE WHEN v.code = 'ag-2' THEN 980 ELSE 1290 END",
+    "           AND c.daily_kcal_max = CASE WHEN v.code = 'ag-2' THEN 980 ELSE 1290 END)",
+    "          OR (v.code = 'ag-3' AND c.effective_from = DATE '2026-11-24'",
+    '              AND c.daily_kcal_min = 700 AND c.daily_kcal_max = 700',
+    '              AND c.kcal_min = 350 AND c.kcal_max = 385',
+    '              AND c.applied_protein_pct = 14 AND c.applied_lipid_pct = 36 AND c.applied_glucid_pct = 50)',
+    '        ))',
+    '  );',
+    '',
+    '-- Trạng thái tham gia soạn thực đơn của nhóm tuổi (cột age_groups.nutrition_enabled, mặc định bật).',
+    '-- Nhóm chuẩn 3–12 và 13–24 tháng (V176) trường không mở lớp và chưa có định mức có nguồn ⇒ tắt.',
+    '-- Seed lặp chỉ chạy lại khi file đổi, nên đặt thẳng hai nhóm này về tắt; nhóm 2–5 giữ mặc định bật.',
+    'UPDATE age_groups SET nutrition_enabled = FALSE',
+    `WHERE code IN (${UNUSED_AGE_GROUPS.map(q).join(', ')}) AND nutrition_enabled;`,
+    '',
+    '-- Hai nhóm tự tạo OA/LN là dữ liệu thử cũ. Chỉ xóa cùng cấu hình khi cả hai không còn được nghiệp vụ khác tham chiếu.',
+    'DO $$',
+    'DECLARE target_ids bigint[];',
+    '        dependency record;',
+    '        has_rows boolean;',
+    'BEGIN',
+    "  SELECT array_agg(id ORDER BY name) INTO target_ids FROM age_groups WHERE name IN ('OA', 'LN') AND NOT standard_group;",
+    "  IF coalesce(array_length(target_ids, 1), 0) <> 2 OR (SELECT count(DISTINCT name) FROM age_groups WHERE id = ANY(target_ids)) <> 2 THEN",
+    '    RETURN;',
+    '  END IF;',
+    '  PERFORM 1 FROM age_groups WHERE id = ANY(target_ids) FOR UPDATE;',
+    '  FOR dependency IN',
+    '    SELECT fk.conrelid::regclass AS table_name, column_name.attname AS column_name',
+    '    FROM pg_constraint fk',
+    '    JOIN pg_attribute column_name ON column_name.attrelid = fk.conrelid AND column_name.attnum = fk.conkey[1]',
+    "    WHERE fk.contype = 'f' AND fk.confrelid = 'age_groups'::regclass",
+    "      AND fk.conrelid NOT IN ('age_group_meal_configs'::regclass, 'school_year_age_group_members'::regclass)",
+    '  LOOP',
+    "    EXECUTE format('SELECT EXISTS (SELECT 1 FROM %s WHERE %I = ANY($1))', dependency.table_name, dependency.column_name)",
+    '      INTO has_rows USING target_ids;',
+    '    IF has_rows THEN',
+    "      RAISE NOTICE 'Giữ OA/LN: còn tham chiếu ở %', dependency.table_name;",
+    '      RETURN;',
+    '    END IF;',
+    '  END LOOP;',
+    '  DELETE FROM age_group_meal_configs WHERE age_group_id = ANY(target_ids);',
+    '  DELETE FROM age_groups WHERE id = ANY(target_ids);',
+    'END $$;',
+  ].join('\n');
+}
+
 export function renderCatalog(rows, { check = true } = {}) {
   const foods = buildFoods(rows);
   const foodBy = new Map(foods.map((f) => [f.code, f]));
@@ -379,19 +462,28 @@ export function renderCatalog(rows, { check = true } = {}) {
   w('-- GENERATED bởi scripts/dev/dataset/catalog.mjs — sửa generator rồi chạy lại, không sửa tay.');
   w('-- Bộ dữ liệu dev (profile "dev"): danh mục bán trú. Dữ liệu giả nhìn như thật. Chạy sau R__dev_01_people_structure.sql.');
   w(`-- Thực phẩm: thành phần dinh dưỡng trên 100 g/ml ăn được theo ${SOURCE}; giá, % thải bỏ, công thức món,`);
-  w('-- nhà cung cấp là số giả lập. Thực đơn mẫu đã qua kiểm cân đối theo định mức nhóm tuổi bên dưới.');
-  w('-- Idempotent: ON CONFLICT theo mã thực phẩm/món/khóa duy nhất, NOT EXISTS theo tên NCC và tên bộ thực đơn.');
+  w('-- nhà cung cấp là số giả lập. Vòng thực đơn 4 tuần đã qua kiểm cân đối theo định mức nhóm tuổi bên dưới.');
+  w('-- Idempotent: ON CONFLICT theo mã thực phẩm/món/khóa duy nhất, NOT EXISTS theo tên NCC.');
   w();
 
   w('-- 1. Thực phẩm (mã VDD<mã Viện>)');
   w('INSERT INTO foods (code, name, food_group, unit, purchase_unit, purchase_unit_size, unit_price, kcal, protein, lipid, glucid,');
-  w('                   nutrient_source, waste_pct, storage, origin, note, allergen_codes,');
+  w('                   nutrient_source, waste_pct, storage, origin, note,');
   w('                   calcium, phosphorus, iron, zinc, vitamin_a, vitamin_b1, vitamin_b2, vitamin_pp, vitamin_c)');
   w('VALUES');
   w(foods.map((f) => `    (${[f.fcode, f.name, f.group, f.unit, f.pu, f.size, f.price, f.kcal, f.p, f.l, f.g, SOURCE,
-    f.waste, f.storage, f.origin, PRICE_NOTE, f.allergen, f.micro.calcium, f.micro.phosphorus, f.micro.iron, f.micro.zinc,
+    f.waste, f.storage, f.origin, PRICE_NOTE, f.micro.calcium, f.micro.phosphorus, f.micro.iron, f.micro.zinc,
     f.micro.vitaminA, f.micro.vitaminB1, f.micro.vitaminB2, f.micro.vitaminPp, f.micro.vitaminC].map(q).join(', ')})`).join(',\n'));
   w('ON CONFLICT (code) DO NOTHING;');
+  w();
+  w('-- Chất dị ứng của thực phẩm (bảng nối food_allergens)');
+  w('INSERT INTO food_allergens (food_id, allergen_code)');
+  w('SELECT f.id, v.allergen_code');
+  w('FROM (VALUES');
+  w(foods.filter((f) => f.allergen).map((f) => `    (${[f.fcode, f.allergen].map(q).join(', ')})`).join(',\n'));
+  w(') AS v (food_code, allergen_code)');
+  w('JOIN foods f ON f.code = v.food_code');
+  w('ON CONFLICT (food_id, allergen_code) DO NOTHING;');
   w();
 
   w('-- 2. Món và định lượng gam/trẻ cho cả 4 nhóm tuổi');
@@ -415,14 +507,15 @@ export function renderCatalog(rows, { check = true } = {}) {
 
   w('-- 3. Định mức nhóm tuổi hiệu lực từ đầu năm học (PHT dinh dưỡng cơ sở chính cấu hình)');
   const cfgCols = ['meal_price', 'kcal_min', 'kcal_max', 'protein_pct_min', 'protein_pct_max', 'lipid_pct_min', 'lipid_pct_max',
-    'glucid_pct_min', 'glucid_pct_max', 'daily_kcal_need', 'morning_kcal_pct_min', 'morning_kcal_pct_max', 'lunch_kcal_pct_min',
+    'glucid_pct_min', 'glucid_pct_max', 'daily_kcal_min', 'daily_kcal_max', 'morning_kcal_pct_min', 'morning_kcal_pct_max', 'lunch_kcal_pct_min',
     'lunch_kcal_pct_max', 'afternoon_kcal_pct_min', 'afternoon_kcal_pct_max', 'calcium_min', 'phosphorus_min', 'iron_min',
-    'zinc_min', 'vitamin_a_min', 'vitamin_b1_min', 'vitamin_b2_min', 'vitamin_pp_min', 'vitamin_c_min', 'norm_basis'];
+    'zinc_min', 'vitamin_a_min', 'vitamin_b1_min', 'vitamin_b2_min', 'vitamin_pp_min', 'vitamin_c_min', 'applied_protein_pct', 'applied_lipid_pct',
+    'applied_glucid_pct', 'service_fee', 'budget_tolerance_pct', 'norm_basis'];
   const cfgRows = AGE_GROUPS.map((ag) => {
     const c = CONFIGS[ag];
-    return [ag, c.price, ...c.kcal, ...c.p, ...c.l, ...c.g, c.need, ...(c.morning ?? [null, null]), ...c.lunch, ...c.afternoon,
+    return [ag, c.price, ...c.kcal, ...c.p, ...c.l, ...c.g, ...c.need, ...(c.morning ?? [null, null]), ...c.lunch, ...c.afternoon,
       c.micro.calcium[0], c.micro.phosphorus[0], c.micro.iron[0], c.micro.zinc[0], c.micro.vitaminA[0], c.micro.vitaminB1[0],
-      c.micro.vitaminB2[0], c.micro.vitaminPp[0], c.micro.vitaminC[0], c.basis];
+      c.micro.vitaminB2[0], c.micro.vitaminPp[0], c.micro.vitaminC[0], ...c.applied, c.serviceFee, c.budgetTolerancePct, c.basis];
   });
   w(`INSERT INTO age_group_meal_configs (age_group_id, effective_from, ${cfgCols.join(', ')},`);
   w('                                    created_by, updated_by, created_at, updated_at)');
@@ -436,12 +529,7 @@ export function renderCatalog(rows, { check = true } = {}) {
   w("                   WHERE a.staff_role = 'VICE_PRINCIPAL' AND c.is_main ORDER BY a.id LIMIT 1) pht ON TRUE");
   w('ON CONFLICT (age_group_id, effective_from) DO NOTHING;');
   w();
-
-  w('-- Trạng thái tham gia soạn thực đơn của nhóm tuổi; chỉ thêm khi chưa có để giữ lựa chọn đã lưu');
-  w('INSERT INTO nutrition_group_settings (age_group_id, enabled)');
-  w('SELECT ag.id, TRUE FROM age_groups ag');
-  w(`WHERE ag.code IN (${AGE_GROUPS.map(q).join(', ')})`);
-  w('ON CONFLICT (age_group_id) DO NOTHING;');
+  w(renderNormBackfill());
   w();
 
   w('-- 4. Nhà cung cấp');
@@ -453,32 +541,31 @@ export function renderCatalog(rows, { check = true } = {}) {
   w('WHERE NOT EXISTS (SELECT 1 FROM suppliers s WHERE s.name = v.name);');
   w();
 
-  w("-- 4b. Mức giá ban đầu của thực phẩm (NUT-27): giá theo ngày hiệu lực, chưa gán NCC — PHT gán qua \"Áp dụng hợp đồng mới\"");
-  w("INSERT INTO food_prices (food_id, price, effective_from, reason, created_at, updated_at)");
-  w("SELECT f.id, f.unit_price, DATE '2026-08-20', 'Giá ban đầu', TIMESTAMPTZ '2026-08-20 14:00+07', TIMESTAMPTZ '2026-08-20 14:00+07'");
-  w("FROM foods f");
-  w("WHERE f.code LIKE 'VDD%' AND NOT EXISTS (SELECT 1 FROM food_prices p WHERE p.food_id = f.id);");
+  w('-- 5. Vòng thực đơn 4 tuần của bộ dữ liệu dev (nhà trẻ 3 bữa, mẫu giáo 2 bữa theo age_groups.meal_sessions).');
+  w('-- R__dev_03_kitchen.sql đọc vòng này qua hàm để điền món cho thực đơn tuần; bộ thực đơn mẫu (5b) dựng từ cùng vòng.');
+  w('CREATE OR REPLACE FUNCTION dev_menu_rotation()');
+  w('    RETURNS TABLE (menu_block TEXT, week_no INT, weekday INT, session TEXT, dish_code TEXT, sort_order INT)');
+  w('    LANGUAGE sql IMMUTABLE AS $$');
+  w('VALUES');
+  w(TEMPLATE_SETS.flatMap(([, block]) => templateItems(block).map(([wk, wd, ss, dish, so]) =>
+    `    ('${block}', ${wk}, ${wd}, '${ss}', '${dish}', ${so})`)).join(',\n'));
+  w('$$;');
   w();
-
-  w('-- 5. Bộ thực đơn mẫu 4 tuần (nhà trẻ 3 bữa, mẫu giáo 2 bữa theo age_groups.meal_sessions)');
-  w('INSERT INTO menu_template_sets (name, season_label, menu_block, created_at, updated_at)');
-  w("SELECT v.name, 'Năm học 2026-2027', v.block, TIMESTAMPTZ '2026-08-25 10:00+07', TIMESTAMPTZ '2026-08-25 10:00+07'");
+  w('-- 5b. Bộ thực đơn mẫu 4 tuần (NUT-13) dựng từ vòng trên; chỉ thêm khi chưa có theo tên, món chỉ thêm cho bộ còn trống');
+  w('INSERT INTO meal_plans (kind, name, season_label, menu_block, status, created_at, updated_at)');
+  w("SELECT 'TEMPLATE', v.name, 'Năm học 2026-2027', v.block, 'ACTIVE', TIMESTAMPTZ '2026-08-25 10:00+07', TIMESTAMPTZ '2026-08-25 10:00+07'");
   w('FROM (VALUES');
-  w(TEMPLATE_SETS.map(([n, b]) => `    (${q(n)}, ${q(b)})`).join(',\n'));
+  w(TEMPLATE_SETS.map(([name, block]) => `    (${q(name)}, ${q(block)})`).join(',\n'));
   w(') AS v (name, block)');
-  w('WHERE NOT EXISTS (SELECT 1 FROM menu_template_sets s WHERE s.name = v.name);');
+  w("WHERE NOT EXISTS (SELECT 1 FROM meal_plans s WHERE s.kind = 'TEMPLATE' AND s.name = v.name);");
   w();
-  for (const [name, block] of TEMPLATE_SETS) {
-    w('INSERT INTO menu_template_items (set_id, week_no, weekday, session, dish_id, sort_order)');
-    w('SELECT s.id, v.week_no, v.weekday, v.session, d.id, v.sort_order');
-    w('FROM (VALUES');
-    w(templateItems(block).map(([wk, wd, ss, dish, so]) => `    (${wk}, ${wd}, '${ss}', '${dish}', ${so})`).join(',\n'));
-    w(') AS v (week_no, weekday, session, dish_code, sort_order)');
-    w(`JOIN menu_template_sets s ON s.name = ${q(name)}`);
-    w('JOIN dishes d ON d.code = v.dish_code');
-    w('ON CONFLICT (set_id, week_no, weekday, session, dish_id) DO NOTHING;');
-    w();
-  }
+  w('INSERT INTO meal_plan_items (week_id, week_no, weekday, session, dish_id, sort_order)');
+  w('SELECT s.id, r.week_no, r.weekday, r.session, d.id, r.sort_order');
+  w('FROM dev_menu_rotation() r');
+  w("JOIN meal_plans s ON s.kind = 'TEMPLATE' AND s.menu_block = r.menu_block");
+  w(`    AND s.name IN (${TEMPLATE_SETS.map(([name]) => q(name)).join(', ')})`);
+  w('JOIN dishes d ON d.code = r.dish_code');
+  w('WHERE NOT EXISTS (SELECT 1 FROM meal_plan_items i WHERE i.week_id = s.id);');
   return { sql: sql.join('\n'), foods, dishes, stats, warnings };
 }
 

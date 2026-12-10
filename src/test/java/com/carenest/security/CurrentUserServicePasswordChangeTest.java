@@ -33,7 +33,8 @@ class CurrentUserServicePasswordChangeTest {
             mock(RolePermissionRepository.class),
             mock(UserPermissionOverrideRepository.class),
             mock(TeamLeaderAssignmentChecker.class),
-            roleConverter);
+            roleConverter,
+            java.time.Clock.fixed(CHANGED_AT, java.time.ZoneOffset.UTC));
     private final UserAccount account = UserAccount.create("kc-1", "0912345678", null, "Giáo viên Demo");
 
     @BeforeEach

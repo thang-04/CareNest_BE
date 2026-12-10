@@ -19,10 +19,8 @@ public final class SetupRequiredAuthenticator implements Authenticator {
     @Override
     public void authenticate(AuthenticationFlowContext context) {
         UserModel user = context.getUser();
-        if (!SetupCapabilities.GATEWAY_CLIENT.equals(
-                        context.getAuthenticationSession().getClient().getClientId())
-                || user == null
-                || !user.isEnabled()) {
+        String clientId = context.getAuthenticationSession().getClient().getClientId();
+        if (!SetupCapabilities.isGatewayClient(clientId) || user == null || !user.isEnabled()) {
             context.failure(AuthenticationFlowError.INVALID_USER);
             return;
         }
@@ -35,7 +33,7 @@ public final class SetupRequiredAuthenticator implements Authenticator {
         }
         try {
             var capabilities = new SetupCapabilities(context.getSession(), context.getRealm(), Clock.systemUTC());
-            String token = capabilities.issue(user);
+            String token = capabilities.issue(user, clientId);
             context.challenge(Response.status(400)
                     .type(MediaType.APPLICATION_JSON_TYPE)
                     .entity(Map.of(

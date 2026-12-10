@@ -61,6 +61,12 @@ class CampusServiceIntegrationTest {
     @Autowired
     private JdbcTemplate jdbc;
 
+    @Autowired
+    private com.carenest.service.organization.StaffAssignmentService staffAssignmentService;
+
+    @Autowired
+    private com.carenest.service.organization.TeacherAssignmentService teacherAssignmentService;
+
     private CurrentUser principal;
     private CurrentUser vicePrincipal;
     private long campusA;
@@ -470,42 +476,36 @@ class CampusServiceIntegrationTest {
     }
 
     @Test
-    @DisplayName("Ngừng điểm trường trong năm sắp diễn ra: PHT của năm trước không hiện ở danh sách thì không chặn")
-    void carriedOverVicePrincipalDoesNotBlockPlannedYear() {
-        long planned = insertId("INSERT INTO school_years (name, start_date, end_date, status) "
-                + "VALUES ('2027-2028', '2027-09-01', '2028-05-31', 'PLANNED') RETURNING id");
-        jdbc.update(
-                "INSERT INTO school_year_campus_members (school_year_id, campus_id, code, name, short_name, address, phone, status) "
-                        + "SELECT ?, id, code, name, short_name, address, phone, status FROM campuses",
-                planned);
-        long vpB = insertVicePrincipal("kc-vpb", "PHT năm trước", "2026-09-01");
+    @DisplayName("Phân công PHT giữ qua các năm: năm sắp diễn ra vẫn hiện, tính đủ khi chuẩn bị năm và chặn ngừng")
+    void carriedOverVicePrincipalShowsInPlannedYear() {
+        long planned = insertPlannedYearWithCampuses();
+        insertVicePrincipal("kc-vpb", "PHT năm trước", "2026-09-01");
 
         assertThat(service.getCampuses(principal, planned))
                 .filteredOn(c -> c.id() == campusB)
                 .singleElement()
-                .satisfies(c -> assertThat(c.vicePrincipals()).isEmpty());
-        assertThat(service.changeCampusStatus(principal, campusB, CampusStatus.INACTIVE, planned)
-                        .status())
-                .isEqualTo(CampusStatus.INACTIVE);
-
-        // Phân công của chính năm đó vẫn chặn và nêu tên
-        service.changeCampusStatus(principal, campusB, CampusStatus.ACTIVE, planned);
-        jdbc.update("UPDATE staff_assignments SET valid_from = '2027-08-02' WHERE user_id = ?", vpB);
+                .satisfies(c ->
+                        assertThat(c.vicePrincipals()).extracting("fullName").containsExactly("PHT năm trước"));
+        assertThat(service.getCampusDetail(principal, campusB, planned).vicePrincipals())
+                .extracting("fullName")
+                .containsExactly("PHT năm trước");
+        assertThat(yearSetupService.getYearSetup(planned).campusesWithoutVicePrincipal())
+                .doesNotContain(campusA, campusB);
         assertThatThrownBy(() -> service.changeCampusStatus(principal, campusB, CampusStatus.INACTIVE, planned))
                 .isInstanceOf(GlobalException.class)
                 .hasMessageContaining("PHT năm trước");
     }
 
     @Test
-    @DisplayName("Ngừng điểm trường: phân công PHT của năm đã kết thúc không còn hiện thì không chặn")
-    void endedYearVicePrincipalDoesNotBlockDeactivation() {
+    @DisplayName("Ngừng điểm trường: PHT được phân công từ năm trước, chưa kết thúc, vẫn chặn")
+    void vicePrincipalFromEarlierYearStillBlocksDeactivation() {
         insertId("INSERT INTO school_years (name, start_date, end_date, status) "
                 + "VALUES ('2025-2026', '2025-09-01', '2026-05-31', 'CLOSED') RETURNING id");
-        insertVicePrincipal("kc-vpb", "PHT năm đã qua", "2025-09-01");
+        insertVicePrincipal("kc-vpb", "PHT từ năm trước", "2025-09-01");
 
-        assertThat(service.changeCampusStatus(principal, campusB, CampusStatus.INACTIVE)
-                        .status())
-                .isEqualTo(CampusStatus.INACTIVE);
+        assertThatThrownBy(() -> service.changeCampusStatus(principal, campusB, CampusStatus.INACTIVE))
+                .isInstanceOf(GlobalException.class)
+                .hasMessageContaining("PHT từ năm trước");
     }
 
     @Test
@@ -526,18 +526,16 @@ class CampusServiceIntegrationTest {
     }
 
     @Test
-    @DisplayName("Bỏ điểm trường khỏi năm sắp diễn ra: PHT của năm trước không hiện thì không chặn")
-    void carriedOverVicePrincipalDoesNotBlockRemovalFromYear() {
+    @DisplayName("Bỏ điểm trường khỏi năm sắp diễn ra: PHT còn phụ trách thì chặn, gỡ rồi mới bỏ được")
+    void carriedOverVicePrincipalBlocksRemovalFromYear() {
         long planned = insertPlannedYearWithCampuses();
         long vpB = insertVicePrincipal("kc-vpb", "PHT năm trước", "2026-09-01");
-        jdbc.update("UPDATE staff_assignments SET valid_from = '2027-08-02' WHERE user_id = ?", vpB);
 
-        // Phân công của chính năm đó vẫn chặn và nêu tên
         assertThatThrownBy(() -> service.deleteCampus(principal, campusB, planned))
                 .isInstanceOf(GlobalException.class)
                 .hasMessageContaining("PHT năm trước");
 
-        jdbc.update("UPDATE staff_assignments SET valid_from = '2026-09-01' WHERE user_id = ?", vpB);
+        jdbc.update("UPDATE staff_assignments SET valid_to = '2027-08-01' WHERE user_id = ?", vpB);
         service.deleteCampus(principal, campusB, planned);
 
         assertThat(service.getCampuses(principal, planned))
@@ -582,6 +580,45 @@ class CampusServiceIntegrationTest {
         assertThat(yearSetupService.getYearSetup(planned).classes())
                 .extracting("teacherCount", "hasHomeroom")
                 .containsExactly(tuple(1, false));
+    }
+
+    @Test
+    @DisplayName(
+            "SCH-04: phân công năm sau đã cắt ngay ngày đầu (đổi / thu hồi vai trò) không còn tính là giáo viên lớp")
+    void teacherEndedAtStartOfPlannedYearIsNotCounted() {
+        long planned = insertPlannedYearWithCampuses();
+        long classroom = insertId("INSERT INTO classrooms (campus_id, school_year_id, name) VALUES (" + campusA + ", "
+                + planned + ", 'Lớp A2') RETURNING id");
+        insertTeacher("kc-gv1", "GV đổi vai trò", classroom, "2027-08-02");
+        insertTeacher("kc-gv2", "GV còn lại", classroom, "2027-08-02");
+        long assignment = jdbc.queryForObject(
+                "SELECT a.id FROM staff_assignments a JOIN user_accounts u ON u.id = a.user_id WHERE u.username = 'kc-gv1'",
+                Long.class);
+
+        // Như AccountProvisioningServiceImpl khi đổi / thu hồi vai trò: phân công chưa bắt đầu kết thúc ở ngày bắt đầu
+        staffAssignmentService.endAssignment(assignment, java.time.LocalDate.of(2027, 8, 2));
+
+        assertThat(yearSetupService.getYearSetup(planned).classes())
+                .filteredOn(c -> c.name().equals("Lớp A2"))
+                .singleElement()
+                .satisfies(c -> assertThat(c.teacherCount()).isEqualTo(1));
+        CurrentUser assigner = new CurrentUser(
+                principal.userId(),
+                principal.keycloakUserId(),
+                principal.username(),
+                principal.fullName(),
+                principal.email(),
+                principal.roles(),
+                Set.of(com.carenest.utils.enums.Permission.STAFF_ASSIGNMENT_MANAGE));
+        assertThat(teacherAssignmentService
+                        .getTeacherAssignments(assigner, planned, "all")
+                        .classes())
+                .filteredOn(c -> c.name().equals("Lớp A2"))
+                .singleElement()
+                .satisfies(c -> assertThat(c.teachers()).extracting("fullName").containsExactly("GV còn lại"));
+        assertThat(service.getCampusDetail(principal, campusA, planned).teachers())
+                .extracting("fullName")
+                .containsExactly("GV còn lại");
     }
 
     private long insertPlannedYearWithCampuses() {

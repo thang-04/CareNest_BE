@@ -178,6 +178,24 @@ paths:
           description: OK
       tags:
       - account-photo-controller
+  /api/accounts/me/profile:
+    patch:
+      operationId: updateMyProfile
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateMyProfileRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ResponseJsonMyAccountResponse"
+          description: OK
+      tags:
+      - account-controller
   /api/accounts/photos/urls:
     post:
       operationId: findPhotoUrls
@@ -248,6 +266,31 @@ paths:
           application/json:
             schema:
               $ref: "#/components/schemas/UpdatePermissionOverridesRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ResponseJsonUserPermissionOverridesResponse"
+          description: OK
+      tags:
+      - permission-controller
+  /api/accounts/{userId}/permission-overrides/carry-over:
+    post:
+      operationId: carryOverPermissionOverrides
+      parameters:
+      - in: path
+        name: userId
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CarryOverPermissionOverridesRequest"
         required: true
       responses:
         "200":
@@ -1792,7 +1835,7 @@ paths:
       tags:
       - reward-list-controller
     put:
-      operationId: save_1
+      operationId: save
       parameters:
       - in: path
         name: classId
@@ -3333,6 +3376,31 @@ paths:
           description: OK
       tags:
       - selected-parent-account-controller
+  /api/children/{childId}/activities:
+    get:
+      operationId: getDayActivities
+      parameters:
+      - in: path
+        name: childId
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - in: query
+        name: date
+        required: false
+        schema:
+          type: string
+          format: date
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ResponseJsonParentDayActivitiesResponse"
+          description: OK
+      tags:
+      - parent-activity-controller
   /api/children/{childId}/attendance:
     get:
       operationId: getAttendance
@@ -3497,7 +3565,7 @@ paths:
       - parent-assessment-controller
   /api/children/{childId}/guardian-photos/{guardianId}:
     get:
-      operationId: getGuardianPhoto_1
+      operationId: getGuardianPhoto
       parameters:
       - in: path
         name: childId
@@ -3518,6 +3586,46 @@ paths:
               schema:
                 type: string
                 format: byte
+          description: OK
+      tags:
+      - child-photo-controller
+    put:
+      operationId: replaceGuardianPhoto
+      parameters:
+      - in: path
+        name: childId
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - in: path
+        name: guardianId
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - in: query
+        name: reason
+        required: false
+        schema:
+          type: string
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                photo:
+                  type: string
+                  format: binary
+              required:
+              - photo
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ResponseJsonChildViewResponse"
           description: OK
       tags:
       - child-photo-controller
@@ -3716,7 +3824,7 @@ paths:
       - guardian-controller
   /api/children/{childId}/guardians/{userId}/photo:
     get:
-      operationId: getGuardianPhoto
+      operationId: getGuardianPhoto_1
       parameters:
       - in: path
         name: childId
@@ -3875,12 +3983,43 @@ paths:
         schema:
           type: integer
           format: int64
+      - in: query
+        name: schoolYearId
+        required: false
+        schema:
+          type: integer
+          format: int64
       responses:
         "200":
           content:
             '*/*':
               schema:
                 $ref: "#/components/schemas/ResponseJsonPublishedHealthResponse"
+          description: OK
+      tags:
+      - health-measurement-controller
+  /api/children/{childId}/health/published/exams/{resultId}:
+    get:
+      operationId: getPublishedExam
+      parameters:
+      - in: path
+        name: childId
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - in: path
+        name: resultId
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ResponseJsonParentHealthExamResponse"
           description: OK
       tags:
       - health-measurement-controller
@@ -4073,6 +4212,40 @@ paths:
               schema:
                 type: string
                 format: byte
+          description: OK
+      tags:
+      - child-photo-controller
+    put:
+      operationId: replaceChildPhoto
+      parameters:
+      - in: path
+        name: childId
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - in: query
+        name: reason
+        required: false
+        schema:
+          type: string
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                photo:
+                  type: string
+                  format: binary
+              required:
+              - photo
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ResponseJsonChildViewResponse"
           description: OK
       tags:
       - child-photo-controller
@@ -4277,6 +4450,44 @@ paths:
           description: OK
       tags:
       - child-enrollment-controller
+  /api/children/{childId}/school-years:
+    get:
+      operationId: getChildSchoolYears
+      parameters:
+      - in: path
+        name: childId
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ResponseJsonListChildSchoolYearResponse"
+          description: OK
+      tags:
+      - child-school-year-controller
+  /api/children/{childId}/teachers:
+    get:
+      operationId: getTeachers
+      parameters:
+      - in: path
+        name: childId
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ResponseJsonListChildTeacherResponse"
+          description: OK
+      tags:
+      - child-teacher-controller
   /api/children/{childId}/weekly-comments:
     get:
       operationId: listForParent
@@ -4284,6 +4495,12 @@ paths:
       - in: path
         name: childId
         required: true
+        schema:
+          type: integer
+          format: int64
+      - in: query
+        name: schoolYearId
+        required: false
         schema:
           type: integer
           format: int64
@@ -4667,6 +4884,32 @@ paths:
           description: OK
       tags:
       - daily-assessment-controller
+  /api/classes/{classId}/meal-photos/{photoId}/content:
+    get:
+      operationId: getClassMealPhotoContent
+      parameters:
+      - in: path
+        name: classId
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - in: path
+        name: photoId
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                type: string
+                format: binary
+          description: OK
+      tags:
+      - class-menu-controller
   /api/classes/{classId}/menu:
     get:
       operationId: getWeek_1
@@ -4717,6 +4960,37 @@ paths:
           description: OK
       tags:
       - pickup-controller
+  /api/classes/{classId}/substitute-unavailable:
+    get:
+      operationId: getUnavailableSubstitutes
+      parameters:
+      - in: path
+        name: classId
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - in: query
+        name: from
+        required: true
+        schema:
+          type: string
+          format: date
+      - in: query
+        name: to
+        required: true
+        schema:
+          type: string
+          format: date
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ResponseJsonListUnavailableSubstituteResponse"
+          description: OK
+      tags:
+      - teacher-assignment-controller
   /api/classes/{classId}/teacher-assignments/history:
     get:
       operationId: getClassTeacherHistory
@@ -4854,6 +5128,31 @@ paths:
           description: Created
       tags:
       - daily-health-controller
+  /api/daily-health-entries/{entryId}/mistake:
+    post:
+      operationId: markMistaken
+      parameters:
+      - in: path
+        name: entryId
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DailyHealthMistakeRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ResponseJsonDailyHealthEntryResponse"
+          description: OK
+      tags:
+      - daily-health-controller
   /api/daily-health/overview:
     get:
       operationId: getOverview
@@ -4915,27 +5214,21 @@ paths:
           description: OK
       tags:
       - edu-ai-controller
-  /api/education-plans/ai/class-docs/day/{docKey}/edit:
+  /api/education-plans/ai/class-contents:
     post:
-      operationId: editDay
-      parameters:
-      - in: path
-        name: docKey
-        required: true
-        schema:
-          type: string
+      operationId: rewriteClassContents
       requestBody:
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/EditDay"
+              $ref: "#/components/schemas/ClassContents"
         required: true
       responses:
         "200":
           content:
             '*/*':
               schema:
-                $ref: "#/components/schemas/ResponseJsonDayEdit"
+                $ref: "#/components/schemas/ResponseJsonEduAiGoalContentMapResponse"
           description: OK
       tags:
       - edu-ai-controller
@@ -5039,6 +5332,11 @@ paths:
         schema:
           type: integer
           format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GoalContents"
       responses:
         "200":
           content:
@@ -5067,6 +5365,7 @@ paths:
           enum:
           - MAIN
           - REVIEW
+          - BRANCH
           - OVERDUE
       - in: query
         name: classId
@@ -5487,6 +5786,7 @@ paths:
           enum:
           - MAIN
           - REVIEW
+          - BRANCH
           - OVERDUE
       - in: query
         name: classId
@@ -5648,26 +5948,6 @@ paths:
           description: OK
       tags:
       - edu-class-doc-controller
-  /api/education-plans/class-docs/{kind}/{docKey}/checks:
-    get:
-      operationId: getClassDocChecks
-      parameters:
-      - in: path
-        name: kind
-        required: true
-        schema:
-          type: string
-      - in: path
-        name: docKey
-        required: true
-        schema:
-          type: string
-      responses:
-        "200":
-          content: {}
-          description: OK
-      tags:
-      - edu-class-doc-controller
   /api/education-plans/config:
     get:
       operationId: getEduConfig
@@ -5707,6 +5987,12 @@ paths:
         schema:
           type: integer
           format: int64
+      - in: query
+        name: schoolYearId
+        required: false
+        schema:
+          type: integer
+          format: int64
       responses:
         "200":
           content:
@@ -5723,6 +6009,12 @@ paths:
       - in: query
         name: ageGroupId
         required: true
+        schema:
+          type: integer
+          format: int64
+      - in: query
+        name: schoolYearId
+        required: false
         schema:
           type: integer
           format: int64
@@ -5750,23 +6042,6 @@ paths:
   /api/education-plans/duration-policy:
     get:
       operationId: get
-      responses:
-        "200":
-          content:
-            '*/*':
-              schema:
-                $ref: "#/components/schemas/ResponseJsonEduDurationPolicyResponse"
-          description: OK
-      tags:
-      - edu-duration-policy-controller
-    put:
-      operationId: save
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/EduDurationPolicyRequest"
-        required: true
       responses:
         "200":
           content:
@@ -6209,25 +6484,6 @@ paths:
             '*/*':
               schema:
                 $ref: "#/components/schemas/ResponseJsonYearPlanDetailResponse"
-          description: OK
-      tags:
-      - edu-year-plan-controller
-  /api/education-plans/goals/{planId}/previous-year-ticks:
-    get:
-      operationId: getPreviousYearTicks
-      parameters:
-      - in: path
-        name: planId
-        required: true
-        schema:
-          type: integer
-          format: int64
-      responses:
-        "200":
-          content:
-            '*/*':
-              schema:
-                $ref: "#/components/schemas/ResponseJsonPreviousYearTicksResponse"
           description: OK
       tags:
       - edu-year-plan-controller
@@ -7052,111 +7308,6 @@ paths:
           description: OK
       tags:
       - health-check-controller
-  /api/inspections/approvals:
-    get:
-      operationId: getApprovals
-      parameters:
-      - in: query
-        name: campusId
-        required: false
-        schema:
-          type: integer
-          format: int64
-      - in: query
-        name: status
-        required: false
-        schema:
-          type: string
-          enum:
-          - PENDING
-          - APPROVED
-          - REJECTED
-          - REVOKED
-          - CONSUMED
-          - EXPIRED
-      responses:
-        "200":
-          content:
-            '*/*':
-              schema:
-                $ref: "#/components/schemas/ResponseJsonListInspectionApprovalResponse"
-          description: OK
-      tags:
-      - inspection-controller
-  /api/inspections/approvals/{approvalId}/approve:
-    post:
-      operationId: approveApproval
-      parameters:
-      - in: path
-        name: approvalId
-        required: true
-        schema:
-          type: integer
-          format: int64
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/InspectionApprovalDecisionRequest"
-      responses:
-        "200":
-          content:
-            '*/*':
-              schema:
-                $ref: "#/components/schemas/ResponseJsonInspectionApprovalResponse"
-          description: OK
-      tags:
-      - inspection-controller
-  /api/inspections/approvals/{approvalId}/reject:
-    post:
-      operationId: rejectApproval
-      parameters:
-      - in: path
-        name: approvalId
-        required: true
-        schema:
-          type: integer
-          format: int64
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/InspectionApprovalDecisionRequest"
-        required: true
-      responses:
-        "200":
-          content:
-            '*/*':
-              schema:
-                $ref: "#/components/schemas/ResponseJsonInspectionApprovalResponse"
-          description: OK
-      tags:
-      - inspection-controller
-  /api/inspections/approvals/{approvalId}/revoke:
-    post:
-      operationId: revokeApproval
-      parameters:
-      - in: path
-        name: approvalId
-        required: true
-        schema:
-          type: integer
-          format: int64
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/InspectionApprovalDecisionRequest"
-        required: true
-      responses:
-        "200":
-          content:
-            '*/*':
-              schema:
-                $ref: "#/components/schemas/ResponseJsonInspectionApprovalResponse"
-          description: OK
-      tags:
-      - inspection-controller
   /api/inspections/day:
     get:
       operationId: getDay
@@ -7222,48 +7373,6 @@ paths:
               schema:
                 $ref: "#/components/schemas/ResponseJsonInspectionSheetResponse"
           description: OK
-      tags:
-      - inspection-controller
-  /api/inspections/day/{tab}/approvals:
-    post:
-      operationId: requestApproval
-      parameters:
-      - in: path
-        name: tab
-        required: true
-        schema:
-          type: string
-          enum:
-          - FRESH
-          - DRY
-          - PROCESS
-          - SERVE
-          - SAMPLE
-      - in: query
-        name: campusId
-        required: true
-        schema:
-          type: integer
-          format: int64
-      - in: query
-        name: date
-        required: true
-        schema:
-          type: string
-          format: date
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/InspectionApprovalRequest"
-        required: true
-      responses:
-        "201":
-          content:
-            '*/*':
-              schema:
-                $ref: "#/components/schemas/ResponseJsonInspectionApprovalResponse"
-          description: Created
       tags:
       - inspection-controller
   /api/inspections/day/{tab}/reopen:
@@ -7346,55 +7455,6 @@ paths:
             '*/*':
               schema:
                 $ref: "#/components/schemas/ResponseJsonInspectionSheetResponse"
-          description: OK
-      tags:
-      - inspection-controller
-  /api/inspections/signatures/{imageKey}:
-    get:
-      operationId: getSignatureImage
-      parameters:
-      - in: path
-        name: imageKey
-        required: true
-        schema:
-          type: string
-      - in: query
-        name: campusId
-        required: true
-        schema:
-          type: integer
-          format: int64
-      responses:
-        "200":
-          content:
-            '*/*':
-              schema:
-                type: string
-                format: byte
-          description: OK
-      tags:
-      - inspection-controller
-  /api/inspections/signatures/{imageKey}/url:
-    get:
-      operationId: getSignatureImageUrl
-      parameters:
-      - in: path
-        name: imageKey
-        required: true
-        schema:
-          type: string
-      - in: query
-        name: campusId
-        required: true
-        schema:
-          type: integer
-          format: int64
-      responses:
-        "200":
-          content:
-            '*/*':
-              schema:
-                $ref: "#/components/schemas/ResponseJsonFileUrlResponse"
           description: OK
       tags:
       - inspection-controller
@@ -7919,6 +7979,88 @@ paths:
           description: OK
       tags:
       - meal-count-controller
+  /api/mobile/auth/login:
+    post:
+      operationId: mobileAuthLogin
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MobileAuthLogin"
+        required: true
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ResponseJsonMobileAuthSession"
+          description: Mobile session issued
+        "428":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ResponseJsonMobileAuthSession"
+          description: Verified temporary password requires first-login setup
+      security: []
+      tags:
+      - mobile-auth-controller
+  /api/mobile/auth/logout:
+    post:
+      operationId: mobileAuthLogout
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MobileAuthRefresh"
+        required: true
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ResponseJsonVoid"
+          description: OK
+      security: []
+      tags:
+      - mobile-auth-controller
+  /api/mobile/auth/password/setup:
+    post:
+      operationId: mobileAuthSetupPassword
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MobileAuthSetup"
+        required: true
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ResponseJsonVoid"
+          description: OK
+      security: []
+      tags:
+      - mobile-auth-controller
+  /api/mobile/auth/refresh:
+    post:
+      operationId: mobileAuthRefresh
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MobileAuthRefresh"
+        required: true
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ResponseJsonMobileAuthSession"
+          description: OK
+      security: []
+      tags:
+      - mobile-auth-controller
   /api/notification-rules:
     get:
       operationId: listRules
@@ -8217,6 +8359,17 @@ paths:
           type: integer
           format: int32
           default: 1
+      - in: query
+        name: sessions
+        required: false
+        schema:
+          type: array
+          items:
+            type: string
+            enum:
+            - MORNING
+            - LUNCH
+            - AFTERNOON
       requestBody:
         content:
           application/json:
@@ -8263,7 +8416,7 @@ paths:
       parameters:
       - in: query
         name: campusId
-        required: true
+        required: false
         schema:
           type: integer
           format: int64
@@ -8735,104 +8888,6 @@ paths:
           description: OK
       tags:
       - nutrition-food-controller
-  /api/nutrition/foods/{foodId}/prices:
-    get:
-      operationId: getFoodPrices
-      parameters:
-      - in: path
-        name: foodId
-        required: true
-        schema:
-          type: integer
-          format: int64
-      responses:
-        "200":
-          content:
-            '*/*':
-              schema:
-                $ref: "#/components/schemas/ResponseJsonListFoodPriceResponse"
-          description: OK
-      tags:
-      - nutrition-food-controller
-    post:
-      operationId: adjustFoodPrice
-      parameters:
-      - in: path
-        name: foodId
-        required: true
-        schema:
-          type: integer
-          format: int64
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/FoodPriceRequest"
-        required: true
-      responses:
-        "201":
-          content:
-            '*/*':
-              schema:
-                $ref: "#/components/schemas/ResponseJsonFoodPriceResponse"
-          description: Created
-      tags:
-      - nutrition-food-controller
-  /api/nutrition/foods/{foodId}/prices/{priceId}:
-    delete:
-      operationId: deleteFoodPrice
-      parameters:
-      - in: path
-        name: foodId
-        required: true
-        schema:
-          type: integer
-          format: int64
-      - in: path
-        name: priceId
-        required: true
-        schema:
-          type: integer
-          format: int64
-      responses:
-        "200":
-          content:
-            '*/*':
-              schema:
-                $ref: "#/components/schemas/ResponseJsonVoid"
-          description: OK
-      tags:
-      - nutrition-food-controller
-    put:
-      operationId: updateFoodPrice
-      parameters:
-      - in: path
-        name: foodId
-        required: true
-        schema:
-          type: integer
-          format: int64
-      - in: path
-        name: priceId
-        required: true
-        schema:
-          type: integer
-          format: int64
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/FoodPriceRequest"
-        required: true
-      responses:
-        "200":
-          content:
-            '*/*':
-              schema:
-                $ref: "#/components/schemas/ResponseJsonFoodPriceResponse"
-          description: OK
-      tags:
-      - nutrition-food-controller
   /api/nutrition/foods/{foodId}/status:
     patch:
       operationId: changeFoodStatus
@@ -8975,6 +9030,55 @@ paths:
           description: OK
       tags:
       - fresh-goods-controller
+  /api/nutrition/fresh-forecasts/school:
+    get:
+      operationId: getSchoolForecast
+      parameters:
+      - in: query
+        name: date
+        required: true
+        schema:
+          type: string
+          format: date
+      - in: query
+        name: periodFrom
+        required: true
+        schema:
+          type: string
+          format: date
+      - in: query
+        name: periodTo
+        required: true
+        schema:
+          type: string
+          format: date
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ResponseJsonSchoolForecastResponse"
+          description: OK
+      tags:
+      - fresh-goods-controller
+  /api/nutrition/fresh-forecasts/school/ensure:
+    post:
+      operationId: ensureSchoolForecast
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SchoolForecastRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ResponseJsonFreshForecastResponse"
+          description: OK
+      tags:
+      - fresh-goods-controller
   /api/nutrition/fresh-forecasts/{forecastId}:
     delete:
       operationId: deleteForecast
@@ -9103,6 +9207,12 @@ paths:
           - MORNING
           - LUNCH
           - AFTERNOON
+      - in: query
+        name: captureId
+        required: false
+        schema:
+          type: string
+          format: uuid
       requestBody:
         content:
           multipart/form-data:
@@ -9145,6 +9255,25 @@ paths:
             '*/*':
               schema:
                 $ref: "#/components/schemas/ResponseJsonMealPhotoWeekResponse"
+          description: OK
+      tags:
+      - kitchen-records-controller
+  /api/nutrition/meal-photos/{photoId}:
+    delete:
+      operationId: deletePhoto
+      parameters:
+      - in: path
+        name: photoId
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ResponseJsonVoid"
           description: OK
       tags:
       - kitchen-records-controller
@@ -10934,124 +11063,6 @@ paths:
           description: OK
       tags:
       - school-appearance-controller
-  /api/signatures/me:
-    get:
-      operationId: listSignatures
-      responses:
-        "200":
-          content:
-            '*/*':
-              schema:
-                $ref: "#/components/schemas/ResponseJsonListUserSignatureResponse"
-          description: OK
-      tags:
-      - user-signature-controller
-    post:
-      operationId: uploadSignature
-      parameters:
-      - in: query
-        name: isDefault
-        required: false
-        schema:
-          type: boolean
-          default: false
-      requestBody:
-        content:
-          multipart/form-data:
-            schema:
-              type: object
-              properties:
-                file:
-                  type: string
-                  format: binary
-              required:
-              - file
-      responses:
-        "200":
-          content:
-            '*/*':
-              schema:
-                $ref: "#/components/schemas/ResponseJsonUserSignatureResponse"
-          description: OK
-      tags:
-      - user-signature-controller
-  /api/signatures/me/{signatureId}:
-    delete:
-      operationId: deleteSignature
-      parameters:
-      - in: path
-        name: signatureId
-        required: true
-        schema:
-          type: integer
-          format: int64
-      responses:
-        "200":
-          content:
-            '*/*':
-              schema:
-                $ref: "#/components/schemas/ResponseJsonVoid"
-          description: OK
-      tags:
-      - user-signature-controller
-  /api/signatures/me/{signatureId}/content:
-    get:
-      operationId: getSignatureContent
-      parameters:
-      - in: path
-        name: signatureId
-        required: true
-        schema:
-          type: integer
-          format: int64
-      responses:
-        "200":
-          content:
-            '*/*':
-              schema:
-                type: string
-                format: byte
-          description: OK
-      tags:
-      - user-signature-controller
-  /api/signatures/me/{signatureId}/default:
-    patch:
-      operationId: setDefaultSignature
-      parameters:
-      - in: path
-        name: signatureId
-        required: true
-        schema:
-          type: integer
-          format: int64
-      responses:
-        "200":
-          content:
-            '*/*':
-              schema:
-                $ref: "#/components/schemas/ResponseJsonUserSignatureResponse"
-          description: OK
-      tags:
-      - user-signature-controller
-  /api/signatures/me/{signatureId}/url:
-    get:
-      operationId: getSignatureUrl
-      parameters:
-      - in: path
-        name: signatureId
-        required: true
-        schema:
-          type: integer
-          format: int64
-      responses:
-        "200":
-          content:
-            '*/*':
-              schema:
-                $ref: "#/components/schemas/ResponseJsonFileUrlResponse"
-          description: OK
-      tags:
-      - user-signature-controller
   /api/staff-assignments:
     post:
       operationId: assignStaff
@@ -11348,8 +11359,6 @@ components:
     ActivationCodeResponse:
       type: object
       properties:
-        activationCode:
-          type: string
         expiresAt:
           type: string
           format: date-time
@@ -11366,6 +11375,8 @@ components:
     ActivationResult:
       type: object
       properties:
+        credential:
+          type: string
         fullName:
           type: string
         newAccount:
@@ -11383,12 +11394,19 @@ components:
     Activities:
       type: object
       properties:
+        classId:
+          type: integer
+          format: int64
         goals:
           type: array
           items:
             $ref: "#/components/schemas/Goal"
           maxItems: 60
           minItems: 1
+        request:
+          type: string
+          maxLength: 500
+          minLength: 0
         themeName:
           type: string
           maxLength: 200
@@ -11617,6 +11635,10 @@ components:
           type: number
           maximum: 100
           minimum: 0
+        afternoonPrice:
+          type: number
+          maximum: 10000000
+          minimum: 0
         ageGroupId:
           type: integer
           format: int64
@@ -11695,6 +11717,10 @@ components:
           type: number
           maximum: 100
           minimum: 0
+        lunchPrice:
+          type: number
+          maximum: 10000000
+          minimum: 0
         mealPrice:
           type: number
           minimum: 0
@@ -11705,6 +11731,10 @@ components:
         morningKcalPctMin:
           type: number
           maximum: 100
+          minimum: 0
+        morningPrice:
+          type: number
+          maximum: 10000000
           minimum: 0
         normBasis:
           type: string
@@ -11796,6 +11826,8 @@ components:
           type: number
         afternoonKcalPctMin:
           type: number
+        afternoonPrice:
+          type: number
         ageGroupId:
           type: integer
           format: int64
@@ -11857,11 +11889,15 @@ components:
           type: number
         lunchKcalPctMin:
           type: number
+        lunchPrice:
+          type: number
         mealPrice:
           type: number
         morningKcalPctMax:
           type: number
         morningKcalPctMin:
+          type: number
+        morningPrice:
           type: number
         normBasis:
           type: string
@@ -11883,6 +11919,10 @@ components:
           type: number
         serviceFee:
           type: number
+        sessionKcalDefaults:
+          type: array
+          items:
+            $ref: "#/components/schemas/SessionKcalDefault"
         vitaminAMax:
           type: number
         vitaminAMin:
@@ -12559,6 +12599,8 @@ components:
         campusId:
           type: integer
           format: int64
+        campusName:
+          type: string
         canRecord:
           type: boolean
         canUnlock:
@@ -12809,6 +12851,22 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/StaffBriefResponse"
+    CampusForecast:
+      type: object
+      properties:
+        campusId:
+          type: integer
+          format: int64
+        canCreate:
+          type: boolean
+        forecast:
+          $ref: "#/components/schemas/FreshForecastResponse"
+        name:
+          type: string
+        reason:
+          type: string
+        saved:
+          type: boolean
     CampusOptionResponse:
       type: object
       properties:
@@ -12916,6 +12974,15 @@ components:
           format: int64
         leadsGroup:
           type: string
+    CarryOverPermissionOverridesRequest:
+      type: object
+      properties:
+        reason:
+          type: string
+          maxLength: 400
+          minLength: 0
+      required:
+      - reason
     CatalogStatusRequest:
       type: object
       properties:
@@ -12940,17 +13007,6 @@ components:
           type: boolean
         met:
           type: boolean
-    CellChange:
-      type: object
-      properties:
-        after:
-          type: string
-        before:
-          type: string
-        label:
-          type: string
-        path:
-          type: string
     CellInput:
       type: object
       properties:
@@ -13072,6 +13128,8 @@ components:
     ChildDay:
       type: object
       properties:
+        canMarkMistake:
+          type: boolean
         canRecord:
           type: boolean
         childId:
@@ -13380,6 +13438,8 @@ components:
           type: boolean
         nextClass:
           $ref: "#/components/schemas/ChildNextClassResponse"
+        photoMissing:
+          type: boolean
         photoUrl:
           type: string
         plannedAdmission:
@@ -13438,6 +13498,8 @@ components:
           type: string
         fullName:
           type: string
+        graduationEligible:
+          type: boolean
         id:
           type: integer
           format: int64
@@ -13447,6 +13509,12 @@ components:
           $ref: "#/components/schemas/Placement"
         programCompleted:
           type: boolean
+        suggestedAgeGroupId:
+          type: integer
+          format: int64
+        suggestedTargetId:
+          type: integer
+          format: int64
         yearEndConfirmed:
           type: boolean
     ChildPlacementResponse:
@@ -13652,6 +13720,37 @@ components:
         rate:
           type: integer
           format: int32
+    ChildSchoolYearResponse:
+      type: object
+      properties:
+        className:
+          type: string
+        endDate:
+          type: string
+          format: date
+        name:
+          type: string
+        schoolYearId:
+          type: integer
+          format: int64
+        startDate:
+          type: string
+          format: date
+        status:
+          type: string
+          enum:
+          - PLANNED
+          - ACTIVE
+          - CLOSED
+    ChildTeacherResponse:
+      type: object
+      properties:
+        fullName:
+          type: string
+        homeroom:
+          type: boolean
+        phone:
+          type: string
     ChildTotal:
       type: object
       properties:
@@ -13872,6 +13971,9 @@ components:
           type: string
         day:
           $ref: "#/components/schemas/DayInfoResponse"
+        dropoffOpenFrom:
+          type: string
+          format: time-local
         latestAfternoonArrival:
           type: string
           format: time-local
@@ -13958,6 +14060,29 @@ components:
         updatedAt:
           type: string
           format: date-time
+    ClassContents:
+      type: object
+      properties:
+        classId:
+          type: integer
+          format: int64
+        goals:
+          type: array
+          items:
+            $ref: "#/components/schemas/ClassGoal"
+          maxItems: 60
+          minItems: 1
+        situation:
+          type: string
+          maxLength: 500
+          minLength: 0
+        yearPlanId:
+          type: integer
+          format: int64
+      required:
+      - classId
+      - goals
+      - yearPlanId
     ClassDocActionRequest:
       type: object
       properties:
@@ -13990,6 +14115,25 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/StaffItem"
+    ClassGoal:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        lineIndex:
+          type: integer
+          format: int32
+        lines:
+          type: array
+          items:
+            type: string
+            maxLength: 1000
+            minLength: 0
+          maxItems: 20
+          minItems: 0
+      required:
+      - id
     ClassItem:
       type: object
       properties:
@@ -14064,12 +14208,25 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/ClassMenuDish"
+        photos:
+          type: array
+          items:
+            $ref: "#/components/schemas/ClassMenuPhoto"
         session:
           type: string
           enum:
           - MORNING
           - LUNCH
           - AFTERNOON
+    ClassMenuPhoto:
+      type: object
+      properties:
+        photoId:
+          type: integer
+          format: int64
+        uploadedAt:
+          type: string
+          format: date-time
     ClassMenuResponse:
       type: object
       properties:
@@ -14279,6 +14436,11 @@ components:
           enum:
           - ACTIVE
           - CLOSED
+        substituteTeacherIds:
+          type: array
+          items:
+            type: integer
+            format: int64
         teacherIds:
           type: array
           items:
@@ -14424,6 +14586,10 @@ components:
             format: int64
         name:
           type: string
+        substitutes:
+          type: array
+          items:
+            $ref: "#/components/schemas/Substitute"
         teacherIds:
           type: array
           items:
@@ -14980,6 +15146,8 @@ components:
         id:
           type: integer
           format: int64
+        mistake:
+          $ref: "#/components/schemas/Mistake"
         note:
           type: string
         notificationStatus:
@@ -15014,6 +15182,15 @@ components:
             - OTHER
         temperature:
           type: number
+    DailyHealthMistakeRequest:
+      type: object
+      properties:
+        reason:
+          type: string
+          maxLength: 300
+          minLength: 0
+      required:
+      - reason
     DailyHealthRequest:
       type: object
       properties:
@@ -15148,6 +15325,15 @@ components:
           type: string
         "off":
           type: boolean
+    DayActivity:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            type: string
+        label:
+          type: string
     DayBalanceAgeGroup:
       type: object
       properties:
@@ -15492,13 +15678,6 @@ components:
         date:
           type: string
           format: date
-    DayEdit:
-      type: object
-      properties:
-        changes:
-          type: array
-          items:
-            $ref: "#/components/schemas/CellChange"
     DayHealth:
       type: object
       properties:
@@ -15557,13 +15736,36 @@ components:
             $ref: "#/components/schemas/ItemInput"
         note:
           type: string
-          maxLength: 300
+          maxLength: 200
           minLength: 0
         "off":
           type: boolean
       required:
       - date
       - items
+    DayMarketCampus:
+      type: object
+      properties:
+        balance:
+          type: number
+        basis:
+          type: string
+        campusId:
+          type: integer
+          format: int64
+        cost:
+          type: number
+        dryCost:
+          type: number
+        foodBudget:
+          type: number
+        freshCost:
+          type: number
+        name:
+          type: string
+        servings:
+          type: integer
+          format: int32
     DayMarketGroup:
       type: object
       properties:
@@ -15654,6 +15856,10 @@ components:
         campusId:
           type: integer
           format: int64
+        campuses:
+          type: array
+          items:
+            $ref: "#/components/schemas/DayMarketCampus"
         confirmedAt:
           type: string
           format: date-time
@@ -16332,15 +16538,6 @@ components:
           format: date
         sameCampus:
           type: boolean
-    EditDay:
-      type: object
-      properties:
-        prompt:
-          type: string
-          maxLength: 500
-          minLength: 0
-      required:
-      - prompt
     EduAiFailedDomainResponse:
       type: object
       properties:
@@ -16390,14 +16587,15 @@ components:
     EduAiGoalContentMatchResponse:
       type: object
       properties:
-        curriculumContentId:
-          type: integer
-          format: int64
         from:
           type: string
         goalId:
           type: integer
           format: int64
+        ref:
+          $ref: "#/components/schemas/RagRef"
+        source:
+          type: string
         text:
           type: string
     EduAiRagHitResponse:
@@ -16553,35 +16751,13 @@ components:
           items:
             type: integer
             format: int64
-    EduDurationPolicyRequest:
-      type: object
-      properties:
-        branch:
-          $ref: "#/components/schemas/Limits"
-        revision:
-          type: integer
-          format: int64
-        theme:
-          $ref: "#/components/schemas/Limits"
-      required:
-      - branch
-      - revision
-      - theme
     EduDurationPolicyResponse:
       type: object
       properties:
         branch:
           $ref: "#/components/schemas/Limits"
-        canConfigure:
-          type: boolean
-        revision:
-          type: integer
-          format: int64
         theme:
           $ref: "#/components/schemas/Limits"
-        updatedAt:
-          type: string
-          format: date-time
     EduReviewStateResponse:
       type: object
       properties:
@@ -16589,16 +16765,9 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/ApprovalItem"
-        authorCoverage:
-          type: string
-        authorTrackingSince:
-          type: string
-          format: date-time
         completedAt:
           type: string
           format: date-time
-        completionMode:
-          type: string
         completionPolicy: {}
         policyRevision:
           type: integer
@@ -17079,8 +17248,6 @@ components:
         at:
           type: string
           format: date-time
-        imageKey:
-          type: string
         note:
           type: string
     EventRow:
@@ -17200,45 +17367,6 @@ components:
           type: number
         storage:
           type: string
-    FoodPriceRequest:
-      type: object
-      properties:
-        effectiveFrom:
-          type: string
-          format: date
-        price:
-          type: number
-          minimum: 0
-        reason:
-          type: string
-          maxLength: 300
-          minLength: 0
-        supplierId:
-          type: integer
-          format: int64
-      required:
-      - effectiveFrom
-      - price
-    FoodPriceResponse:
-      type: object
-      properties:
-        editable:
-          type: boolean
-        effectiveFrom:
-          type: string
-          format: date
-        id:
-          type: integer
-          format: int64
-        price:
-          type: number
-        reason:
-          type: string
-        supplierId:
-          type: integer
-          format: int64
-        supplierName:
-          type: string
     FoodRequest:
       type: object
       properties:
@@ -17255,9 +17383,6 @@ components:
           type: string
           maxLength: 20
           minLength: 0
-        effectiveFrom:
-          type: string
-          format: date
         foodGroup:
           type: string
           enum:
@@ -17760,9 +17885,13 @@ components:
     FreshForecastDay:
       type: object
       properties:
+        balanceMissing:
+          type: boolean
         date:
           type: string
           format: date
+        menuMissing:
+          type: boolean
         "off":
           type: boolean
         planStatus:
@@ -17904,6 +18033,14 @@ components:
     Goal:
       type: object
       properties:
+        existing:
+          type: array
+          items:
+            type: string
+            maxLength: 300
+            minLength: 0
+          maxItems: 40
+          minItems: 0
         id:
           type: string
           minLength: 1
@@ -17936,6 +18073,8 @@ components:
         goalNo:
           type: integer
           format: int32
+        label:
+          type: string
         metChildren:
           type: integer
           format: int32
@@ -17944,6 +18083,18 @@ components:
           format: int32
         text:
           type: string
+    GoalContents:
+      type: object
+      properties:
+        exclude:
+          type: object
+          additionalProperties:
+            type: array
+            items:
+              type: string
+        goalId:
+          type: integer
+          format: int64
     GoalCount:
       type: object
       properties:
@@ -18139,6 +18290,8 @@ components:
     GuardianAccountResultResponse:
       type: object
       properties:
+        credential:
+          type: string
         fullName:
           type: string
         phone:
@@ -19707,6 +19860,8 @@ components:
         goalNo:
           type: integer
           format: int32
+        label:
+          type: string
         met:
           type: boolean
         text:
@@ -19887,85 +20042,9 @@ components:
       - ageGroupId
       - foodId
       - gramsPerChild
-    InspectionApprovalDecisionRequest:
-      type: object
-      properties:
-        note:
-          type: string
-          maxLength: 500
-          minLength: 0
-        validHours:
-          type: integer
-          format: int32
-          maximum: 168
-          minimum: 1
-    InspectionApprovalRequest:
-      type: object
-      properties:
-        reason:
-          type: string
-          maxLength: 500
-          minLength: 0
-        validHours:
-          type: integer
-          format: int32
-          maximum: 168
-          minimum: 1
-    InspectionApprovalResponse:
-      type: object
-      properties:
-        campusId:
-          type: integer
-          format: int64
-        date:
-          type: string
-          format: date
-        decidedAt:
-          type: string
-          format: date-time
-        decidedByName:
-          type: string
-        decisionNote:
-          type: string
-        expiresAt:
-          type: string
-          format: date-time
-        id:
-          type: integer
-          format: int64
-        reason:
-          type: string
-        requestedAt:
-          type: string
-          format: date-time
-        requestedByName:
-          type: string
-        selfOpened:
-          type: boolean
-        status:
-          type: string
-          enum:
-          - PENDING
-          - APPROVED
-          - REJECTED
-          - REVOKED
-          - CONSUMED
-          - EXPIRED
-        tab:
-          type: string
-          enum:
-          - FRESH
-          - DRY
-          - PROCESS
-          - SERVE
-          - SAMPLE
     InspectionDayResponse:
       type: object
       properties:
-        approvals:
-          type: array
-          items:
-            $ref: "#/components/schemas/TabApproval"
         campusId:
           type: integer
           format: int64
@@ -19994,6 +20073,10 @@ components:
         header:
           type: object
           additionalProperties: {}
+        reason:
+          type: string
+          maxLength: 500
+          minLength: 0
         rows:
           type: array
           items:
@@ -20021,6 +20104,8 @@ components:
             additionalProperties: {}
         saved:
           type: boolean
+        signBlockedReason:
+          type: string
         signature:
           $ref: "#/components/schemas/Signature"
         status:
@@ -20045,9 +20130,8 @@ components:
     InspectionSignRequest:
       type: object
       properties:
-        signatureId:
-          type: integer
-          format: int64
+        signerName:
+          type: string
     Issue:
       type: object
       properties:
@@ -20532,6 +20616,9 @@ components:
           type: string
           maxLength: 200
           minLength: 0
+        classId:
+          type: integer
+          format: int64
         goals:
           type: array
           items:
@@ -20540,6 +20627,10 @@ components:
             minLength: 0
           maxItems: 30
           minItems: 0
+        request:
+          type: string
+          maxLength: 500
+          minLength: 0
         steps:
           type: array
           items:
@@ -20625,11 +20716,9 @@ components:
         maxWeeks:
           type: integer
           format: int32
-          exclusiveMinimum: 0
         minWeeks:
           type: integer
           format: int32
-          exclusiveMinimum: 0
     Line:
       type: object
       properties:
@@ -20927,10 +21016,6 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/ItemInput"
-        note:
-          type: string
-          maxLength: 300
-          minLength: 0
         reason:
           type: string
       required:
@@ -21030,6 +21115,24 @@ components:
         weekStart:
           type: string
           format: date
+    MealWeek:
+      type: object
+      properties:
+        finished:
+          type: integer
+          format: int32
+        little:
+          type: integer
+          format: int32
+        none:
+          type: integer
+          format: int32
+        session:
+          type: string
+          enum:
+          - MORNING
+          - LUNCH
+          - AFTERNOON
     MeasuredIn:
       type: object
       properties:
@@ -21109,6 +21212,16 @@ components:
           items:
             $ref: "#/components/schemas/MenuStatisticsItem"
           maxItems: 60
+          minItems: 0
+        sessions:
+          type: array
+          items:
+            type: string
+            enum:
+            - MORNING
+            - LUNCH
+            - AFTERNOON
+          maxItems: 3
           minItems: 0
         useBalance:
           type: boolean
@@ -21240,6 +21353,77 @@ components:
         updatedAt:
           type: string
           format: date-time
+    Mistake:
+      type: object
+      properties:
+        markedAt:
+          type: string
+          format: date-time
+        markedBy:
+          type: integer
+          format: int64
+        markedByName:
+          type: string
+        reason:
+          type: string
+    MobileAuthLogin:
+      type: object
+      properties:
+        identifier:
+          type: string
+          maxLength: 255
+          minLength: 0
+        password:
+          type: string
+          maxLength: 128
+          minLength: 0
+      required:
+      - identifier
+      - password
+    MobileAuthRefresh:
+      type: object
+      properties:
+        refreshToken:
+          type: string
+          maxLength: 4096
+          minLength: 0
+      required:
+      - refreshToken
+    MobileAuthSession:
+      type: object
+      properties:
+        accessToken:
+          type: string
+        account:
+          $ref: "#/components/schemas/MyAccountResponse"
+        changeToken:
+          type: string
+        expiresAt:
+          type: string
+          format: date-time
+        passwordChangeRequired:
+          type: boolean
+        refreshToken:
+          type: string
+    MobileAuthSetup:
+      type: object
+      properties:
+        changeToken:
+          type: string
+          minLength: 1
+          pattern: "[A-Za-z0-9_-]{43}"
+        confirmPassword:
+          type: string
+          maxLength: 128
+          minLength: 8
+        newPassword:
+          type: string
+          maxLength: 128
+          minLength: 8
+      required:
+      - changeToken
+      - confirmPassword
+      - newPassword
     MovedTo:
       type: object
       properties:
@@ -21284,6 +21468,8 @@ components:
     MyAccountResponse:
       type: object
       properties:
+        address:
+          type: string
         assignments:
           type: array
           items:
@@ -21293,10 +21479,18 @@ components:
           items:
             type: integer
             format: int64
+        dateOfBirth:
+          type: string
+          format: date
         email:
           type: string
         fullName:
           type: string
+        gender:
+          type: string
+          enum:
+          - MALE
+          - FEMALE
         passwordChangedAt:
           type: string
           format: date-time
@@ -22080,6 +22274,8 @@ components:
         campusId:
           type: integer
           format: int64
+        canManage:
+          type: boolean
         childCode:
           type: string
         childId:
@@ -22187,6 +22383,9 @@ components:
             - MORNING
             - LUNCH
             - AFTERNOON
+        pickedUpAt:
+          type: string
+          format: date-time
         pickedUpByName:
           type: string
         status:
@@ -22355,6 +22554,16 @@ components:
     ParentDailyHealthResponse:
       type: object
       properties:
+        actions:
+          type: array
+          items:
+            type: string
+            enum:
+            - MONITOR
+            - MEDICAL_ROOM
+            - PARENT_INFORMED
+            - EARLY_PICKUP
+            - REFERRAL
         classId:
           type: integer
           format: int64
@@ -22365,8 +22574,13 @@ components:
           format: date
         note:
           type: string
+        recordedAt:
+          type: string
+          format: date-time
         recordedByName:
           type: string
+        referral:
+          $ref: "#/components/schemas/Referral"
         symptoms:
           type: array
           items:
@@ -22380,6 +22594,16 @@ components:
             - OTHER
         temperature:
           type: number
+    ParentDayActivitiesResponse:
+      type: object
+      properties:
+        activities:
+          type: array
+          items:
+            $ref: "#/components/schemas/DayActivity"
+        date:
+          type: string
+          format: date
     ParentDomain:
       type: object
       properties:
@@ -22433,6 +22657,67 @@ components:
           type: boolean
         text:
           type: string
+    ParentHealthExamResponse:
+      type: object
+      properties:
+        ageMonths:
+          type: integer
+          format: int32
+        campaignName:
+          type: string
+        childId:
+          type: integer
+          format: int64
+        clinical:
+          type: object
+          additionalProperties:
+            type: string
+        conclusion:
+          $ref: "#/components/schemas/HealthExamConclusion"
+        conclusionCategory:
+          type: string
+          enum:
+          - NORMAL
+          - ISSUE
+          - REFERRAL
+          - TB_RISK
+          - FOLLOWING_NO_NEW
+          - FOLLOWING_NEW
+        date:
+          type: string
+          format: date
+        development:
+          $ref: "#/components/schemas/HealthExamDevelopment"
+        examiner:
+          type: string
+        followUpLevel:
+          type: string
+          enum:
+          - UNAVAILABLE
+          - NONE
+          - WATCH
+          - CLOSE_WATCH
+          - KNOWN_STABLE
+        headCircumferenceCm:
+          type: number
+        heightCm:
+          type: number
+        history:
+          $ref: "#/components/schemas/HealthExamHistory"
+        immunization:
+          $ref: "#/components/schemas/HealthExamImmunization"
+        nutrition:
+          $ref: "#/components/schemas/HealthExamNutrition"
+        publishedAt:
+          type: string
+          format: date-time
+        resultId:
+          type: integer
+          format: int64
+        vitals:
+          $ref: "#/components/schemas/HealthExamVitals"
+        weightKg:
+          type: number
     ParentMenuDay:
       type: object
       properties:
@@ -22447,6 +22732,8 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/ParentMenuMeal"
+        offNote:
+          type: string
     ParentMenuDish:
       type: object
       properties:
@@ -22469,6 +22756,10 @@ components:
             $ref: "#/components/schemas/ParentMenuDish"
         photo:
           $ref: "#/components/schemas/ParentMenuPhoto"
+        photos:
+          type: array
+          items:
+            $ref: "#/components/schemas/ParentMenuPhoto"
         session:
           type: string
           enum:
@@ -22508,8 +22799,11 @@ components:
     ParentPasswordResponse:
       type: object
       properties:
-        temporaryPassword:
+        smsStatus:
           type: string
+          enum:
+          - SENT
+          - FAILED
         userId:
           type: integer
           format: int64
@@ -23491,56 +23785,6 @@ components:
         to:
           type: string
           format: date
-    PreviousYearTicksResponse:
-      type: object
-      properties:
-        reason:
-          type: string
-        source:
-          $ref: "#/components/schemas/PreviousYearTicksSource"
-        themes:
-          type: array
-          items:
-            $ref: "#/components/schemas/PreviousYearTicksTheme"
-        ticks:
-          type: array
-          items:
-            $ref: "#/components/schemas/PreviousYearTicksTick"
-    PreviousYearTicksSource:
-      type: object
-      properties:
-        code:
-          type: string
-        planId:
-          type: integer
-          format: int64
-        schoolYearId:
-          type: integer
-          format: int64
-        schoolYearName:
-          type: string
-        versionNo:
-          type: integer
-          format: int32
-    PreviousYearTicksTheme:
-      type: object
-      properties:
-        id:
-          type: integer
-          format: int64
-        name:
-          type: string
-    PreviousYearTicksTick:
-      type: object
-      properties:
-        domainId:
-          type: integer
-          format: int64
-        text:
-          type: string
-        themeId:
-          type: integer
-          format: int64
     ProgramCompletionRequest:
       type: object
       properties:
@@ -23842,6 +24086,15 @@ components:
         mealRate:
           type: integer
           format: int32
+    RagRef:
+      type: object
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        url:
+          type: string
     ReadmitChildRequest:
       type: object
       properties:
@@ -23959,6 +24212,10 @@ components:
         escort:
           type: string
           maxLength: 100
+          minLength: 0
+        escortPhone:
+          type: string
+          maxLength: 20
           minLength: 0
         place:
           type: string
@@ -24864,19 +25121,6 @@ components:
         errorCode:
           type: integer
           format: int32
-    ResponseJsonDayEdit:
-      type: object
-      properties:
-        code:
-          type: integer
-          format: int32
-        data:
-          $ref: "#/components/schemas/DayEdit"
-        desc:
-          type: string
-        errorCode:
-          type: integer
-          format: int32
     ResponseJsonDayInfoResponse:
       type: object
       properties:
@@ -25093,19 +25337,6 @@ components:
           format: int32
         data:
           $ref: "#/components/schemas/FoodImportResponse"
-        desc:
-          type: string
-        errorCode:
-          type: integer
-          format: int32
-    ResponseJsonFoodPriceResponse:
-      type: object
-      properties:
-        code:
-          type: integer
-          format: int32
-        data:
-          $ref: "#/components/schemas/FoodPriceResponse"
         desc:
           type: string
         errorCode:
@@ -25353,19 +25584,6 @@ components:
           format: int32
         data:
           $ref: "#/components/schemas/ImportResult"
-        desc:
-          type: string
-        errorCode:
-          type: integer
-          format: int32
-    ResponseJsonInspectionApprovalResponse:
-      type: object
-      properties:
-        code:
-          type: integer
-          format: int32
-        data:
-          $ref: "#/components/schemas/InspectionApprovalResponse"
         desc:
           type: string
         errorCode:
@@ -25714,6 +25932,36 @@ components:
         errorCode:
           type: integer
           format: int32
+    ResponseJsonListChildSchoolYearResponse:
+      type: object
+      properties:
+        code:
+          type: integer
+          format: int32
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/ChildSchoolYearResponse"
+        desc:
+          type: string
+        errorCode:
+          type: integer
+          format: int32
+    ResponseJsonListChildTeacherResponse:
+      type: object
+      properties:
+        code:
+          type: integer
+          format: int32
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/ChildTeacherResponse"
+        desc:
+          type: string
+        errorCode:
+          type: integer
+          format: int32
     ResponseJsonListClassItem:
       type: object
       properties:
@@ -25939,21 +26187,6 @@ components:
         errorCode:
           type: integer
           format: int32
-    ResponseJsonListFoodPriceResponse:
-      type: object
-      properties:
-        code:
-          type: integer
-          format: int32
-        data:
-          type: array
-          items:
-            $ref: "#/components/schemas/FoodPriceResponse"
-        desc:
-          type: string
-        errorCode:
-          type: integer
-          format: int32
     ResponseJsonListFoodResponse:
       type: object
       properties:
@@ -26039,21 +26272,6 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/HealthCheckResponse"
-        desc:
-          type: string
-        errorCode:
-          type: integer
-          format: int32
-    ResponseJsonListInspectionApprovalResponse:
-      type: object
-      properties:
-        code:
-          type: integer
-          format: int32
-        data:
-          type: array
-          items:
-            $ref: "#/components/schemas/InspectionApprovalResponse"
         desc:
           type: string
         errorCode:
@@ -26524,7 +26742,7 @@ components:
         errorCode:
           type: integer
           format: int32
-    ResponseJsonListUserSignatureResponse:
+    ResponseJsonListUnavailableSubstituteResponse:
       type: object
       properties:
         code:
@@ -26533,7 +26751,7 @@ components:
         data:
           type: array
           items:
-            $ref: "#/components/schemas/UserSignatureResponse"
+            $ref: "#/components/schemas/UnavailableSubstituteResponse"
         desc:
           type: string
         errorCode:
@@ -26699,6 +26917,19 @@ components:
           format: int32
         data:
           $ref: "#/components/schemas/MenuTemplateResponse"
+        desc:
+          type: string
+        errorCode:
+          type: integer
+          format: int32
+    ResponseJsonMobileAuthSession:
+      type: object
+      properties:
+        code:
+          type: integer
+          format: int32
+        data:
+          $ref: "#/components/schemas/MobileAuthSession"
         desc:
           type: string
         errorCode:
@@ -26951,6 +27182,19 @@ components:
         errorCode:
           type: integer
           format: int32
+    ResponseJsonParentDayActivitiesResponse:
+      type: object
+      properties:
+        code:
+          type: integer
+          format: int32
+        data:
+          $ref: "#/components/schemas/ParentDayActivitiesResponse"
+        desc:
+          type: string
+        errorCode:
+          type: integer
+          format: int32
     ResponseJsonParentEvaluationsResponse:
       type: object
       properties:
@@ -26959,6 +27203,19 @@ components:
           format: int32
         data:
           $ref: "#/components/schemas/ParentEvaluationsResponse"
+        desc:
+          type: string
+        errorCode:
+          type: integer
+          format: int32
+    ResponseJsonParentHealthExamResponse:
+      type: object
+      properties:
+        code:
+          type: integer
+          format: int32
+        data:
+          $ref: "#/components/schemas/ParentHealthExamResponse"
         desc:
           type: string
         errorCode:
@@ -27102,19 +27359,6 @@ components:
           format: int32
         data:
           $ref: "#/components/schemas/Preview"
-        desc:
-          type: string
-        errorCode:
-          type: integer
-          format: int32
-    ResponseJsonPreviousYearTicksResponse:
-      type: object
-      properties:
-        code:
-          type: integer
-          format: int32
-        data:
-          $ref: "#/components/schemas/PreviousYearTicksResponse"
         desc:
           type: string
         errorCode:
@@ -27271,6 +27515,19 @@ components:
           format: int32
         data:
           $ref: "#/components/schemas/SaveDailyResponse"
+        desc:
+          type: string
+        errorCode:
+          type: integer
+          format: int32
+    ResponseJsonSchoolForecastResponse:
+      type: object
+      properties:
+        code:
+          type: integer
+          format: int32
+        data:
+          $ref: "#/components/schemas/SchoolForecastResponse"
         desc:
           type: string
         errorCode:
@@ -27505,19 +27762,6 @@ components:
           format: int32
         data:
           $ref: "#/components/schemas/UserPermissionOverridesResponse"
-        desc:
-          type: string
-        errorCode:
-          type: integer
-          format: int32
-    ResponseJsonUserSignatureResponse:
-      type: object
-      properties:
-        code:
-          type: integer
-          format: int32
-        data:
-          $ref: "#/components/schemas/UserSignatureResponse"
         desc:
           type: string
         errorCode:
@@ -28292,6 +28536,50 @@ components:
           items:
             type: integer
             format: int64
+    SchoolForecastRequest:
+      type: object
+      properties:
+        campusId:
+          type: integer
+          format: int64
+        date:
+          type: string
+          format: date
+        periodFrom:
+          type: string
+          format: date
+        periodTo:
+          type: string
+          format: date
+      required:
+      - campusId
+      - date
+      - periodFrom
+      - periodTo
+    SchoolForecastResponse:
+      type: object
+      properties:
+        campuses:
+          type: array
+          items:
+            $ref: "#/components/schemas/CampusForecast"
+        date:
+          type: string
+          format: date
+        days:
+          type: array
+          items:
+            $ref: "#/components/schemas/FreshForecastDay"
+        lines:
+          type: array
+          items:
+            $ref: "#/components/schemas/FreshForecastLine"
+        periodFrom:
+          type: string
+          format: date
+        periodTo:
+          type: string
+          format: date
     SchoolHolidayItem:
       type: object
       properties:
@@ -28497,6 +28785,8 @@ components:
         goalNo:
           type: integer
           format: int32
+        label:
+          type: string
         met:
           type: boolean
         metActivities:
@@ -28579,6 +28869,19 @@ components:
           type: boolean
         semester2Locked:
           type: boolean
+    SessionKcalDefault:
+      type: object
+      properties:
+        max:
+          type: number
+        min:
+          type: number
+        session:
+          type: string
+          enum:
+          - MORNING
+          - LUNCH
+          - AFTERNOON
     SessionMenu:
       type: object
       properties:
@@ -28756,8 +29059,6 @@ components:
         documentVersion:
           type: integer
           format: int32
-        imageKey:
-          type: string
         signedAt:
           type: string
           format: date-time
@@ -28765,6 +29066,8 @@ components:
           type: integer
           format: int64
         signedByName:
+          type: string
+        signerName:
           type: string
     SignerNames:
       type: object
@@ -29253,6 +29556,23 @@ components:
           additionalProperties:
             type: integer
             format: int32
+    Substitute:
+      type: object
+      properties:
+        assignmentId:
+          type: integer
+          format: int64
+        fullName:
+          type: string
+        id:
+          type: integer
+          format: int64
+        validFrom:
+          type: string
+          format: date
+        validTo:
+          type: string
+          format: date
     SummaryInfo:
       type: object
       properties:
@@ -29407,44 +29727,6 @@ components:
           enum:
           - ACTIVE
           - INACTIVE
-    TabApproval:
-      type: object
-      properties:
-        approvalId:
-          type: integer
-          format: int64
-        canRequest:
-          type: boolean
-        decisionNote:
-          type: string
-        expiresAt:
-          type: string
-          format: date-time
-        locked:
-          type: boolean
-        reason:
-          type: string
-        requestedByName:
-          type: string
-        selfOpen:
-          type: boolean
-        status:
-          type: string
-          enum:
-          - PENDING
-          - APPROVED
-          - REJECTED
-          - REVOKED
-          - CONSUMED
-          - EXPIRED
-        tab:
-          type: string
-          enum:
-          - FRESH
-          - DRY
-          - PROCESS
-          - SERVE
-          - SAMPLE
     Takeover:
       type: object
       properties:
@@ -29507,6 +29789,10 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/ClassTeachersResponse"
+        substituteCandidates:
+          type: array
+          items:
+            $ref: "#/components/schemas/TeacherCandidateResponse"
         teachers:
           type: array
           items:
@@ -29742,6 +30028,10 @@ components:
           $ref: "#/components/schemas/TicketClassRef"
         period:
           $ref: "#/components/schemas/TicketPeriod"
+        periodStatus:
+          type: array
+          items:
+            $ref: "#/components/schemas/TicketPeriodStatus"
         periods:
           type: array
           items:
@@ -29904,6 +30194,18 @@ components:
         weekNo:
           type: integer
           format: int32
+    TicketPeriodStatus:
+      type: object
+      properties:
+        eligible:
+          type: integer
+          format: int32
+        pending:
+          type: integer
+          format: int32
+        start:
+          type: string
+          format: date
     TicketRef:
       type: object
       properties:
@@ -29993,6 +30295,9 @@ components:
         extendedTo:
           type: string
           format: date
+        extensionBefore:
+          type: string
+          format: date
         reviewDeadline:
           $ref: "#/components/schemas/ReviewDeadline"
         timeLocked:
@@ -30048,6 +30353,14 @@ components:
           type: string
         text:
           type: string
+    UnavailableSubstituteResponse:
+      type: object
+      properties:
+        reason:
+          type: string
+        teacherId:
+          type: integer
+          format: int64
     UnmatchedAllergy:
       type: object
       properties:
@@ -30100,6 +30413,21 @@ components:
           $ref: "#/components/schemas/EnrollmentChildInput"
         reason:
           type: string
+    UpdateMyProfileRequest:
+      type: object
+      properties:
+        address:
+          type: string
+          maxLength: 255
+          minLength: 0
+        dateOfBirth:
+          type: string
+          format: date
+        gender:
+          type: string
+          enum:
+          - MALE
+          - FEMALE
     UpdatePermissionOverridesRequest:
       type: object
       properties:
@@ -30278,22 +30606,6 @@ components:
         userId:
           type: integer
           format: int64
-    UserSignatureResponse:
-      type: object
-      properties:
-        contentType:
-          type: string
-        createdAt:
-          type: string
-          format: date-time
-        id:
-          type: integer
-          format: int64
-        isDefault:
-          type: boolean
-        sizeBytes:
-          type: integer
-          format: int32
     VerifyOtp:
       type: object
       properties:
@@ -30386,6 +30698,10 @@ components:
         lunchFinished:
           type: integer
           format: int32
+        meals:
+          type: array
+          items:
+            $ref: "#/components/schemas/MealWeek"
         presentDays:
           type: integer
           format: int32
@@ -30547,6 +30863,10 @@ components:
             type: string
         photo:
           $ref: "#/components/schemas/WeekPhoto"
+        photos:
+          type: array
+          items:
+            $ref: "#/components/schemas/WeekPhoto"
         sample:
           $ref: "#/components/schemas/WeekSample"
         servingsNormal:
@@ -31154,8 +31474,6 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/YearPlanDomainResponse"
-        durationPolicySnapshot:
-          type: string
         editExpiresAt:
           type: string
           format: date-time
@@ -31169,6 +31487,8 @@ components:
           type: integer
           format: int64
         issued:
+          $ref: "#/components/schemas/PlanActorResponse"
+        lastAuthor:
           $ref: "#/components/schemas/PlanActorResponse"
         lastReturnNote:
           type: string
@@ -31433,6 +31753,11 @@ components:
           enum:
           - SCHOOL_YEAR
           - TEAM
+        reviewedSourceItemIds:
+          type: array
+          items:
+            type: integer
+            format: int64
         schoolYearId:
           type: integer
           format: int64
@@ -31493,8 +31818,6 @@ components:
         curriculumSourcePlanId:
           type: integer
           format: int64
-        durationPolicySnapshot:
-          type: string
         editExpiresAt:
           type: string
           format: date-time
@@ -31507,6 +31830,8 @@ components:
           type: integer
           format: int64
         issued:
+          $ref: "#/components/schemas/PlanActorResponse"
+        lastAuthor:
           $ref: "#/components/schemas/PlanActorResponse"
         owner:
           $ref: "#/components/schemas/PlanActorResponse"

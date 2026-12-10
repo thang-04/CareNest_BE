@@ -20,7 +20,7 @@ Code dùng tên tiếng Anh; UI/docs dùng tiếng Việt.
 | ~~Báo ăn / tham gia ăn~~ | ~~MealParticipation~~ | Bỏ 28/10: có mặt là ăn mọi bữa của nhóm tuổi, GV không nhập riêng (ATT-02) |
 | Số suất ăn | MealCount | Số trẻ có mặt × bữa của nhóm tuổi, theo campus/ngày; DRAFT → CONFIRMED |
 | Suất đã chốt | MealCount CONFIRMED | Snapshot bất biến, bếp dùng để nấu |
-| Xác nhận suất / lịch sử | MealConfirmation | Lần xác nhận số suất; thay đổi sau xác nhận ⇒ lịch sử + xác nhận lại |
+| Xác nhận suất / lịch sử | MealConfirmation | Lần xác nhận số suất; sau xác nhận số suất khóa cứng (ATT-07) |
 | Thực phẩm | Food | Master data thực phẩm, có nguồn dữ liệu dinh dưỡng |
 | Thành phần dinh dưỡng | NutrientValue | Giá trị dinh dưỡng của Food, từ nguồn kiểm chứng |
 | Món ăn / công thức | Dish / Recipe | Món + định lượng nguyên liệu/suất |

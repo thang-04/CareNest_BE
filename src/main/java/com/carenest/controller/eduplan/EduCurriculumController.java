@@ -40,10 +40,10 @@ public class EduCurriculumController {
     @GetMapping("/goals")
     @PreAuthorize("hasAnyRole('PRINCIPAL', 'VICE_PRINCIPAL', 'TEACHER')")
     public ResponseEntity<ResponseJson<List<CurriculumGoalResponse>>> getGoals(
-            @RequestParam Long ageGroupId, CurrentUser currentUser) {
+            @RequestParam Long ageGroupId, @RequestParam(required = false) Long schoolYearId, CurrentUser currentUser) {
         String logPrefix = LOG_PREFIX + "|getGoals|userId=" + currentUser.userId() + "|ageGroupId=" + ageGroupId;
         log.info("{}|START", logPrefix);
-        List<CurriculumGoalResponse> goals = curriculumService.getGoals(ageGroupId);
+        List<CurriculumGoalResponse> goals = curriculumService.getGoals(ageGroupId, schoolYearId, currentUser);
         log.info("{}|END", logPrefix);
         return ResponseJson.toJsonWithData(ApiCode.SUCCESSFUL, "Get curriculum goals success", goals);
     }
@@ -51,10 +51,10 @@ public class EduCurriculumController {
     @GetMapping("/contents")
     @PreAuthorize("hasAnyRole('PRINCIPAL', 'VICE_PRINCIPAL', 'TEACHER')")
     public ResponseEntity<ResponseJson<List<CurriculumContentResponse>>> getContents(
-            @RequestParam Long ageGroupId, CurrentUser currentUser) {
+            @RequestParam Long ageGroupId, @RequestParam(required = false) Long schoolYearId, CurrentUser currentUser) {
         String logPrefix = LOG_PREFIX + "|getContents|userId=" + currentUser.userId() + "|ageGroupId=" + ageGroupId;
         log.info("{}|START", logPrefix);
-        List<CurriculumContentResponse> contents = curriculumService.getContents(ageGroupId);
+        List<CurriculumContentResponse> contents = curriculumService.getContents(ageGroupId, schoolYearId, currentUser);
         log.info("{}|END", logPrefix);
         return ResponseJson.toJsonWithData(ApiCode.SUCCESSFUL, "Get curriculum contents success", contents);
     }

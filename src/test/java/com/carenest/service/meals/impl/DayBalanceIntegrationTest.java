@@ -11,6 +11,7 @@ import com.carenest.dto.meals.FreshCheckRequest;
 import com.carenest.dto.meals.FreshCheckResponse;
 import com.carenest.dto.meals.FreshForecastRequest;
 import com.carenest.dto.meals.MealPlanRequest;
+import com.carenest.dto.meals.MealPlanResponse;
 import com.carenest.exception.GlobalException;
 import com.carenest.security.CurrentUser;
 import com.carenest.security.TestPermissions;
@@ -172,21 +173,29 @@ class DayBalanceIntegrationTest {
     void previewRoundsAndSavePersists() {
         DayBalanceResponse preview = dayBalanceService.previewBalance(principal, MONDAY, 1, request(null, true));
 
-        // Thịt 40 g × (31 + 22) = 2120 g ⇒ 2,2 kg; gạo là hàng khô giữ 3180 g
+        // Thịt 40 g × (31 + 22) = 2120 g ⇒ làm tròn gần nhất 2,1 kg; gạo là hàng khô giữ 3180 g
         DayBalanceResponse.SummaryRow porkRow = summary(preview, pork);
-        assertThat(porkRow.purchaseTotal()).isEqualByComparingTo("2200");
+        assertThat(porkRow.purchaseTotal()).isEqualByComparingTo("2100");
         assertThat(porkRow.campuses().stream()
                         .map(DayBalanceResponse.CampusShare::purchaseTotal)
                         .reduce(BigDecimal.ZERO, BigDecimal::add))
-                .isEqualByComparingTo("2200");
+                .isEqualByComparingTo("2100");
         assertThat(summary(preview, rice).purchaseTotal()).isEqualByComparingTo("3180");
+        // NUT-38: tick một bữa thì chỉ chấm dinh dưỡng bữa đó, phần khẩu phần và mua hàng giữ nguyên
+        DayBalanceResponse lunchOnly =
+                dayBalanceService.previewBalance(principal, MONDAY, 1, request(null, true), List.of(MealSession.LUNCH));
+        assertThat(summary(lunchOnly, pork).purchaseTotal()).isEqualByComparingTo("2100");
+        assertThat(lunchOnly.groups())
+                .allSatisfy(g -> assertThat(g.evaluation().sessions())
+                        .extracting(MealPlanResponse.SessionRow::session)
+                        .containsOnly(MealSession.LUNCH));
         assertThat(dayBalanceService.getBalance(principal, MONDAY, 1).saved()).isFalse();
 
         DayBalanceResponse saved = dayBalanceService.saveBalance(principal, MONDAY, 1, request(null, true));
 
         assertThat(saved.saved()).isTrue();
         assertThat(saved.roundingStep()).isEqualByComparingTo("0.1");
-        assertThat(summary(saved, pork).purchaseTotal()).isEqualByComparingTo("2200");
+        assertThat(summary(saved, pork).purchaseTotal()).isEqualByComparingTo("2100");
         assertThat(saved.counts())
                 .extracting(DayBalanceResponse.Count::children)
                 .containsExactly(31, 22);
@@ -430,7 +439,7 @@ class DayBalanceIntegrationTest {
 
         assertThat(second.handlingRequired()).isTrue();
         FreshCheckResponse.FreshCheckLine porkLine = line(second, pork);
-        assertThat(porkLine.round1Qty()).isEqualByComparingTo("1300");
+        assertThat(porkLine.round1Qty()).isEqualByComparingTo("1200");
         assertThat(porkLine.expectedQty()).isEqualByComparingTo("1000");
         expectCode(
                 () -> freshGoodsService.recordCheck(principal, campus1, MONDAY, 2, handling(second, false)),
@@ -440,7 +449,7 @@ class DayBalanceIntegrationTest {
 
         FreshCheckResponse.FreshCheckLine saved = line(round2(campus1), pork);
         assertThat(saved.handlingAction()).isEqualTo(FreshCheckHandling.RETURN);
-        assertThat(saved.handlingQty()).isEqualByComparingTo("300");
+        assertThat(saved.handlingQty()).isEqualByComparingTo("200");
         assertThat(saved.receivedQty()).isEqualByComparingTo("1000");
         assertThat(saved.result()).isEqualTo(FreshCheckResult.ENOUGH);
 
@@ -456,7 +465,7 @@ class DayBalanceIntegrationTest {
     private void publishableWeek() {
         List<MealPlanRequest.DayInput> days = new ArrayList<>(menu(thit).days());
         for (int i = 1; i < 5; i++) {
-            days.add(new MealPlanRequest.DayInput(MONDAY.plusDays(i), true, "Nghỉ", List.of()));
+            days.add(new MealPlanRequest.DayInput(MONDAY.plusDays(i), true, List.of()));
         }
         mealPlanService.saveMealPlan(principal, MONDAY, new MealPlanRequest(days));
     }
@@ -467,7 +476,7 @@ class DayBalanceIntegrationTest {
     void schoolHolidayIsOffDay() {
         LocalDate wednesday = MONDAY.plusDays(2);
         List<MealPlanRequest.DayInput> days = new ArrayList<>(menu(thit).days());
-        days.add(new MealPlanRequest.DayInput(wednesday, false, "", days.get(0).items()));
+        days.add(new MealPlanRequest.DayInput(wednesday, false, days.get(0).items()));
         mealPlanService.saveMealPlan(principal, MONDAY, new MealPlanRequest(days));
 
         DayBalanceStatusResponse status = dayBalanceService.getStatuses(principal, MONDAY, MONDAY.plusDays(4)).stream()
@@ -570,7 +579,7 @@ class DayBalanceIntegrationTest {
         items.add(new MealPlanRequest.ItemInput(MealSession.LUNCH, MenuBlock.KINDERGARTEN, com));
         items.add(new MealPlanRequest.ItemInput(MealSession.LUNCH, MenuBlock.KINDERGARTEN, mainDish));
         items.add(new MealPlanRequest.ItemInput(MealSession.AFTERNOON, MenuBlock.KINDERGARTEN, sua));
-        return new MealPlanRequest(List.of(new MealPlanRequest.DayInput(MONDAY, false, "", items)));
+        return new MealPlanRequest(List.of(new MealPlanRequest.DayInput(MONDAY, false, items)));
     }
 
     private long food(
@@ -581,10 +590,6 @@ class DayBalanceIntegrationTest {
                         + name
                         + "', 'OTHER', 'g', 'kg', 1000, 20000, " + kcal + ", " + p + ", " + l + ", " + g + ", 'TEST', '"
                         + storage + "', '" + origin + "') RETURNING id");
-        jdbc.update(
-                "INSERT INTO food_prices (food_id, price, effective_from, reason)"
-                        + " SELECT id, unit_price, DATE '2000-01-01', 'Giá ban đầu' FROM foods WHERE id = ?",
-                foodId);
         return foodId;
     }
 

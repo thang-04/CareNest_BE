@@ -18,10 +18,20 @@ public record ParentMenuResponse(
         List<String> unmatchedAllergies,
         List<ParentMenuDay> days) {
 
-    /** {@code enrolled} false: ngày con chưa học hoặc ngoài năm học. */
-    public record ParentMenuDay(LocalDate date, boolean enrolled, boolean dayOff, List<ParentMenuMeal> meals) {}
+    /**
+     * {@code enrolled} false: ngày con chưa học hoặc ngoài năm học. {@code offNote}: lý do nghỉ thêm của thực đơn đã công
+     * bố; null khi không có.
+     */
+    public record ParentMenuDay(
+            LocalDate date, boolean enrolled, boolean dayOff, List<ParentMenuMeal> meals, String offNote) {
 
-    public record ParentMenuMeal(MealSession session, List<ParentMenuDish> dishes, ParentMenuPhoto photo) {}
+        public ParentMenuDay(LocalDate date, boolean enrolled, boolean dayOff, List<ParentMenuMeal> meals) {
+            this(date, enrolled, dayOff, meals, null);
+        }
+    }
+
+    public record ParentMenuMeal(
+            MealSession session, List<ParentMenuDish> dishes, ParentMenuPhoto photo, List<ParentMenuPhoto> photos) {}
 
     /** {@code childAllergens}: chất của món trùng khai báo dị ứng của con (NUT-23, chỉ cảnh báo). */
     public record ParentMenuDish(

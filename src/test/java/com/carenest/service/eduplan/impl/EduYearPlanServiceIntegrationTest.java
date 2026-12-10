@@ -60,7 +60,7 @@ class EduYearPlanServiceIntegrationTest {
         @Bean
         @Primary
         Clock fixedClock() {
-            return Clock.fixed(Instant.parse("2026-10-22T03:00:00Z"), ZoneId.of("Asia/Ho_Chi_Minh"));
+            return new EduTestClock(Instant.parse("2026-10-22T03:00:00Z"), ZoneId.of("Asia/Ho_Chi_Minh"));
         }
     }
 
@@ -103,68 +103,27 @@ class EduYearPlanServiceIntegrationTest {
                 com.carenest.utils.enums.EduPlanLevel.SCHOOL_YEAR,
                 null,
                 List.of());
-        var first =
-                service.createYearPlan(vicePrincipal, request, new YearPlanEditRequest(null, 0L, UUID.randomUUID()));
+        var first = createYearPlanInConfiguredYear(
+                vicePrincipal, request, new YearPlanEditRequest(null, 0L, UUID.randomUUID()));
         service.deleteYearPlan(
                 vicePrincipal, first.id(), new YearPlanEditRequest(null, first.revision(), UUID.randomUUID()));
         assertErrorCode(() -> service.getYearPlan(vicePrincipal, first.id()), ApiCode.YEAR_PLAN_NOT_FOUND);
         assertErrorCode(
-                () -> service.updateYearPlan(
+                () -> updateYearPlanBeforeThemes(
                         vicePrincipal,
                         first.id(),
                         request,
                         new YearPlanEditRequest(null, first.revision(), UUID.randomUUID())),
                 ApiCode.YEAR_PLAN_NOT_FOUND);
-        var replacement =
-                service.createYearPlan(vicePrincipal, request, new YearPlanEditRequest(null, 0L, UUID.randomUUID()));
+        var replacement = createYearPlanInConfiguredYear(
+                vicePrincipal, request, new YearPlanEditRequest(null, 0L, UUID.randomUUID()));
         assertThat(replacement.id()).isNotEqualTo(first.id());
         assertThat(jdbc.queryForObject("SELECT disabled FROM edu_year_plans WHERE id=?", Boolean.class, first.id()))
                 .isTrue();
     }
 
-    @org.junit.jupiter.params.ParameterizedTest
-    @org.junit.jupiter.params.provider.ValueSource(strings = {"{\"mode\":\"MISSING_OR_UNKNOWN\"}", "null"})
-    void savingAndSubmittingDoNotInventMissingDurationSnapshot(String snapshot) {
-        var themes = new java.util.ArrayList<YearPlanRequest.Theme>();
-        for (int i = 0; i < 9; i++) {
-            var start = LocalDate.of(2026, 9, 7).plusWeeks(i);
-            themes.add(
-                    new YearPlanRequest.Theme("s" + i, null, "Chủ đề " + i, "S" + i, start, start.plusDays(4), "", ""));
-        }
-        var req = new YearPlanRequest(
-                schoolYear,
-                ageGroup3,
-                "Năm học cần kiểm tra",
-                "",
-                List.of(),
-                themes,
-                List.of(),
-                com.carenest.utils.enums.EduPlanLevel.SCHOOL_YEAR,
-                null,
-                List.of());
-        var created = service.createYearPlan(vicePrincipal, req, new YearPlanEditRequest(null, 0L, UUID.randomUUID()));
-        entityManager.flush();
-        jdbc.update("UPDATE edu_year_plans SET duration_policy_snapshot = ?::jsonb WHERE id=?", snapshot, created.id());
-        entityManager.clear();
-        var before = service.getYearPlan(vicePrincipal, created.id());
-        service.updateYearPlan(
-                vicePrincipal, created.id(), req, new YearPlanEditRequest(null, before.revision(), UUID.randomUUID()));
-        entityManager.flush();
-        entityManager.clear();
-        var saved = service.getYearPlan(vicePrincipal, created.id());
-        assertThat(saved.durationPolicySnapshot()).doesNotContain("BOUNDED");
-        assertThatThrownBy(() -> service.submitYearPlan(
-                        vicePrincipal,
-                        created.id(),
-                        null,
-                        new YearPlanEditRequest(null, saved.revision(), UUID.randomUUID())))
-                .isInstanceOf(GlobalException.class)
-                .hasMessageContaining("giới hạn");
-        assertThat(service.getYearPlan(vicePrincipal, created.id()).status()).isEqualTo(EduPlanStatus.DRAFT);
-    }
-
     @Test
-    void annualSnapshotSurvivesReloadAndFiveWeeksCannotBeSubmitted() {
+    void fiveWeekThemeCannotBeSubmitted() {
         var start = LocalDate.of(2026, 9, 7);
         var themes = new java.util.ArrayList<YearPlanRequest.Theme>();
         for (int i = 0; i < 9; i++) {
@@ -191,11 +150,11 @@ class EduYearPlanServiceIntegrationTest {
                 com.carenest.utils.enums.EduPlanLevel.SCHOOL_YEAR,
                 null,
                 List.of());
-        var created = service.createYearPlan(vicePrincipal, req, new YearPlanEditRequest(null, 0L, UUID.randomUUID()));
+        var created = createYearPlanInConfiguredYear(
+                vicePrincipal, req, new YearPlanEditRequest(null, 0L, UUID.randomUUID()));
         entityManager.flush();
         entityManager.clear();
         var reloaded = service.getYearPlan(vicePrincipal, created.id());
-        assertThat(reloaded.durationPolicySnapshot()).contains("BOUNDED");
         assertThatThrownBy(() -> service.submitYearPlan(
                         vicePrincipal,
                         created.id(),
@@ -221,7 +180,7 @@ class EduYearPlanServiceIntegrationTest {
                 com.carenest.utils.enums.EduPlanLevel.SCHOOL_YEAR,
                 null,
                 List.of());
-        YearPlanDetailResponse created = service.createYearPlan(
+        YearPlanDetailResponse created = createYearPlanInConfiguredYear(
                 vicePrincipal, draft, new YearPlanEditRequest(session(vicePrincipal), 0L, UUID.randomUUID()));
         assertThat(created.title()).isEmpty();
         assertErrorCode(
@@ -239,7 +198,7 @@ class EduYearPlanServiceIntegrationTest {
                 com.carenest.utils.enums.EduPlanLevel.SCHOOL_YEAR,
                 null,
                 List.of());
-        service.updateYearPlan(vicePrincipal, created.id(), titled, edit(vicePrincipal, created.id(), true));
+        updateYearPlanBeforeThemes(vicePrincipal, created.id(), titled, edit(vicePrincipal, created.id(), true));
         assertErrorCode(
                 () -> service.submitYearPlan(
                         vicePrincipal, created.id(), null, edit(vicePrincipal, created.id(), true)),
@@ -252,8 +211,8 @@ class EduYearPlanServiceIntegrationTest {
         // Bản tổ do hệ thống tạo khi ban hành năm; kiểm lặp tạo trên kế hoạch năm (PHT soạn)
         YearPlanEditRequest create = new YearPlanEditRequest(session(vicePrincipal), 0L, UUID.randomUUID());
         YearPlanRequest req = sampleSchoolYearRequest(ageGroup3);
-        YearPlanDetailResponse first = service.createYearPlan(vicePrincipal, req, create);
-        YearPlanDetailResponse again = service.createYearPlan(vicePrincipal, req, create);
+        YearPlanDetailResponse first = createYearPlanInConfiguredYear(vicePrincipal, req, create);
+        YearPlanDetailResponse again = createYearPlanInConfiguredYear(vicePrincipal, req, create);
         assertThat(again.id()).isEqualTo(first.id());
         assertThat(again.revision()).isEqualTo(first.revision());
         assertThat(again.domains()).isEqualTo(first.domains());
@@ -316,9 +275,6 @@ class EduYearPlanServiceIntegrationTest {
                         + "VALUES (?, 'TEACHER', ?, '2026-09-01')",
                 teacher3.userId(),
                 class3);
-
-        jdbc.update(
-                "UPDATE edu_settings SET duration_policy = '{\"theme\":{\"minWeeks\":1,\"maxWeeks\":4},\"branch\":{\"minWeeks\":1,\"maxWeeks\":2}}'::jsonb");
     }
 
     private Long createApprovedAnnualPlan(long ageGroupId) {
@@ -343,8 +299,8 @@ class EduYearPlanServiceIntegrationTest {
                 null,
                 List.of(annualTemplate()));
         UUID session = UUID.randomUUID();
-        YearPlanDetailResponse draft =
-                service.createYearPlan(vicePrincipal, req, new YearPlanEditRequest(session, 0L, UUID.randomUUID()));
+        YearPlanDetailResponse draft = createYearPlanInConfiguredYear(
+                vicePrincipal, req, new YearPlanEditRequest(session, 0L, UUID.randomUUID()));
         YearPlanDetailResponse sub = service.submitYearPlan(
                 vicePrincipal, draft.id(), null, new YearPlanEditRequest(session, draft.revision(), UUID.randomUUID()));
         return service.issueYearPlan(
@@ -359,11 +315,11 @@ class EduYearPlanServiceIntegrationTest {
     @DisplayName("EDU-01: kế hoạch thứ hai cho cùng (năm học, nhóm tuổi) bị 409")
     void secondPlanForSameAgeGroupIsConflict() {
         YearPlanRequest req = sampleSchoolYearRequest(ageGroup3);
-        service.createYearPlan(
+        createYearPlanInConfiguredYear(
                 vicePrincipal, req, new YearPlanEditRequest(session(vicePrincipal), 0L, UUID.randomUUID()));
 
         assertApiError(
-                () -> service.createYearPlan(
+                () -> createYearPlanInConfiguredYear(
                         vicePrincipal, req, new YearPlanEditRequest(session(vicePrincipal), 0L, UUID.randomUUID())),
                 ApiCode.CONFLICT);
     }
@@ -379,8 +335,9 @@ class EduYearPlanServiceIntegrationTest {
                 ended.userId());
 
         for (CurrentUser vp : List.of(unassigned, ended)) {
+            // Giữ đúng "hôm nay" cố định: phân công PHT đã hết hạn trước ngày này
             assertApiError(
-                    () -> service.createYearPlan(
+                    () -> createYearPlanAtFixedToday(
                             vp,
                             sampleSchoolYearRequest(ageGroup3),
                             new YearPlanEditRequest(session(vp), 0L, UUID.randomUUID())),
@@ -395,13 +352,13 @@ class EduYearPlanServiceIntegrationTest {
         Long annual4 = createApprovedAnnualPlan(ageGroup4);
         Long annual3 = createApprovedAnnualPlan(ageGroup3);
         assertApiError(
-                () -> service.createYearPlan(
+                () -> createYearPlanInConfiguredYear(
                         leader3,
                         sampleTeamRequest(ageGroup4, annual4),
                         new YearPlanEditRequest(session(leader3), 0L, UUID.randomUUID())),
                 ApiCode.FORBIDDEN);
         assertApiError(
-                () -> service.createYearPlan(
+                () -> createYearPlanInConfiguredYear(
                         teacher3,
                         sampleTeamRequest(ageGroup3, annual3),
                         new YearPlanEditRequest(session(teacher3), 0L, UUID.randomUUID())),
@@ -411,7 +368,7 @@ class EduYearPlanServiceIntegrationTest {
     @Test
     @DisplayName("EDU-09: lưu cây mục tiêu, đánh số MT theo thứ tự lĩnh vực, định hướng không nhận tick")
     void savesGoalTreeAndNumbersGoalsAcrossDomains() {
-        YearPlanDetailResponse created = service.createYearPlan(
+        YearPlanDetailResponse created = createYearPlanInConfiguredYear(
                 vicePrincipal,
                 requestSchoolYear(
                         ageGroup3,
@@ -455,7 +412,7 @@ class EduYearPlanServiceIntegrationTest {
                         List.of(new YearPlanRequest.Row(goal.id(), "goal", "Trẻ khỏe mạnh", List.of())))),
                 List.of(theme("t-1", created.themes().get(0).id())));
         YearPlanDetailResponse updated =
-                service.updateYearPlan(vicePrincipal, created.id(), edit, edit(vicePrincipal, created.id(), true));
+                updateYearPlanBeforeThemes(vicePrincipal, created.id(), edit, edit(vicePrincipal, created.id(), true));
 
         assertThat(domain(updated, domainPhysical).rows()).singleElement().satisfies(row -> {
             assertThat(row.id()).isEqualTo(goal.id());
@@ -470,7 +427,7 @@ class EduYearPlanServiceIntegrationTest {
     void rejectsDuplicateThemeAbbrOnSave() {
         // Nhóm tuổi khác để lần tạo hợp lệ phía dưới không vướng kiểm tra trùng (năm học, nhóm tuổi)
         assertApiError(
-                () -> service.createYearPlan(
+                () -> createYearPlanInConfiguredYear(
                         vicePrincipal,
                         requestSchoolYear(
                                 ageGroup4,
@@ -482,7 +439,7 @@ class EduYearPlanServiceIntegrationTest {
                 ApiCode.THEME_ABBR_DUPLICATE);
 
         // Ô viết tắt còn trống chưa tính là trùng (nháp chưa điền xong)
-        YearPlanDetailResponse created = service.createYearPlan(
+        YearPlanDetailResponse created = createYearPlanInConfiguredYear(
                 vicePrincipal,
                 requestSchoolYear(
                         ageGroup3,
@@ -494,7 +451,7 @@ class EduYearPlanServiceIntegrationTest {
         Long first = created.themes().get(0).id();
         Long second = created.themes().get(1).id();
         assertApiError(
-                () -> service.updateYearPlan(
+                () -> updateYearPlanBeforeThemes(
                         vicePrincipal,
                         created.id(),
                         requestSchoolYear(
@@ -529,7 +486,7 @@ class EduYearPlanServiceIntegrationTest {
                 List.of(
                         new YearPlanRequest.Break(null, "Tết", null, null),
                         new YearPlanRequest.Break(null, "Ôn tập", null, null)));
-        created = service.updateYearPlan(leader3, created.id(), initReq, edit(leader3, created.id(), true));
+        created = updateYearPlanBeforeThemes(leader3, created.id(), initReq, edit(leader3, created.id(), true));
         List<Long> themeIds =
                 created.themes().stream().map(YearPlanDetailResponse.Theme::id).toList();
         List<Long> breakIds =
@@ -540,7 +497,7 @@ class EduYearPlanServiceIntegrationTest {
         // Chủ đề "Gia đình" chuyển lên đầu, đợt nghỉ đảo chỗ; dấu tích gửi theo key là
         // id cũ
         String family = String.valueOf(themeIds.get(2));
-        YearPlanDetailResponse reordered = service.updateYearPlan(
+        YearPlanDetailResponse reordered = updateYearPlanBeforeThemes(
                 leader3,
                 created.id(),
                 new YearPlanRequest(
@@ -573,7 +530,7 @@ class EduYearPlanServiceIntegrationTest {
                 .containsExactly(themeIds.get(2));
 
         // Xóa chủ đề giữa: chủ đề sau dồn lên, vẫn giữ id
-        YearPlanDetailResponse removed = service.updateYearPlan(
+        YearPlanDetailResponse removed = updateYearPlanBeforeThemes(
                 leader3,
                 created.id(),
                 new YearPlanRequest(
@@ -607,11 +564,12 @@ class EduYearPlanServiceIntegrationTest {
         assertThat(sent.sentBy().userId()).isEqualTo(leader3.userId());
         // Đã gửi thì Tổ trưởng không sửa được (409 CONFLICT)
         assertApiError(
-                () -> service.updateYearPlan(leader3, plan.id(), toUpdateRequest(plan), edit(leader3, plan.id(), true)),
+                () -> updateYearPlanBeforeThemes(
+                        leader3, plan.id(), toUpdateRequest(plan), edit(leader3, plan.id(), true)),
                 ApiCode.CONFLICT);
         // Reviewer cũng không sửa nội dung khi đang REVIEW (409 CONFLICT)
         assertApiError(
-                () -> service.updateYearPlan(
+                () -> updateYearPlanBeforeThemes(
                         vicePrincipal, plan.id(), toUpdateRequest(plan), edit(vicePrincipal, plan.id(), true)),
                 ApiCode.CONFLICT);
 
@@ -621,7 +579,7 @@ class EduYearPlanServiceIntegrationTest {
         assertThat(issued.issued().userId()).isEqualTo(vicePrincipal.userId());
         assertThat(issued.issued().at()).isNotNull();
         assertApiError(
-                () -> service.updateYearPlan(
+                () -> updateYearPlanBeforeThemes(
                         vicePrincipal, plan.id(), toUpdateRequest(plan), edit(vicePrincipal, plan.id(), true)),
                 ApiCode.CONFLICT);
     }
@@ -629,7 +587,7 @@ class EduYearPlanServiceIntegrationTest {
     @Test
     @DisplayName("EDU-04: kế hoạch chưa có MT không gửi được")
     void cannotSubmitWithoutGoals() {
-        YearPlanDetailResponse plan = service.createYearPlan(
+        YearPlanDetailResponse plan = createYearPlanInConfiguredYear(
                 vicePrincipal,
                 requestSchoolYear(ageGroup3, List.of(), List.of()),
                 new YearPlanEditRequest(session(vicePrincipal), 0L, UUID.randomUUID()));
@@ -729,7 +687,7 @@ class EduYearPlanServiceIntegrationTest {
                 ApiCode.FORBIDDEN);
 
         // Kế hoạch định hướng năm học (SCHOOL_YEAR): Phó HT được xóa nháp
-        YearPlanDetailResponse plan = service.createYearPlan(
+        YearPlanDetailResponse plan = createYearPlanInConfiguredYear(
                 vicePrincipal,
                 // Mục tiêu có nhóm kết quả + nội dung để gửi được (EDU-66)
                 requestSchoolYear(ageGroup4, annualDomains(), List.of(theme("t-1", null))),
@@ -784,7 +742,7 @@ class EduYearPlanServiceIntegrationTest {
     @Test
     @DisplayName("EDU-23: chủ đề, đợt nghỉ có ngày ngoài năm học thì không lưu được")
     void datesOutsideSchoolYearAreRejected() {
-        YearPlanDetailResponse plan = service.createYearPlan(
+        YearPlanDetailResponse plan = createYearPlanInConfiguredYear(
                 vicePrincipal,
                 requestSchoolYear(
                         ageGroup3,
@@ -805,7 +763,7 @@ class EduYearPlanServiceIntegrationTest {
                 com.carenest.utils.enums.EduPlanLevel.SCHOOL_YEAR,
                 null,
                 List.of());
-        service.updateYearPlan(vicePrincipal, plan.id(), lateBreak, edit(vicePrincipal, plan.id(), true));
+        updateYearPlanBeforeThemes(vicePrincipal, plan.id(), lateBreak, edit(vicePrincipal, plan.id(), true));
         assertApiError(
                 () -> service.submitYearPlan(vicePrincipal, plan.id(), null, edit(vicePrincipal, plan.id(), true)),
                 ApiCode.BAD_REQUEST);
@@ -814,7 +772,7 @@ class EduYearPlanServiceIntegrationTest {
     @Test
     @DisplayName("EDU-39/40: chủ đề phải trọn tuần Thứ 2 → Thứ 6 và không trùng thời gian; nháp vẫn lưu được")
     void themesMustCoverWholeWeeksWithoutOverlap() {
-        YearPlanDetailResponse plan = service.createYearPlan(
+        YearPlanDetailResponse plan = createYearPlanInConfiguredYear(
                 vicePrincipal,
                 requestSchoolYear(
                         ageGroup3,
@@ -831,7 +789,7 @@ class EduYearPlanServiceIntegrationTest {
                 List.of(new YearPlanRequest.Domain(
                         domainPhysical, List.of(new YearPlanRequest.Row(null, "goal", "MT", List.of())))),
                 List.of(datedTheme("t-1", "TMN", 7, 25), datedTheme("t-2", "BT", 21, 25)));
-        service.updateYearPlan(vicePrincipal, plan.id(), overlapping, edit(vicePrincipal, plan.id(), true));
+        updateYearPlanBeforeThemes(vicePrincipal, plan.id(), overlapping, edit(vicePrincipal, plan.id(), true));
         assertErrorCode(
                 () -> service.submitYearPlan(vicePrincipal, plan.id(), null, edit(vicePrincipal, plan.id(), true)),
                 ApiCode.THEME_DATES_OVERLAP);
@@ -840,7 +798,7 @@ class EduYearPlanServiceIntegrationTest {
     @Test
     @DisplayName("EDU-51: trùng tên trong cùng lĩnh vực con chặn gửi; khác lĩnh vực con thì được; nháp vẫn lưu được")
     void duplicateNamesInSubDomainBlockSubmit() {
-        YearPlanDetailResponse plan = service.createYearPlan(
+        YearPlanDetailResponse plan = createYearPlanInConfiguredYear(
                 vicePrincipal,
                 requestSchoolYear(
                         ageGroup3,
@@ -862,7 +820,7 @@ class EduYearPlanServiceIntegrationTest {
                         groupRow("Kết quả mong đợi"),
                         goalRow("Trẻ thực hiện đủ động tác", "Hô hấp", "hô  hấp"))),
                 List.of(theme("t-1", null)));
-        service.updateYearPlan(vicePrincipal, plan.id(), duplicateContent, edit(vicePrincipal, plan.id(), true));
+        updateYearPlanBeforeThemes(vicePrincipal, plan.id(), duplicateContent, edit(vicePrincipal, plan.id(), true));
         assertErrorCode(
                 () -> service.submitYearPlan(vicePrincipal, plan.id(), null, edit(vicePrincipal, plan.id(), true)),
                 ApiCode.GOAL_NAME_DUPLICATE);
@@ -877,7 +835,7 @@ class EduYearPlanServiceIntegrationTest {
                         groupRow("Kết quả mong đợi"),
                         goalRow("Trẻ thực hiện đủ động tác", "Hô hấp"))),
                 List.of(theme("t-1", null)));
-        service.updateYearPlan(vicePrincipal, plan.id(), separateSubs, edit(vicePrincipal, plan.id(), true));
+        updateYearPlanBeforeThemes(vicePrincipal, plan.id(), separateSubs, edit(vicePrincipal, plan.id(), true));
         assertThat(service.submitYearPlan(vicePrincipal, plan.id(), null, edit(vicePrincipal, plan.id(), true))
                         .status())
                 .isEqualTo(EduPlanStatus.REVIEW);
@@ -886,7 +844,7 @@ class EduYearPlanServiceIntegrationTest {
     @Test
     @DisplayName("EDU-53: lĩnh vực có lĩnh vực con mà còn mục tiêu nằm ngoài lĩnh vực con thì chặn gửi; nháp vẫn lưu")
     void mixedSubDomainBlocksSubmit() {
-        YearPlanDetailResponse plan = service.createYearPlan(
+        YearPlanDetailResponse plan = createYearPlanInConfiguredYear(
                 vicePrincipal,
                 requestSchoolYear(
                         ageGroup3,
@@ -909,7 +867,7 @@ class EduYearPlanServiceIntegrationTest {
                         goalRow("Trẻ giữ được thăng bằng", "Đi trên ghế thể dục"),
                         goalRow("Trẻ thực hiện đủ động tác", "Hô hấp"))),
                 List.of(theme("t-1", null)));
-        service.updateYearPlan(vicePrincipal, plan.id(), allInSubs, edit(vicePrincipal, plan.id(), true));
+        updateYearPlanBeforeThemes(vicePrincipal, plan.id(), allInSubs, edit(vicePrincipal, plan.id(), true));
         assertThat(service.submitYearPlan(vicePrincipal, plan.id(), null, edit(vicePrincipal, plan.id(), true))
                         .status())
                 .isEqualTo(EduPlanStatus.REVIEW);
@@ -918,7 +876,7 @@ class EduYearPlanServiceIntegrationTest {
     @Test
     @DisplayName("Bỏ thanh lĩnh vực con, giữ nhóm và mục tiêu: lưu lại không mất dòng, dòng không còn lĩnh vực con")
     void removingSubDomainKeepsItsRows() {
-        YearPlanDetailResponse created = service.createYearPlan(
+        YearPlanDetailResponse created = createYearPlanInConfiguredYear(
                 vicePrincipal,
                 requestSchoolYear(
                         ageGroup3,
@@ -945,7 +903,7 @@ class EduYearPlanServiceIntegrationTest {
                                         goal.contents().getFirst().id(), "Hô hấp", List.of()))))),
                 List.of(theme("t-1", null)));
 
-        YearPlanDetailResponse saved = service.updateYearPlan(
+        YearPlanDetailResponse saved = updateYearPlanBeforeThemes(
                 vicePrincipal, created.id(), withoutSub, edit(vicePrincipal, created.id(), true));
 
         assertThat(domain(saved, domainPhysical).rows())
@@ -962,7 +920,7 @@ class EduYearPlanServiceIntegrationTest {
     @Test
     @DisplayName("EDU-52/EDU-66 (Tiền 10/11/2026): chủ đề chưa chọn ngày bị chặn ngay từ bước gửi duyệt")
     void themeDatesRequiredToIssue() {
-        YearPlanDetailResponse plan = service.createYearPlan(
+        YearPlanDetailResponse plan = createYearPlanInConfiguredYear(
                 vicePrincipal,
                 requestSchoolYear(
                         ageGroup3,
@@ -992,7 +950,7 @@ class EduYearPlanServiceIntegrationTest {
                                 new YearPlanRequest.Row(
                                         null, "goal", ministryText, contentOf("Nội dung"), ministryGoal)))),
                 List.of(theme("t-1", null)));
-        YearPlanDetailResponse created = service.createYearPlan(
+        YearPlanDetailResponse created = createYearPlanInConfiguredYear(
                 vicePrincipal, linked, new YearPlanEditRequest(session(vicePrincipal), 0L, UUID.randomUUID()));
 
         YearPlanDetailResponse.Row row = goalOf(created);
@@ -1012,7 +970,7 @@ class EduYearPlanServiceIntegrationTest {
                         List.of(new YearPlanRequest.Row(row.id(), "goal", ministryText, List.of(), otherAgeGoal)))),
                 List.of(theme("t-1", null)));
         assertErrorCode(
-                () -> service.updateYearPlan(
+                () -> updateYearPlanBeforeThemes(
                         vicePrincipal, created.id(), wrongAge, edit(vicePrincipal, created.id(), true)),
                 ApiCode.CURRICULUM_GOAL_INVALID);
 
@@ -1051,7 +1009,7 @@ class EduYearPlanServiceIntegrationTest {
                                 new YearPlanRequest.Row(
                                         null, "goal", "Giữ thăng bằng", contentOf("Nội dung"), ministryGoal)))),
                 List.of(theme("t-1", null)));
-        YearPlanDetailResponse created = service.createYearPlan(
+        YearPlanDetailResponse created = createYearPlanInConfiguredYear(
                 vicePrincipal, linked, new YearPlanEditRequest(session(vicePrincipal), 0L, UUID.randomUUID()));
 
         List<YearPlanDetailResponse.Row> rows = domain(created, domainPhysical).rows();
@@ -1075,7 +1033,7 @@ class EduYearPlanServiceIntegrationTest {
                                 rows.get(1).id(), "group", groupText, List.of(), null, null, otherAgeGroup)))),
                 List.of(theme("t-1", null)));
         assertErrorCode(
-                () -> service.updateYearPlan(
+                () -> updateYearPlanBeforeThemes(
                         vicePrincipal, created.id(), wrongAge, edit(vicePrincipal, created.id(), true)),
                 ApiCode.CURRICULUM_GOAL_INVALID);
 
@@ -1101,7 +1059,7 @@ class EduYearPlanServiceIntegrationTest {
                 new YearPlanRequest.Row(null, "sub", "Lĩnh vực con B", List.of()),
                 new YearPlanRequest.Row(null, "group", "Nhóm B1", List.of()),
                 new YearPlanRequest.Row(null, "goal", "MT 3", contentOf("Nội dung 3")));
-        var created = service.createYearPlan(
+        var created = createYearPlanInConfiguredYear(
                 vicePrincipal,
                 requestSchoolYear(
                         ageGroup3,
@@ -1127,7 +1085,7 @@ class EduYearPlanServiceIntegrationTest {
                 new YearPlanRequest.Row(saved.get(4).id(), "goal", "MT 2", keepContents(saved.get(4))),
                 new YearPlanRequest.Row(saved.get(6).id(), "group", "Nhóm B1", List.of()),
                 new YearPlanRequest.Row(saved.get(7).id(), "goal", "MT 3", keepContents(saved.get(7))));
-        var updated = service.updateYearPlan(
+        var updated = updateYearPlanBeforeThemes(
                 vicePrincipal,
                 created.id(),
                 requestSchoolYear(
@@ -1201,14 +1159,14 @@ class EduYearPlanServiceIntegrationTest {
     @Test
     @DisplayName("EDU-09: từ chối tái sử dụng ID mục tiêu cho dòng nhóm")
     void rejectsRowIdOfDifferentKind() {
-        var created = service.createYearPlan(
+        var created = createYearPlanInConfiguredYear(
                 vicePrincipal,
                 sampleSchoolYearRequest(ageGroup3),
                 new YearPlanEditRequest(session(vicePrincipal), 0L, UUID.randomUUID()));
         var row = goalOf(created);
         var wrongKind = new YearPlanRequest.Row(row.id(), "group", "Không đổi loại ID", List.of());
         assertErrorCode(
-                () -> service.updateYearPlan(
+                () -> updateYearPlanBeforeThemes(
                         vicePrincipal,
                         created.id(),
                         requestSchoolYear(
@@ -1222,14 +1180,14 @@ class EduYearPlanServiceIntegrationTest {
     @Test
     @DisplayName("EDU-09: từ chối ID dòng lặp trong một request")
     void rejectsDuplicateRowIds() {
-        var created = service.createYearPlan(
+        var created = createYearPlanInConfiguredYear(
                 vicePrincipal,
                 sampleSchoolYearRequest(ageGroup3),
                 new YearPlanEditRequest(session(vicePrincipal), 0L, UUID.randomUUID()));
         var row = goalOf(created);
         var existing = new YearPlanRequest.Row(row.id(), "goal", row.text(), List.of());
         assertErrorCode(
-                () -> service.updateYearPlan(
+                () -> updateYearPlanBeforeThemes(
                         vicePrincipal,
                         created.id(),
                         requestSchoolYear(
@@ -1243,12 +1201,12 @@ class EduYearPlanServiceIntegrationTest {
     @Test
     @DisplayName("EDU-09: từ chối ID không thuộc kế hoạch")
     void rejectsForeignRowIds() {
-        var created = service.createYearPlan(
+        var created = createYearPlanInConfiguredYear(
                 vicePrincipal,
                 sampleSchoolYearRequest(ageGroup3),
                 new YearPlanEditRequest(session(vicePrincipal), 0L, UUID.randomUUID()));
         var row = goalOf(created);
-        var other = service.createYearPlan(
+        var other = createYearPlanInConfiguredYear(
                 vicePrincipal,
                 requestSchoolYear(
                         ageGroup4,
@@ -1259,7 +1217,7 @@ class EduYearPlanServiceIntegrationTest {
                 new YearPlanEditRequest(session(vicePrincipal), 0L, UUID.randomUUID()));
         long foreignId = domain(other, domainPhysical).rows().getFirst().id();
         assertErrorCode(
-                () -> service.updateYearPlan(
+                () -> updateYearPlanBeforeThemes(
                         vicePrincipal,
                         created.id(),
                         requestSchoolYear(
@@ -1282,9 +1240,9 @@ class EduYearPlanServiceIntegrationTest {
                 .map(end -> end.with(java.time.temporal.TemporalAdjusters.next(java.time.DayOfWeek.MONDAY)))
                 .orElse(LocalDate.of(2026, 9, 7));
         for (int i = 0; all.size() < 9; i++) {
-            LocalDate monday = first.plusWeeks(i);
+            LocalDate monday = first.plusWeeks(2L * i);
             all.add(new YearPlanRequest.Theme(
-                    "px-" + i, null, "Chủ đề phụ " + i, "PX" + i, monday, monday.plusDays(4), "", ""));
+                    "px-" + i, null, "Chủ đề phụ " + i, "PX" + i, monday, monday.plusDays(11), "", ""));
         }
         return all;
     }
@@ -1309,7 +1267,7 @@ class EduYearPlanServiceIntegrationTest {
                 "tmpl-1", null, "t-1", "Mẫu nhánh 1", LocalDate.of(2026, 9, 7), LocalDate.of(2026, 9, 11));
     }
 
-    /** Ban hành kế hoạch năm tự tạo bản nháp tổ (tổ trưởng soạn); tick nội dung vào chủ đề đầu để gửi duyệt được. */
+    /** Ban hành kế hoạch năm tự tạo bản nháp tổ (tổ trưởng soạn); tick nội dung vào từng chủ đề để gửi duyệt được. */
     private YearPlanDetailResponse teamDraft(long ageGroupId, CurrentUser leader) {
         createApprovedAnnualPlan(ageGroupId);
         Long teamId = jdbc.queryForObject(
@@ -1319,8 +1277,8 @@ class EduYearPlanServiceIntegrationTest {
                 ageGroupId);
         jdbc.update(
                 "INSERT INTO edu_content_theme_ticks (content_id, theme_id) "
-                        + "SELECT c.id, (SELECT id FROM edu_themes WHERE team_plan_id = ? ORDER BY sort_order LIMIT 1) "
-                        + "FROM edu_goal_contents c WHERE c.goal_id IN (SELECT id FROM edu_plan_goals WHERE team_plan_id = ?) "
+                        + "SELECT c.id, t.id FROM edu_themes t CROSS JOIN edu_goal_contents c "
+                        + "WHERE t.team_plan_id = ? AND c.goal_id IN (SELECT id FROM edu_plan_goals WHERE team_plan_id = ?) "
                         + "ON CONFLICT DO NOTHING",
                 teamId,
                 teamId);
@@ -1540,7 +1498,7 @@ class EduYearPlanServiceIntegrationTest {
         Long annual4 = createApprovedAnnualPlan(ageGroup4);
         // teacher3 không có role trong creators (chỉ là GV) -> bị cấm
         assertApiError(
-                () -> service.createYearPlan(
+                () -> createYearPlanInConfiguredYear(
                         teacher3,
                         sampleTeamRequest(ageGroup4, annual4),
                         new YearPlanEditRequest(session(teacher3), 0L, UUID.randomUUID())),
@@ -1548,7 +1506,7 @@ class EduYearPlanServiceIntegrationTest {
 
         // vicePrincipal có vai trò trong reviewers -> reviewer-precedence cấm làm tác giả
         assertApiError(
-                () -> service.createYearPlan(
+                () -> createYearPlanInConfiguredYear(
                         vicePrincipal,
                         sampleTeamRequest(ageGroup4, annual4),
                         new YearPlanEditRequest(session(vicePrincipal), 0L, UUID.randomUUID())),
@@ -1575,7 +1533,7 @@ class EduYearPlanServiceIntegrationTest {
 
         // Khi ở REVIEW: tác giả không được sửa nội dung (updateYearPlan)
         assertApiError(
-                () -> service.updateYearPlan(
+                () -> updateYearPlanBeforeThemes(
                         leader3,
                         draft.id(),
                         sampleRequest(),
@@ -1584,7 +1542,7 @@ class EduYearPlanServiceIntegrationTest {
 
         // Khi ở REVIEW: reviewer cũng không được sửa nội dung (updateYearPlan)
         assertApiError(
-                () -> service.updateYearPlan(
+                () -> updateYearPlanBeforeThemes(
                         vicePrincipal,
                         draft.id(),
                         sampleRequest(),
@@ -1671,27 +1629,27 @@ class EduYearPlanServiceIntegrationTest {
 
         var team = teamDraft(ageGroup3, leader3);
         service.submitYearPlan(leader3, team.id(), "Gửi duyệt tổ", edit(leader3, team.id(), true));
-        var annual = service.createYearPlan(
+        var annual = createYearPlanInConfiguredYear(
                 vicePrincipal,
                 sampleSchoolYearRequest(ageGroup4),
                 new YearPlanEditRequest(session(vicePrincipal), 0L, UUID.randomUUID()));
         service.submitYearPlan(vicePrincipal, annual.id(), "Gửi duyệt năm", edit(vicePrincipal, annual.id(), true));
         entityManager.flush();
         long priorAnnual = insertId(
-                "INSERT INTO edu_year_plans (code, school_year_id, age_group_id, title, status, owner_id) "
+                "INSERT INTO edu_year_plans (code, school_year_id, age_group_id, title, status, created_by) "
                         + "VALUES ('KHN-PRIOR', ?, ?, 'Kế hoạch năm trước', 'REVIEW', ?) RETURNING id",
                 priorYear,
                 ageGroup4,
                 vicePrincipal.userId());
         long priorSource = insertId(
-                "INSERT INTO edu_year_plans (code, school_year_id, age_group_id, title, status, owner_id) "
+                "INSERT INTO edu_year_plans (code, school_year_id, age_group_id, title, status, created_by) "
                         + "VALUES ('KHN-PRIOR-SOURCE', ?, ?, 'Nguồn đã ban hành', 'APPROVED', ?) RETURNING id",
                 priorYear,
                 ageGroup3,
                 vicePrincipal.userId());
         long priorTeam = insertId(
                 "INSERT INTO edu_team_plans "
-                        + "(code, school_year_id, age_group_id, title, status, owner_id, curriculum_source_plan_id) "
+                        + "(code, school_year_id, age_group_id, title, status, created_by, curriculum_source_plan_id) "
                         + "VALUES ('KHT-PRIOR', ?, ?, 'Kế hoạch tổ năm trước', 'REVIEW', ?, ?) RETURNING id",
                 priorYear,
                 ageGroup3,
@@ -1846,7 +1804,7 @@ class EduYearPlanServiceIntegrationTest {
                 vicePrincipal.roles(),
                 perms);
         assertApiError(
-                () -> service.createYearPlan(
+                () -> createYearPlanInConfiguredYear(
                         nutritionVp,
                         sampleSchoolYearRequest(ageGroup3),
                         new YearPlanEditRequest(session(nutritionVp), 0L, UUID.randomUUID())),
@@ -1859,12 +1817,12 @@ class EduYearPlanServiceIntegrationTest {
         // Tổ trưởng không được tạo kế hoạch cấp SCHOOL_YEAR
         YearPlanRequest annualReq = sampleSchoolYearRequest(ageGroup3);
         assertApiError(
-                () -> service.createYearPlan(
+                () -> createYearPlanInConfiguredYear(
                         leader3, annualReq, new YearPlanEditRequest(session(leader3), 0L, UUID.randomUUID())),
                 ApiCode.FORBIDDEN);
 
         // Phó HT tạo thành công cấp SCHOOL_YEAR
-        YearPlanDetailResponse draft = service.createYearPlan(
+        YearPlanDetailResponse draft = createYearPlanInConfiguredYear(
                 vicePrincipal, annualReq, new YearPlanEditRequest(session(vicePrincipal), 0L, UUID.randomUUID()));
         assertThat(draft.planLevel()).isEqualTo(com.carenest.utils.enums.EduPlanLevel.SCHOOL_YEAR);
         assertThat(draft.curriculumSourcePlanId()).isNull();
@@ -1928,5 +1886,41 @@ class EduYearPlanServiceIntegrationTest {
 
     private long insertId(String sql, Object... args) {
         return jdbc.queryForObject(sql, Long.class, args);
+    }
+
+    /** EDU-55: kế hoạch năm chỉ nhận nhóm tuổi đã cấu hình cho năm học; dữ liệu test chèn thẳng nên gắn mọi nhóm tuổi vào năm. */
+    private com.carenest.dto.eduplan.YearPlanDetailResponse createYearPlanInConfiguredYear(
+            com.carenest.security.CurrentUser user,
+            com.carenest.dto.eduplan.YearPlanRequest request,
+            com.carenest.dto.eduplan.YearPlanEditRequest edit) {
+        jdbc.update(
+                "INSERT INTO school_year_age_group_members (school_year_id, age_group_id, name, short_name,"
+                        + " age_from_months, age_to_months, meal_sessions, max_class_size, nutrition_note)"
+                        + " SELECT y.id, g.id, g.name, g.short_name, g.age_from_months, g.age_to_months, g.meal_sessions,"
+                        + " g.max_class_size, g.nutrition_note FROM school_years y CROSS JOIN age_groups g ON CONFLICT DO NOTHING");
+        return EduTestClock.beforeThemes(testClock, request, () -> service.createYearPlan(user, request, edit));
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    private java.time.Clock testClock;
+
+    private com.carenest.dto.eduplan.YearPlanDetailResponse updateYearPlanBeforeThemes(
+            com.carenest.security.CurrentUser user,
+            Long planId,
+            com.carenest.dto.eduplan.YearPlanRequest request,
+            com.carenest.dto.eduplan.YearPlanEditRequest edit) {
+        return EduTestClock.beforeThemes(testClock, request, () -> service.updateYearPlan(user, planId, request, edit));
+    }
+
+    private com.carenest.dto.eduplan.YearPlanDetailResponse createYearPlanAtFixedToday(
+            com.carenest.security.CurrentUser user,
+            com.carenest.dto.eduplan.YearPlanRequest request,
+            com.carenest.dto.eduplan.YearPlanEditRequest edit) {
+        jdbc.update(
+                "INSERT INTO school_year_age_group_members (school_year_id, age_group_id, name, short_name,"
+                        + " age_from_months, age_to_months, meal_sessions, max_class_size, nutrition_note)"
+                        + " SELECT y.id, g.id, g.name, g.short_name, g.age_from_months, g.age_to_months, g.meal_sessions,"
+                        + " g.max_class_size, g.nutrition_note FROM school_years y CROSS JOIN age_groups g ON CONFLICT DO NOTHING");
+        return service.createYearPlan(user, request, edit);
     }
 }

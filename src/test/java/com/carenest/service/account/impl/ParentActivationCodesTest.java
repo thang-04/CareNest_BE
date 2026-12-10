@@ -57,7 +57,7 @@ class ParentActivationCodesTest {
         var codes = codesAt(NOW.plusSeconds(10));
         for (int i = 0; i < 5; i++) assertThat(codes.verify(USER, "000000")).isFalse();
 
-        assertThat(row.getFailedAttempts()).isEqualTo((short) 5);
+        assertThat(row.getFailedAttempts()).isEqualTo(5);
         assertThat(codes.verify(USER, "123456")).isFalse();
     }
 

@@ -8,6 +8,7 @@ import com.carenest.security.CurrentUser;
 import com.carenest.utils.enums.MealSession;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.UUID;
 import org.springframework.core.io.Resource;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -19,8 +20,14 @@ public interface MealPhotoService {
     /** Chỉ HT; trả toàn bộ khung giờ sau khi ghi. */
     List<MealPhotoWindowResponse> updateWindows(CurrentUser currentUser, MealPhotoWindowsRequest request);
 
-    /** Bếp đăng ảnh bữa của hôm nay, trong khung giờ; đã có ảnh của bữa thì thay. */
-    MealPhotoResponse uploadPhoto(CurrentUser currentUser, MealSession session, MultipartFile file);
+    /** Bếp đăng ảnh bữa của hôm nay, trong khung giờ. */
+    default MealPhotoResponse uploadPhoto(CurrentUser currentUser, MealSession session, MultipartFile file) {
+        return uploadPhoto(currentUser, session, file, null);
+    }
+
+    MealPhotoResponse uploadPhoto(CurrentUser currentUser, MealSession session, MultipartFile file, UUID captureId);
+
+    void deletePhoto(CurrentUser currentUser, Long photoId);
 
     List<MealPhotoResponse> getPhotos(CurrentUser currentUser, Long campusId, LocalDate date);
 

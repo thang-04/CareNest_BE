@@ -96,6 +96,24 @@ class OpenApiSnapshotTest {
     }
 
     @Test
+    void mobileGatewayHasDistinctSchemasAndBothLoginOutcomes() throws Exception {
+        mockMvc.perform(get("/v3/api-docs"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.paths['/api/mobile/auth/login'].post.security")
+                        .isEmpty())
+                .andExpect(jsonPath("$.paths['/api/mobile/auth/login'].post.responses['200']")
+                        .exists())
+                .andExpect(jsonPath("$.paths['/api/mobile/auth/login'].post.responses['428']")
+                        .exists())
+                .andExpect(jsonPath("$.components.schemas.MobileAuthLogin").exists())
+                .andExpect(jsonPath("$.components.schemas.MobileAuthRefresh").exists())
+                .andExpect(jsonPath("$.components.schemas.Login.properties.remember")
+                        .exists())
+                .andExpect(jsonPath("$.components.schemas.Refresh.properties.force")
+                        .exists());
+    }
+
+    @Test
     void educationNestedSchemasKeepDistinctPayloadShapes() throws Exception {
         mockMvc.perform(get("/v3/api-docs"))
                 .andExpect(status().isOk())

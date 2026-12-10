@@ -6,13 +6,14 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.EntityGraph;
+import org.springframework.data.jpa.repository.EntityGraph.EntityGraphType;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface FreshForecastRepository extends JpaRepository<FreshForecast, Long> {
 
-    @EntityGraph(attributePaths = "lines")
+    @EntityGraph(attributePaths = "lines", type = EntityGraphType.LOAD)
     Optional<FreshForecast> findWithLinesById(Long id);
 
     List<FreshForecast> findByCampusIdOrderByCreatedAtDescIdDesc(Long campusId);
@@ -30,6 +31,10 @@ public interface FreshForecastRepository extends JpaRepository<FreshForecast, Lo
     // vì lỗi khóa ngoại
     @Query(value = "select count(*) > 0 from campuses where id = :campusId", nativeQuery = true)
     boolean campusExists(@Param("campusId") Long campusId);
+
+    // Khóa cùng một cơ sở để hai lần bấm lập bổ sung không cùng tạo bản mới.
+    @Query(value = "select id from campuses where id = :campusId for update", nativeQuery = true)
+    Optional<Long> lockForecastCampus(@Param("campusId") Long campusId);
 
     interface FoodCount {
         Long getForecastId();

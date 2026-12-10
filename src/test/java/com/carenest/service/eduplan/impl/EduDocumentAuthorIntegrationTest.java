@@ -8,7 +8,6 @@ import com.carenest.dto.eduplan.YearPlanDetailResponse;
 import com.carenest.dto.eduplan.YearPlanEditRequest;
 import com.carenest.dto.eduplan.YearPlanRequest;
 import com.carenest.exception.GlobalException;
-import com.carenest.repository.eduplan.EduDocumentAuthorRepository;
 import com.carenest.security.CurrentUser;
 import com.carenest.service.eduplan.EduClassDocService;
 import com.carenest.service.eduplan.EduWorkflowService;
@@ -56,7 +55,7 @@ class EduDocumentAuthorIntegrationTest {
         @Bean
         @Primary
         Clock fixedClock() {
-            return Clock.fixed(Instant.parse("2026-10-22T03:00:00Z"), ZoneId.of("Asia/Ho_Chi_Minh"));
+            return new EduTestClock(Instant.parse("2026-10-22T03:00:00Z"), ZoneId.of("Asia/Ho_Chi_Minh"));
         }
     }
 
@@ -68,9 +67,6 @@ class EduDocumentAuthorIntegrationTest {
 
     @Autowired
     private EduWorkflowService workflowService;
-
-    @Autowired
-    private EduDocumentAuthorRepository authorRepository;
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -111,7 +107,7 @@ class EduDocumentAuthorIntegrationTest {
         leaderB = user("leaderB", CareNestRole.TEACHER);
 
         teacher1 = user("teacher1", CareNestRole.TEACHER);
-        // Chỉ GV chủ nhiệm được soạn hồ sơ lớp
+        // Chỉ GV phụ trách chính được soạn hồ sơ lớp
         jdbc.update(
                 "INSERT INTO staff_assignments (user_id, staff_role, classroom_id, valid_from, is_homeroom) "
                         + "VALUES (?, 'TEACHER', ?, '2026-09-01', true)",
@@ -148,7 +144,7 @@ class EduDocumentAuthorIntegrationTest {
                 null,
                 List.of());
         UUID vpSession = UUID.randomUUID();
-        var annualDraft = yearPlanService.createYearPlan(
+        var annualDraft = createYearPlanInConfiguredYear(
                 vicePrincipal, annualReq, new YearPlanEditRequest(vpSession, 0L, UUID.randomUUID()));
         var annualSub = yearPlanService.submitYearPlan(
                 vicePrincipal,
@@ -179,7 +175,7 @@ class EduDocumentAuthorIntegrationTest {
         return themes;
     }
 
-    /** Bản tổ nháp do hệ thống tạo khi ban hành năm; tick nội dung vào chủ đề đầu để gửi duyệt được. */
+    /** Bản tổ nháp do hệ thống tạo khi ban hành năm; tick nội dung vào từng chủ đề để gửi duyệt được. */
     private YearPlanDetailResponse autoTeamPlan(CurrentUser owner) {
         Long teamId = jdbc.queryForObject(
                 "SELECT id FROM edu_team_plans WHERE school_year_id = ? AND age_group_id = ? ORDER BY version_no LIMIT 1",
@@ -188,8 +184,8 @@ class EduDocumentAuthorIntegrationTest {
                 ageGroup3);
         jdbc.update(
                 "INSERT INTO edu_content_theme_ticks (content_id, theme_id) "
-                        + "SELECT c.id, (SELECT id FROM edu_themes WHERE team_plan_id = ? ORDER BY sort_order LIMIT 1) "
-                        + "FROM edu_goal_contents c WHERE c.goal_id IN (SELECT id FROM edu_plan_goals WHERE team_plan_id = ?) "
+                        + "SELECT c.id, t.id FROM edu_themes t CROSS JOIN edu_goal_contents c "
+                        + "WHERE t.team_plan_id = ? AND c.goal_id IN (SELECT id FROM edu_plan_goals WHERE team_plan_id = ?) "
                         + "ON CONFLICT DO NOTHING",
                 teamId,
                 teamId);
@@ -283,6 +279,7 @@ class EduDocumentAuthorIntegrationTest {
         classDocRepository.saveAndFlush(branch);
         classDocRepository.saveAndFlush(com.carenest.entity.eduplan.EduClassDoc.create(
                 "tp_" + classId + "_" + themeId, "theme", classId, yearPlan.id(), themeId, null, teacher1.userId()));
+        assertThat(classDocRepository.findByDocKey(themeKey)).isEmpty();
         classDocRepository.saveAndFlush(com.carenest.entity.eduplan.EduClassDoc.create(
                 themeKey, "dossier", classId, yearPlan.id(), themeId, null, teacher1.userId()));
         // EDU-80: kế hoạch giáo dục ngày chỉ gửi được khi mọi MT của chủ đề được xếp vào ngày dạy
@@ -367,7 +364,7 @@ class EduDocumentAuthorIntegrationTest {
 
         // Cố tạo year plan bị cấm tạo
         YearPlanRequest req = new YearPlanRequest(schoolYear, ageGroup3, "KH", "", List.of(), List.of(), List.of());
-        assertThatThrownBy(() -> yearPlanService.createYearPlan(
+        assertThatThrownBy(() -> createYearPlanInConfiguredYear(
                         teacherVp, req, new YearPlanEditRequest(session(teacherVp), 0L, UUID.randomUUID())))
                 .isInstanceOf(GlobalException.class)
                 .satisfies(ex ->
@@ -406,7 +403,26 @@ class EduDocumentAuthorIntegrationTest {
     }
 
     private Long versionOf(String key) {
-        var versions = jdbc.queryForList("SELECT version FROM edu_class_docs WHERE doc_key=?", Long.class, key);
+        var versions = jdbc.queryForList(
+                "SELECT version FROM " + com.carenest.support.ClassDocTables.ALL + " d WHERE doc_key=?",
+                Long.class,
+                key);
         return versions.isEmpty() ? -1L : versions.getFirst();
     }
+
+    /** EDU-55: kế hoạch năm chỉ nhận nhóm tuổi đã cấu hình cho năm học; dữ liệu test chèn thẳng nên gắn mọi nhóm tuổi vào năm. */
+    private com.carenest.dto.eduplan.YearPlanDetailResponse createYearPlanInConfiguredYear(
+            com.carenest.security.CurrentUser user,
+            com.carenest.dto.eduplan.YearPlanRequest request,
+            com.carenest.dto.eduplan.YearPlanEditRequest edit) {
+        jdbc.update(
+                "INSERT INTO school_year_age_group_members (school_year_id, age_group_id, name, short_name,"
+                        + " age_from_months, age_to_months, meal_sessions, max_class_size, nutrition_note)"
+                        + " SELECT y.id, g.id, g.name, g.short_name, g.age_from_months, g.age_to_months, g.meal_sessions,"
+                        + " g.max_class_size, g.nutrition_note FROM school_years y CROSS JOIN age_groups g ON CONFLICT DO NOTHING");
+        return EduTestClock.beforeThemes(testClock, request, () -> yearPlanService.createYearPlan(user, request, edit));
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    private java.time.Clock testClock;
 }

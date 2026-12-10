@@ -2,8 +2,8 @@ package com.carenest.entity.meals;
 
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
-import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
+import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
@@ -13,16 +13,23 @@ import jakarta.persistence.Table;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import org.hibernate.annotations.CreationTimestamp;
-import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.annotations.Fetch;
+import org.hibernate.annotations.FetchMode;
 import org.hibernate.annotations.UpdateTimestamp;
-import org.hibernate.type.SqlTypes;
 
-/** Bản dự trù hàng tươi của một điểm trường theo kỳ (NUT-07): lưu xong không sửa, muốn đổi thì lập bản mới. */
+/**
+ * Bản dự trù hàng tươi của một điểm trường theo kỳ (NUT-07). Lượng từng ngày theo bản cân đối lần 1 nên tự đổi theo khi
+ * cân đối của ngày đó được lưu lại ({@link #syncDay}); các thông tin còn lại lưu xong không sửa.
+ */
 @Getter
 @Entity
 @Table(name = "fresh_forecasts")
@@ -45,15 +52,10 @@ public class FreshForecast {
     @Column(nullable = false, length = 500)
     private String note = "";
 
-    @Convert(converter = JsonListConverter.ForecastCounts.class)
-    @JdbcTypeCode(SqlTypes.JSON)
-    @Column(nullable = false, columnDefinition = "jsonb")
-    private List<FreshForecastCount> counts = List.of();
-
-    @Convert(converter = JsonListConverter.ForecastDryOrders.class)
-    @JdbcTypeCode(SqlTypes.JSON)
-    @Column(name = "dry_order", nullable = false, columnDefinition = "jsonb")
-    private List<FreshForecastDryOrder> dryOrder = List.of();
+    @OneToMany(mappedBy = "forecast", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.EAGER)
+    @Fetch(FetchMode.SUBSELECT)
+    @OrderBy("id")
+    private List<FreshForecastDryOrder> dryOrder = new ArrayList<>();
 
     @OneToMany(mappedBy = "forecast", cascade = CascadeType.ALL, orphanRemoval = true)
     @OrderBy("menuDate, id")
@@ -75,7 +77,6 @@ public class FreshForecast {
             LocalDate periodFrom,
             LocalDate periodTo,
             String note,
-            List<FreshForecastCount> counts,
             List<FreshForecastLine> lines,
             Long createdBy) {
         FreshForecast forecast = new FreshForecast();
@@ -84,7 +85,6 @@ public class FreshForecast {
         forecast.periodTo = periodTo;
         forecast.note = note;
         forecast.createdBy = createdBy;
-        forecast.counts = List.copyOf(counts);
         lines.forEach(line -> {
             line.attachTo(forecast);
             forecast.lines.add(line);
@@ -94,7 +94,32 @@ public class FreshForecast {
 
     /** Lượng hàng khô đặt cho kỳ; chỉ gán trước khi lưu (bản dự trù lưu xong không sửa). */
     public void orderDry(List<FreshForecastDryOrder> order) {
-        this.dryOrder = List.copyOf(order);
+        this.dryOrder.clear();
+        order.forEach(line -> {
+            line.attachTo(this);
+            dryOrder.add(line);
+        });
+    }
+
+    /** Thay lượng của một ngày theo bản cân đối lần 1 mới lưu. */
+    public void syncDay(LocalDate date, List<FreshForecastLine> newLines) {
+        // Sửa tại chỗ dòng đã có (khóa duy nhất ngày + thực phẩm), bỏ dòng không còn, thêm dòng mới
+        Map<Long, FreshForecastLine> existing = new HashMap<>();
+        lines.stream()
+                .filter(line -> line.getMenuDate().equals(date))
+                .forEach(line -> existing.put(line.getFoodId(), line));
+        Set<Long> kept = new HashSet<>();
+        for (FreshForecastLine incoming : newLines) {
+            kept.add(incoming.getFoodId());
+            FreshForecastLine current = existing.get(incoming.getFoodId());
+            if (current == null) {
+                incoming.attachTo(this);
+                lines.add(incoming);
+            } else {
+                current.changeQuantity(incoming.getQuantity());
+            }
+        }
+        lines.removeIf(line -> line.getMenuDate().equals(date) && !kept.contains(line.getFoodId()));
     }
 
     public boolean covers(LocalDate date) {

@@ -26,11 +26,19 @@ Kế hoạch năm học (nhóm tuổi, toàn trường)
 
 Mỗi loại năm/tổ có một chuỗi cho một năm học/nhóm tuổi, tối đa một bản DRAFT/REVIEW trong chuỗi.
 
+**EDU-24 (Tiền 30/11/2026).** Chọn nhóm tuổi ở kế hoạch năm học đang soạn trước khi lấy mục tiêu. Với mọi vai trò, hộp thoại giữ nhóm tuổi đó và chỉ hiện nguồn có cùng hai mốc tháng theo cấu hình của năm nguồn và năm đích. Có thể đổi năm nguồn trong hộp thoại.
+
 Khi gửi kế hoạch năm, mọi chủ đề và mẫu nhánh đã khai báo phải đủ ngày bắt đầu/kết thúc để kiểm số tuần theo khoảng áp dụng; nháp vẫn được lưu thiếu ngày. EDU-66 CONFIRMED (Tiền 10/11/2026); EDU-52 đổi: **mọi điều kiện bắt buộc khi ban hành chặn ngay từ bước gửi duyệt** — gửi và ban hành dùng chung một bộ kiểm (`requireReadyToIssue`).
+
+**EDU-120 (Tiền 30/11/2026).** Khi gửi hoặc ban hành kế hoạch năm học, mỗi nhóm kết quả mong đợi đã nhập cần có mục tiêu của nhóm đó. Với kế hoạch tổ, mỗi chủ đề cần có ít nhất một nội dung không rỗng được tích vào chính chủ đề đó. Vẫn kiểm phân bổ theo từng mục tiêu theo EDU-69 và cho phép lưu nháp.
 
 Theo EDU-71 PROPOSED (user trực tiếp 09/11), nếu giới hạn bị mất hoặc chưa đủ bằng chứng phân biệt với legacy thật, chặn gửi và báo kiểm tra/khôi phục. Khôi phục theo bằng chứng, giữ trạng thái; legacy thật có bằng chứng không tự bị áp khoảng tuần mới nhưng vẫn kiểm đủ ngày. STT hệ thống tự sinh; nhãn trống về mặc định theo EDU-09/58.
 
 Theo EDU-67/68 PROPOSED (user trực tiếp 09/11), nếu năm mới và tổ cùng sửa một nội dung thì bản cập nhật tổ giữ bản tổ, báo tổ trưởng rà soát; phiên bản năm điều chỉnh dùng cấu hình giới hạn tại lúc tạo. Khôi phục giới hạn đã mất do lỗi chỉ khi có bằng chứng và giữ trạng thái hồ sơ.
+
+- EDU-62 (Tiền 28–29/11/2026): khi kế hoạch tổ nhận nguồn năm mới, dòng nội dung cần rà soát có nền đỏ từ ô Nội dung qua các ô Chủ đề và có nhãn chữ. Khi soạn, bấm ✓ Giữ dấu tích hiện tại để xác nhận dòng ngay. Tick/bỏ tick ở dòng đỏ hoặc cột chủ đề cần rà soát ghi ngay đúng ô vừa đổi cùng xác nhận rà soát. Các chỉnh sửa khác vẫn lưu tay theo EDU-22. Hệ thống chỉ bỏ đỏ sau khi lưu thành công và liên kết hợp lệ. Mục còn đỏ tiếp tục chặn gửi duyệt.
+- EDU-116 (Tiền 29/11/2026): nếu kế hoạch tổ đang có bản điều chỉnh do tổ trưởng tự tạo, khi kế hoạch năm học mới ban hành, chính bản tổ đang soạn nhận nguồn mới nhất và từ lúc đó không ai được xóa bản này. Nếu hệ thống tự mở bản điều chỉnh tổ thì bản đó cũng không xóa được.
+- EDU-90 (Tiền 29/11/2026): trên trang chi tiết Kế hoạch giáo dục chủ đề, nút Xuất file ở ngoài cùng bên phải thanh thao tác khi BE trả quyền xuất. Người xem mở bản xem trước để Xuất Word hoặc In / Lưu PDF.
 
 ## 2. Cấu hình và duyệt — Strict Hierarchy Approval
 
@@ -53,6 +61,8 @@ Chỉ HT có quyền cấu hình người soạn/duyệt theo loại hồ sơ. P
 - **Chuỗi nhiều người duyệt (EDU-93, Tiền 18/11/2026):** người đúng lượt thấy "Chờ duyệt" và có nút Duyệt/Ban hành + Trả lại;
   người khác thấy "Đang chờ <vai trò bước hiện tại> duyệt" và chỉ xem. Người duyệt bước khác của chuỗi vẫn thấy hồ sơ ở trang Duyệt
   (nút Xem, mở chỉ đọc). Kế hoạch giáo dục ngày duyệt ở trang xem giáo án ngày của chủ đề; thẻ chủ đề ở trang danh sách không có nút duyệt.
+  Trang Duyệt (Tiền 06/12/2026): bấm dòng mở chi tiết; người đúng lượt có nút Trả lại (bắt buộc lý do) và Duyệt/Ban hành (xác nhận) như trang chi tiết
+  ngay trên dòng cho mọi loại, kể cả hồ sơ chủ đề.
 
 ## 3. Cấu hình người tạo độc quyền & Bỏ khóa 90s
 
@@ -82,17 +92,25 @@ Hạn − 7 ngày: "Gần đến hạn" + nhắc một lần │ Từ hạn chư
 
 - Nghiệp vụ đích (EDU-97, Tiền 19/11/2026): bản Chờ duyệt được xử lý thêm số ngày do Hiệu trưởng cấu hình. Hết hạn, chặn duyệt, ban hành và trả lại kể cả với Hiệu trưởng. Hiệu trưởng mở lại hạn duyệt tại Kế hoạch quá hạn, ghi lý do, hạn mới và lịch sử. Ban hành sau hạn vẫn hiện "Ban hành trễ". Số ngày để người soạn gửi lại sau khi bị trả lại trễ được cấu hình riêng theo EDU-94. Chỉ Hiệu trưởng được thay đổi cả hai giá trị. Hiệu trưởng thấy và mở hạn cho mọi hồ sơ đủ điều kiện dù không thuộc chuỗi duyệt. Màn Kế hoạch quá hạn mặc định hiện Tất cả và lọc được theo Quá hạn gửi (EDU-76) hoặc Quá hạn duyệt (EDU-97).
 - **EDU-109 (Tiền 23/11/2026) thay phần trên:** bỏ ngày duyệt thêm và N ngày gửi lại; tới hạn khóa ngay (gửi và duyệt); nhãn chung **Quá hạn** thay nhãn trạng thái; Hiệu trưởng mở hạn nhiều lần; nhắc 7 ngày + hằng ngày (web + email) cho người soạn hoặc người duyệt đúng lượt; quá hạn báo Hiệu trưởng hằng ngày; bỏ nhãn Ban hành trễ (chỉ Đã ban hành). (9) 24/11: một hạn hiệu lực chung cho gửi và duyệt (gia hạn gần nhất ?? hạn gốc), quá hạn = hôm nay ≥ hạn đó; bỏ submissionCutoff; gộp mở hạn; bỏ ngoại lệ lớp mở giữa năm.
+
+- Khi lập kế hoạch năm học, chọn nhóm tuổi từ cấu hình của chính năm học đang mở. Khi thêm chủ đề lớn, lịch gợi ý 4 tuần học trong giới hạn cấu hình. Xem quy tắc kiểm tra tại ô và khi lưu ở [EDU-23, EDU-39–41, EDU-55, EDU-56](../BUSINESS_RULES.md#edu--kế-hoạch-giáo-dục-module-education-plan).
 - Trạng thái duyệt (Nháp/Chờ duyệt/Bị trả lại/Đã ban hành) và trạng thái hạn (Gần đến hạn/Quá hạn/Đúng hạn/Ban hành trễ)
   hiện tách rõ; mở hạn/mở khóa chỉ Hiệu trưởng (Tiền 11/11/2026, spec 005).
 - **EDU-73 (Tiền 23/11/2026):** ở các trang chính, mọi vai trò khi chỉ có quyền xem chỉ thấy bản đã ban hành trong phạm vi mình được xem. Trang Dự kiến chủ đề - chủ đề nhánh: thay bởi EDU-111 (5) (Tiền 25/11/2026) — mọi người xem được lớp đọc lịch nhánh hiện tại ở mọi trạng thái (GV lưu là người xem thấy), chỉ GVCN sửa; gói học kỳ đã duyệt vẫn bất biến (EDU-111 (8)). Người được phân công soạn xem được lịch dự kiến và các trạng thái khác trong phạm vi soạn.
 - Hồ sơ chưa ban hành đang quá hạn hoặc đã mở hạn chỉ xuất hiện ở **Kế hoạch quá hạn** cho quyền mở hạn theo EDU-76/97. Luồng soạn và hàng chờ duyệt theo EDU-93 vẫn áp dụng theo phân công.
 
+- **EDU-73 (Tiền 28/11/2026):** Khi danh sách chưa có bản đã ban hành, người chỉ xem thấy “Kế hoạch năm học chưa được ban hành” ở trang năm học và “Kế hoạch giáo dục tổ chưa được ban hành” ở trang tổ.
+
 ## Cách duyệt cố định, phiên bản và khóa theo thời gian (spec 004 — Tiền 11/11/2026, EDU-75/76/77)
 
 - Không còn lựa chọn "theo học kỳ"/"theo chủ đề". Gửi kế hoạch giáo dục chủ đề thiếu tên nhánh, kế hoạch chủ đề hoặc kế hoạch tuần ⇒ chặn
-  (7387), hiện danh sách mục thiếu. Kế hoạch giáo dục chủ đề chưa ban hành vẫn soạn/lưu được giáo án ngày, chỉ chưa gửi kế hoạch giáo dục ngày.
+  (7387), hiện danh sách mục thiếu. Từ 30/11/2026 (EDU-118, Tiền): kế hoạch giáo dục chủ đề của học kỳ chưa ban hành ⇒ chưa soạn giáo án ngày mới (khóa Soạn, báo "Kế hoạch giáo dục chủ đề của học kỳ N chưa được duyệt"); giáo án ngày đã lưu trước vẫn sửa được, chỉ chưa gửi kế hoạch giáo dục ngày.
+- EDU-98 (Tiền 09/12/2026). Khi ban hành kế hoạch tổ, hệ thống tạo hai gói học kỳ cho mỗi lớp của nhóm tuổi nếu năm học đã có lịch học kỳ. Khi gói học kỳ được ban hành, hệ thống tạo hồ sơ giáo án ngày cho từng kế hoạch chủ đề đã lập trong gói. Ban hành lại chỉ bổ sung hồ sơ còn thiếu. Người tạo là GVCN hiện hành, hoặc người soạn cuối của kế hoạch chủ đề nếu lớp chưa có GVCN. Kế hoạch chủ đề và kế hoạch tuần chỉ gửi duyệt qua gói học kỳ. Khi chưa cấu hình học kỳ, giáo viên có thể lưu nháp.
+- EDU-22, EDU-79, EDU-98 (09/12/2026). Giáo viên có thể lưu riêng phần chung của tuần. Mở lại bản nháp vẫn thấy phần đã lưu. Nếu chưa soạn giáo án của ngày nào thì tiến độ vẫn là 0 ngày đã soạn. Khi giáo án đã ban hành, việc mở phiên bản điều chỉnh và khóa theo thời gian tiếp tục theo EDU-76.
+- EDU-14 (Tiền 30/11/2026): lớp chưa lưu lịch chủ đề nhánh riêng dùng tên nhánh của kế hoạch tổ đã ban hành (mẫu có ngày) ⇒ soạn kế hoạch tuần/ngày ngay, không cần Chỉnh sửa → Lưu; đã lưu lịch riêng thì theo lịch lớp.
 - Màn hình: "Chủ đề / Chủ đề nhánh" và kế hoạch chủ đề chỉ để sửa (không nút gửi). Kế hoạch giáo dục chủ đề gửi/duyệt ở **Kế hoạch giáo
-  dục chủ đề** (từ danh sách vào thẳng chủ đề đầu của học kỳ; thẻ "Học kỳ N" ở đầu trang có trạng thái, hạn, Gửi duyệt và tiến độ từng chủ đề, tuần); kế hoạch giáo dục ngày ở **Kế hoạch giáo dục ngày** (vào thẳng tuần đầu của chủ đề; kế hoạch tuần chỉ xem ở trên + giáo án 5 ngày).
+  dục chủ đề** (từ danh sách vào thẳng chủ đề đầu của học kỳ; thanh thao tác đầu trang có trạng thái, hạn và Gửi duyệt học kỳ); kế hoạch giáo dục ngày ở **Kế hoạch giáo dục ngày** (vào thẳng tuần đầu của chủ đề; kế hoạch tuần chỉ xem ở trên + giáo án 5 ngày).
+- EDU-112 (Tiền 29/11/2026): ở trang kế hoạch chủ đề và tuần trong cùng luồng, hàng Chuyển chủ đề ở đầu trang điều hướng giữa các chủ đề của học kỳ. Gửi duyệt nằm ở thanh thao tác trang chi tiết trước Xuất file nếu có. Bảng Tiến độ học kỳ hoặc chủ đề chỉ hiện sau khi gửi mà thiếu nội dung và ẩn lại khi hết thiếu. Trang Kế hoạch giáo dục ngày có hàng Chuyển tuần trong chủ đề đang mở. Nút chuyển chủ đề và chuyển tuần hiển thị tên và trạng thái trên một dòng; nút chuyển tuần chỉ hiện số tuần và trạng thái. Mở đúng tuần được chọn theo phạm vi xem và hỏi trước khi rời nếu còn sửa chưa lưu.
 
 ```text
 Đã ban hành ──(trước ngày bắt đầu)── Tạo phiên bản điều chỉnh → Nháp → gửi → duyệt → ban hành (bản cũ hiệu lực tới lúc này)
@@ -151,7 +169,15 @@ EDU-98 (20/11/2026). Bộ lọc nhóm tuổi dùng danh mục age_groups; ở D�
 
 Tiền 26/11/2026 — Trang chi tiết kế hoạch giáo dục chủ đề và ngày: (1) bỏ hàng lọc nhóm tuổi, lớp, học kỳ, chủ đề, tuần ở trang chi tiết, chỉ trang danh sách có lọc; (2) từ danh sách vào thẳng chủ đề đầu của học kỳ (kế hoạch giáo dục chủ đề) hoặc tuần đầu của chủ đề (kế hoạch giáo dục ngày), không còn trang tổng quan học kỳ; (3) đầu trang có bảng tiến độ: kế hoạch giáo dục chủ đề có thẻ "Học kỳ N" (trạng thái, hạn, nút Gửi duyệt học kỳ, bảng chủ đề › nhánh/tuần với tình trạng đã có / thiếu / chưa soạn, mỗi dòng mở đúng chỗ), kế hoạch giáo dục ngày có thẻ "Tiến độ chủ đề" theo từng tuần; (4) gửi duyệt vẫn theo đơn vị ở danh sách (gói học kỳ, hồ sơ chủ đề; EDU-74, EDU-109), thiếu thì nêu rõ chủ đề, tuần, ngày, mục kèm liên kết (gói học kỳ theo `missing` của BE; hồ sơ chủ đề theo lỗi 7390 `[{ date, section }]`). Đã bỏ các câu cũ về hàng lọc chung ở trang chi tiết và trang tổng quan học kỳ (tab học kỳ 1/2).
 
-Tiền 26/11/2026 — Kế hoạch quá hạn: bỏ bộ lọc và cột "Loại quá hạn", bỏ cột "Số ngày quá hạn"; Mở hạn vẫn một thao tác cho cả quá hạn gửi lẫn duyệt (EDU-109 (9)). Thêm nút Xem ở mọi dòng, mở trang chi tiết có sẵn ở chế độ chỉ đọc (`?overdue=1`, không có nút Mở hạn hay thao tác nào): kế hoạch năm/tổ đọc qua `GET /education-plans/goals/{id}?view=OVERDUE`, hồ sơ lớp qua `GET /education-plans/class-docs?view=OVERDUE&classId=` (chỉ Hiệu trưởng có phân công hiệu lực).
+Tiền 26/11/2026 — Kế hoạch quá hạn: bỏ bộ lọc và cột "Loại quá hạn", bỏ cột "Số ngày quá hạn"; Mở hạn vẫn một thao tác cho cả quá hạn gửi lẫn duyệt (EDU-109 (9)). Thêm nút Xem ở mọi dòng, mở trang chi tiết có sẵn ở chế độ chỉ đọc (`?overdue=1`): kế hoạch năm/tổ đọc qua `GET /education-plans/goals/{id}?view=OVERDUE`, hồ sơ lớp qua `GET /education-plans/class-docs?view=OVERDUE&classId=` (chỉ Hiệu trưởng có phân công hiệu lực).
+
+Tiền 28/11/2026 — EDU-109: chi tiết mở từ Kế hoạch quá hạn có nút **Mở hạn** cho cả kế hoạch năm học, kế hoạch giáo dục tổ, gói học kỳ và hồ sơ chủ đề khi BE trả quyền mở hạn. Dùng cùng hộp thoại lý do và hạn mới như ở danh sách. Các thao tác soạn và duyệt vẫn bị khóa trong chế độ này.
+
+Tiền 30/11/2026 — EDU-76/98/109/112: ở luồng soạn, người có quyền được tạo, soạn và lưu nháp khi quá hạn cho cả bốn loại kế hoạch, kể cả hồ sơ lớp tạo sẵn. Bản Nháp/Trả lại giữ nút **Gửi duyệt**. Bấm nút hiện “Kế hoạch đã quá hạn” và giữ nội dung đang soạn. Gửi duyệt và ban hành trực tiếp cần Hiệu trưởng mở hạn. Bản Chờ duyệt và bản đã ban hành theo khóa của EDU-109 và EDU-76.
+
+Tiền 06/12/2026 — EDU-109 (cùng EDU-26): màn Kế hoạch quá hạn không hiện gói học kỳ, hồ sơ chủ đề Nháp/Trả lại của kế hoạch tổ đã có phiên bản mới ban hành (không gửi được nữa nên không cần mở hạn). Hồ sơ Chờ duyệt của bản cũ vẫn hiện để Hiệu trưởng mở hạn duyệt.
+
+Tiền 29/11/2026 — EDU-109: ô **Hạn mới** dùng dd/mm/yyyy và chặn theo ngày kết thúc của năm học, học kỳ hoặc chủ đề tùy loại hồ sơ. Mở hàng loạt dùng mốc sớm nhất trong các dòng đã chọn.
 
 EDU-99 (Tiền, 20/11/2026): thông báo lỗi và kiểm tra dữ liệu dùng đỏ. Hướng dẫn, mục mới và kết quả đã xử lý dùng xanh lá. Lý do trả lại hiện chữ đỏ, không có nền hoặc khung đỏ.
 
@@ -160,13 +186,15 @@ EDU-99 (Tiền, 20/11/2026): thông báo lỗi và kiểm tra dữ liệu dùng 
 Thiết kế: `UI-giaoan/docs/superpowers/specs/2026-11-22-edu-ai-content-matching-design.md`. Thứ tự làm: (1) EDU-103, (2) EDU-104, (3) EDU-105, (4) EDU-106.
 
 1. **Kế hoạch tổ — AI gom nội dung vào chủ đề (EDU-103):** Thao tác card nội dung → modal chủ đề + ô yêu cầu → (tự Lưu nếu còn thay đổi, EDU-22) → BE đọc chủ đề/lễ/nhánh/nội dung từ DB, hỏi AI theo lĩnh vực → kiểm id, trùng, căn cứ nguyên văn → màn duyệt gom theo chủ đề → căn cứ → Áp dụng (chỉ thêm tick vào bản đang soạn) → tổ trưởng tick nốt bằng ô tìm + lọc "Chưa thuộc chủ đề nào". Không giới hạn số chủ đề mỗi nội dung.
-2. **Kế hoạch tổ — lấy tick năm trước (EDU-104):** nguồn là kế hoạch tổ APPROVED mới nhất cùng nhóm tuổi năm học liền trước; xác nhận cặp chủ đề (tự đoán theo tên) → nội dung khớp theo chữ → xem trước → Áp dụng (chỉ thêm).
+2. **Kế hoạch tổ — lấy tick năm trước (EDU-104):** đã bỏ (Tiền 28/11/2026).
 3. **Ví dụ mẫu (EDU-105):** tick của kế hoạch tổ APPROVED làm ví dụ trong prompt EDU-103, có giới hạn, tắt được bằng cấu hình. BE đã cài selector tối đa 5/chủ đề và 60/toàn yêu cầu, ưu tiên cùng khoảng tháng tuổi, bỏ nguồn disabled; `CARENEST_EDU_AI_EXAMPLES_ENABLED=false` mặc định, thử đối chứng ở lĩnh vực ngôn ngữ chưa cho thấy cải thiện rõ.
-4. **Kế hoạch năm — nội dung mục C cho mục tiêu (EDU-106):** mục tiêu chưa có nội dung → AI chọn nội dung mục C cùng nhóm tuổi/lĩnh vực → duyệt → Áp dụng chép chữ. BE đã có API `POST /education-plans/ai/year-plans/{planId}/goal-content-map` chỉ trả nháp đã lọc; chữ nội dung do BE đọc từ catalog. Web tự Lưu trước, duyệt theo mục tiêu, rồi chép vào bản soạn. Đã chạy thử trên dữ liệu năm thật trước khi làm UI.
+4. **Kế hoạch năm — nội dung cho mục tiêu (EDU-106, đổi 28/11/2026):** nút chung (mọi mục tiêu chưa có nội dung) hoặc nút ✨ từng mục tiêu (kể cả đã có nội dung, chỉ thêm câu chưa có) → Web tự Lưu trước → AI chọn chép chữ từ mục C, gạch đầu dòng mục D, kế hoạch năm trước cùng nhóm tuổi, đoạn mục tiêu RAG; không khớp nguồn nào thì AI tự viết câu mới (nhãn AI soạn) → kết quả điền thẳng vào bảng thành nháp có nguồn và ✓/✗; Lưu mà chưa bấm ⇒ giữ hết, như kế hoạch chủ đề. Bản 22/11 (chỉ mục C, duyệt trong modal) đã thay. Mỗi lần bấm, mỗi mục tiêu nhận **tối đa 3 câu** (ít hơn vẫn được); lần bấm sau gợi ý câu khác, không lặp câu đang có hay đã gợi ý trong lúc đang soạn (Tiền 28/11/2026).
 
 Đo chất lượng: mỗi lần Áp dụng ghi log số dòng gợi ý/giữ (không lưu DB); tỉ lệ giữ < ~80% ⇒ sửa prompt/ví dụ. AI tắt/lỗi ⇒ báo, soạn tay bình thường (EDU-95).
 
 ## Chủ đề nhánh sau ban hành (EDU-111 — Tiền 25/11/2026)
+
+Tiền 29/11/2026 — Trang Dự kiến chủ đề – chủ đề nhánh cho PHT chuyên môn chọn lớp toàn trường theo năm học. Tổ trưởng xem mọi lớp trong nhóm tuổi được phân công theo năm học, với nhóm tuổi hiển thị chỉ đọc. Học kỳ lọc lịch của lớp đang xem.
 
 1. GVCN sửa lịch nhánh ở trang Dự kiến chủ đề - chủ đề nhánh.
 2. Gói học kỳ đang Chờ duyệt ⇒ khóa mọi nhánh của học kỳ.
@@ -177,3 +205,7 @@ Thiết kế: `UI-giaoan/docs/superpowers/specs/2026-11-22-edu-ai-content-matchi
 7. Thêm nhánh ⇒ tuần mới hiện ở trang Kế hoạch giáo dục ngày với biểu mẫu kế hoạch tuần rỗng để tạo.
 8. Ghi chú tuần nhập ở trang Dự kiến hiện chỉ đọc ("Ghi chú tuần: …") ở tuần đó trên trang Kế hoạch giáo dục ngày; không vào bản in.
 9. Mọi người xem được lớp (HT, PHT, Tổ trưởng, GV) đọc lịch nhánh hiện tại trên trang Dự kiến ở mọi trạng thái.
+
+## Hoạt động dạy học trên app giáo viên (EDU-117 — Tiền 29/11/2026)
+
+Giáo viên xem hoạt động thứ Hai–thứ Sáu của lớp đang được phân công. App lấy hoạt động từ các ngày có kế hoạch tuần và giáo án ngày đã ban hành (EDU-19), gồm cả hoạt động gõ tay không gắn mục tiêu. Ngày chưa có hồ sơ đã ban hành hiển thị danh sách hoạt động rỗng.

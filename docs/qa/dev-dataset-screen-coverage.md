@@ -32,7 +32,7 @@ Lưu ý quan trọng:
 | Route | Màn hình | Vai trò | API chính | Bảng DB | Điều kiện để có dữ liệu | Thao tác |
 | --- | --- | --- | --- | --- | --- | --- |
 | `/login` | Đăng nhập | mọi TK nhân sự | `POST /auth/login`, `GET /auth/csrf`, `GET /accounts/me` | `user_accounts`, [NỀN], Keycloak | TK có trong realm + `user_accounts.status=ACTIVE`; 1 TK INACTIVE (bị chặn), 1 TK phải đổi MK lần đầu | đăng nhập |
-| `/forgot-password` → `/verify-otp` → `/reset-password` | Quên MK / OTP / Đặt MK | khách | `POST /auth/password/forgot`, `GET/POST /auth/password/otp/{id}(/verify,/resend)`, `POST /auth/password/reset` | `password_tokens`, `otp_send_limits`, `user_accounts` | TK có email; cần dịch vụ gửi email OTP (bản demo hiện mã nếu `IS_OTP_DEMO`) | gửi OTP, đặt MK |
+| `/forgot-password` → `/verify-otp` → `/reset-password` | Quên MK / OTP / Đặt MK | khách | `POST /auth/password/forgot`, `GET/POST /auth/password/otp/{id}(/verify,/resend)`, `POST /auth/password/reset` | `auth_tokens`, `user_accounts` | TK có email; cần dịch vụ gửi email OTP (bản demo hiện mã nếu `IS_OTP_DEMO`) | gửi OTP, đặt MK |
 | `/` (HT) | Trang chủ HT | HT | `GET /assessment/reward-lists`, `GET /meal-counts?date=T`, `GET /attendance/summary` (T và T-7), `GET /daily-health/overview?date=T`, `GET /school-years/{id}/cutoff`, `GET /assessment/overview?period=DAY&date=T` | `reward_lists`, `meal_counts`(+`meal_count_lines`), `attendance_records`, `daily_health_entries`, `attendance_cutoffs`, `daily_observations` | T là ngày học; điểm danh T đã ghi một phần lớp (thấy lớp chưa điểm danh); T-7 có điểm danh để so sánh; có trẻ `NOTED`; sau giờ chốt có `meal_counts` PENDING_CONFIRMATION; đánh giá ngày một phần lớp | mở nhanh tới màn nguồn |
 | `/` (PHT) | Trang chủ PHT | PHT | như HT (phạm vi điểm trường) + `GET /children`, `GET /children/parent-accounts`; báo thiếu thực phẩm (demo) | + `children`, `child_guardians` | như HT + trẻ trong điểm trường có PH chưa kích hoạt TK | — |
 | `/` (TT) | Trang chủ TT | TT | pending LESSON_REVIEW (rỗng ở API) + widget lớp | — | xem lưu ý 3 | — |
@@ -42,7 +42,6 @@ Lưu ý quan trọng:
 | `/notifications`, `/notifications/:id` | Thông báo | mọi vai trò Web | `GET /me/notifications`, `POST /me/notifications/{id}/read`, `POST /me/notifications/read-all` (`GET /notifications/{x}` BE chưa có) | `notifications` | mỗi TK ≥5 dòng, có `read_at IS NULL` (badge chuông) và đã đọc; `type` đúng vai trò (mục 3) | đánh dấu đã đọc |
 | `/account/profile` | Hồ sơ cá nhân | mọi vai trò | `GET /accounts/me`, `GET/PUT /accounts/me/photo(/url)` | `user_accounts` (photo_* → S3) | ảnh tùy chọn | sửa hồ sơ, ảnh |
 | `/account/password` | Đổi MK | mọi vai trò | `PUT /me/password` | Keycloak | — | đổi MK |
-| `/account/signatures` | Chữ ký của tôi | mọi vai trò (HT/PHT dùng ký biên bản) | `GET/POST /signatures/me`, `PATCH /{id}/default`, `DELETE`, `GET /{id}/content|url` | `user_signatures` (+S3) | HT, mỗi PHT có ≥1 chữ ký `default` (ảnh trên S3) | tải, đặt mặc định, xóa |
 | `/settings/appearance` | Giao diện | mọi vai trò | (demo) | — | — | — |
 
 ### 1.2 Cấu hình trường, phân quyền
@@ -74,7 +73,7 @@ Lưu ý quan trọng:
 | `/children/import` | Nhập Excel | HT, PHT | `POST /children/enrollments/import/preview`, `/import` | như trên | cần file xlsx mẫu (upload) | nhập |
 | `/children/placement` | Xếp lớp | HT, PHT (`CHILD_PLACEMENT`) | `GET /children` (PENDING_PLACEMENT), `/children/placement-classes`; `POST /children/{id}/placement` | `children`, `classrooms.capacity`, `enrollments` | ≥5 trẻ chờ xếp ở mỗi điểm trường; lớp chưa đầy | xếp lớp |
 | `/children/new-year-class` | Lớp năm học mới | HT, PHT, GV, TT | `GET /school-years/{planned}/prep-classes` | `class_placements`, `classrooms`, `staff_assignments` (năm PLANNED) | năm PLANNED có lớp, GV phân sẵn, trẻ đã xếp | xem |
-| `/children/activation` | Tài khoản phụ huynh | HT, PHT (`PARENT_ACCOUNT_MANAGE`) | `GET /children/guardian-overview`, `/children/{id}/guardians(/pending)`, `/account-recipient`; `POST /guardians/activate`, `PATCH /parent-accounts/{id}/status`, `POST /parent-accounts/{id}/temporary-password` | `child_guardians`, `user_accounts` (PARENT), `parent_sms_logs` | PH chưa kích hoạt (`user_id NULL`), ACTIVE, INACTIVE (khóa tay), `locked_by_system`; PH nhiều con | kích hoạt (SMS), khóa/mở, MK tạm |
+| `/children/activation` | Tài khoản phụ huynh | HT, PHT (`PARENT_ACCOUNT_MANAGE`) | `GET /children/guardian-overview`, `/children/{id}/guardians(/pending)`, `/account-recipient`; `POST /guardians/activate`, `PATCH /parent-accounts/{id}/status`, `POST /parent-accounts/{id}/temporary-password` | `child_guardians`, `user_accounts` (PARENT, `last_sms_status`/`last_sms_at`) | PH chưa kích hoạt (`user_id NULL`), ACTIVE, INACTIVE (khóa tay), `locked_by_system`; PH nhiều con | kích hoạt (SMS), khóa/mở, MK tạm |
 | `/children/:id/health-declaration` | Khai báo sức khỏe | HT, PHT, GV, TT | `PUT /children/{id}/health-declaration` | `child_health_declarations`, `child_allergies`, `child_health_declaration_history` | đủ 3 state REPORTED/NONE_REPORTED/NOT_PROVIDED; 1 trẻ `tb_contact_state=REPORTED` | lưu |
 | `/children/:id/health` | Sổ sức khỏe trẻ | HT, PHT, GV, TT | `GET /children/{id}/health`, `/health/trend-analysis`; `POST .../approve` | `health_measurements`, `health_measurement_edits`, `health_interpretations` | ≥3 lần đo đã công bố (`published_at`) ở các kỳ khác nhau; 1 diễn giải DRAFT + 1 APPROVED | đo mới, phân tích AI, duyệt |
 | `/children/:id/health/new`, `/:mid/edit` | Nhập số đo | GV, TT | `GET /health-checks/{id}/classes/{cid}/children`; `POST/PUT /children/{id}/health/measurements` | như trên | kỳ MEASUREMENT IN_PROGRESS chứa lớp | lưu |
@@ -140,11 +139,10 @@ Lưu ý quan trọng:
 | Route | Màn hình | Vai trò | API chính | Bảng DB | Điều kiện để có dữ liệu | Thao tác |
 | --- | --- | --- | --- | --- | --- | --- |
 | `/boarding/today` | Bán trú hôm nay | HT, PHT | `GET /nutrition/day-board?date=T`, `POST /nutrition/stock/days/{date}/sync` | `meal_plan_weeks|items` (tuần của T và tuần sau), `meal_counts`, `food_samples`, `stock_daily_demands`, `stock_movements`, `fresh_checks` | tuần của T PUBLISHED; tuần sau DRAFT (hiện cảnh báo chưa công bố); T có `meal_counts`; kiểm nhận tươi lần 1 đã ghi; có mẫu RECORDED chờ duyệt | đồng bộ kho |
-| `/menu/weekly` | Kế hoạch tuần & công bố | HT, PHT | `GET /nutrition/meal-plans`, `/{weekStart}`; `PUT`, `POST /publish`; `GET /nutrition/menu-templates`, `/nutrition/dishes`, `/age-groups` | `meal_plan_weeks`, `meal_plan_items`, `dishes`, `menu_template_sets|items`, `age_group_meal_configs` | các tuần đã qua PUBLISHED; **W** PUBLISHED; W+1 DRAFT (demo công bố); có ngày `off` | lưu, áp mẫu, công bố |
+| `/menu/weekly` | Kế hoạch tuần & công bố | HT, PHT | `GET /nutrition/meal-plans`, `/{weekStart}`; `PUT`, `POST /publish`; `/nutrition/dishes`, `/age-groups` | `meal_plan_weeks`, `meal_plan_items`, `dishes`, `age_group_meal_configs` | các tuần đã qua PUBLISHED; **W** PUBLISHED; W+1 DRAFT (demo công bố); có ngày `off` | lưu, công bố |
 | `/menu/statistics` | Định lượng & đi chợ | HT, PHT | `POST /nutrition/menu-statistics` (tuần W hoặc mẫu) | `meal_plan_items`, `dish_ingredients`, `foods` (giá, đơn vị mua), `age_group_meal_configs` | món có định lượng cho mọi nhóm tuổi; thực phẩm có `unit_price` | in |
 | `/menu/nutrition` | Cân đối khẩu phần | PHT (menu); HT mở bằng link | KH tuần + age-group-configs + `POST menu-statistics` | như trên | config hiệu lực mỗi nhóm tuổi (kcal, P:L:G, vi chất) | lưu điều chỉnh |
-| `/menu/templates` (`/new`, `/:id`) | Mẫu thực đơn | HT, PHT | `GET/POST/PUT /nutrition/menu-templates`, `PATCH /{id}/status` | `menu_template_sets`, `menu_template_items` | ≥1 bộ ACTIVE mỗi khối NURSERY/KINDERGARTEN đủ 4 tuần × 5 ngày × bữa; 1 bộ INACTIVE | tạo, sửa, ngừng |
-| `/menu/foods` (`/:id`, `/new`, `/:id/edit`) | Thực phẩm | HT, PHT (sửa: `NUTRITION_MANAGE`) | `GET /nutrition/foods`, `/{id}`, `/nutrition/allergens`; POST/PUT/PATCH status, `POST /import` | `foods` | đủ FRESH/DRY, ANIMAL/PLANT, có `allergen_codes`, vi chất; vài INACTIVE | thêm, sửa, ngừng, nhập |
+| `/menu/foods` (`/:id`, `/new`, `/:id/edit`) | Thực phẩm | HT, PHT (sửa: `NUTRITION_MANAGE`) | `GET /nutrition/foods`, `/{id}`, `/nutrition/allergens`; POST/PUT/PATCH status, `POST /import` | `foods`, `food_allergens` | đủ FRESH/DRY, ANIMAL/PLANT, có chất dị ứng, vi chất; vài INACTIVE | thêm, sửa, ngừng, nhập |
 | `/menu/dishes` (`/:id`, `/new`, `/:id/edit`) | Món ăn | HT, PHT | `GET /nutrition/dishes`, `/{id}`; POST/PUT, `/copy`, `PATCH /status` | `dishes`, `dish_ingredients` | mọi `dish_type`; định lượng mọi nhóm tuổi; món tham khảo (`reference`); INACTIVE | thêm, sửa, sao chép |
 | `/menu/setup` | Cấu hình nhóm tuổi | HT, PHT | `GET /nutrition/age-group-configs`, `/{ag}/versions`; `POST /batch` | `age_group_meal_configs`, `age_groups.meal_sessions` | mỗi nhóm tuổi 1 config hiệu lực + 1 version cũ; `meal_sessions` khác rỗng | lưu |
 | `/menu/suppliers` (`/:id`) | Nhà cung cấp | HT, PHT | `GET/POST/PUT /nutrition/suppliers`, `PATCH /status` | `suppliers` | ≥4 ACTIVE (tươi, khô), 1 INACTIVE | thêm, sửa, ngừng |
@@ -168,7 +166,7 @@ Hiện trạng: toàn bộ dữ liệu giả (lưu ý 5). Cột "Endpoint khi n�
 
 | Route | Màn | Endpoint khi nối | Bảng | Điều kiện để có dữ liệu |
 | --- | --- | --- | --- | --- |
-| `/login`, `/forgot-password(/otp,/new-password)` | Đăng nhập, quên MK | `/auth/*` | `user_accounts`, `password_tokens` | TK PH đăng nhập bằng SĐT; PH lần đầu phải tải ảnh chân dung (S3) |
+| `/login`, `/forgot-password(/otp,/new-password)` | Đăng nhập, quên MK | `/auth/*` | `user_accounts`, `auth_tokens` | TK PH đăng nhập bằng SĐT; PH lần đầu phải tải ảnh chân dung (S3) |
 | `/{role}/notifications` (+ chi tiết) | Thông báo | `GET /me/notifications`, read, read-all; `PUT/DELETE /me/devices` | `notifications`, `device_tokens` | mỗi TK PH/GV/bếp ≥5 thông báo, có chưa đọc |
 | `/{role}/account`, `.../profile`, `.../password` | Tài khoản, thông tin cá nhân | `GET /accounts/me`, `/accounts/me/photo`, `PUT /me/password` | `user_accounts` | — |
 
@@ -238,14 +236,13 @@ Hiện trạng: toàn bộ dữ liệu giả (lưu ý 5). Cột "Endpoint khi n�
 | `pickup_records` | T: PICKED_UP một phần, WAITING phần còn lại | App GV/PH (Web demo) |
 | `meal_counts` (+lines, history) | ngày đã qua CONFIRMED; T PENDING_CONFIRMATION (nếu sau giờ chốt); 1 `needs_reconfirmation` | sổ báo ăn, chờ duyệt, bán trú |
 | `meal_plan_weeks`, `meal_plan_items` | tuần đã qua PUBLISHED, **W PUBLISHED**, **W+1 DRAFT**, có ngày `off` | KH tuần, bếp, PH thực đơn, dự trù |
-| `menu_template_sets/items` | ACTIVE mỗi khối đủ 4 tuần; 1 INACTIVE | mẫu thực đơn |
 | `foods`, `dishes`, `dish_ingredients`, `age_group_meal_configs`, `suppliers` | danh mục đủ loại, có INACTIVE; định lượng mọi nhóm tuổi; config hiệu lực + version cũ | danh mục, định lượng, cân đối |
 | `stock_receipts/lines/movements`, `stock_daily_demands` | CONFIRMED / DRAFT / CANCELLED; lô sắp hết hạn; DEDUCT theo ngày đã chốt; shortfall > 0 | kho khô |
 | `fresh_forecasts/lines`, `fresh_checks/lines` | bản dự trù kỳ chứa T + kỳ trước; T lần 1 đã ghi (SHORT), lần 2 chưa | hàng tươi, bán trú hôm nay |
 | `food_samples` | T RECORDED; ≥24h `disposal RECORDED`; cũ APPROVED/APPROVED | lưu mẫu, kiểm thực |
 | `inspection_sheets` | T: một số tab SIGNED, một tab DRAFT; ngày trước đủ SIGNED | kiểm thực |
 | `meal_photos`, `edu_settings.meal_photo_windows` | ảnh T và vài ngày trước (S3); khung giờ có | ảnh bữa, PH thực đơn |
-| `user_signatures` | HT, PHT có chữ ký default (S3) | ký biên bản / chữ ký |
+| `user_accounts.signatures` | HT, PHT có chữ ký default (S3) | ký biên bản / chữ ký |
 | `health_check_campaigns` (+history, absences) | UPCOMING, IN_PROGRESS (chứa T), CLOSED, CANCELLED × EXAM/MEASUREMENT × cơ sở | đợt khám |
 | `health_measurements` (+edits) | số đo đã công bố nhiều kỳ; phiếu khám DRAFT + CONCLUDED; có sửa sau công bố | sổ SK, tổng hợp cân đo, PH |
 | `health_interpretations` | DRAFT + APPROVED | xu hướng, PH |
@@ -261,7 +258,7 @@ Hiện trạng: toàn bộ dữ liệu giả (lưu ý 5). Cột "Endpoint khi n�
 | `behaviour_tickets` | WEEKLY tuần trước, MONTHLY tháng trước | phiếu bé ngoan, PH |
 | `class_ratings`, `semester_assessments`, `reward_lists/items/events` | chỉ năm CLOSED (reward: DRAFT/PENDING_VP/PENDING_PRINCIPAL/APPROVED/RETURNED) | màn cuối kỳ |
 | `notifications` | theo vai trò, có `read_at NULL`: GV `EDU_RETURNED`, `EDU_STEP_APPROVED`, `ATTENDANCE_DAY_UNLOCKED`, `HEALTH_CHECK_OPENED`, `CHILD_PLACED`; TT/PHT `EDU_SUBMITTED`, `EDU_DEADLINE_NEAR`; PHT/HT `MEAL_COUNT_RECONFIRM`, `GUARDIAN_PHONE_CHANGE_REQUESTED`, `CHILD_TB_CONTACT`; PH `CHILD_PICKED_UP`, `HEALTH_RESULT_PUBLISHED`, `GUARDIAN_PHONE_CHANGE_DECIDED` | thông báo, chuông |
-| `guardian_phone_change_requests`, `parent_sms_logs` | 1 PENDING, 1 APPROVED (`sms_status` SENT), 1 REJECTED; log SENT/FAILED | TK phụ huynh (Web dev chưa có màn duyệt) |
+| `guardian_phone_change_requests`, `user_accounts.last_sms_*` | 1 PENDING, 1 APPROVED (`sms_status` SENT), 1 REJECTED; lần gửi gần nhất SENT/FAILED | TK phụ huynh (Web dev chưa có màn duyệt) |
 
 ## 4. Màn cần file, media hoặc dịch vụ ngoài
 
@@ -269,10 +266,10 @@ Hiện trạng: toàn bộ dữ liệu giả (lưu ý 5). Cột "Endpoint khi n�
 | --- | --- | --- | --- |
 | S3 — ảnh trẻ / PH / TK | hồ sơ trẻ, TK phụ huynh, xác minh đón trẻ (App), hồ sơ cá nhân | `photo_key` + object thật (JPG/PNG/WEBP ≤2 MiB) | ảnh tùy chọn: avatar chữ cái; key trỏ object thiếu ⇒ URL presign lỗi ảnh vỡ — chỉ gán key khi đã upload |
 | S3 — ảnh bữa ăn | `/kitchen/meal-photos`, bếp hôm nay, App PH thực đơn | `meal_photos.storage_key` `meals/...` + object | danh sách có dòng nhưng ảnh vỡ; không dòng ⇒ "chưa có ảnh" |
-| S3 — chữ ký | `/account/signatures`, ký `/kitchen/inspections` | `user_signatures` + object | không ký được biên bản (bắt buộc chữ ký) |
+| S3 — chữ ký | `/account/signatures`, ký `/kitchen/inspections` | `user_accounts.signatures` + object | không ký được biên bản (bắt buộc chữ ký) |
 | S3 — học liệu FILE | `/education/resources`, trình chiếu, giáo án ngày | `edu_resource_items.kind=FILE` + object `hoclieu/` (`docs/system/EDUCATION_MEDIA_S3.md`) | mở/tải lỗi; dùng LINK để không phụ thuộc S3 |
 | Upload xử lý tại chỗ | nhập trẻ Excel, nhập thực phẩm, xem trước file mục tiêu/chủ đề nhánh | file mẫu xlsx/docx do người test chọn | không cần dữ liệu DB |
-| SMS (`integration/sms`) | kích hoạt TK PH, MK tạm, duyệt đổi SĐT | provider SMS; log `parent_sms_logs` | gửi FAILED (lưu log); phiếu in dự phòng vẫn dùng được |
+| SMS (`integration/sms`) | kích hoạt TK PH, MK tạm, duyệt đổi SĐT | provider SMS; `user_accounts.last_sms_status` | gửi FAILED (lưu trạng thái); phiếu in dự phòng vẫn dùng được |
 | Email OTP | quên mật khẩu (Web) | mail provider | không nhận OTP (bản demo hiện mã nếu `IS_OTP_DEMO`) |
 | Keycloak | mọi đăng nhập | realm import từ dataset (`docker/keycloak/*/carenest-users-0.json`) | không đăng nhập được; đổi dataset phải tạo lại DB keycloak |
 | AI (`integration/ai`, OpenAI-compatible) | phân tích xu hướng sức khỏe, nháp nhận xét tháng/học kỳ/cuối năm (`redraft`, `ai-draft`); tên nhánh, bước hoạt động (BE chưa có — pending); AI thực đơn (demo) | dataset nên có sẵn `health_interpretations`, `child_evaluations.draft_content` | AI tắt ⇒ mẫu nhận xét nền (OBS-04); nút phân tích báo lỗi dịch vụ |

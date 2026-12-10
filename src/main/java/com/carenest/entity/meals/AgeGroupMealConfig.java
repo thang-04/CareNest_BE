@@ -38,6 +38,16 @@ public class AgeGroupMealConfig {
     @Column(name = "meal_price", nullable = false)
     private BigDecimal mealPrice;
 
+    /** NUT-38: giá suất từng bữa; đã nhập thì mealPrice = tổng giá các bữa nhóm tuổi được phục vụ. */
+    @Column(name = "morning_price")
+    private BigDecimal morningPrice;
+
+    @Column(name = "lunch_price")
+    private BigDecimal lunchPrice;
+
+    @Column(name = "afternoon_price")
+    private BigDecimal afternoonPrice;
+
     /** NUT-19: phần giá suất dành cho dịch vụ; ngân sách thực phẩm = mealPrice − serviceFee. */
     @Column(name = "service_fee", nullable = false)
     private BigDecimal serviceFee = BigDecimal.ZERO;
@@ -212,6 +222,12 @@ public class AgeGroupMealConfig {
         config.createdBy = createdBy;
         config.updatedBy = createdBy;
         return config;
+    }
+
+    public void changeSessionPrices(BigDecimal morning, BigDecimal lunch, BigDecimal afternoon) {
+        this.morningPrice = morning;
+        this.lunchPrice = lunch;
+        this.afternoonPrice = afternoon;
     }
 
     public void changeBudgetTolerance(BigDecimal tolerancePct) {

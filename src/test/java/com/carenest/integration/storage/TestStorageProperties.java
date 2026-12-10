@@ -35,18 +35,6 @@ final class TestStorageProperties {
                         Map.of("image", DataSize.ofMegabytes(5), "video", DataSize.ofMegabytes(100)),
                         "education/learning-resources/"));
         c.put(
-                "user-signature",
-                cat(root + "signatures/users/", "sig", 2, Set.of("jpg", "png"), null, "accounts/signatures/"));
-        c.put(
-                "inspection-signature",
-                cat(
-                        root + "signatures/inspections/",
-                        "inspsig",
-                        2,
-                        Set.of("jpg", "png"),
-                        null,
-                        "meals/inspection-signatures/"));
-        c.put(
                 "announcement",
                 cat(root + "announcements/", "announcement", 10, Set.of("jpg", "jpeg", "png", "pdf"), null, null));
         return new StorageProperties(bucket, Duration.ofMinutes(15), "tmp/", c);

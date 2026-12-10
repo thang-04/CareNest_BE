@@ -22,7 +22,7 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 
-/** Một lần ghi nhận sức khỏe trong ngày của trẻ; chỉ thêm, không sửa. */
+/** Một lần ghi nhận sức khỏe trong ngày của trẻ; không sửa nội dung, không xóa, chỉ đánh dấu ghi nhầm. */
 @Getter
 @Entity
 @Table(name = "daily_health_entries")
@@ -78,6 +78,9 @@ public class DailyHealthEntry {
     @Column(name = "referral_escort", length = 100)
     private String referralEscort;
 
+    @Column(name = "referral_escort_phone", length = 10)
+    private String referralEscortPhone;
+
     @Column(name = "notification_status", nullable = false, length = 20)
     private String notificationStatus;
 
@@ -86,6 +89,25 @@ public class DailyHealthEntry {
 
     @Column(name = "recorded_at", nullable = false)
     private Instant recordedAt;
+
+    @Column(name = "mistaken_by")
+    private Long mistakenBy;
+
+    @Column(name = "mistaken_at")
+    private Instant mistakenAt;
+
+    @Column(name = "mistaken_reason", length = 300)
+    private String mistakenReason;
+
+    public boolean isMistaken() {
+        return mistakenAt != null;
+    }
+
+    public void markMistaken(Long userId, String reason, Instant at) {
+        this.mistakenBy = userId;
+        this.mistakenReason = reason;
+        this.mistakenAt = at;
+    }
 
     @Builder
     private DailyHealthEntry(
@@ -102,6 +124,7 @@ public class DailyHealthEntry {
             String referralPlace,
             LocalTime referralTime,
             String referralEscort,
+            String referralEscortPhone,
             Long recordedBy,
             Instant recordedAt) {
         this.requestId = requestId;
@@ -117,6 +140,7 @@ public class DailyHealthEntry {
         this.referralPlace = referralPlace;
         this.referralTime = referralTime;
         this.referralEscort = referralEscort;
+        this.referralEscortPhone = referralEscortPhone;
         this.notificationStatus = NOTIFICATION_PENDING;
         this.recordedBy = recordedBy;
         this.recordedAt = recordedAt;

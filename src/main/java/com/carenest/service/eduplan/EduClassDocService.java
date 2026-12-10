@@ -17,10 +17,10 @@ public interface EduClassDocService {
 
     ClassCalendarPreviewResponse previewClassCalendar(CurrentUser currentUser, ClassCalendarPreviewRequest request);
 
-    com.carenest.entity.eduplan.EduClassDoc requireDayAccess(CurrentUser currentUser, String docKey, boolean write);
+    /** EDU-115: người soạn được kế hoạch chủ đề của lớp, năm học còn sửa được; không thì ném lỗi quyền. */
+    void requireThemeAuthor(CurrentUser currentUser, Long classroomId);
 
-    /** EDU-96: tiêu chí gửi duyệt của kế hoạch giáo dục chủ đề / kế hoạch giáo dục ngày (đạt / chưa đạt từng dòng), cho ai xem được tài liệu. */
-    ObjectNode getClassDocChecks(CurrentUser currentUser, String kind, String docKey);
+    com.carenest.entity.eduplan.EduClassDoc requireDayAccess(CurrentUser currentUser, String docKey, boolean write);
 
     /** Trạng thái hiệu lực của giáo án ngày: Chờ duyệt nếu ngày hoặc kế hoạch giáo dục ngày chứa nó Chờ duyệt; ban hành theo hồ sơ. */
     com.carenest.utils.enums.EduClassDocStatus dayStatus(com.carenest.entity.eduplan.EduClassDoc day);
@@ -32,6 +32,8 @@ public interface EduClassDocService {
 
     /** Tài liệu (đủ nội dung) của đúng một lớp; classes/staff vẫn đủ phạm vi người xem. Lớp ngoài phạm vi ⇒ rỗng. */
     ClassDocsResponse getClassDocsOfClass(CurrentUser currentUser, Long schoolYearId, boolean reviewView, Long classId);
+
+    ClassDocsResponse getBranchView(CurrentUser currentUser, Long schoolYearId, Long classId);
 
     /**
      * Hiệu trưởng xem mọi hồ sơ (kể cả chưa ban hành, đang quá hạn) của một lớp ở chế độ chỉ đọc: quyền để rỗng, không có

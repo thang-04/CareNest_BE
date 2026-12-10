@@ -295,8 +295,9 @@ INSERT INTO d05_eval_new SELECT i.id, i.child_id, date_trunc('month', i.period_s
 INSERT INTO child_evaluation_events (evaluation_id, action, user_id, at)
 SELECT n.id, v.action, v.user_id, v.at
 FROM d05_eval_new n
-JOIN d05_eval e ON e.child_id = n.child_id AND e.month_start = n.month_start
 JOIN child_evaluations ev ON ev.id = n.id
+-- Trẻ chuyển lớp giữa tháng có một bản nhận xét mỗi lớp ⇒ ghép theo cả lớp, không lấy trạng thái của lớp kia
+JOIN d05_eval e ON e.child_id = n.child_id AND e.month_start = n.month_start AND e.classroom_id = ev.classroom_id
 CROSS JOIN LATERAL (
     VALUES ('AI_DRAFTED', NULL::bigint, ev.draft_at, TRUE),
            ('EDITED', e.actor, ev.updated_at - INTERVAL '12 minutes', e.edited),
@@ -432,15 +433,15 @@ SELECT DISTINCT ON (w.classroom_id, w.week_start) w.id AS doc_id, w.classroom_id
        w.week_start,
        CASE WHEN jsonb_typeof(dd.content -> 'week') = 'object' THEN dd.content -> 'week' ELSE w.content END AS content,
        CASE WHEN jsonb_typeof(dd.content -> 'week') = 'object' THEN dd.content -> 'week' -> 'cards' END AS day_cards
-FROM edu_class_docs w
+FROM edu_week_plans w
 JOIN d05_class c ON c.classroom_id = w.classroom_id
 JOIN LATERAL (
-    SELECT x.content FROM edu_class_docs x
-    WHERE x.kind = 'day' AND x.classroom_id = w.classroom_id AND x.team_plan_id = w.team_plan_id
+    SELECT x.content FROM edu_day_plan_weeks x
+    WHERE x.classroom_id = w.classroom_id AND x.team_plan_id = w.team_plan_id
       AND x.week_start = w.week_start AND (x.status = 'APPROVED' OR x.history::text LIKE '%"revise_future"%')
     ORDER BY x.id LIMIT 1
 ) dd ON TRUE
-WHERE w.kind = 'week' AND (w.status = 'APPROVED' OR w.history::text LIKE '%"revise_future"%')
+WHERE (w.status = 'APPROVED' OR w.history::text LIKE '%"revise_future"%')
   AND w.week_start <= CURRENT_DATE
 ORDER BY w.classroom_id, w.week_start, w.id DESC;
 
@@ -458,9 +459,9 @@ CROSS JOIN LATERAL unnest(CASE WHEN mg.merged THEN ARRAY[r.row_key || '.all']
 CROSS JOIN LATERAL jsonb_array_elements(coalesce(lw.content -> 'picks' -> k.key, '[]'::jsonb)) p (pick)
 LEFT JOIN LATERAL (
     SELECT card FROM (
-        SELECT a.card, 1 AS src FROM edu_class_docs t, jsonb_array_elements(t.content -> 'activities') a (card)
-        WHERE t.id = (SELECT t2.id FROM edu_class_docs t2
-                      WHERE t2.kind = 'theme' AND t2.classroom_id = lw.classroom_id
+        SELECT a.card, 1 AS src FROM edu_theme_plans t, jsonb_array_elements(t.content -> 'activities') a (card)
+        WHERE t.id = (SELECT t2.id FROM edu_theme_plans t2
+                      WHERE t2.classroom_id = lw.classroom_id
                         AND t2.team_plan_id = lw.team_plan_id AND t2.theme_id = lw.theme_id
                       ORDER BY t2.id LIMIT 1)
           AND jsonb_typeof(t.content -> 'activities') = 'array'
@@ -491,7 +492,7 @@ WHERE a.status = 'PRESENT' AND a.date <= CURRENT_DATE
   AND pg_temp.d05_h(c.name || ':quencham:' || a.date) % 100 >= 4
   AND (a.date < CURRENT_DATE OR (c.campus_code = 'CS-A' AND act.row_key = 'hoc'));
 
-INSERT INTO daily_activity_results (child_id, classroom_id, campus_id, date, activity_key, class_doc_id, participation,
+INSERT INTO daily_activity_results (child_id, classroom_id, campus_id, date, activity_key, week_plan_id, participation,
                                     goals_met, goals_effort, goals_not_met, recorded_by, recorded_at, updated_by,
                                     updated_at)
 SELECT x.child_id, x.classroom_id, x.campus_id, x.d, x.row_key, x.doc_id,
@@ -533,7 +534,7 @@ JOIN LATERAL (
 ) tp ON TRUE
 JOIN edu_themes t ON t.team_plan_id = tp.id AND t.start_date IS NOT NULL AND t.end_date IS NOT NULL
 WHERE t.end_date + 3 < CURRENT_DATE
-  AND NOT EXISTS (SELECT 1 FROM edu_class_docs b WHERE b.kind = 'branch' AND b.classroom_id = c.classroom_id
+  AND NOT EXISTS (SELECT 1 FROM edu_branch_calendars b WHERE b.classroom_id = c.classroom_id
                       AND b.team_plan_id = tp.id AND b.status = 'APPROVED');
 
 CREATE TEMP TABLE d05_theme_cell AS

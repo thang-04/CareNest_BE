@@ -6,10 +6,13 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.carenest.dto.eduplan.CurriculumContentResponse;
 import com.carenest.dto.eduplan.CurriculumGoalResponse;
 import com.carenest.exception.GlobalException;
+import com.carenest.security.CurrentUser;
 import com.carenest.service.eduplan.EduCurriculumService;
 import com.carenest.utils.ApiCode;
+import com.carenest.utils.enums.CareNestRole;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -106,6 +109,42 @@ class EduCurriculumServiceIntegrationTest {
         assertThat(service.getContents(ageGroup("ag-3"))).hasSize(119);
         assertThat(service.getContents(ageGroup("ag-4"))).hasSize(143);
         assertThat(service.getContents(ageGroup("ag-5"))).hasSize(150);
+    }
+
+    @Test
+    void curriculumUsesTheSelectedYearsAgeRangeForTheSameGroup() {
+        Long nursery = ageGroup("ag-2");
+        Long legacyYear = insertNurserySchoolYear(nursery, 2023, 24);
+        Long standardYear = insertNurserySchoolYear(nursery, 2024, 25);
+        CurrentUser reader = new CurrentUser(1L, "teacher", "teacher", "Teacher", null, Set.of(CareNestRole.TEACHER));
+
+        assertThat(service.getGoals(nursery, legacyYear, reader)).hasSize(41);
+        assertThat(service.getContents(nursery, legacyYear, reader)).hasSize(82);
+        assertThat(service.getGoals(nursery, standardYear, reader)).isEmpty();
+        assertThat(service.getContents(nursery, standardYear, reader)).isEmpty();
+        assertThatThrownBy(() -> service.getGoals(ageGroup("ag-3"), legacyYear, reader))
+                .isInstanceOfSatisfying(
+                        GlobalException.class,
+                        ex -> assertThat(ex.getApiCode()).isEqualTo(ApiCode.AGE_GROUP_NOT_FOUND));
+    }
+
+    private Long insertNurserySchoolYear(Long ageGroupId, int startYear, int ageFromMonths) {
+        Long schoolYearId = jdbc.queryForObject(
+                """
+                INSERT INTO school_years (name, start_date, end_date, status)
+                VALUES (?, ?, ?, 'CLOSED') RETURNING id
+                """,
+                Long.class,
+                startYear + "-" + (startYear + 1),
+                LocalDate.of(startYear, 9, 1),
+                LocalDate.of(startYear + 1, 5, 31));
+        jdbc.update("""
+                INSERT INTO school_year_age_group_members (school_year_id, age_group_id, name, short_name,
+                    age_from_months, age_to_months, meal_sessions, max_class_size, nutrition_note)
+                SELECT ?, id, name, short_name, ?, age_to_months, meal_sessions, max_class_size, nutrition_note
+                FROM age_groups WHERE id = ?
+                """, schoolYearId, ageFromMonths, ageGroupId);
+        return schoolYearId;
     }
 
     @Test

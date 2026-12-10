@@ -162,21 +162,30 @@ public class YearCopyServiceImpl implements YearCopyService {
         List<Classroom> targetClasses =
                 classroomRepository.findAllBySchoolYearIdOrderByCampusIdAscNameAsc(target.getId());
         if (sourceClasses.isEmpty() || targetClasses.isEmpty()) {
+            skipped.add(new YearCopyResponse.Skipped(
+                    YearCopyPart.TEACHERS,
+                    sourceClasses.isEmpty() ? source.getName() : target.getName(),
+                    sourceClasses.isEmpty() ? "Năm học nguồn chưa có lớp" : "Năm học đích chưa có lớp"));
             return 0;
         }
         Map<String, Classroom> targetByKey = targetClasses.stream()
                 .collect(Collectors.toMap(YearCopyServiceImpl::classKey, Function.identity(), (a, b) -> a));
+        // AUTH-24: dạy thay không phải giáo viên của lớp nên không chép, cũng không tính là lớp đích đã có giáo viên
         Set<Long> targetWithTeachers = staffAssignmentRepository.findCurrentTeachers(ids(targetClasses), today).stream()
+                .filter(a -> !a.isSubstitute())
                 .map(StaffAssignment::getClassroomId)
                 .collect(Collectors.toSet());
         Map<Long, List<StaffAssignment>> sourceTeachers =
                 staffAssignmentRepository.findCurrentTeachers(ids(sourceClasses), asOf(source, today)).stream()
+                        .filter(a -> !a.isSubstitute())
                         .collect(Collectors.groupingBy(StaffAssignment::getClassroomId));
         Set<Long> userIds = sourceTeachers.values().stream()
                 .flatMap(List::stream)
                 .map(StaffAssignment::getUserId)
                 .collect(Collectors.toSet());
         if (userIds.isEmpty()) {
+            skipped.add(new YearCopyResponse.Skipped(
+                    YearCopyPart.TEACHERS, source.getName(), "Năm học nguồn chưa phân công giáo viên cho lớp"));
             return 0;
         }
         Set<Long> inactive = new HashSet<>(staffAssignmentRepository.findInactiveUserIds(userIds));
@@ -236,9 +245,14 @@ public class YearCopyServiceImpl implements YearCopyService {
                 .map(r -> r.user().id())
                 .collect(Collectors.toSet());
         int copied = 0;
-        for (VicePrincipalAssignmentResponse.Row row : vicePrincipalAssignmentService
+        List<VicePrincipalAssignmentResponse.Row> sourceRows = vicePrincipalAssignmentService
                 .getAssignments(currentUser, source.getId())
-                .rows()) {
+                .rows();
+        if (sourceRows.stream().allMatch(r -> r.assignment() == null)) {
+            skipped.add(new YearCopyResponse.Skipped(
+                    YearCopyPart.VICE_PRINCIPALS, source.getName(), "Năm học nguồn chưa phân công Phó hiệu trưởng"));
+        }
+        for (VicePrincipalAssignmentResponse.Row row : sourceRows) {
             if (row.assignment() == null || assigned.contains(row.user().id())) {
                 continue;
             }
@@ -274,9 +288,13 @@ public class YearCopyServiceImpl implements YearCopyService {
                         .map(StaffAssignment::getAgeGroupId)
                         .collect(Collectors.toSet());
         Map<Long, Long> sourceLeaders = new LinkedHashMap<>();
-        staffAssignmentRepository
-                .findCurrentTeamLeaders(source.getId(), source.getEndDate(), asOf(source, today))
-                .stream()
+        List<StaffAssignment> leaders = staffAssignmentRepository.findCurrentTeamLeaders(
+                source.getId(), source.getEndDate(), asOf(source, today));
+        if (leaders.isEmpty()) {
+            skipped.add(new YearCopyResponse.Skipped(
+                    YearCopyPart.TEAM_LEADERS, source.getName(), "Năm học nguồn chưa có tổ trưởng"));
+        }
+        leaders.stream()
                 .filter(a -> a.getAgeGroupId() != null && !targetGroups.contains(a.getAgeGroupId()))
                 .forEach(a -> sourceLeaders.put(a.getAgeGroupId(), a.getUserId()));
         if (sourceLeaders.isEmpty()) {

@@ -134,9 +134,6 @@ public enum ApiCode {
             1133, HttpStatus.BAD_REQUEST, "Chỉ đổi vai trò giữa Phó hiệu trưởng, giáo viên và nhân viên bếp"),
     STAFF_ROLE_UNCHANGED(1134, HttpStatus.BAD_REQUEST, "Tài khoản đang có vai trò này"),
     ACCOUNT_PROFILE_NOT_EDITABLE(1135, HttpStatus.BAD_REQUEST, "Chỉ sửa hồ sơ tài khoản nhân sự tại đây"),
-    SIGNATURE_INVALID(1140, HttpStatus.BAD_REQUEST, "Chọn ảnh chữ ký PNG hoặc JPG"),
-    SIGNATURE_LIMIT_REACHED(1141, HttpStatus.CONFLICT, "Mỗi tài khoản lưu tối đa {0} chữ ký, hãy xóa bớt chữ ký cũ"),
-    SIGNATURE_NOT_FOUND(1142, HttpStatus.NOT_FOUND, "Không tìm thấy chữ ký"),
     // G94-180/AUTH-21 (user chốt 2026-11-10): đổi SĐT phụ huynh có tài khoản phải qua duyệt. Trước khi gộp dev
     // 10/11/2026 là 1133–1137 (dev đã dùng 1133–1135 cho tài khoản nhân sự)
     PHONE_CHANGE_REQUEST_NOT_FOUND(1136, HttpStatus.NOT_FOUND, "Không tìm thấy yêu cầu đổi số điện thoại"),
@@ -157,6 +154,11 @@ public enum ApiCode {
     // AUTH-27: ảnh phụ huynh bắt buộc (App chặn khi thiếu) ⇒ tài khoản có role phụ huynh chỉ thay, không xóa
     ACCOUNT_PHOTO_REQUIRED(
             1145, HttpStatus.FORBIDDEN, "Tài khoản phụ huynh bắt buộc có ảnh chân dung, chỉ đổi được sang ảnh khác"),
+    // AUTH-02 (user chốt 29/11/2026): mỗi điểm trường một PHT ⇒ số PHT đang hoạt động không vượt số điểm trường
+    VICE_PRINCIPAL_LIMIT_REACHED(
+            1149,
+            HttpStatus.CONFLICT,
+            "Mỗi điểm trường chỉ có một Phó hiệu trưởng; trường đã đủ {0} Phó hiệu trưởng đang hoạt động. Khóa tài khoản Phó hiệu trưởng cũ trước"),
 
     // ========== 12xx THÔNG BÁO ==========
     NOTIFICATION_NOT_FOUND(1201, HttpStatus.NOT_FOUND, "Không tìm thấy thông báo"),
@@ -220,6 +222,11 @@ public enum ApiCode {
     SCHOOL_YEAR_PREP_BEFORE_PREVIOUS_END(
             2036, HttpStatus.BAD_REQUEST, "Ngày mở chuẩn bị phải sau ngày kết thúc năm học {0} ({1})"),
     SCHOOL_YEAR_PREP_IN_PAST(2037, HttpStatus.BAD_REQUEST, "Ngày mở chuẩn bị không được trước hôm nay"),
+    // {0}: học kỳ, {1}: phần bị khóa
+    SEMESTER_STARTED(2042, HttpStatus.CONFLICT, "{0} {1}"),
+    SEMESTER_DATE_IN_PAST(2043, HttpStatus.BAD_REQUEST, "{0}: ngày mới không được trước hôm nay"),
+    // {0}: lý do do module đang dùng học kỳ nêu
+    SEMESTER_PLAN_CONFLICT(2044, HttpStatus.CONFLICT, "{0}"),
     SCHOOL_YEAR_PREP_LOCKED(
             2038, HttpStatus.CONFLICT, "Năm học đã bắt đầu hoặc đã kết thúc, không đổi được ngày mở chuẩn bị"),
     ACTIVATION_BEFORE_PREP(
@@ -300,6 +307,7 @@ public enum ApiCode {
             2223,
             HttpStatus.CONFLICT,
             "Chỉ thêm hoặc bỏ nhóm tuổi khi năm học ở trạng thái Sắp diễn ra ({0} đang {1})"),
+    AGE_GROUP_MEAL_SESSIONS_INVALID(2226, HttpStatus.BAD_REQUEST, "{0} thuộc khối {1}, bữa tại trường gồm: {2}"),
     ASSIGNMENT_YEAR_ENDED(
             2224,
             HttpStatus.CONFLICT,
@@ -347,6 +355,11 @@ public enum ApiCode {
     SUBSTITUTE_ALREADY_COVERED(
             2333, HttpStatus.CONFLICT, "Giáo viên này đã có người dạy thay trong khoảng ngày đã chọn"),
     SUBSTITUTE_TEACHER_BUSY(2334, HttpStatus.CONFLICT, "GV đang dạy thay lớp khác trong khoảng ngày này"),
+    // {0}: tên lớp gốc, {1}: số GV còn lại, {2}: ngày
+    SUBSTITUTE_HOME_CLASS_SHORT(
+            2336, HttpStatus.CONFLICT, "{0} sẽ chỉ còn {1} giáo viên ngày {2}. Cử người dạy thay cho lớp đó trước"),
+    SUBSTITUTE_COVER_STILL_NEEDED(
+            2337, HttpStatus.CONFLICT, "{0} còn giáo viên đang đi dạy thay ngày {1}, chưa kết thúc được đợt này"),
     VICE_PRINCIPAL_CAMPUS_TAKEN(
             2327,
             HttpStatus.CONFLICT,
@@ -391,6 +404,10 @@ public enum ApiCode {
             3008,
             HttpStatus.CONFLICT,
             "Hồ sơ trẻ này đã tồn tại (trùng họ tên, ngày sinh và phụ huynh). Xem lại hồ sơ đã có."),
+    CHILD_DUPLICATE_LEFT(
+            3020,
+            HttpStatus.CONFLICT,
+            "Trẻ đã có hồ sơ ở trạng thái Đã nghỉ học. Mở lại hồ sơ cũ thay vì tạo hồ sơ mới."),
     // AUTH-18: một người một tài khoản; data = các ô CCCD/SĐT lệch (guardians.{i}.idNumber|phone)
     GUARDIAN_IDENTITY_CONFLICT(
             3009,
@@ -430,7 +447,9 @@ public enum ApiCode {
     ATTENDANCE_TODAY_ONLY(4006, HttpStatus.BAD_REQUEST, "Chỉ điểm danh được cho ngày hôm nay"),
     ATTENDANCE_LOCKED(4007, HttpStatus.CONFLICT, "Điểm danh và báo ăn đã khóa sau {0}"),
     CHILD_LIST_MISMATCH(4008, HttpStatus.BAD_REQUEST, "Danh sách trẻ đã thay đổi, tải lại trang rồi điểm danh lại"),
+    ATTENDANCE_NOT_OPEN_YET(4044, HttpStatus.CONFLICT, "Chưa tới giờ đón trẻ, điểm danh được từ {0}"),
     UNLOCK_ACCESS_DENIED(4009, HttpStatus.FORBIDDEN, "Bạn không có quyền mở lại điểm danh"),
+    UNLOCK_NO_TEACHER(4045, HttpStatus.CONFLICT, "Lớp không có giáo viên ngày này, chưa mở lại được điểm danh"),
     ATTENDANCE_UNLOCK_NOT_FOUND(4010, HttpStatus.NOT_FOUND, "Không tìm thấy lần mở lại điểm danh"),
     UNLOCK_YEAR_NOT_ACTIVE(4011, HttpStatus.CONFLICT, "Chỉ mở lại lớp thuộc năm học đang hoạt động"),
     UNLOCK_DATE_OUT_OF_RANGE(4012, HttpStatus.BAD_REQUEST, "Chọn một ngày học từ đầu năm học đến hôm nay"),
@@ -561,6 +580,9 @@ public enum ApiCode {
             5041, HttpStatus.FORBIDDEN, "Chỉ giáo viên phụ trách lớp của trẻ được sửa và duyệt giải thích xu hướng"),
     // Ngày đo, ngày khám thứ 2–6 trẻ có điểm danh vắng (HLT-01, user chốt 2026-11-24)
     HEALTH_CHILD_ABSENT(5042, HttpStatus.CONFLICT, "Trẻ vắng ngày {0} (điểm danh). Nhập khi trẻ có mặt."),
+    HEALTH_ENTRY_NOT_FOUND(5043, HttpStatus.NOT_FOUND, "Không tìm thấy lần ghi nhận sức khỏe"),
+    HEALTH_ENTRY_ALREADY_MISTAKEN(5044, HttpStatus.CONFLICT, "Lần ghi nhận này đã được đánh dấu ghi nhầm"),
+    HEALTH_MISTAKE_CLOSED(5045, HttpStatus.CONFLICT, "Chỉ đánh dấu ghi nhầm trong ngày ghi và trước khi trả trẻ"),
 
     // ========== 60xx DINH DƯỠNG (BÁO ĂN & SỔ BÁO ĂN) ==========
     MEAL_SESSION_NOT_SERVED(6001, HttpStatus.BAD_REQUEST, "Bữa ăn không thuộc nhóm tuổi của lớp, chọn lại bữa ăn"),
@@ -664,6 +686,7 @@ public enum ApiCode {
             6045, HttpStatus.UNPROCESSABLE_ENTITY, "Dòng {0} không đạt: ghi biện pháp xử lý (trả lại, tiêu hủy...)"),
     DRY_ORDER_INVALID(6046, HttpStatus.BAD_REQUEST, "Lượng hàng khô đặt không hợp lệ: {0}"),
     MENU_TEMPLATE_NOT_FOUND(6050, HttpStatus.NOT_FOUND, "Không tìm thấy bộ thực đơn mẫu"),
+    // 6050 từng thuộc bộ thực đơn mẫu (đã gỡ); không cấp lại
 
     FOOD_SAMPLE_NOT_FOUND(6060, HttpStatus.NOT_FOUND, "Không tìm thấy bản lưu mẫu"),
     FOOD_SAMPLE_LOCKED(6061, HttpStatus.CONFLICT, "Bản lưu mẫu đã duyệt hoặc đã ghi hủy, không sửa được"),
@@ -681,6 +704,10 @@ public enum ApiCode {
     FOOD_SAMPLE_STATE_INVALID(6070, HttpStatus.CONFLICT, "Bản lưu mẫu đang ở trạng thái không cho phép thao tác này"),
     FOOD_SAMPLE_DISH_INVALID(6071, HttpStatus.BAD_REQUEST, "Cần chọn ít nhất một món, các món phải còn trong danh mục"),
     MEAL_PHOTO_WINDOW_FORBIDDEN(6072, HttpStatus.FORBIDDEN, "Chỉ Hiệu trưởng được cấu hình khung giờ đăng ảnh bữa ăn"),
+    FOOD_SAMPLE_COUNT_UNCONFIRMED(6197, HttpStatus.CONFLICT, "Chờ hiệu phó chốt suất ăn của bữa này"),
+    FOOD_SAMPLE_INCOMPLETE(
+            6198, HttpStatus.BAD_REQUEST, "Cần ghi đủ khối lượng, dụng cụ chứa và nhiệt độ cho tất cả món trong bữa"),
+    MEAL_PHOTO_LIMIT(6199, HttpStatus.CONFLICT, "Mỗi bữa chỉ được đăng tối đa 5 ảnh."),
     // INS-01..04: biên bản kiểm thực
     INSPECTION_ACCESS_DENIED(6080, HttpStatus.FORBIDDEN, "Bạn không có quyền ghi biên bản kiểm thực ở điểm trường này"),
     INSPECTION_SIGNED(6081, HttpStatus.CONFLICT, "Biên bản đã ký, hãy bấm Sửa lại trước khi chỉnh sửa"),
@@ -688,8 +715,7 @@ public enum ApiCode {
     INSPECTION_NOT_SAVED(6083, HttpStatus.UNPROCESSABLE_ENTITY, "Hãy lưu biên bản trước khi ký"),
     INSPECTION_SENSORY_MISSING(
             6084, HttpStatus.UNPROCESSABLE_ENTITY, "Còn {0} dòng chưa chọn Đạt hoặc Không đạt, hãy chọn đủ rồi ký"),
-    INSPECTION_SIGNATURE_REQUIRED(
-            6085, HttpStatus.UNPROCESSABLE_ENTITY, "Hãy tải ảnh chữ ký ở mục Chữ ký của tôi rồi ký lại"),
+    INSPECTION_SIGNER_NAME_INVALID(6085, HttpStatus.BAD_REQUEST, "Tên người ký tối đa {0} ký tự"),
     INSPECTION_REASON_REQUIRED(6086, HttpStatus.UNPROCESSABLE_ENTITY, "Nhập lý do sửa lại, ít nhất 3 ký tự"),
     INSPECTION_NOT_SIGNED(6087, HttpStatus.CONFLICT, "Biên bản chưa ký nên không cần sửa lại"),
     INSPECTION_DATE_FUTURE(6088, HttpStatus.BAD_REQUEST, "Không ghi biên bản cho ngày chưa tới"),
@@ -709,55 +735,43 @@ public enum ApiCode {
     DAY_BALANCE_NO_MENU(6143, HttpStatus.CONFLICT, "Ngày {0} chưa có thực đơn để cân đối"),
     DAY_BALANCE_INPUT_INVALID(6144, HttpStatus.BAD_REQUEST, "Số liệu cân đối không hợp lệ: {0}"),
     FRESH_CHECK_HANDLING_INVALID(6145, HttpStatus.BAD_REQUEST, "Xử lý chênh lệch {0} chưa hợp lệ: {1}"),
-    FOOD_PRICE_NOT_FOUND(6095, HttpStatus.NOT_FOUND, "Không tìm thấy mức giá"),
-    FOOD_PRICE_DATE_PAST(
-            6096, HttpStatus.BAD_REQUEST, "Ngày hiệu lực phải từ hôm nay trở đi, giá các ngày đã qua giữ nguyên"),
-    FOOD_PRICE_LOCKED(6097, HttpStatus.CONFLICT, "Mức giá đã có hiệu lực, không sửa hoặc xóa được"),
-    FOOD_PRICE_DATE_DUPLICATED(6098, HttpStatus.CONFLICT, "Thực phẩm {0} đã có mức giá từ ngày {1}"),
+    FRESH_FORECAST_BALANCE_MISSING(
+            6146, HttpStatus.CONFLICT, "Chưa cân đối khẩu phần lần 1 ngày {0}, cân đối xong mới lập được bản dự trù"),
+    FRESH_FORECAST_MENU_MISSING(
+            6200,
+            HttpStatus.CONFLICT,
+            "Ngày {0} chưa có thực đơn, lập thực đơn và cân đối lần 1 xong mới lập được bản dự trù"),
+    FRESH_FORECAST_NO_MEAL_DAY(6201, HttpStatus.CONFLICT, "Kỳ dự trù không có ngày nào có bữa ăn"),
+    INSPECTION_MEAL_COUNT_UNCONFIRMED(
+            6202, HttpStatus.CONFLICT, "Sổ báo ăn ngày {0} chưa xác nhận, xác nhận suất ăn xong mới ký được biên bản"),
+    FOOD_PRICE_DATE_PAST(6096, HttpStatus.BAD_REQUEST, "Ngày bắt đầu hợp đồng phải từ hôm nay trở đi"),
     FOOD_PRICE_REASON_REQUIRED(
-            6099, HttpStatus.BAD_REQUEST, "Ngày hiệu lực nằm trong hạn hợp đồng: cần ghi lý do (số phụ lục)"),
-    FOOD_PRICE_CHANGE_VIA_ADJUST(6100, HttpStatus.BAD_REQUEST, "Giá và nhà cung cấp đổi qua chức năng điều chỉnh giá"),
+            6099, HttpStatus.BAD_REQUEST, "Nhà cung cấp đang trong hạn hợp đồng: cần ghi lý do đổi giá (số phụ lục)"),
     SUPPLIER_INACTIVE(6101, HttpStatus.CONFLICT, "Nhà cung cấp đã ngừng hoạt động"),
     SUPPLIER_CONTRACT_RANGE_INVALID(
             6102, HttpStatus.BAD_REQUEST, "Ngày kết thúc hợp đồng không được trước ngày bắt đầu"),
     // NUT-28: cơ cấu áp dụng định mức (6115)
     // 6111–6114 từng thuộc nháp AI gợi ý thực đơn (đã gỡ); không cấp lại để client cũ không hiểu nhầm mã
-    // INS-05: mở ghi biên bản kiểm thực ngày cũ cần HT duyệt (6116–6124)
-    INSPECTION_APPROVAL_REQUIRED(
-            6116,
-            HttpStatus.CONFLICT,
-            "Ngày đã qua: cần Hiệu trưởng duyệt mở mẫu này trước khi ghi, hãy gửi yêu cầu mở"),
-    INSPECTION_APPROVAL_NOT_NEEDED(6117, HttpStatus.BAD_REQUEST, "Chỉ ngày đã qua mới cần Hiệu trưởng duyệt mở"),
-    INSPECTION_APPROVAL_PENDING(6118, HttpStatus.CONFLICT, "Mẫu này đã có yêu cầu mở đang chờ Hiệu trưởng duyệt"),
-    INSPECTION_APPROVAL_ACTIVE(6119, HttpStatus.CONFLICT, "Mẫu này đang được mở, hãy sửa và ký"),
-    INSPECTION_APPROVAL_NOT_FOUND(6120, HttpStatus.NOT_FOUND, "Không tìm thấy yêu cầu mở mẫu"),
+    // 6116–6124 từng thuộc luồng HT duyệt mở ghi biên bản ngày cũ (đã gỡ, INS-05); không cấp lại
     STOCK_DISPOSAL_LOT_NOT_FOUND(6129, HttpStatus.NOT_FOUND, "Không tìm thấy lô cần xuất kho ở điểm trường này"),
     STOCK_DISPOSAL_LOT_DUPLICATE(6130, HttpStatus.BAD_REQUEST, "Mỗi lô chỉ được chọn một lần trong phiếu xuất kho"),
     STOCK_DISPOSAL_LOT_EXPIRED(
-            6131, HttpStatus.BAD_REQUEST, "Lô {0} đã hết hạn, không trả nhà cung cấp được: dùng Xuất kho (hết hạn)"),
-    STOCK_DISPOSAL_LOT_NOT_EXPIRED(
-            6132,
+            6131,
             HttpStatus.BAD_REQUEST,
-            "Lô {0} còn hạn, không xuất hủy được: trả nhà cung cấp bằng Xuất kho cho NCC"),
+            "Lô {0} đã hết hạn, không trả nhà cung cấp được: dùng Xuất kho (hết hạn, hư hỏng)"),
     STOCK_DISPOSAL_SUPPLIER_MISMATCH(6133, HttpStatus.BAD_REQUEST, "Lô {0} không do nhà cung cấp đã chọn giao"),
     STOCK_DISPOSAL_QUANTITY_EXCEEDED(6134, HttpStatus.BAD_REQUEST, "Số lượng xuất của lô {0} vượt tồn của lô ({1})"),
     STOCK_DISPOSAL_SUPPLIER_REQUIRED(6135, HttpStatus.BAD_REQUEST, "Chọn nhà cung cấp nhận hàng trả"),
     STOCK_DISPOSAL_REASON_TOO_SHORT(6136, HttpStatus.BAD_REQUEST, "Lý do xuất kho cần từ 3 ký tự"),
     STOCK_FOOD_NOT_OF_SUPPLIER(6137, HttpStatus.BAD_REQUEST, "Thực phẩm {0} không thuộc nhà cung cấp của phiếu nhập"),
     STOCK_LOT_NO_DUPLICATED_IN_RECEIPT(
-            6138, HttpStatus.BAD_REQUEST, "Số lô {0} của thực phẩm {1} bị trùng trong phiếu nhập, hãy dùng số lô khác"),
+            6138,
+            HttpStatus.BAD_REQUEST,
+            "Số lô {0} bị trùng trong phiếu nhập (thực phẩm {1}), mỗi dòng phải có số lô riêng"),
     STOCK_LOT_NO_EXISTS(
             6139,
             HttpStatus.CONFLICT,
-            "Số lô {0} của thực phẩm {1} đã có trong kho của điểm trường, hãy dùng số lô khác"),
-    INSPECTION_APPROVAL_STATE_INVALID(
-            6121, HttpStatus.CONFLICT, "Yêu cầu không còn ở trạng thái này nên không xử lý được"),
-    INSPECTION_APPROVAL_DENIED(
-            6122, HttpStatus.FORBIDDEN, "Chỉ Hiệu trưởng được duyệt, từ chối hoặc thu hồi yêu cầu mở"),
-    INSPECTION_APPROVAL_REASON_REQUIRED(
-            6123, HttpStatus.UNPROCESSABLE_ENTITY, "Nhập lý do hoặc ghi chú, ít nhất 3 ký tự"),
-    INSPECTION_NO_ROWS(
-            6124, HttpStatus.UNPROCESSABLE_ENTITY, "Mẫu này chưa có dòng nào để kiểm thực nên chưa cần mở để sửa"),
+            "Số lô {0} đã có trong kho của điểm trường (thực phẩm {1}), hãy dùng số lô khác"),
 
     // ========== 70xx KẾ HOẠCH NĂM HỌC (module Tiền) ==========
     YEAR_PLAN_NOT_FOUND(7001, HttpStatus.NOT_FOUND, "Không tìm thấy kế hoạch năm học"),
@@ -861,17 +875,12 @@ public enum ApiCode {
     BRANCH_FILE_TOO_LARGE(7126, HttpStatus.BAD_REQUEST, "File chủ đề nhánh quá lớn: tối đa 2 MB và 2.000 dòng"),
 
     // ========== 72xx CẤU HÌNH KẾ HOẠCH GIÁO DỤC (module Tiền) ==========
-    DURATION_POLICY_INVALID(7210, HttpStatus.BAD_REQUEST, "Giới hạn tuần học không hợp lệ"),
-    DURATION_POLICY_STALE(7211, HttpStatus.CONFLICT, "Cấu hình thời lượng đã thay đổi, hãy tải lại"),
     CURRICULUM_SOURCE_INVALID(7212, HttpStatus.BAD_REQUEST, "Nguồn kế hoạch năm học không hợp lệ"),
     INHERITED_CURRICULUM_READ_ONLY(7213, HttpStatus.FORBIDDEN, "Nội dung kế thừa không được biên soạn lại"),
     EDUCATION_CALENDAR_INVALID(7214, HttpStatus.BAD_REQUEST, "Lịch chủ đề không hợp lệ: {0}"),
     CLASS_CALENDAR_VERSION_CONFLICT(7215, HttpStatus.CONFLICT, "Tải lại hồ sơ để giữ lịch nhiều tuần"),
     EDU_CONFIG_FORBIDDEN(7201, HttpStatus.FORBIDDEN, "Bạn không có quyền sửa cấu hình phần này"),
     SIGNERS_INVALID(7202, HttpStatus.BAD_REQUEST, "Vai trò người soạn hoặc người duyệt không hợp lệ"),
-    @Deprecated
-    YEAR_PLAN_SIGNER_REQUIRED(7203, HttpStatus.BAD_REQUEST, "Kế hoạch năm học phải có Phó Hiệu trưởng ký"),
-    CLASS_DOC_APPROVER_REQUIRED(7204, HttpStatus.BAD_REQUEST, "Mỗi loại kế hoạch cần ít nhất một người duyệt"),
     WEEK_ROW_KEY_DUPLICATE(7205, HttpStatus.BAD_REQUEST, "Mã dòng của bảng tuần không được trùng"),
     LESSON_ROW_REQUIRED(7206, HttpStatus.BAD_REQUEST, "Không bỏ được dòng giờ học"),
     DOMAIN_NAME_EXISTS(7207, HttpStatus.CONFLICT, "Tên lĩnh vực {0} đã tồn tại"),
@@ -1049,6 +1058,17 @@ public enum ApiCode {
     AI_DRAFT_PENDING(7411, HttpStatus.CONFLICT, "Còn {0} ngày có phần AI gợi ý chưa Giữ / Bỏ"),
     // EDU-97: REVIEW quá hạn phải được Hiệu trưởng mở lại trước khi xử lý tiếp.
     EDU_REVIEW_DEADLINE_PASSED(7412, HttpStatus.CONFLICT, "Đã quá hạn duyệt, cần Hiệu trưởng mở lại hạn"),
+    THEME_EVALUATION_NO_GOALS(7414, HttpStatus.CONFLICT, "Chủ đề chưa có mục tiêu, chưa xác nhận được"),
+    // EDU-118: giáo án ngày mới cần kế hoạch giáo dục chủ đề của học kỳ đã ban hành
+    DAY_PLAN_SEMESTER_NOT_RELEASED(
+            7415, HttpStatus.CONFLICT, "Kế hoạch giáo dục chủ đề của học kỳ {0} chưa được duyệt"),
+    THEME_SEMESTER_UNKNOWN(7416, HttpStatus.CONFLICT, "Chưa xác định được học kỳ của chủ đề"),
+    THEME_CELLS_LOCKED_UNTIL_END(7420, HttpStatus.CONFLICT, "Sửa được kết quả từ ngày kết thúc chủ đề"),
+    THEME_EVALUATION_NO_RESULTS(7417, HttpStatus.CONFLICT, "Chưa có kết quả mục tiêu nào, chưa xác nhận được"),
+    YEAR_END_NO_GOALS(
+            7418, HttpStatus.CONFLICT, "Chưa có kế hoạch năm học được duyệt với mục tiêu, chưa xác nhận được"),
+    YEAR_END_NO_RESULTS(
+            7419, HttpStatus.CONFLICT, "Lớp chưa có kết quả đánh giá chủ đề nào, chưa xác nhận được cuối năm"),
 
     // ========== 80xx AI & TỆP ==========
     AI_SERVICE_UNAVAILABLE(8001, HttpStatus.SERVICE_UNAVAILABLE, "Trợ lý AI đang không khả dụng, vui lòng thử lại sau"),

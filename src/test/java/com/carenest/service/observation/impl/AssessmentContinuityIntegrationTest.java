@@ -187,6 +187,11 @@ class AssessmentContinuityIntegrationTest {
         var boardA = ticketService.getBoard(principal, classA, type, period);
         assertThat(boardA.rows()).hasSize(1);
         assertThat(boardA.rows().getFirst().canIssue()).isFalse();
+        // Trẻ đã chuyển đi trước cuối kỳ: lớp cũ không phát được nên không nhắc phát bù
+        assertThat(boardA.periodStatus())
+                .filteredOn(s -> s.start().equals(period))
+                .singleElement()
+                .satisfies(s -> assertThat(s.pending()).isZero());
         var oldTeacher = user("former-ticket-teacher", CareNestRole.TEACHER);
         assign(oldTeacher.userId(), classA);
         org.assertj.core.api.Assertions.assertThatThrownBy(() -> ticketService.issue(
@@ -204,6 +209,14 @@ class AssessmentContinuityIntegrationTest {
         assign(teacher.userId(), classB);
         var before =
                 ticketService.getBoard(teacher, classB, type, period).rows().getFirst();
+        // OBS-10: bảng nêu kỳ còn trẻ đủ điều kiện chưa được phát để cô phát bù
+        assertThat(ticketService.getBoard(teacher, classB, type, period).periodStatus())
+                .filteredOn(s -> s.start().equals(period))
+                .singleElement()
+                .satisfies(s -> {
+                    assertThat(s.eligible()).isEqualTo(1);
+                    assertThat(s.pending()).isEqualTo(1);
+                });
         assertThat(before.presentDays()).isEqualTo(5);
         assertThat(before.flagCount()).isEqualTo(3);
         assertThat(before.evidence())
@@ -220,6 +233,13 @@ class AssessmentContinuityIntegrationTest {
                         org.mockito.ArgumentMatchers.eq(type),
                         org.mockito.ArgumentMatchers.eq(period),
                         org.mockito.ArgumentMatchers.any());
+        assertThat(ticketService.getBoard(teacher, classB, type, period).periodStatus())
+                .filteredOn(s -> s.start().equals(period))
+                .singleElement()
+                .satisfies(s -> {
+                    assertThat(s.eligible()).isEqualTo(1);
+                    assertThat(s.pending()).isZero();
+                });
         var oldBoard =
                 ticketService.getBoard(principal, classA, type, period).rows().getFirst();
         assertThat(oldBoard.ticket()).isNotNull();

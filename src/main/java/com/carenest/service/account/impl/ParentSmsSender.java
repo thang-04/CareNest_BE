@@ -1,11 +1,10 @@
 package com.carenest.service.account.impl;
 
-import com.carenest.entity.account.ParentSmsLog;
 import com.carenest.entity.account.UserAccount;
 import com.carenest.integration.sms.FakeSmsGateway;
 import com.carenest.integration.sms.SmsGateway;
 import com.carenest.integration.sms.SmsProperties;
-import com.carenest.repository.account.ParentSmsLogRepository;
+import com.carenest.repository.account.UserAccountRepository;
 import com.carenest.utils.enums.SmsPurpose;
 import com.carenest.utils.enums.SmsStatus;
 import java.time.Clock;
@@ -14,7 +13,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
 /**
- * Gửi SMS tài khoản phụ huynh (L-15): tên đăng nhập + mật khẩu tạm, ghi {@code parent_sms_logs} (không lưu nội dung).
+ * Gửi SMS tài khoản phụ huynh (L-15): tên đăng nhập + mật khẩu tạm, ghi trạng thái lần gửi gần
+ * nhất lên tài khoản (không lưu nội dung).
  * Gọi sau khi giao dịch DB đã commit; SMS lỗi chỉ trả FAILED, không hủy tài khoản hay hồ sơ (FE cho gửi lại mật khẩu).
  * Tin không dấu để vừa một SMS; mật khẩu không log.
  */
@@ -28,7 +28,7 @@ class ParentSmsSender {
 
     private final SmsGateway smsGateway;
     private final SmsProperties smsProperties;
-    private final ParentSmsLogRepository parentSmsLogRepository;
+    private final UserAccountRepository userAccountRepository;
     private final Clock clock;
 
     SmsStatus sendActivation(UserAccount account, String temporaryPassword) {
@@ -41,7 +41,14 @@ class ParentSmsSender {
     SmsStatus sendUsernameChanged(UserAccount account, String temporaryPassword) {
         String text = "CareNest: So dien thoai dang nhap da doi. Ten dang nhap moi: " + account.getUsername()
                 + ". Mat khau tam: " + temporaryPassword + ". Doi mat khau o lan dang nhap dau.";
-        return send(passwordGateway(), account, SmsPurpose.USERNAME_CHANGED, text);
+        return send(smsGateway, account, SmsPurpose.USERNAME_CHANGED, text);
+    }
+
+    // CP-21: cấp lại mật khẩu là luồng riêng, gửi thật qua nhà cung cấp đang cấu hình.
+    SmsStatus sendPasswordReset(UserAccount account, String temporaryPassword) {
+        String text = "CareNest: Mat khau tam moi: " + temporaryPassword + ". Ten dang nhap: " + account.getUsername()
+                + ". Doi mat khau o lan dang nhap dau.";
+        return send(smsGateway, account, SmsPurpose.PASSWORD_RESET, text);
     }
 
     /** AUTH-18: tin chứa mã kích hoạt có hạn (không có mật khẩu) ⇒ đi qua nhà cung cấp đang cấu hình. */
@@ -56,7 +63,7 @@ class ParentSmsSender {
         return smsProperties.usesRealProvider();
     }
 
-    // AUTH-18: tin chứa mật khẩu không bao giờ đi qua nhà cung cấp thật (luồng đó dùng mã kích hoạt)
+    // AUTH-18: tài khoản mới dùng mã kích hoạt khi bật SMS thật; cấp lại và đổi số có luồng gửi riêng.
     private SmsGateway passwordGateway() {
         return smsProperties.usesRealProvider() ? PASSWORD_SAFE_GATEWAY : smsGateway;
     }
@@ -72,10 +79,9 @@ class ParentSmsSender {
             status = SmsStatus.FAILED;
         }
         try {
-            parentSmsLogRepository.save(
-                    ParentSmsLog.of(account.getId(), account.getUsername(), purpose, status, clock.instant()));
+            userAccountRepository.recordLastSms(account.getId(), status.name(), clock.instant());
         } catch (RuntimeException ex) {
-            // Tài khoản, hồ sơ đã lưu; chỉ mất dòng log lần gửi (FE thấy trạng thái trong response)
+            // Tài khoản, hồ sơ đã lưu; chỉ mất trạng thái lần gửi (FE thấy trạng thái trong response)
             log.error("{}|smsLogNotSaved|type={}", logPrefix, ex.getClass().getSimpleName(), ex);
         }
         log.info("{}|status={}", logPrefix, status);

@@ -62,7 +62,10 @@ public record PlacementBoardResponse(
             LocalDate birthDate,
             Placement placement,
             Boolean programCompleted,
-            boolean yearEndConfirmed) {}
+            boolean yearEndConfirmed,
+            boolean graduationEligible,
+            Long suggestedAgeGroupId,
+            Long suggestedTargetId) {}
 
     public record Placement(
             Long schoolYear,

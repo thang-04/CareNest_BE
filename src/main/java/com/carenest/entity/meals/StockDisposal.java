@@ -17,8 +17,8 @@ import lombok.NoArgsConstructor;
 import org.hibernate.annotations.CreationTimestamp;
 
 /**
- * Phiếu xuất kho khô (NUT-29, NUT-30): chứng từ trả NCC hoặc xuất hủy. Chỉ thêm, không sửa; số lượng từng lô nằm ở các
- * bút toán {@code stock_movements.disposal_id} của phiếu.
+ * Phiếu xuất kho khô (NUT-29, NUT-30): trả NCC hoặc xuất hủy, phân loại bằng {@code kind}. Chỉ thêm, không sửa; số lượng
+ * từng lô nằm ở các bút toán {@code stock_movements.disposal_id} của phiếu.
  */
 @Getter
 @Entity
@@ -37,7 +37,7 @@ public class StockDisposal {
     private Long campusId;
 
     @Enumerated(EnumType.STRING)
-    @Column(nullable = false, length = 20)
+    @Column(nullable = false, updatable = false, length = 20)
     private StockDisposalKind kind;
 
     /** Chỉ có ở phiếu trả NCC. */
