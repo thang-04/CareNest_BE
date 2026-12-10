@@ -292,8 +292,8 @@ class SchoolYearScopeIntegrationTest {
     @DisplayName("Sửa nhóm tuổi không kèm năm (client cũ) chỉ đổi năm chứa nhóm đó, không đổi bảng chung")
     void legacyUpdateAgeGroupKeepsSharedRow() {
         long id = insertId("INSERT INTO age_groups (code, name, short_name, sort_order, age_from_months, age_to_months,"
-                + " meal_sessions, max_class_size, nutrition_note, standard_group, regulation_ref, created_at,"
-                + " updated_at) VALUES ('ag-it', 'Nhà trẻ nhỏ', 'NT nhỏ', 90, 0, 3, 'LUNCH', 15, '', FALSE, '',"
+                + " meal_sessions, max_class_size, nutrition_note, standard_group, created_at,"
+                + " updated_at) VALUES ('ag-it', 'Nhà trẻ nhỏ', 'NT nhỏ', 90, 0, 3, 'LUNCH', 15, '', FALSE,"
                 + " now(), now()) RETURNING id");
         jdbc.update(
                 "INSERT INTO school_year_age_group_members (school_year_id, age_group_id, name, short_name,"
