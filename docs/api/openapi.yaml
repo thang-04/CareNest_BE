@@ -844,6 +844,7 @@ paths:
           - SENDING
           - SENT
           - CANCELLED
+          - FAILED
       responses:
         "200":
           content:
@@ -898,6 +899,7 @@ paths:
           - SENDING
           - SENT
           - CANCELLED
+          - FAILED
       responses:
         "200":
           content:
@@ -8104,6 +8106,7 @@ paths:
           - EDU_DEADLINE_NEAR
           - EDU_OVERDUE_DIGEST
           - SCHOOL_ANNOUNCEMENT
+          - SCHOOL_ANNOUNCEMENT_NOT_SENT
           - DAILY_HEALTH_NOTED
           - MENU_PUBLISHED
           - MENU_CHANGED
@@ -12221,6 +12224,7 @@ components:
           - SENDING
           - SENT
           - CANCELLED
+          - FAILED
         target:
           $ref: "#/components/schemas/RecipientTargetRequest"
         title:
@@ -12322,6 +12326,7 @@ components:
           - SENDING
           - SENT
           - CANCELLED
+          - FAILED
     AnnouncementTemplateRequest:
       type: object
       properties:
@@ -21857,6 +21862,7 @@ components:
           - EDU_DEADLINE_NEAR
           - EDU_OVERDUE_DIGEST
           - SCHOOL_ANNOUNCEMENT
+          - SCHOOL_ANNOUNCEMENT_NOT_SENT
           - DAILY_HEALTH_NOTED
           - MENU_PUBLISHED
           - MENU_CHANGED
@@ -21930,6 +21936,7 @@ components:
           - EDU_DEADLINE_NEAR
           - EDU_OVERDUE_DIGEST
           - SCHOOL_ANNOUNCEMENT
+          - SCHOOL_ANNOUNCEMENT_NOT_SENT
           - DAILY_HEALTH_NOTED
           - MENU_PUBLISHED
           - MENU_CHANGED

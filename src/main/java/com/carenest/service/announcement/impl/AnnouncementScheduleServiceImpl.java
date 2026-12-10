@@ -281,13 +281,13 @@ public class AnnouncementScheduleServiceImpl implements AnnouncementScheduleServ
         return scheduleRepository.findDueIds(clock.instant(), PageRequest.of(0, limit));
     }
 
-    /** Tạo thông báo của trường từ mẫu, người gửi là HT tạo lịch; người nhận chốt lúc gửi. */
+    /**
+     * Tạo thông báo của trường từ mẫu, người gửi là HT tạo lịch; người nhận chốt lúc gửi. Không còn ai ⇒ vẫn ghi một
+     * thông báo FAILED để lần bỏ có dấu vết và báo người tạo lịch (G94-592).
+     */
     private void send(AnnouncementSchedule s, AnnouncementTemplate template, Instant now) {
         Target target = s.target();
         Set<Long> recipients = RecipientResolver.all(recipientResolver.resolve(target, s.getCreatedBy(), today()));
-        if (recipients.isEmpty()) {
-            return;
-        }
         SchoolAnnouncement a = announcementRepository.save(SchoolAnnouncement.create(
                 s.getCreatedBy(),
                 s.getTitle() != null ? s.getTitle() : template.getTitle(),
@@ -297,6 +297,10 @@ public class AnnouncementScheduleServiceImpl implements AnnouncementScheduleServ
                 true,
                 s.getId(),
                 now));
+        if (recipients.isEmpty()) {
+            AnnouncementServiceImpl.failNoRecipients(a, notificationService, now);
+            return;
+        }
         for (AnnouncementAttachment file : attachments.findByScheduleIdOrderByIdAsc(s.getId())) {
             attachments.save(AnnouncementAttachment.of(
                     a.getId(), file.getFileKey(), file.getFileName(), file.getContentType(), file.getSizeBytes(), now));
