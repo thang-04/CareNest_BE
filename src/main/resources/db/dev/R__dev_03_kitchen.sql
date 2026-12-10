@@ -290,7 +290,7 @@ BEGIN
                 RETURNING id INTO rid;
                 INSERT INTO stock_receipt_lines (receipt_id, food_id, lot_no, expiry_date, quantity, unit_price)
                 SELECT rid, t.food_id,
-                       'L' || to_char(d.day, 'YYMMDD') || '-' || right(c.code, 1) || '-' || substr(t.food_code, 4),
+                       'L' || to_char(d.day, 'YYMMDD') || '-' || t.food_code,
                        d.day + CASE WHEN t.food_code = 'VDD6010' THEN 365
                                     WHEN t.food_code IN ('VDD12014', 'VDD13005', 'VDD13017') THEN 540
                                     ELSE 180 END,
@@ -452,7 +452,7 @@ WHERE NOT EXISTS (SELECT 1 FROM stock_receipts r
 
 INSERT INTO stock_receipt_lines (receipt_id, food_id, lot_no, expiry_date, quantity, unit_price)
 SELECT r.id, n.food_id,
-       'L' || to_char(r.received_date, 'YYMMDD') || '-' || right(st.code, 1) || '-' || substr(n.food_code, 4),
+       'L' || to_char(r.received_date, 'YYMMDD') || '-' || n.food_code,
        r.received_date + CASE WHEN n.food_code = 'VDD6010' THEN 365
                               WHEN n.food_code IN ('VDD12014', 'VDD13005', 'VDD13017') THEN 540
                               ELSE 180 END,

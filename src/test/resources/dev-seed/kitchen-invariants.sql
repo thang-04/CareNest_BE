@@ -123,3 +123,13 @@ WHERE c.applied_protein_pct IS NULL OR c.applied_lipid_pct IS NULL OR c.applied_
    OR c.applied_protein_pct NOT BETWEEN c.protein_pct_min AND c.protein_pct_max
    OR c.applied_lipid_pct NOT BETWEEN c.lipid_pct_min AND c.lipid_pct_max
    OR c.applied_glucid_pct NOT BETWEEN c.glucid_pct_min AND c.glucid_pct_max
+UNION ALL
+-- Số lô theo cùng dạng web gợi ý khi nhập kho: L<yymmdd>-<mã thực phẩm>[-n], ngày là ngày nhập
+SELECT 'lot_no_not_web_format', count(*) FROM stock_receipt_lines l
+JOIN stock_receipts r ON r.id = l.receipt_id JOIN foods f ON f.id = l.food_id
+WHERE l.lot_no !~ ('^L' || to_char(r.received_date, 'YYMMDD') || '-' || f.code || '(-[0-9]+)?$')
+UNION ALL
+-- Số lô không trùng trong một điểm trường (BE kiểm khi nhập kho, không phân biệt hoa thường)
+SELECT 'lot_no_duplicated_in_campus', count(*) FROM (
+    SELECT 1 FROM stock_receipt_lines l JOIN stock_receipts r ON r.id = l.receipt_id
+    WHERE r.status <> 'CANCELLED' GROUP BY r.campus_id, lower(l.lot_no) HAVING count(*) > 1) d
