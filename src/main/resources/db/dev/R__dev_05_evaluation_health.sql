@@ -624,9 +624,9 @@ CROSS JOIN LATERAL (
     SELECT x.d AS day, u.kind, u.reason FROM d05_days x ORDER BY x.d DESC OFFSET u.back LIMIT 1
 ) v;
 
-INSERT INTO assessment_day_unlocks (classroom_id, campus_id, date, valid_until, reason, unlocked_by, unlocked_at,
-                                    revoked_by, revoked_at)
-SELECT u.classroom_id, u.campus_id, u.day,
+INSERT INTO evaluation_unlocks (kind, classroom_id, campus_id, period_key, valid_until, reason, unlocked_by,
+                                unlocked_at, revoked_by, revoked_at)
+SELECT 'DAY', u.classroom_id, u.campus_id, to_char(u.day, 'YYYY-MM-DD'),
        CASE u.kind WHEN 'EXPIRED' THEN pg_temp.d05_at(u.day + 1, TIME '17:00')
                    WHEN 'REVOKED' THEN pg_temp.d05_at(u.day + 1, TIME '11:20')
                    ELSE pg_temp.d05_at(CURRENT_DATE + 2, TIME '17:00') END,
@@ -637,7 +637,7 @@ SELECT u.classroom_id, u.campus_id, u.day,
        CASE WHEN u.kind = 'REVOKED' THEN pg_temp.d05_at(u.day + 1, TIME '11:20') END
 FROM d05_unlock u
 WHERE u.user_id IS NOT NULL
-  AND NOT EXISTS (SELECT 1 FROM assessment_day_unlocks a WHERE a.classroom_id = u.classroom_id);
+  AND NOT EXISTS (SELECT 1 FROM evaluation_unlocks a WHERE a.kind = 'DAY' AND a.classroom_id = u.classroom_id);
 
 -- ---------- 6. Sức khỏe: chỉ số tăng trưởng riêng của từng trẻ ----------
 -- Mỗi trẻ có z-score chiều cao/cân nặng cố định (gần phân phối chuẩn, lệch nhẹ dưới trung vị WHO); ~4% nhẹ cân, ~4% thừa
@@ -1190,9 +1190,9 @@ CROSS JOIN LATERAL (
     SELECT w.monday, w.friday FROM d05_week w ORDER BY w.monday DESC OFFSET u.back LIMIT 1
 ) v;
 
-INSERT INTO weekly_comment_unlocks (classroom_id, campus_id, week_start, valid_until, reason, unlocked_by, unlocked_at,
-                                    revoked_by, revoked_at)
-SELECT u.classroom_id, u.campus_id, u.monday,
+INSERT INTO evaluation_unlocks (kind, classroom_id, campus_id, period_key, valid_until, reason, unlocked_by,
+                                unlocked_at, revoked_by, revoked_at)
+SELECT 'WEEK', u.classroom_id, u.campus_id, to_char(u.monday, 'YYYY-MM-DD'),
        CASE u.kind WHEN 'EXPIRED' THEN pg_temp.d05_at(u.friday + 5, TIME '17:00')
                    WHEN 'REVOKED' THEN pg_temp.d05_at(u.friday + 4, TIME '11:20')
                    ELSE pg_temp.d05_at(CURRENT_DATE + 2, TIME '17:00') END,
@@ -1203,7 +1203,7 @@ SELECT u.classroom_id, u.campus_id, u.monday,
        CASE WHEN u.kind = 'REVOKED' THEN pg_temp.d05_at(u.friday + 4, TIME '11:20') END
 FROM d05_wc_unlock u
 WHERE u.user_id IS NOT NULL
-  AND NOT EXISTS (SELECT 1 FROM weekly_comment_unlocks x WHERE x.classroom_id = u.classroom_id);
+  AND NOT EXISTS (SELECT 1 FROM evaluation_unlocks x WHERE x.kind = 'WEEK' AND x.classroom_id = u.classroom_id);
 
 -- Đánh giá cuối chủ đề (OBS-27): mỗi điểm trường mở lại chủ đề kết thúc gần nhất của một lớp; period_key = dòng gốc
 -- chủ đề. Cơ sở 1 đã hết hạn (HT), Cơ sở 2 còn hiệu lực tới ngày kia (PHT).
@@ -1228,7 +1228,8 @@ SELECT 'THEME', u.classroom_id, u.campus_id, u.lineage::text,
                           ELSE LEAST(pg_temp.d05_at(CURRENT_DATE, TIME '07:50'), now() - INTERVAL '5 minutes') END
 FROM d05_ev_unlock u
 WHERE u.user_id IS NOT NULL
-  AND NOT EXISTS (SELECT 1 FROM evaluation_unlocks x WHERE x.classroom_id = u.classroom_id);
+  AND NOT EXISTS (SELECT 1 FROM evaluation_unlocks x WHERE x.kind IN ('THEME', 'SEMESTER', 'YEAR')
+                  AND x.classroom_id = u.classroom_id);
 
 -- ---------- Dọn ----------
 DROP TABLE d05_lms, d05_year, d05_class, d05_days, d05_att, d05_teach, d05_vp, d05_principal, d05_obs, d05_month,

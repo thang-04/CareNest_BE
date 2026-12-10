@@ -99,25 +99,17 @@ Mục đích: nhận xét tuần theo trẻ gửi phụ huynh. Migration: V129.
 | ai_reviewed_at | TIMESTAMPTZ | có | Lần đầu GV xem / sửa nháp AI; null = chưa xem, chặn "Gửi tất cả"; viết lại nháp đặt null (V179, Cần chốt 24/11/2026) | OBS-29 |
 | created_* / updated_* / version | BIGINT, TIMESTAMPTZ, BIGINT | có / không | Người tạo, lần lưu gần nhất, khóa lạc quan | OBS-29 |
 
-## weekly_comment_unlocks  (module: learning-observation, scope: CLASS)
-Mục đích: mở lại nhận xét tuần đã khóa của một lớp – tuần tới hạn (HT / PHT có quyền mở lại đánh giá), như `assessment_day_unlocks`. Migration: V131 (thay `weekly_comment_reopens` của V130, đã bỏ).
-| Column | Type | Null | Ý nghĩa | Rule ID |
-| --- | --- | --- | --- | --- |
-| classroom_id / campus_id | BIGINT FK | không | Lớp, điểm trường | OBS-29 |
-| week_start | DATE | không | Thứ Hai của tuần (CHECK ISODOW = 1) | OBS-29 |
-| valid_until | TIMESTAMPTZ | không | Mở đến; kết thúc sớm ⇒ = lúc thu hồi | OBS-29 |
-| reason | VARCHAR(300) | không | Lý do, không trống (CHECK) | OBS-29 |
-| unlocked_by / unlocked_at, revoked_by / revoked_at | BIGINT FK, TIMESTAMPTZ | có (revoked) | Người, lúc mở; người, lúc kết thúc sớm | OBS-29 |
-Index: `idx_weekly_comment_unlocks_class_week (classroom_id, week_start)`, `idx_weekly_comment_unlocks_at (unlocked_at DESC)`.
+## weekly_comment_unlocks — đã gộp vào `evaluation_unlocks` (V266)
+Mở lại nhận xét tuần (OBS-29) nay là dòng `evaluation_unlocks` với `kind = WEEK`, `period_key` = thứ Hai đầu tuần `YYYY-MM-DD`.
 
 ## evaluation_unlocks  (module: learning-observation, scope: CLASS)
 Mục đích: mở lại đánh giá cuối chủ đề / học kỳ / cuối năm đã khóa của một lớp – kỳ tới hạn (HT / PHT có quyền mở lại đánh giá), như `weekly_comment_unlocks`. Migration: V133.
 | Column | Type | Null | Ý nghĩa | Rule ID |
 |---|---|---|---|---|
 | id | BIGSERIAL PK | không | Khóa | OBS-30 |
-| kind | VARCHAR(20) | không | `THEME` / `SEMESTER` / `YEAR` (CHECK) | OBS-30 |
+| kind | VARCHAR(20) | không | `DAY` / `WEEK` / `THEME` / `SEMESTER` / `YEAR` (CHECK; DAY, WEEK từ V266) | OBS-19, OBS-29, OBS-30 |
 | classroom_id / campus_id | BIGINT FK | không | Lớp, điểm trường | OBS-30 |
-| period_key | VARCHAR(40) | không | THEME: dòng gốc chủ đề; SEMESTER: `1` / `2`; YEAR: `Y` | OBS-30 |
+| period_key | VARCHAR(40) | không | DAY: ngày `YYYY-MM-DD`; WEEK: thứ Hai `YYYY-MM-DD` (CHECK ISODOW = 1); THEME: dòng gốc chủ đề; SEMESTER: `1` / `2`; YEAR: `Y` | OBS-19, OBS-29, OBS-30 |
 | valid_until | TIMESTAMPTZ | không | Mở đến; kết thúc sớm ⇒ = lúc thu hồi | OBS-30 |
 | reason | VARCHAR(300) | không | Lý do, không trống (CHECK) | OBS-30 |
 | unlocked_by / unlocked_at, revoked_by / revoked_at | BIGINT FK, TIMESTAMPTZ | có (revoked) | Người, lúc mở; người, lúc kết thúc sớm | OBS-30 |
@@ -549,9 +541,9 @@ Mục đích: xếp loại nhóm lớp theo kỳ (sổ chỉ đạo chuyên môn
 | rated_by / rated_at | BIGINT, TIMESTAMPTZ | không | Người chấm, thời điểm lưu gần nhất | OBS-24 |
 | version | BIGINT | không | Khóa lạc quan: HT, PHT cùng sửa ⇒ người lưu sau nhận 409 | OBS-24 |
 
-## assessment_day_unlocks  (module: learning-observation, scope: CLASS)
+## assessment_day_unlocks — đã gộp vào `evaluation_unlocks` (V266)
 
-Mục đích: mở lại đánh giá một lớp/ngày đã khóa. Cột giống `attendance_day_unlocks`. Migration: V41. | OBS-19
+Mở lại đánh giá ngày (OBS-19) nay là dòng `evaluation_unlocks` với `kind = DAY`, `period_key` = ngày `YYYY-MM-DD`. Entity `AssessmentDayUnlock`, `WeeklyCommentUnlock`, `EvaluationUnlock` dùng chung bảng, mỗi entity lọc theo `kind`.
 
 ## class_daily_comments (module: learning-observation, scope: CLASS)
 

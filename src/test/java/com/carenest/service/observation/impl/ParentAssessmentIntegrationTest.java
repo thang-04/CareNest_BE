@@ -211,11 +211,12 @@ class ParentAssessmentIntegrationTest {
         saved.changeComment("Bé ngoan");
         // d16: lớp đang được mở lại và cô vừa ghi sau lúc mở ⇒ chưa chốt
         jdbc.update(
-                "INSERT INTO assessment_day_unlocks (classroom_id, campus_id, date, valid_until, reason, unlocked_by,"
-                        + " unlocked_at) VALUES (?, ?, ?, '2026-10-21T10:00:00Z', 'Sửa', ?, '2026-10-21T02:00:00Z')",
+                "INSERT INTO evaluation_unlocks (kind, classroom_id, campus_id, period_key, valid_until, reason,"
+                        + " unlocked_by, unlocked_at) VALUES ('DAY', ?, ?, ?, '2026-10-21T10:00:00Z', 'Sửa', ?,"
+                        + " '2026-10-21T02:00:00Z')",
                 classA,
                 campus,
-                d16,
+                d16.toString(),
                 teacher.userId());
         DailyObservation editing = observation(classA, d16, Instant.parse("2026-10-21T02:30:00Z"));
         editing.changeComment("ĐANG SỬA");

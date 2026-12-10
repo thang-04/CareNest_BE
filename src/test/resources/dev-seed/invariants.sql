@@ -65,7 +65,7 @@ UNION ALL SELECT 'interp_bad_points', count(*) FROM health_interpretations i WHE
 UNION ALL SELECT 'interp_generated_before_last_point', count(*) FROM health_interpretations i JOIN health_measurements m ON m.id=(i.measurement_ids->>-1)::bigint WHERE i.generated_at < m.published_at
 UNION ALL SELECT 'exam_history_vs_declaration', count(*) FROM health_measurements m JOIN child_health_declarations d ON d.child_id=m.child_id WHERE m.exam_status='CONCLUDED' AND ((m.exam->'history'->>'self'='YES') <> (d.self_history_state='REPORTED') OR (m.exam->'history'->>'tbContact'='YES') <> (d.tb_contact_state='REPORTED'))
 UNION ALL SELECT 'future_timestamps', (SELECT count(*) FROM child_evaluations WHERE greatest(updated_at, confirmed_at, draft_at) > now()) + (SELECT count(*) FROM health_measurements WHERE updated_at > now()) + (SELECT count(*) FROM behaviour_tickets WHERE issued_at > now()) + (SELECT count(*) FROM health_interpretations WHERE updated_at > now())
-UNION ALL SELECT 'unlock_active_per_class_day_gt1', count(*) FROM (SELECT classroom_id, date FROM assessment_day_unlocks WHERE valid_until > now() GROUP BY 1,2 HAVING count(*)>1) x
+UNION ALL SELECT 'unlock_active_per_class_day_gt1', count(*) FROM (SELECT classroom_id, period_key FROM evaluation_unlocks WHERE kind = 'DAY' AND valid_until > now() GROUP BY 1,2 HAVING count(*)>1) x
 UNION ALL SELECT 'edu_i1_thanh_vien_khac_trang_thai_goc', (SELECT count(*) FROM (
 SELECT m.doc_key, m.status, r.doc_key, r.status
 FROM edu_class_docs m
