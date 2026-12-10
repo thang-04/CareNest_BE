@@ -24,8 +24,8 @@ public record FreshCheckResponse(
         DryIntake dry) {
 
     /**
-     * Hàng khô giao trong ngày (NUT-11, NUT-12): {@code orders} theo bản dự trù có kỳ chứa ngày ({@code forecastId} null ⇒
-     * không có, mọi dòng là ngoài đơn); {@code receipts} các đợt đã kiểm nhận trong ngày.
+     * Hàng khô giao trong ngày (NUT-11, NUT-12): {@code orders} theo bản dự trù đã chốt có kỳ chứa ngày ({@code forecastId}
+     * null ⇒ không có hoặc bản còn nháp, mọi dòng là ngoài đơn); {@code receipts} các đợt đã kiểm nhận trong ngày.
      */
     public record DryIntake(
             Long forecastId,
@@ -43,7 +43,8 @@ public record FreshCheckResponse(
     /**
      * {@code available} false ⇒ chưa ghi được, lý do ở {@code unavailableReason}. Chưa ghi ({@code recorded} false) thì
      * {@code lines} là danh sách cần nhận với {@code result} null; đã ghi thì là kết quả đã lưu (lượng cần nhận lúc ghi).
-     * {@code forecastId} chỉ có ở lần 1. {@code handlingRequired}: lần 2 theo bản cân đối, dòng lệch phải chọn cách xử lý.
+     * {@code forecastId} chỉ có ở lần 1; bản phủ ngày còn nháp thì lần 1 chưa ghi được nhưng vẫn mang id bản nháp để mở.
+     * {@code handlingRequired}: lần 2 theo bản cân đối, dòng lệch phải chọn cách xử lý.
      */
     public record FreshCheckRound(
             int round,
@@ -62,10 +63,15 @@ public record FreshCheckResponse(
     /** Nhà cung cấp; không có số CCCD (dữ liệu cá nhân). Cấp lần kiểm chỉ còn cho dữ liệu cũ. */
     public record SupplierInfo(Long id, String name, String phone, String address, String deliveryPerson) {}
 
-    /** {@code supplier}: NCC đã ghi của dòng; chưa ghi thì là NCC của thực phẩm tại ngày kiểm (điền sẵn — NUT-12). */
+    /**
+     * {@code supplier}: NCC đã ghi của dòng; chưa ghi thì là NCC của thực phẩm tại ngày kiểm (điền sẵn — NUT-12).
+     * {@code confirmedQty}: lượng của ngày trong bản dự trù đã chốt (lần 1, để tham khảo); null ở lần 2 hoặc khi thực
+     * phẩm không có trong bản chốt.
+     */
     public record FreshCheckLine(
             StockFoodRef food,
             BigDecimal expectedQty,
+            BigDecimal confirmedQty,
             BigDecimal receivedQty,
             FreshCheckResult result,
             String note,

@@ -744,6 +744,11 @@ public enum ApiCode {
     FRESH_FORECAST_NO_MEAL_DAY(6201, HttpStatus.CONFLICT, "Kỳ dự trù không có ngày nào có bữa ăn"),
     INSPECTION_MEAL_COUNT_UNCONFIRMED(
             6202, HttpStatus.CONFLICT, "Sổ báo ăn ngày {0} chưa xác nhận, xác nhận suất ăn xong mới ký được biên bản"),
+    FRESH_FORECAST_PERIOD_OVERLAP(
+            6203, HttpStatus.CONFLICT, "Kỳ dự trù trùng với bản dự trù {0} – {1} của điểm trường"),
+    FRESH_FORECAST_NOT_DRAFT(6204, HttpStatus.CONFLICT, "Bản dự trù đã chốt, không sửa hoặc xóa được"),
+    FRESH_FORECAST_NOT_CONFIRMED(
+            6205, HttpStatus.CONFLICT, "Bản dự trù chưa chốt, chốt bản dự trù trước khi kiểm nhận"),
     FOOD_PRICE_DATE_PAST(6096, HttpStatus.BAD_REQUEST, "Ngày bắt đầu hợp đồng phải từ hôm nay trở đi"),
     FOOD_PRICE_REASON_REQUIRED(
             6099, HttpStatus.BAD_REQUEST, "Nhà cung cấp đang trong hạn hợp đồng: cần ghi lý do đổi giá (số phụ lục)"),
