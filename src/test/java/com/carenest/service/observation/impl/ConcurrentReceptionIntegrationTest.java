@@ -185,7 +185,7 @@ class ConcurrentReceptionIntegrationTest {
                 + "\"hoc.2\":[{\"id\":\"p2\",\"goalId\":\"" + goal1 + "\"},{\"id\":\"p3\",\"goalId\":\"" + goal2
                 + "\"}]}}";
         ClassDocTables.insertThemePlan(jdbc, classA, plan, theme, principal.userId());
-        weekDoc = insertId("INSERT INTO edu_week_plans (doc_key, classroom_id, team_plan_id, theme_id, "
+        weekDoc = insertId("INSERT INTO edu_week_plan_docs (doc_key, classroom_id, team_plan_id, theme_id, "
                 + "week_start, status, content, created_by, updated_by) VALUES ('w-a', " + classA + ", "
                 + plan + ", " + theme + ", '2026-10-26', 'APPROVED', '" + content + "'::jsonb, "
                 + principal.userId() + ", " + principal.userId() + ") RETURNING id");

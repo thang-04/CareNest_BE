@@ -98,7 +98,7 @@ class EduWorkflowServiceIntegrationTest {
                 "INSERT INTO staff_assignments(user_id,staff_role,age_group_id,valid_from) VALUES (?,'AGE_GROUP_TEAM_LEADER',?,'2020-01-01')",
                 weekAuthorId,
                 ageId);
-        jdbc.update("UPDATE edu_theme_plans SET status='REVIEW' WHERE id=?", themeDoc.getId());
+        jdbc.update("UPDATE edu_theme_plan_docs SET status='REVIEW' WHERE id=?", themeDoc.getId());
         entityManager.refresh(themeDoc);
         var evaluation = workflowService
                 .evaluateClassDocs(java.util.List.of(themeDoc), LocalDate.now())

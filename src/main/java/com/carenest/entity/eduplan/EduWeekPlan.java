@@ -6,7 +6,7 @@ import java.time.LocalDate;
 
 /** Kế hoạch tuần của lớp. */
 @Entity
-@Table(name = "edu_week_plans")
+@Table(name = "edu_week_plan_docs")
 public class EduWeekPlan extends EduWeekScopedClassDoc {
     protected EduWeekPlan() {}
 

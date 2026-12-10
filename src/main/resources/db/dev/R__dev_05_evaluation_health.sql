@@ -432,7 +432,7 @@ SELECT DISTINCT ON (w.classroom_id, w.week_start) w.id AS doc_id, w.classroom_id
        w.week_start,
        CASE WHEN jsonb_typeof(dd.content -> 'week') = 'object' THEN dd.content -> 'week' ELSE w.content END AS content,
        CASE WHEN jsonb_typeof(dd.content -> 'week') = 'object' THEN dd.content -> 'week' -> 'cards' END AS day_cards
-FROM edu_week_plans w
+FROM edu_week_plan_docs w
 JOIN d05_class c ON c.classroom_id = w.classroom_id
 JOIN LATERAL (
     SELECT x.content FROM edu_day_plan_weeks x
@@ -458,8 +458,8 @@ CROSS JOIN LATERAL unnest(CASE WHEN mg.merged THEN ARRAY[r.row_key || '.all']
 CROSS JOIN LATERAL jsonb_array_elements(coalesce(lw.content -> 'picks' -> k.key, '[]'::jsonb)) p (pick)
 LEFT JOIN LATERAL (
     SELECT card FROM (
-        SELECT a.card, 1 AS src FROM edu_theme_plans t, jsonb_array_elements(t.content -> 'activities') a (card)
-        WHERE t.id = (SELECT t2.id FROM edu_theme_plans t2
+        SELECT a.card, 1 AS src FROM edu_theme_plan_docs t, jsonb_array_elements(t.content -> 'activities') a (card)
+        WHERE t.id = (SELECT t2.id FROM edu_theme_plan_docs t2
                       WHERE t2.classroom_id = lw.classroom_id
                         AND t2.team_plan_id = lw.team_plan_id AND t2.theme_id = lw.theme_id
                       ORDER BY t2.id LIMIT 1)

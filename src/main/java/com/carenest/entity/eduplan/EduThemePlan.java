@@ -5,7 +5,7 @@ import jakarta.persistence.Table;
 
 /** Kế hoạch chủ đề của lớp (EDU-78). */
 @Entity
-@Table(name = "edu_theme_plans")
+@Table(name = "edu_theme_plan_docs")
 public class EduThemePlan extends EduThemeScopedClassDoc {
     protected EduThemePlan() {}
 

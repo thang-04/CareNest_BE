@@ -216,7 +216,7 @@ class DailyAssessmentIntegrationTest {
                 + "\"}]}}";
         ClassDocTables.insertThemePlan(jdbc, classA, plan, theme, principal.userId());
         ClassDocTables.insertDayDossier(jdbc, classA, plan, theme, principal.userId());
-        weekDoc = insertId("INSERT INTO edu_week_plans (doc_key, classroom_id, team_plan_id, theme_id, "
+        weekDoc = insertId("INSERT INTO edu_week_plan_docs (doc_key, classroom_id, team_plan_id, theme_id, "
                 + "week_start, status, content, created_by, updated_by) VALUES ('w-a', " + classA + ", "
                 + plan + ", " + theme + ", '2026-10-26', 'APPROVED', '" + content + "'::jsonb, "
                 + principal.userId() + ", " + principal.userId() + ") RETURNING id");
@@ -224,7 +224,7 @@ class DailyAssessmentIntegrationTest {
         jdbc.update(
                 "INSERT INTO edu_day_plan_weeks (doc_key, classroom_id, team_plan_id, theme_id, week_start, status, content, "
                         + "created_by, updated_by) SELECT 'd-a', classroom_id, team_plan_id, theme_id, week_start, status, '{}'::jsonb, "
-                        + "created_by, updated_by FROM edu_week_plans WHERE id = " + weekDoc);
+                        + "created_by, updated_by FROM edu_week_plan_docs WHERE id = " + weekDoc);
     }
 
     @Test
@@ -545,7 +545,7 @@ class DailyAssessmentIntegrationTest {
         assertThat(rowB.activities()).isEmpty();
 
         // Giáo án chưa duyệt không dùng để chấm
-        jdbc.update("UPDATE edu_week_plans SET status = 'REVIEW' WHERE id = ?", weekDoc);
+        jdbc.update("UPDATE edu_week_plan_docs SET status = 'REVIEW' WHERE id = ?", weekDoc);
         entityManager.clear();
         attendance(child1, classA, TODAY);
         assertThat(service.getDailySheet(teacherA, classA, TODAY).lesson()).isNull();
@@ -1046,7 +1046,7 @@ class DailyAssessmentIntegrationTest {
         long nextPlan = insertId("INSERT INTO edu_team_plans "
                 + "(code, school_year_id, age_group_id, title, status, created_by, version_no, source_plan_id, legacy_team_without_source) "
                 + "SELECT 'KH-T-V2', school_year_id, age_group_id, title, status, created_by, 2, id, legacy_team_without_source "
-                + "FROM edu_team_plans WHERE id = (SELECT team_plan_id FROM edu_week_plans WHERE id = "
+                + "FROM edu_team_plans WHERE id = (SELECT team_plan_id FROM edu_week_plan_docs WHERE id = "
                 + weekDoc + ") RETURNING id");
         long domain = jdbc.queryForObject("SELECT domain_id FROM edu_plan_goals WHERE id = ?", Long.class, goal1);
         long copiedGoal = goal(nextPlan, domain, 1, "Trẻ nhận biết màu");
@@ -1055,20 +1055,20 @@ class DailyAssessmentIntegrationTest {
         jdbc.update("UPDATE edu_plan_goals SET lineage_id = ? WHERE id = ?", goal3, addedGoal);
         long nextTheme = insertId("INSERT INTO edu_themes (team_plan_id, sort_order, name, abbr, lineage_id) "
                 + "SELECT " + nextPlan + ", 1, name, abbr, id FROM edu_themes "
-                + "WHERE id = (SELECT theme_id FROM edu_week_plans WHERE id = " + weekDoc + ") RETURNING id");
+                + "WHERE id = (SELECT theme_id FROM edu_week_plan_docs WHERE id = " + weekDoc + ") RETURNING id");
         String content =
                 "{\"picks\":{\"hoc.2\":[{\"goalId\":\"" + copiedGoal + "\"},{\"goalId\":\"" + addedGoal + "\"}]}}";
         ClassDocTables.insertThemePlan(jdbc, classA, nextPlan, nextTheme, principal.userId());
         ClassDocTables.insertDayDossier(jdbc, classA, nextPlan, nextTheme, principal.userId());
-        long nextDoc = insertId("INSERT INTO edu_week_plans "
+        long nextDoc = insertId("INSERT INTO edu_week_plan_docs "
                 + "(doc_key, classroom_id, team_plan_id, theme_id, week_start, status, content, created_by, updated_by, source_doc_id) "
                 + "SELECT 'w-a-v2', classroom_id, " + nextPlan + ", " + nextTheme
                 + ", week_start, status, '" + content + "'::jsonb, created_by, updated_by, id "
-                + "FROM edu_week_plans WHERE id = " + weekDoc + " RETURNING id");
+                + "FROM edu_week_plan_docs WHERE id = " + weekDoc + " RETURNING id");
         jdbc.update(
                 "INSERT INTO edu_day_plan_weeks (doc_key, classroom_id, team_plan_id, theme_id, week_start, status, content, "
                         + "created_by, updated_by) SELECT 'd-a-v2', classroom_id, team_plan_id, theme_id, week_start, status, '{}'::jsonb, "
-                        + "created_by, updated_by FROM edu_week_plans WHERE id = " + nextDoc);
+                        + "created_by, updated_by FROM edu_week_plan_docs WHERE id = " + nextDoc);
         entityManager.clear();
 
         DailySheetResponse sheet = service.getDailySheet(teacherA, classA, TODAY);

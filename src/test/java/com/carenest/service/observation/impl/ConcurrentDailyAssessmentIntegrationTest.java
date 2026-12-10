@@ -186,7 +186,7 @@ class ConcurrentDailyAssessmentIntegrationTest {
                 + "\"}]}}";
         ClassDocTables.insertThemePlan(jdbc, classA, plan, theme, principal.userId());
         ClassDocTables.insertDayDossier(jdbc, classA, plan, theme, principal.userId());
-        weekDoc = insertId("INSERT INTO edu_week_plans (doc_key, classroom_id, team_plan_id, theme_id, "
+        weekDoc = insertId("INSERT INTO edu_week_plan_docs (doc_key, classroom_id, team_plan_id, theme_id, "
                 + "week_start, status, content, created_by, updated_by) VALUES ('w-a', " + classA + ", "
                 + plan + ", " + theme + ", '2026-10-26', 'APPROVED', '" + content + "'::jsonb, "
                 + principal.userId() + ", " + principal.userId() + ") RETURNING id");
@@ -194,7 +194,7 @@ class ConcurrentDailyAssessmentIntegrationTest {
         jdbc.update(
                 "INSERT INTO edu_day_plan_weeks (doc_key, classroom_id, team_plan_id, theme_id, week_start, status, content, "
                         + "created_by, updated_by) SELECT 'd-a', classroom_id, team_plan_id, theme_id, week_start, status, '{}'::jsonb, "
-                        + "created_by, updated_by FROM edu_week_plans WHERE id = " + weekDoc);
+                        + "created_by, updated_by FROM edu_week_plan_docs WHERE id = " + weekDoc);
     }
 
     @Test

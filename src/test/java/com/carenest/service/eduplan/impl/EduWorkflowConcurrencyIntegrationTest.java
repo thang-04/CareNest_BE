@@ -113,7 +113,7 @@ class EduWorkflowConcurrencyIntegrationTest {
         String weekKey = "wp_" + classroom + "_2026-09-07";
         // EDU-98: kế hoạch tuần cùng được khóa khi duyệt gói học kỳ.
         jdbc.update(
-                "INSERT INTO edu_theme_plans(doc_key,classroom_id,team_plan_id,theme_id,status,created_by,updated_by,review_round) VALUES (?,?,?,?,'REVIEW',?,?,1)",
+                "INSERT INTO edu_theme_plan_docs(doc_key,classroom_id,team_plan_id,theme_id,status,created_by,updated_by,review_round) VALUES (?,?,?,?,'REVIEW',?,?,1)",
                 "tp_" + classroom + "_" + theme,
                 classroom,
                 plan,
@@ -128,7 +128,7 @@ class EduWorkflowConcurrencyIntegrationTest {
                 author.userId(),
                 author.userId());
         jdbc.update(
-                "INSERT INTO edu_week_plans(doc_key,classroom_id,team_plan_id,theme_id,week_start,status,created_by,updated_by,review_round) VALUES (?,?,?,?,'2026-09-07','REVIEW',?,?,1)",
+                "INSERT INTO edu_week_plan_docs(doc_key,classroom_id,team_plan_id,theme_id,week_start,status,created_by,updated_by,review_round) VALUES (?,?,?,?,'2026-09-07','REVIEW',?,?,1)",
                 weekKey,
                 classroom,
                 plan,

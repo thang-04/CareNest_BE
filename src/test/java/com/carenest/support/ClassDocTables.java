@@ -8,9 +8,9 @@ public final class ClassDocTables {
     private static final Map<String, String> BY_KIND = Map.of(
             "branch", "edu_branch_calendars",
             "semester", "edu_semester_packages",
-            "theme", "edu_theme_plans",
+            "theme", "edu_theme_plan_docs",
             "dossier", "edu_day_dossiers",
-            "week", "edu_week_plans",
+            "week", "edu_week_plan_docs",
             "day", "edu_day_plan_weeks");
 
     private static final Map<String, String> BY_PREFIX =
@@ -23,9 +23,9 @@ public final class ClassDocTables {
     public static final String ALL = "(SELECT " + COMMON + ", 'branch' AS kind, NULL::bigint AS theme_id,"
             + " NULL::date AS week_start, NULL::smallint AS semester_no FROM edu_branch_calendars"
             + " UNION ALL SELECT " + COMMON + ", 'semester', NULL, NULL, semester_no FROM edu_semester_packages"
-            + " UNION ALL SELECT " + COMMON + ", 'theme', theme_id, NULL, NULL FROM edu_theme_plans"
+            + " UNION ALL SELECT " + COMMON + ", 'theme', theme_id, NULL, NULL FROM edu_theme_plan_docs"
             + " UNION ALL SELECT " + COMMON + ", 'dossier', theme_id, NULL, NULL FROM edu_day_dossiers"
-            + " UNION ALL SELECT " + COMMON + ", 'week', theme_id, week_start, NULL FROM edu_week_plans"
+            + " UNION ALL SELECT " + COMMON + ", 'week', theme_id, week_start, NULL FROM edu_week_plan_docs"
             + " UNION ALL SELECT " + COMMON + ", 'day', theme_id, week_start, NULL FROM edu_day_plan_weeks)";
 
     private ClassDocTables() {}
@@ -38,7 +38,7 @@ public final class ClassDocTables {
 
     public static void insertThemePlan(JdbcTemplate jdbc, long classroom, long plan, long theme, long author) {
         jdbc.update(
-                "INSERT INTO edu_theme_plans (doc_key, classroom_id, team_plan_id, theme_id, created_by, updated_by)"
+                "INSERT INTO edu_theme_plan_docs (doc_key, classroom_id, team_plan_id, theme_id, created_by, updated_by)"
                         + " VALUES (?, ?, ?, ?, ?, ?)",
                 "tp_" + classroom + "_" + theme,
                 classroom,

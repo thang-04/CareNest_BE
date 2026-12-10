@@ -393,3 +393,5 @@ Lịch sử duyệt (EDU-73/99): dùng cùng thẻ đóng/mở với các phần
 - **Chốt 10/12/2026, đang triển khai (EDU-14, EDU-98, EDU-111):** tổ ban hành chép sẵn chủ đề nhánh cho từng lớp; ghi chú theo nhánh; bản tuần sửa trong hồ sơ ngày lưu riêng; bản điều chỉnh không chép học liệu, đánh giá trẻ. Kế hoạch: `plans/2026-12-10-thiet-ke-lai-db-khgd.md` (ngoài repo).
 
 - **V263 (10/12/2026):** nhánh của lớp lưu thẳng `edu_branches.classroom_id`; `edu_branch_calendars` thành view chỉ đọc (không trạng thái, phiên bản riêng; khóa vẫn theo gói học kỳ/hồ sơ ngày); tổ ban hành thì `EduClassRootSeeder` chép nhánh cho lớp chưa có gì.
+
+- **V264 (10/12/2026):** trạng thái và duyệt của hồ sơ lớp nằm ở `edu_plan_documents`; bảng `edu_semester_packages`, `edu_day_dossiers` bỏ, thay bằng view cùng tên; kế hoạch chủ đề/tuần ứng dụng đọc ghi qua `edu_theme_plan_docs`, `edu_week_plan_docs`. Nghiệp vụ không đổi.

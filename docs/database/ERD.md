@@ -103,6 +103,11 @@ erDiagram
     edu_team_plans |o--o{ edu_branches : team_plan_id
     edu_themes ||--o{ edu_branches : same_owner
     classrooms |o--o{ edu_branches : classroom_id
+    edu_plan_documents ||--o| edu_theme_plans : id
+    edu_plan_documents ||--o| edu_week_plans : id
+    edu_plan_documents ||--o| edu_day_plans : id
+    edu_theme_plans ||--o{ edu_week_plans : theme_plan_id
+    edu_week_plans ||--o{ edu_day_plans : week_plan_id
     edu_domains ||--o{ edu_plan_sub_domains : categorizes
     edu_domains ||--o{ edu_plan_expected_results : categorizes
     edu_domains ||--o{ edu_plan_goals : categorizes
