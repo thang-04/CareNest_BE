@@ -469,20 +469,29 @@ WHERE r.status = 'DRAFT'
 GROUP BY r.id, r.received_date, st.code, n.food_id, n.food_code, n.unit_size, n.unit_price
 HAVING sum(n.qty) > 0;
 
--- 6. Dự trù hàng tươi theo tuần (NUT-07): PHT cơ sở lập chiều thứ Năm tuần trước, có cả tuần sau
-INSERT INTO fresh_forecasts (campus_id, period_from, period_to, note, created_by, created_at, updated_at)
+-- 6. Dự trù hàng tươi theo tuần (NUT-07): PHT cơ sở lập chiều thứ Năm tuần trước, có cả tuần sau.
+-- Tuần đã bắt đầu: đã chốt và gửi NCC; tuần sau: còn nháp, PHT đang soát (nháp không lưu dòng, tính khi đọc)
+INSERT INTO fresh_forecasts (campus_id, period_from, period_to, note, created_by, created_at, updated_at,
+                              status, confirmed_at, confirmed_by, dry_order_edited)
 SELECT f.campus_id, f.period_from, f.period_to,
-       'Dự trù hàng tươi ' || to_char(f.period_from, 'DD/MM') || '–' || to_char(f.period_to, 'DD/MM')
-           || (ARRAY['', ', sĩ số dự kiến trừ trẻ hay nghỉ', ', đã báo nhà cung cấp', ', theo thực đơn đã công bố'])
-              [abs(hashtext('ff:' || st.code || f.week_start::text)) % 4 + 1],
-       st.vp_id, t.at, t.at
+       CASE WHEN f.week_start > x.today
+            THEN 'Lập tự động khi công bố thực đơn'
+            ELSE 'Dự trù hàng tươi ' || to_char(f.period_from, 'DD/MM') || '–' || to_char(f.period_to, 'DD/MM')
+                 || (ARRAY['', ', sĩ số dự kiến trừ trẻ hay nghỉ', ', đã báo nhà cung cấp', ', theo thực đơn đã công bố'])
+                    [abs(hashtext('ff:' || st.code || f.week_start::text)) % 4 + 1] END,
+       st.vp_id, t.at, t.at,
+       CASE WHEN f.week_start > x.today THEN 'DRAFT' ELSE 'CONFIRMED' END,
+       CASE WHEN f.week_start > x.today THEN NULL ELSE t.at END,
+       CASE WHEN f.week_start > x.today THEN NULL ELSE st.vp_id END,
+       f.week_start <= x.today
 FROM k3_fc_counts f
+CROSS JOIN k3_ctx x
 JOIN k3_staff st ON st.campus_id = f.campus_id
 CROSS JOIN LATERAL (SELECT LEAST((f.week_start - 4 + TIME '14:00') AT TIME ZONE 'Asia/Ho_Chi_Minh',
                                  now() - INTERVAL '30 minutes') AS at) t
 WHERE NOT EXISTS (SELECT 1 FROM fresh_forecasts x
                   WHERE x.campus_id = f.campus_id AND x.period_from = f.period_from AND x.period_to = f.period_to)
-GROUP BY f.campus_id, f.period_from, f.period_to, f.week_start, st.code, st.vp_id, t.at;
+GROUP BY f.campus_id, f.period_from, f.period_to, f.week_start, st.code, st.vp_id, t.at, x.today;
 
 -- Hàng tươi giao theo ngày ⇒ đơn vị mua đếm được (quả, hộp, bìa) làm tròn lên nguyên đơn vị (PurchaseUnits)
 INSERT INTO fresh_forecast_lines (forecast_id, menu_date, food_id, quantity)
@@ -491,7 +500,8 @@ SELECT ff.id, n.day, n.food_id,
 FROM fresh_forecasts ff
 JOIN k3_need n ON n.kind = 'FC' AND n.storage = 'FRESH' AND n.campus_id = ff.campus_id
     AND n.day BETWEEN ff.period_from AND ff.period_to AND n.qty > 0
-WHERE EXISTS (SELECT 1 FROM k3_fc_counts f
+WHERE ff.status = 'CONFIRMED'
+  AND EXISTS (SELECT 1 FROM k3_fc_counts f
               WHERE f.campus_id = ff.campus_id AND f.period_from = ff.period_from AND f.period_to = ff.period_to)
   AND NOT EXISTS (SELECT 1 FROM fresh_forecast_lines l WHERE l.forecast_id = ff.id)
 ON CONFLICT (forecast_id, menu_date, food_id) DO NOTHING;
@@ -503,7 +513,8 @@ FROM (SELECT ff.id AS forecast_id, n.food_id, ceil(sum(n.qty) / max(n.unit_size)
       FROM fresh_forecasts ff
       JOIN k3_need n ON n.kind = 'FC' AND n.storage = 'DRY' AND n.campus_id = ff.campus_id
           AND n.day BETWEEN ff.period_from AND ff.period_to AND n.qty > 0
-      WHERE NOT EXISTS (SELECT 1 FROM fresh_forecast_lines x WHERE x.forecast_id = ff.id AND x.menu_date IS NULL)
+      WHERE ff.status = 'CONFIRMED'
+        AND NOT EXISTS (SELECT 1 FROM fresh_forecast_lines x WHERE x.forecast_id = ff.id AND x.menu_date IS NULL)
       GROUP BY ff.id, n.food_id) d
 ORDER BY d.forecast_id, d.food_id;
 
