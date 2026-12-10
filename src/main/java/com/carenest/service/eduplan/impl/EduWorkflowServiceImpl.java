@@ -458,11 +458,13 @@ public class EduWorkflowServiceImpl implements EduWorkflowService {
             var classAuthors = batchClassDocAuthors(pendingClassDocs);
             var classInfos = batchClassroomInfos(pendingClassDocs);
             var policies = loadAllPolicies();
+            // EDU-97: reconcile chỉ chạy lại sau khi Hiệu trưởng đã mở lại hạn của đúng lượt duyệt (tính cả lô)
+            Set<Long> deadlineLocked =
+                    classDocService.getObject().reviewDeadlineLockedIds(pendingClassDocs, classInfos);
             for (EduClassDoc doc : pendingClassDocs) {
                 // Lịch nhánh không gửi duyệt riêng (view chỉ phản ánh gói học kỳ)
                 if (EduClassDoc.BRANCH.equals(doc.getKind())) continue;
-                // EDU-97: reconcile chỉ chạy lại sau khi Hiệu trưởng đã mở lại hạn của đúng lượt duyệt.
-                if (reviewDeadlineLocked(doc, settings, today)) continue;
+                if (deadlineLocked.contains(doc.getId())) continue;
                 RolePolicy currentPolicy = policies.get(EduClassDoc.policyType(doc.getKind()));
                 if (currentPolicy.reviewers().isEmpty()) continue; // BR6.3
                 Set<Long> excludedAuthors = classAuthors.get(doc.getId());
@@ -573,10 +575,6 @@ public class EduWorkflowServiceImpl implements EduWorkflowService {
     // EDU-109 (9): khóa duyệt = đúng phép tính Quá hạn (hạn hiệu lực chung), không mốc chụp lúc gửi
     private boolean reviewDeadlineLocked(EduPlan plan, EduSettings settings, LocalDate today) {
         return timeLock.locked(plan);
-    }
-
-    private boolean reviewDeadlineLocked(EduClassDoc doc, EduSettings settings, LocalDate today) {
-        return classDocService.getObject().reviewDeadlineLocked(doc);
     }
 
     private String appendPolicyHistory(EduClassDoc doc, boolean complete, Long actor, long revision, Instant now) {

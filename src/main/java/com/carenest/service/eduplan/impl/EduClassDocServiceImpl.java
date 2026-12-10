@@ -66,6 +66,8 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.multipart.MultipartFile;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -1089,6 +1091,7 @@ public class EduClassDocServiceImpl implements EduClassDocService {
                     : loadDocs != null
                             ? loadDocs.apply(classIds)
                             : classDocRepository.findAllByClassroomIdInOrderByIdAsc(classIds);
+            preloadReleases(docs);
             List<EduClassDoc> shownDocs = outputIds == null
                     ? docs
                     : docs.stream().filter(d -> outputIds.contains(d.getId())).toList();
@@ -1772,6 +1775,9 @@ public class EduClassDocServiceImpl implements EduClassDocService {
             classDocRepository.saveAllAndFlush(all);
             if (next == EduClassDocStatus.APPROVED && EduClassDoc.SEMESTER.equals(kind) && !previousReleases.isEmpty())
                 resetDaysOfChangedWeeks(previousReleases.getLast(), all, planDocs, cls, currentUser, at, today);
+            // Có bản ban hành mới: bỏ danh sách nạp trước (preloadReleases) để lần đọc sau thấy bản mới
+            if (next == EduClassDocStatus.APPROVED)
+                TransactionSynchronizationManager.unbindResourceIfPossible(RELEASE_CACHE);
             if (next == EduClassDocStatus.APPROVED)
                 releaseRepository.save(EduClassDocRelease.create(
                         doc,
@@ -2628,7 +2634,7 @@ public class EduClassDocServiceImpl implements EduClassDocService {
                         .get(containerKey(
                                 doc, planDocsOf(doc, context), context.years().get(doc.getClassroomId())));
         if (root == null) return null;
-        var releases = releaseRepository.findAllByClassDocIdInOrderByReleasedAtAscIdAsc(List.of(root.getId()));
+        var releases = releasesOf(root.getId());
         if (releases.isEmpty()) {
             if (doc.getStatus() != EduClassDocStatus.APPROVED || root.getStatus() != EduClassDocStatus.APPROVED)
                 return null;
@@ -3113,7 +3119,7 @@ public class EduClassDocServiceImpl implements EduClassDocService {
     private ArrayNode releasesOf(EduClassDoc doc) {
         ArrayNode list = objectMapper.createArrayNode();
         if (!EduClassDoc.isRoot(doc.getKind())) return list;
-        var releases = releaseRepository.findAllByClassDocIdInOrderByReleasedAtAscIdAsc(List.of(doc.getId()));
+        var releases = releasesOf(doc.getId());
         Map<Long, String> names = accountService.findFullNames(
                 releases.stream().map(EduClassDocRelease::getApprovedBy).collect(Collectors.toSet()));
         releases.forEach(r -> list.addObject()
@@ -3211,8 +3217,20 @@ public class EduClassDocServiceImpl implements EduClassDocService {
         return themeRepository.findById(themeId).map(sourceDate).orElse(null);
     }
 
+    private static final String THEME_CACHE = "classDocService:themesByPlan";
+
+    @SuppressWarnings("unchecked")
+    private List<EduTheme> themesOfPlan(Long planId) {
+        var cache = TransactionSynchronizationManager.isSynchronizationActive()
+                ? (Map<Long, List<EduTheme>>) TransactionSynchronizationManager.getResource(THEME_CACHE)
+                : null;
+        return cache == null
+                ? themeRepository.findAllByYearPlanIdOrderBySortOrderAsc(planId)
+                : cache.computeIfAbsent(planId, themeRepository::findAllByYearPlanIdOrderBySortOrderAsc);
+    }
+
     private List<Long> semesterThemes(Long planId, int no, List<EduClassDoc> docs, SchoolYearDetailResponse year) {
-        return themeRepository.findAllByYearPlanIdOrderBySortOrderAsc(planId).stream()
+        return themesOfPlan(planId).stream()
                 .map(EduTheme::getId)
                 .filter(id -> EduSemesters.of(year, themeStart(id, docs))
                         .filter(n -> n == no)
@@ -3262,9 +3280,42 @@ public class EduClassDocServiceImpl implements EduClassDocService {
     }
 
     private List<EduClassDocRelease> releasesOfRoot(EduClassDoc root) {
-        return root.getId() == null
-                ? List.of()
-                : releaseRepository.findAllByClassDocIdInOrderByReleasedAtAscIdAsc(List.of(root.getId()));
+        return root.getId() == null ? List.of() : releasesOf(root.getId());
+    }
+
+    private static final String RELEASE_CACHE = "classDocService:releases";
+
+    /** Bản ban hành của một hồ sơ; danh sách nạp trước cho cả trang (preloadReleases) để không truy vấn mỗi hồ sơ. */
+    @SuppressWarnings("unchecked")
+    private List<EduClassDocRelease> releasesOf(Long rootId) {
+        var cache = TransactionSynchronizationManager.isSynchronizationActive()
+                ? (Map<Long, List<EduClassDocRelease>>) TransactionSynchronizationManager.getResource(RELEASE_CACHE)
+                : null;
+        if (cache != null && cache.containsKey(rootId)) return cache.get(rootId);
+        return releaseRepository.findAllByClassDocIdInOrderByReleasedAtAscIdAsc(List.of(rootId));
+    }
+
+    /** Nạp một lần bản ban hành của mọi gói học kỳ / hồ sơ chủ đề trong trang; hết giao dịch thì bỏ. */
+    private void preloadReleases(List<EduClassDoc> docs) {
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) return;
+        List<Long> roots = docs.stream()
+                .filter(d -> EduClassDoc.isRoot(d.getKind()))
+                .map(EduClassDoc::getId)
+                .toList();
+        if (roots.isEmpty()) return;
+        Map<Long, List<EduClassDocRelease>> byRoot = new HashMap<>();
+        roots.forEach(id -> byRoot.put(id, new ArrayList<>()));
+        releaseRepository
+                .findAllByClassDocIdInOrderByReleasedAtAscIdAsc(roots)
+                .forEach(r -> byRoot.get(r.getClassDocId()).add(r));
+        TransactionSynchronizationManager.unbindResourceIfPossible(RELEASE_CACHE);
+        TransactionSynchronizationManager.bindResource(RELEASE_CACHE, byRoot);
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCompletion(int status) {
+                TransactionSynchronizationManager.unbindResourceIfPossible(RELEASE_CACHE);
+            }
+        });
     }
 
     /** Kế hoạch giáo dục chủ đề chứa chủ đề: đã từng ban hành? Năm chưa cấu hình học kỳ thì không có gói để chờ. */
@@ -3310,6 +3361,53 @@ public class EduClassDocServiceImpl implements EduClassDocService {
     }
 
     /** EDU-109 (9): dùng cho reconcile (EduWorkflowServiceImpl) — cùng phép tính Quá hạn với màn hình. */
+    /**
+     * Hồ sơ đang khóa duyệt vì quá hạn, tính cho cả lô (tính lại người duyệt khi đổi cấu hình): nạp lớp, hồ sơ cùng
+     * kế hoạch, bản ban hành và chủ đề một lần thay vì mỗi hồ sơ.
+     */
+    Set<Long> reviewDeadlineLockedIds(List<EduClassDoc> docs, Map<Long, ClassroomInfoResponse> classes) {
+        List<EduClassDoc> roots =
+                docs.stream().filter(d -> EduClassDoc.isRoot(d.getKind())).toList();
+        if (roots.isEmpty()) return Set.of();
+        preloadReleases(roots);
+        Map<String, List<EduClassDoc>> byPlan = classDocRepository
+                .findAllByClassroomIdInAndYearPlanIdIn(
+                        roots.stream().map(EduClassDoc::getClassroomId).collect(Collectors.toSet()),
+                        roots.stream().map(EduClassDoc::getYearPlanId).collect(Collectors.toSet()))
+                .stream()
+                .collect(Collectors.groupingBy(d -> d.getClassroomId() + ":" + d.getYearPlanId()));
+        Map<Long, Optional<SchoolYearDetailResponse>> years = new HashMap<>();
+        boolean bound = TransactionSynchronizationManager.isSynchronizationActive()
+                && TransactionSynchronizationManager.getResource(THEME_CACHE) == null;
+        if (bound) TransactionSynchronizationManager.bindResource(THEME_CACHE, new HashMap<Long, List<EduTheme>>());
+        try {
+            LocalDate today = LocalDate.now(clock);
+            Set<Long> locked = new HashSet<>();
+            for (EduClassDoc root : roots) {
+                ClassroomInfoResponse cls = classes.get(root.getClassroomId());
+                if (cls == null)
+                    cls = classroomService
+                            .findClassroomInfo(root.getClassroomId())
+                            .orElse(null);
+                if (cls == null) continue;
+                SchoolYearDetailResponse year = cls.schoolYearId() == null
+                        ? null
+                        : years.computeIfAbsent(cls.schoolYearId(), schoolYearService::findSchoolYearDetail)
+                                .orElse(null);
+                RootInfo info = rootInfo(
+                        root,
+                        byPlan.getOrDefault(root.getClassroomId() + ":" + root.getYearPlanId(), List.of()),
+                        year,
+                        null,
+                        today);
+                if (reviewDeadlineOf(info).locked()) locked.add(root.getId());
+            }
+            return locked;
+        } finally {
+            if (bound) TransactionSynchronizationManager.unbindResourceIfPossible(THEME_CACHE);
+        }
+    }
+
     boolean reviewDeadlineLocked(EduClassDoc root) {
         // Hồ sơ cũ không phải gốc (vd. chủ đề nhánh) không có hạn duyệt riêng, không có chủ đề ⇒ không khóa
         if (!EduClassDoc.isRoot(root.getKind())) return false;
@@ -3417,7 +3515,7 @@ public class EduClassDocServiceImpl implements EduClassDocService {
     /** Tên nhánh các tuần thuộc học kỳ của gói (chụp vào bản ban hành, FR-015). */
     /** EDU-111 (8): gói học kỳ đã duyệt giữ tên nhánh, lịch như lúc ban hành; sửa nhánh sau đó không đổi gói. */
     private void applyReleasedBranches(EduClassDoc doc, ObjectNode node) {
-        var releases = releaseRepository.findAllByClassDocIdInOrderByReleasedAtAscIdAsc(List.of(doc.getId()));
+        var releases = releasesOf(doc.getId());
         if (releases.isEmpty()) return;
         for (JsonNode m : readObject(releases.getLast().getPrintSnapshot()).path("members")) {
             if (!EduClassDoc.BRANCH.equals(m.path("kind").asString(""))) continue;
