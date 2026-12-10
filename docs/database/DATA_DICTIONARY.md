@@ -236,14 +236,8 @@ Mục đích: nhóm tuổi (khối) dùng chung toàn trường. Migration: `V10
 | created_at, updated_at | TIMESTAMPTZ | không | | — |
 V16 điền số liệu cho `ag-2`..`ag-5` theo dữ liệu mẫu FE. Tên UNIQUE theo `LOWER(name)`. Không xóa nhóm có lớp hoặc tổ trưởng.
 
-## school_year_rooms / school_year_campuses / school_year_age_groups  (module: school-structure, scope: SCHOOL)
-Mục đích: bản chụp phòng, điểm trường, nhóm tuổi lúc năm học kết thúc (CFG-YR-02). Xem năm đã kết thúc đọc bản chụp; sửa/xóa ở năm sau không đổi năm cũ. Migration: `V20__create_school_year_snapshots.sql` (tạo bản chụp cho năm đã kết thúc trước V20: phòng theo `created_at`/`deleted_at`, các trường khác lấy giá trị lúc chạy migration).
-| Column | Type | Null | Ý nghĩa | Rule ID |
-| --- | --- | --- | --- | --- |
-| school_year_id | BIGINT FK school_years (ON DELETE CASCADE) | không | Năm học được chụp; UNIQUE cùng id gốc | CFG-YR-02 |
-| room_id / campus_id / age_group_id | BIGINT | không | Id bản ghi gốc (không FK: gốc có thể bị xóa hẳn) | — |
-| các cột còn lại | như bảng gốc | | Giá trị lúc kết thúc năm (mã, tên, loại, sức chứa, người phụ trách, trạng thái, địa chỉ, bữa ăn, sĩ số tối đa…) | — |
-Ghi khi năm chuyển CLOSED (kết thúc tay hoặc tự đóng khi kích hoạt năm mới), trong cùng transaction.
+## school_year_rooms / school_year_campuses / school_year_age_groups — đã xóa (V265)
+Bản chụp lúc năm học kết thúc (V20). V265 chép bản chụp vào `school_year_*_members` rồi xóa ba bảng: năm đã kết thúc đọc thẳng danh sách riêng của năm (chỉ đọc sau khi đóng năm, CFG-YR-01/02). `school_year_age_group_members` thêm `code`, `sort_order` (chốt lúc đóng năm; năm còn mở để trống, đọc từ `age_groups`).
 
 ## school_year_campus_members  (module: school-structure, scope: SCHOOL)
 Mục đích: danh sách điểm trường riêng của từng năm học (Cần chốt 22/10/2026), như `school_year_age_group_members`. Thêm điểm trường ở năm đang chọn chỉ thêm vào năm đó; xóa ở một năm chỉ bỏ khỏi năm đó (còn lớp / PHT / phòng năm đó thì chặn), không còn năm nào thì xóa hẳn (chỉ khi chưa có dữ liệu). Tạo năm mới chép danh sách của năm gần nhất; lớp và phòng chỉ mở ở điểm trường của năm. Migration: `V151__school_year_campus_members.sql`, `V152__school_year_campus_info.sql`, `V154__school_year_config_per_year.sql`, `V180__school_year_campus_main.sql`.

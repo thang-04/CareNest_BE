@@ -126,11 +126,6 @@ class SchoolYearScopeIntegrationTest {
                             + " is_main FROM campuses",
                     y);
         }
-        jdbc.update(
-                "INSERT INTO school_year_campuses (school_year_id, campus_id, code, name, short_name, address, phone,"
-                        + " is_main, status) SELECT ?, id, code, name, short_name, address, phone, is_main, status"
-                        + " FROM campuses",
-                closedYear);
         for (long y : List.of(activeYear, plannedYear)) {
             jdbc.update(
                     "INSERT INTO school_year_age_group_members (school_year_id, age_group_id, name, short_name,"
