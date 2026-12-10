@@ -18,6 +18,10 @@ public interface FreshForecastRepository extends JpaRepository<FreshForecast, Lo
 
     List<FreshForecast> findByCampusIdOrderByCreatedAtDescIdDesc(Long campusId);
 
+    // Chỉ lấy điểm trường để khóa trước khi nạp bản dự trù: nạp sau khóa mới thấy trạng thái giao dịch khác vừa chốt
+    @Query("select f.campusId from FreshForecast f where f.id = :id")
+    Optional<Long> findCampusIdById(@Param("id") Long id);
+
     /** Các bản có kỳ chứa ngày, mới lập nhất trước (NUT-12: lần 1 kiểm theo bản đầu tiên). */
     @Query("select f from FreshForecast f where f.campusId = :campusId and f.periodFrom <= :date"
             + " and f.periodTo >= :date order by f.createdAt desc, f.id desc")

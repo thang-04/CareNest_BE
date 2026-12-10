@@ -361,19 +361,29 @@ public class FreshGoodsServiceImpl implements FreshGoodsService {
         }
     }
 
-    /** Bản nháp để sửa hoặc chốt: cùng quyền lập, khóa điểm trường để không lọt giữa hai lần bấm. */
+    /**
+     * Bản nháp để sửa hoặc chốt: cùng quyền lập; khóa điểm trường rồi mới nạp bản dự trù để thấy trạng thái giao dịch
+     * khác vừa chốt hoặc xóa (bấm hai lần không chốt hai lần).
+     */
     private FreshForecast lockedDraft(CurrentUser currentUser, Long forecastId) {
+        Long campusId = forecastCampus(forecastId);
+        if (!canCreateForecast(currentUser, campusId)) {
+            throw GlobalException.of(ApiCode.STOCK_ACCESS_DENIED);
+        }
+        forecastRepository.lockForecastCampus(campusId);
         FreshForecast forecast = forecastRepository
                 .findWithLinesById(forecastId)
                 .orElseThrow(() -> GlobalException.of(ApiCode.FRESH_FORECAST_NOT_FOUND));
-        if (!canCreateForecast(currentUser, forecast.getCampusId())) {
-            throw GlobalException.of(ApiCode.STOCK_ACCESS_DENIED);
-        }
-        forecastRepository.lockForecastCampus(forecast.getCampusId());
         if (!forecast.isDraft()) {
             throw GlobalException.of(ApiCode.FRESH_FORECAST_NOT_DRAFT);
         }
         return forecast;
+    }
+
+    private Long forecastCampus(Long forecastId) {
+        return forecastRepository
+                .findCampusIdById(forecastId)
+                .orElseThrow(() -> GlobalException.of(ApiCode.FRESH_FORECAST_NOT_FOUND));
     }
 
     // NUT-12: một ngày – một điểm trường – một bản; gọi sau khi đã khóa điểm trường
@@ -414,12 +424,14 @@ public class FreshGoodsServiceImpl implements FreshGoodsService {
         String logPrefix = LOG_PREFIX + "|deleteForecast|userId=" + currentUser.userId() + "|forecastId=" + forecastId;
         log.info("{}|START", logPrefix);
         try {
+            Long campusId = forecastCampus(forecastId);
+            checkCanManage(currentUser, campusId);
+            // NUT-12: bản đã chốt hoặc đã làm căn cứ kiểm nhận lần 1 thì giữ lại; khóa rồi mới nạp để không lọt lúc
+            // đang kiểm hoặc đang chốt
+            writeGuard.lock(campusId);
             FreshForecast forecast = forecastRepository
                     .findById(forecastId)
                     .orElseThrow(() -> GlobalException.of(ApiCode.FRESH_FORECAST_NOT_FOUND));
-            checkCanManage(currentUser, forecast.getCampusId());
-            // NUT-12: bản đã làm căn cứ kiểm nhận lần 1 thì giữ lại để đối chiếu; khóa để không lọt giữa lúc đang kiểm
-            writeGuard.lock(forecast.getCampusId());
             if (!forecast.isDraft()) {
                 throw GlobalException.of(ApiCode.FRESH_FORECAST_NOT_DRAFT);
             }

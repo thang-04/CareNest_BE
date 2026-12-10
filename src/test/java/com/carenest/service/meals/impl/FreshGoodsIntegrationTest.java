@@ -271,6 +271,7 @@ class FreshGoodsIntegrationTest {
         balance(MONDAY, MONDAY, 1);
         assertThat(qty(freshService.getForecast(principal, draft.id()), "THIT", MONDAY))
                 .isEqualTo(40);
+        entityManager.flush();
         assertThat(jdbc.queryForObject(
                         "SELECT count(*) FROM fresh_forecast_lines WHERE forecast_id = ?", Integer.class, draft.id()))
                 .isZero();
