@@ -20,6 +20,20 @@ public final class ObservationConverters {
         }
     }
 
+    /** Ngày lưu ở evaluation_unlocks.period_key dạng 'YYYY-MM-DD' (so chuỗi đúng thứ tự ngày). */
+    @Converter
+    public static class IsoDate implements AttributeConverter<java.time.LocalDate, String> {
+        @Override
+        public String convertToDatabaseColumn(java.time.LocalDate value) {
+            return value == null ? null : value.toString();
+        }
+
+        @Override
+        public java.time.LocalDate convertToEntityAttribute(String value) {
+            return value == null ? null : java.time.LocalDate.parse(value);
+        }
+    }
+
     @Converter
     public static class Ids implements AttributeConverter<List<Long>, String> {
         @Override

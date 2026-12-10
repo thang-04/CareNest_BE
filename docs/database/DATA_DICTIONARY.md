@@ -99,25 +99,17 @@ Mục đích: nhận xét tuần theo trẻ gửi phụ huynh. Migration: V129.
 | ai_reviewed_at | TIMESTAMPTZ | có | Lần đầu GV xem / sửa nháp AI; null = chưa xem, chặn "Gửi tất cả"; viết lại nháp đặt null (V179, Cần chốt 24/11/2026) | OBS-29 |
 | created_* / updated_* / version | BIGINT, TIMESTAMPTZ, BIGINT | có / không | Người tạo, lần lưu gần nhất, khóa lạc quan | OBS-29 |
 
-## weekly_comment_unlocks  (module: learning-observation, scope: CLASS)
-Mục đích: mở lại nhận xét tuần đã khóa của một lớp – tuần tới hạn (HT / PHT có quyền mở lại đánh giá), như `assessment_day_unlocks`. Migration: V131 (thay `weekly_comment_reopens` của V130, đã bỏ).
-| Column | Type | Null | Ý nghĩa | Rule ID |
-| --- | --- | --- | --- | --- |
-| classroom_id / campus_id | BIGINT FK | không | Lớp, điểm trường | OBS-29 |
-| week_start | DATE | không | Thứ Hai của tuần (CHECK ISODOW = 1) | OBS-29 |
-| valid_until | TIMESTAMPTZ | không | Mở đến; kết thúc sớm ⇒ = lúc thu hồi | OBS-29 |
-| reason | VARCHAR(300) | không | Lý do, không trống (CHECK) | OBS-29 |
-| unlocked_by / unlocked_at, revoked_by / revoked_at | BIGINT FK, TIMESTAMPTZ | có (revoked) | Người, lúc mở; người, lúc kết thúc sớm | OBS-29 |
-Index: `idx_weekly_comment_unlocks_class_week (classroom_id, week_start)`, `idx_weekly_comment_unlocks_at (unlocked_at DESC)`.
+## weekly_comment_unlocks — đã gộp vào `evaluation_unlocks` (V266)
+Mở lại nhận xét tuần (OBS-29) nay là dòng `evaluation_unlocks` với `kind = WEEK`, `period_key` = thứ Hai đầu tuần `YYYY-MM-DD`.
 
 ## evaluation_unlocks  (module: learning-observation, scope: CLASS)
 Mục đích: mở lại đánh giá cuối chủ đề / học kỳ / cuối năm đã khóa của một lớp – kỳ tới hạn (HT / PHT có quyền mở lại đánh giá), như `weekly_comment_unlocks`. Migration: V133.
 | Column | Type | Null | Ý nghĩa | Rule ID |
 |---|---|---|---|---|
 | id | BIGSERIAL PK | không | Khóa | OBS-30 |
-| kind | VARCHAR(20) | không | `THEME` / `SEMESTER` / `YEAR` (CHECK) | OBS-30 |
+| kind | VARCHAR(20) | không | `DAY` / `WEEK` / `THEME` / `SEMESTER` / `YEAR` (CHECK; DAY, WEEK từ V266) | OBS-19, OBS-29, OBS-30 |
 | classroom_id / campus_id | BIGINT FK | không | Lớp, điểm trường | OBS-30 |
-| period_key | VARCHAR(40) | không | THEME: dòng gốc chủ đề; SEMESTER: `1` / `2`; YEAR: `Y` | OBS-30 |
+| period_key | VARCHAR(40) | không | DAY: ngày `YYYY-MM-DD`; WEEK: thứ Hai `YYYY-MM-DD` (CHECK ISODOW = 1); THEME: dòng gốc chủ đề; SEMESTER: `1` / `2`; YEAR: `Y` | OBS-19, OBS-29, OBS-30 |
 | valid_until | TIMESTAMPTZ | không | Mở đến; kết thúc sớm ⇒ = lúc thu hồi | OBS-30 |
 | reason | VARCHAR(300) | không | Lý do, không trống (CHECK) | OBS-30 |
 | unlocked_by / unlocked_at, revoked_by / revoked_at | BIGINT FK, TIMESTAMPTZ | có (revoked) | Người, lúc mở; người, lúc kết thúc sớm | OBS-30 |
@@ -236,14 +228,8 @@ Mục đích: nhóm tuổi (khối) dùng chung toàn trường. Migration: `V10
 | created_at, updated_at | TIMESTAMPTZ | không | | — |
 V16 điền số liệu cho `ag-2`..`ag-5` theo dữ liệu mẫu FE. Tên UNIQUE theo `LOWER(name)`. Không xóa nhóm có lớp hoặc tổ trưởng.
 
-## school_year_rooms / school_year_campuses / school_year_age_groups  (module: school-structure, scope: SCHOOL)
-Mục đích: bản chụp phòng, điểm trường, nhóm tuổi lúc năm học kết thúc (CFG-YR-02). Xem năm đã kết thúc đọc bản chụp; sửa/xóa ở năm sau không đổi năm cũ. Migration: `V20__create_school_year_snapshots.sql` (tạo bản chụp cho năm đã kết thúc trước V20: phòng theo `created_at`/`deleted_at`, các trường khác lấy giá trị lúc chạy migration).
-| Column | Type | Null | Ý nghĩa | Rule ID |
-| --- | --- | --- | --- | --- |
-| school_year_id | BIGINT FK school_years (ON DELETE CASCADE) | không | Năm học được chụp; UNIQUE cùng id gốc | CFG-YR-02 |
-| room_id / campus_id / age_group_id | BIGINT | không | Id bản ghi gốc (không FK: gốc có thể bị xóa hẳn) | — |
-| các cột còn lại | như bảng gốc | | Giá trị lúc kết thúc năm (mã, tên, loại, sức chứa, người phụ trách, trạng thái, địa chỉ, bữa ăn, sĩ số tối đa…) | — |
-Ghi khi năm chuyển CLOSED (kết thúc tay hoặc tự đóng khi kích hoạt năm mới), trong cùng transaction.
+## school_year_rooms / school_year_campuses / school_year_age_groups — đã xóa (V265)
+Bản chụp lúc năm học kết thúc (V20). V265 chép bản chụp vào `school_year_*_members` rồi xóa ba bảng: năm đã kết thúc đọc thẳng danh sách riêng của năm (chỉ đọc sau khi đóng năm, CFG-YR-01/02). `school_year_age_group_members` thêm `code`, `sort_order` (chốt lúc đóng năm; năm còn mở để trống, đọc từ `age_groups`).
 
 ## school_year_campus_members  (module: school-structure, scope: SCHOOL)
 Mục đích: danh sách điểm trường riêng của từng năm học (Cần chốt 22/10/2026), như `school_year_age_group_members`. Thêm điểm trường ở năm đang chọn chỉ thêm vào năm đó; xóa ở một năm chỉ bỏ khỏi năm đó (còn lớp / PHT / phòng năm đó thì chặn), không còn năm nào thì xóa hẳn (chỉ khi chưa có dữ liệu). Tạo năm mới chép danh sách của năm gần nhất; lớp và phòng chỉ mở ở điểm trường của năm. Migration: `V151__school_year_campus_members.sql`, `V152__school_year_campus_info.sql`, `V154__school_year_config_per_year.sql`, `V180__school_year_campus_main.sql`.
@@ -541,7 +527,7 @@ Mục đích: Kiến thức kỹ năng — kết quả theo MT cho mỗi hoạt 
 | activity_key | VARCHAR(40) | không | Khóa dòng hoạt động trong `edu_settings.week_rows` | EDU-19 |
 | week_plan_id | BIGINT FK edu_week_plans | không | Kế hoạch tuần đã duyệt dùng khi chấm (V256 thay class_doc_id) | EDU-19 |
 | participation | VARCHAR(20) | có | `TICH_CUC` / `BINH_THUONG` / `CHUA_TICH_CUC` | OBS-15 |
-| goals_met / goals_effort / goals_not_met | VARCHAR(500) | không | id `edu_goal_rows` dạng `1,2`; một MT chỉ một kết quả; không tự ghi Đạt | OBS-17 |
+| goals_met / goals_not_met | VARCHAR(500) | không | id `edu_goal_rows` dạng `1,2`; một MT chỉ một kết quả; không tự ghi Đạt | OBS-17 |
 
 ## class_ratings  (module: learning-observation, scope: CLASS)
 Mục đích: xếp loại nhóm lớp theo kỳ (sổ chỉ đạo chuyên môn mục 7). Migration: V69.
@@ -555,9 +541,9 @@ Mục đích: xếp loại nhóm lớp theo kỳ (sổ chỉ đạo chuyên môn
 | rated_by / rated_at | BIGINT, TIMESTAMPTZ | không | Người chấm, thời điểm lưu gần nhất | OBS-24 |
 | version | BIGINT | không | Khóa lạc quan: HT, PHT cùng sửa ⇒ người lưu sau nhận 409 | OBS-24 |
 
-## assessment_day_unlocks  (module: learning-observation, scope: CLASS)
+## assessment_day_unlocks — đã gộp vào `evaluation_unlocks` (V266)
 
-Mục đích: mở lại đánh giá một lớp/ngày đã khóa. Cột giống `attendance_day_unlocks`. Migration: V41. | OBS-19
+Mở lại đánh giá ngày (OBS-19) nay là dòng `evaluation_unlocks` với `kind = DAY`, `period_key` = ngày `YYYY-MM-DD`. Entity `AssessmentDayUnlock`, `WeeklyCommentUnlock`, `EvaluationUnlock` dùng chung bảng, mỗi entity lọc theo `kind`.
 
 ## class_daily_comments (module: learning-observation, scope: CLASS)
 
@@ -1067,7 +1053,7 @@ V202: `attendance_cutoffs` thêm 8 mốc lịch sinh hoạt (TIME NOT NULL có m
 
 V171: child_evaluations thêm nguồn bản nháp (OBS-34, AI-01): `draft_source` VARCHAR(10) NOT NULL DEFAULT 'TEMPLATE' (CHECK TEMPLATE | AI), `draft_model` VARCHAR(100) và `draft_prompt_version` VARCHAR(60) (chỉ có khi nguồn là AI). Nháp cũ đều là mẫu câu nên mặc định TEMPLATE; không lưu prompt hay phản hồi thô (AI-05).
 
-V74: daily_activity_results.goals_effort gộp vào goals_not_met (bỏ mức "Cần cố gắng", OBS-15).
+V74: daily_activity_results.goals_effort gộp vào goals_not_met (bỏ mức "Cần cố gắng", OBS-15). V263: xóa cột goals_effort; API vẫn trả `goalsEffort` rỗng cho client cũ.
 
 ## Bảng đánh giá học kỳ theo lớp — 05/11/2026
 

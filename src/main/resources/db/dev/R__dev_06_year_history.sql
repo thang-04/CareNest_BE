@@ -3,8 +3,8 @@
 -- 2027-2028 sắp diễn ra đang dựng dở (lớp, một phần phân công GV, một phần xếp lớp năm mới).
 -- Dữ liệu giả nhìn như thật. Chạy sau R__dev_05_evaluation_health.sql. Neo CURRENT_DATE.
 --
--- Mô phỏng đúng luồng code: năm cũ ACTIVE tới khi HT kích hoạt 2026-2027 (kích hoạt tự đóng năm cũ, đóng lớp, chụp
--- phòng/điểm trường/nhóm tuổi; lớp cũ của trẻ lên lớp kết thúc trước ngày bắt đầu năm mới 1 ngày). Trẻ ra trường /
+-- Mô phỏng đúng luồng code: năm cũ ACTIVE tới khi HT kích hoạt 2026-2027 (kích hoạt tự đóng năm cũ, đóng lớp, giữ
+-- danh sách phòng/điểm trường/nhóm tuổi của năm; lớp cũ của trẻ lên lớp kết thúc trước ngày bắt đầu năm mới 1 ngày). Trẻ ra trường /
 -- nghỉ học sau 2025-2026 là hồ sơ mới (mã HS25…), để trạng thái "Đã nghỉ học" từ 01/06/2026.
 -- Mục tiêu (MT) trong phiếu cuối năm và bảng học kỳ lấy theo kế hoạch năm của nhóm tuổi (cùng dòng gốc MT), năm cũ
 -- không có kế hoạch giáo dục riêng.
@@ -70,24 +70,26 @@ SELECT x.old_id, TIME '08:30', DATE '2025-09-01', 'Chốt điểm danh và báo 
 FROM d06_ctx x
 WHERE NOT EXISTS (SELECT 1 FROM attendance_cutoffs a WHERE a.school_year_id = x.old_id);
 
--- Bản chụp lúc đóng năm (như SchoolYearRepository.snapshotRooms/Campuses/AgeGroups)
-INSERT INTO school_year_rooms (school_year_id, room_id, campus_id, code, name, room_type, capacity, manager_user_id,
-                               status, note)
+-- Danh sách riêng của năm cũ (đã đóng), như lúc đóng năm: phòng, điểm trường, nhóm tuổi kèm mã và thứ tự
+INSERT INTO school_year_campus_members (school_year_id, campus_id, code, name, short_name, address, phone, status,
+                                        is_main)
+SELECT x.old_id, c.id, c.code, c.name, c.short_name, c.address, c.phone, c.status, c.is_main
+FROM d06_ctx x CROSS JOIN campuses c
+ON CONFLICT DO NOTHING;
+
+INSERT INTO school_year_room_members (school_year_id, room_id, campus_id, code, name, room_type, capacity,
+                                      manager_user_id, status, note)
 SELECT x.old_id, r.id, r.campus_id, r.code, r.name, r.room_type, r.capacity, r.manager_user_id, r.status, r.note
 FROM d06_ctx x CROSS JOIN rooms r WHERE r.status <> 'DELETED'
-ON CONFLICT ON CONSTRAINT uk_school_year_rooms DO NOTHING;
+ON CONFLICT DO NOTHING;
 
-INSERT INTO school_year_campuses (school_year_id, campus_id, code, name, short_name, address, phone, is_main)
-SELECT x.old_id, c.id, c.code, c.name, c.short_name, c.address, c.phone, c.is_main
-FROM d06_ctx x CROSS JOIN campuses c
-ON CONFLICT ON CONSTRAINT uk_school_year_campuses DO NOTHING;
-
-INSERT INTO school_year_age_groups (school_year_id, age_group_id, code, name, short_name, sort_order, age_from_months,
-                                    age_to_months, meal_sessions, max_class_size, nutrition_note)
+INSERT INTO school_year_age_group_members (school_year_id, age_group_id, code, name, short_name, sort_order,
+                                           age_from_months, age_to_months, meal_sessions, max_class_size,
+                                           nutrition_note)
 SELECT x.old_id, g.id, g.code, g.name, g.short_name, g.sort_order, g.age_from_months, g.age_to_months,
        g.meal_sessions, g.max_class_size, g.nutrition_note
 FROM d06_ctx x CROSS JOIN age_groups g
-ON CONFLICT ON CONSTRAINT uk_school_year_age_groups DO NOTHING;
+ON CONFLICT DO NOTHING;
 
 -- ---------- 2. Lớp năm cũ (đã đóng) và năm sắp tới, cùng cơ cấu lớp/phòng với năm hiện tại ----------
 INSERT INTO classrooms (campus_id, school_year_id, name, age_group_id, room_id, capacity, status, created_at, updated_at)
