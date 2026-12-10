@@ -85,7 +85,8 @@ UNION ALL
 SELECT 'fresh_forecast_missing_next_week', count(*) FROM ctx CROSS JOIN campuses c
 WHERE c.code IN ('CS-A', 'CS-B') AND NOT EXISTS (SELECT 1 FROM fresh_forecasts f
         WHERE f.campus_id = c.id AND f.period_from = ctx.monday + 7
-          AND EXISTS (SELECT 1 FROM fresh_forecast_lines l WHERE l.forecast_id = f.id))
+          -- Nháp tính khi đọc nên không có dòng; bản đã chốt phải có dòng
+          AND (f.status = 'DRAFT' OR EXISTS (SELECT 1 FROM fresh_forecast_lines l WHERE l.forecast_id = f.id)))
 UNION ALL
 SELECT 'draft_forecast_with_fresh_lines', count(*) FROM fresh_forecasts f
 WHERE f.status = 'DRAFT' AND EXISTS (SELECT 1 FROM fresh_forecast_lines l WHERE l.forecast_id = f.id)
