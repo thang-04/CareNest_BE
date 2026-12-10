@@ -3374,8 +3374,9 @@ public class EduClassDocServiceImpl implements EduClassDocService {
                 docs.stream().filter(d -> EduClassDoc.isRoot(d.getKind())).toList();
         if (roots.isEmpty()) return Set.of();
         preloadReleases(roots);
+        // Hạn duyệt chỉ cần hồ sơ thật (không nạp lịch nhánh)
         Map<String, List<EduClassDoc>> byPlan = classDocRepository
-                .findAllByClassroomIdInAndYearPlanIdIn(
+                .findDocsByClassroomsAndPlans(
                         roots.stream().map(EduClassDoc::getClassroomId).collect(Collectors.toSet()),
                         roots.stream().map(EduClassDoc::getYearPlanId).collect(Collectors.toSet()))
                 .stream()

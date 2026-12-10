@@ -30,7 +30,13 @@ import org.hibernate.type.SqlTypes;
  */
 @Getter
 @Entity
-@Inheritance(strategy = InheritanceType.TABLE_PER_CLASS)
+@jakarta.persistence.Table(name = "edu_plan_documents")
+@Inheritance(strategy = InheritanceType.SINGLE_TABLE)
+@jakarta.persistence.DiscriminatorColumn(name = "doc_type", length = 20)
+// D28: bảng chung có cả kế hoạch năm/tổ, bản ban hành, dòng ngày thứ Ba–Sáu và dòng tuần của hồ sơ ngày ⇒ chỉ lấy hồ sơ
+// lớp
+@org.hibernate.annotations.SQLRestriction(
+        "doc_type in ('SEMESTER', 'DOSSIER', 'THEME', 'WEEK') and not (doc_type = 'WEEK' and code like '%\\_w')")
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public abstract class EduClassDoc {
     public static final String BRANCH = "branch";
@@ -65,7 +71,7 @@ public abstract class EduClassDoc {
     @SequenceGenerator(name = "edu_class_doc_id", sequenceName = "edu_class_doc_id_seq", allocationSize = 1)
     private Long id;
 
-    @Column(name = "doc_key", nullable = false, length = 80)
+    @Column(name = "code", nullable = false, length = 80)
     private String docKey;
 
     @Column(name = "classroom_id", nullable = false)
@@ -78,25 +84,29 @@ public abstract class EduClassDoc {
     @Column(nullable = false, length = 20)
     private EduClassDocStatus status;
 
-    @JdbcTypeCode(SqlTypes.JSON)
-    @Column(nullable = false, columnDefinition = "jsonb")
+    // Nội dung nằm ở bảng riêng của từng loại (kế hoạch chủ đề, tuần); gói học kỳ, hồ sơ ngày không có nội dung
+    @jakarta.persistence.Transient
     private String content;
 
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(nullable = false, columnDefinition = "jsonb")
     private String approvals;
 
-    @JdbcTypeCode(SqlTypes.JSON)
-    @Column(nullable = false, columnDefinition = "jsonb")
+    // Lịch sử ở edu_plan_events: đọc qua hàm edu_history, repository ghi lại khi đổi (edu_save_history)
+    @jakarta.persistence.Transient
     private String history;
 
+    @org.hibernate.annotations.Formula("edu_history(id)")
+    @JdbcTypeCode(SqlTypes.JSON)
+    private String storedHistory;
+
     // Spec 004: bản chép từ tài liệu cùng lớp ở phiên bản kế hoạch năm cũ
-    @Column(name = "source_doc_id")
+    @Column(name = "source_id")
     private Long sourceDocId;
 
     // EDU-18: chuỗi role duyệt chụp lúc gửi; null = hồ sơ gửi trước khi có cột
-    @JdbcTypeCode(SqlTypes.JSON)
-    @Column(name = "sign_chain", columnDefinition = "jsonb")
+    // V268 bỏ cột sign_chain; giữ trong bộ nhớ như khi còn view
+    @jakarta.persistence.Transient
     private String signChain;
 
     @Column(name = "created_by", nullable = false, updatable = false)
@@ -114,6 +124,7 @@ public abstract class EduClassDoc {
     private Instant updatedAt;
 
     @Version
+    @Column(name = "lock_version", nullable = false)
     private Long version;
 
     @Column(name = "review_round", nullable = false)
@@ -122,8 +133,7 @@ public abstract class EduClassDoc {
     @Column(name = "applied_policy_revision")
     private Long appliedPolicyRevision;
 
-    @JdbcTypeCode(SqlTypes.JSON)
-    @Column(name = "completion_policy", columnDefinition = "jsonb")
+    @jakarta.persistence.Transient
     private String completionPolicy;
 
     @JdbcTypeCode(SqlTypes.JSON)
@@ -160,6 +170,7 @@ public abstract class EduClassDoc {
         doc.yearPlanId = yearPlanId;
         doc.status = EduClassDocStatus.DRAFT;
         doc.content = "{}";
+        doc.storeContent("{}");
         doc.approvals = "[]";
         doc.history = "[]";
         doc.createdBy = userId;
@@ -170,6 +181,143 @@ public abstract class EduClassDoc {
     }
 
     public abstract String getKind();
+
+    @jakarta.persistence.PostLoad
+    void afterLoad() {
+        history = storedHistory != null ? storedHistory : "[]";
+        content = loadContent();
+    }
+
+    /** Nội dung đọc từ bảng riêng; loại không có bảng riêng trả "{}". */
+    protected String loadContent() {
+        return "{}";
+    }
+
+    /** Ghi nội dung sang trường ánh xạ bảng riêng (để Hibernate thấy thay đổi). */
+    protected void storeContent(String value) {}
+
+    /** Lịch sử đã đổi so với lần đọc/ghi gần nhất (repository ghi edu_plan_events). */
+    public boolean historyChanged() {
+        return !java.util.Objects.equals(
+                history == null ? "[]" : history, storedHistory == null ? "[]" : storedHistory);
+    }
+
+    public void markHistorySaved() {
+        storedHistory = history;
+    }
+
+    /** Giáo án tuần đọc từ view ghép ngày (chưa là entity, D28 bước 2c). */
+    public static EduClassDoc dayPlan(
+            Long id,
+            String docKey,
+            Long classroomId,
+            Long yearPlanId,
+            Long themeId,
+            LocalDate weekStart,
+            EduClassDocStatus status,
+            String content,
+            String approvals,
+            String history,
+            Long sourceDocId,
+            int reviewRound,
+            Long appliedPolicyRevision,
+            String printSnapshot,
+            Instant completedAt,
+            Long createdBy,
+            Long lastAuthorId,
+            Long updatedBy,
+            Instant createdAt,
+            Instant updatedAt,
+            Long version) {
+        EduClassDoc doc = new EduDayPlan(themeId, weekStart);
+        doc.id = id;
+        doc.docKey = docKey;
+        doc.classroomId = classroomId;
+        doc.yearPlanId = yearPlanId;
+        doc.status = status;
+        doc.content = content;
+        doc.approvals = approvals;
+        doc.history = history;
+        doc.storedHistory = history;
+        doc.sourceDocId = sourceDocId;
+        doc.reviewRound = reviewRound;
+        doc.appliedPolicyRevision = appliedPolicyRevision;
+        doc.printSnapshot = printSnapshot;
+        doc.completedAt = completedAt;
+        doc.createdBy = createdBy;
+        doc.lastAuthorId = lastAuthorId;
+        doc.updatedBy = updatedBy;
+        doc.createdAt = createdAt;
+        doc.updatedAt = updatedAt;
+        doc.version = version;
+        doc.storedState = doc.stateSignature();
+        return doc;
+    }
+
+    /** Giáo án tuần (không phải entity): lưu xong thì nhận id, phiên bản mới. */
+    public void acceptStored(Long id, Long version, Instant updatedAt) {
+        this.id = id;
+        this.version = version;
+        if (updatedAt != null) this.updatedAt = updatedAt;
+        this.storedHistory = history;
+        this.storedState = stateSignature();
+    }
+
+    // Trạng thái lúc đọc/lưu gần nhất: không đổi thì repository không ghi (như Hibernate bỏ qua bản không bẩn)
+    @jakarta.persistence.Transient
+    private String storedState;
+
+    public String stateSignature() {
+        return String.join(
+                "\u0001",
+                String.valueOf(status),
+                String.valueOf(content),
+                String.valueOf(approvals),
+                String.valueOf(history),
+                String.valueOf(sourceDocId),
+                String.valueOf(reviewRound),
+                String.valueOf(appliedPolicyRevision),
+                String.valueOf(printSnapshot),
+                String.valueOf(completedAt),
+                String.valueOf(lastAuthorId),
+                String.valueOf(updatedBy),
+                String.valueOf(updatedAt));
+    }
+
+    public boolean storedStateChanged() {
+        return storedState == null || !storedState.equals(stateSignature());
+    }
+
+    /** Lịch nhánh lớp chỉ đọc (không phải entity): repository dựng từ nhánh và gói học kỳ của lớp. */
+    public static EduClassDoc branchCalendar(
+            Long id,
+            String docKey,
+            Long classroomId,
+            Long yearPlanId,
+            EduClassDocStatus status,
+            Long createdBy,
+            Long lastAuthorId,
+            Long updatedBy,
+            Instant createdAt,
+            Instant updatedAt,
+            Long version) {
+        EduClassDoc doc = new EduBranchCalendar();
+        doc.id = id;
+        doc.docKey = docKey;
+        doc.classroomId = classroomId;
+        doc.yearPlanId = yearPlanId;
+        doc.status = status;
+        doc.content = "{}";
+        doc.approvals = "[]";
+        doc.history = "[]";
+        doc.createdBy = createdBy;
+        doc.lastAuthorId = lastAuthorId;
+        doc.updatedBy = updatedBy;
+        doc.createdAt = createdAt;
+        doc.updatedAt = updatedAt;
+        doc.version = version;
+        return doc;
+    }
 
     public Long getThemeId() {
         return null;
@@ -223,6 +371,7 @@ public abstract class EduClassDoc {
 
     public void changeContent(String content, Long userId) {
         this.content = content;
+        storeContent(content);
         this.updatedBy = userId;
         this.lastAuthorId = userId;
     }

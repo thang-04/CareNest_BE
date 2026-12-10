@@ -271,13 +271,10 @@ class EduDocumentAuthorIntegrationTest {
 
         // Spec 003: kế hoạch giáo dục ngày (dossier) là gốc gửi/duyệt; dựng sẵn tài liệu lớp, teacher2 soạn tuần 1
         String themeKey = "ds_" + classId + "_" + themeId;
-        var branch = com.carenest.entity.eduplan.EduClassDoc.create(
-                "bp_" + classId + "_" + yearPlan.id(), "branch", classId, yearPlan.id(), null, null, teacher1.userId());
-        branch.changeContent("{}", teacher1.userId());
-        classDocRepository.saveAndFlush(branch);
+        // D28: lịch nhánh lớp suy ra từ nhánh của lớp, không lưu như hồ sơ
         com.carenest.support.BranchFixtures.replace(
                 jdbc,
-                branch.getClassroomId(),
+                classId,
                 yearPlan.id(),
                 new java.util.LinkedHashMap<>(
                         java.util.Map.of("2026-09-07", "Nhánh 1", "2026-09-14", "Nhánh 2", "2026-09-21", "Nhánh 3")));

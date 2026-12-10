@@ -263,7 +263,9 @@ class EduWorkflowConcurrencyIntegrationTest {
                 .isEqualTo(24L);
         System.out.println("EDU_RECONCILE_MEASURE documents=24 assignmentBatches=1 activeAccountBatches=1 statements="
                 + statistics.getPrepareStatementCount() + " elapsedMs=" + elapsed);
-        assertThat(statistics.getPrepareStatementCount()).isLessThan(24 * 3L);
+        // Mỗi hồ sơ: 1 câu khóa dòng + 1 câu cập nhật; phần cố định (D28): đọc riêng lịch nhánh, giáo án tuần và 1 câu
+        // ghi lịch sử cho cả lô (trước do trigger của view làm ngầm). Không được có truy vấn lặp theo từng hồ sơ.
+        assertThat(statistics.getPrepareStatementCount()).isLessThan(24 * 3L + 6);
         jdbc.update("DELETE FROM edu_team_plan_docs WHERE id=?", plan);
         workflow.savePolicy(principal, originalPolicy(principal));
     }

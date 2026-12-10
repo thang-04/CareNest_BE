@@ -137,7 +137,8 @@ class EduWorkflowServiceIntegrationTest {
                 legacyDraft("WF-P2", yearId, ageId, "Kế hoạch năm thử V", "Mô tả", ownerId, "TL", Instant.now());
         yearPlanRepository.saveAndFlush(yearPlan);
 
-        EduClassDoc doc = EduClassDoc.create("doc-v-01", "branch", classroom, yearPlan.getId(), null, null, ownerId);
+        // D28: lịch nhánh không còn là hồ sơ lưu được ⇒ kiểm phiên bản trên gói học kỳ
+        EduClassDoc doc = EduClassDoc.createSemester(classroom, yearPlan.getId(), 1, ownerId);
         classDocRepository.saveAndFlush(doc);
 
         assertThatCode(() -> workflowService.validateClassDocVersion(doc, 0L, null))
@@ -985,13 +986,10 @@ class EduWorkflowServiceIntegrationTest {
                     LocalDate.of(2026, 9, 11).plusWeeks(i));
             if (i == 0) theme = id;
         }
-        var branch = EduClassDoc.create(
-                "bp_" + cls + "_" + plan.getId(), "branch", cls, plan.getId(), null, null, teacher.userId());
-        branch.changeContent("{}", teacher.userId());
-        classDocRepository.saveAndFlush(branch);
+        // D28: lịch nhánh lớp suy ra từ nhánh của lớp, không lưu như hồ sơ
         com.carenest.support.BranchFixtures.replace(
                 jdbc,
-                branch.getClassroomId(),
+                cls,
                 plan.getId(),
                 new java.util.LinkedHashMap<>(java.util.Map.of("2026-09-07", "Nhánh 1", "2026-09-14", "Nhánh 2")));
         String key = "tp_" + cls + "_" + theme;

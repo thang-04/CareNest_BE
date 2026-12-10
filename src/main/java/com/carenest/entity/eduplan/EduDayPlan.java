@@ -1,12 +1,11 @@
 package com.carenest.entity.eduplan;
 
-import jakarta.persistence.Entity;
-import jakarta.persistence.Table;
 import java.time.LocalDate;
 
-/** V258: view ghép các dòng ngày thành bản tuần cho luồng duyệt và API (EDU-79, EDU-98). */
-@Entity
-@Table(name = "edu_day_plan_weeks")
+/**
+ * Giáo án tuần ghép từ các dòng ngày (V258, EDU-79, EDU-98). D28 bước 2b: chưa là entity, repository đọc/ghi qua
+ * edu_day_plan_weeks; bước 2c chuyển sang dòng ngày trong Java.
+ */
 public class EduDayPlan extends EduWeekScopedClassDoc {
     protected EduDayPlan() {}
 
