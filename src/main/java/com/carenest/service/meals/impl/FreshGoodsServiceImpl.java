@@ -438,8 +438,8 @@ public class FreshGoodsServiceImpl implements FreshGoodsService {
         try {
             Long campusId = forecastCampus(forecastId);
             checkCanManage(currentUser, campusId);
-            // NUT-12: bản đã chốt hoặc đã làm căn cứ kiểm nhận lần 1 thì giữ lại; khóa rồi mới nạp để không lọt lúc
-            // đang kiểm hoặc đang chốt
+            // NUT-12: chỉ xóa được bản nháp (bản đã chốt ⇒ 6204); kiểm tra đã-dùng-kiểm-nhận chỉ là chặn phòng hờ.
+            // Khóa rồi mới nạp để không lọt lúc đang chốt
             writeGuard.lock(campusId);
             FreshForecast forecast = forecastRepository
                     .findById(forecastId)

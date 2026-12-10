@@ -97,6 +97,7 @@ WHERE c.round = 2 AND NOT EXISTS (SELECT 1 FROM meal_counts mc WHERE mc.campus_i
 UNION ALL
 SELECT 'fresh_round1_line_not_from_forecast', count(*) FROM fresh_check_lines l
 JOIN fresh_checks c ON c.id = l.check_id AND c.round = 1
+-- Lần 1 theo cân đối mới nhất (R9): số có thể khác bản dự trù, dòng chỉ có ở snapshot thì expected 0
 WHERE NOT EXISTS (SELECT 1 FROM fresh_forecast_lines f WHERE f.forecast_id = c.forecast_id
                     AND f.menu_date = c.check_date AND f.food_id = l.food_id)
   AND l.expected_qty <> 0
