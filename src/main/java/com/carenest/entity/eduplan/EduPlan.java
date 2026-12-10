@@ -34,6 +34,20 @@ public abstract class EduPlan {
     @Column(nullable = false, updatable = false, length = 30)
     protected String code;
 
+    // Bảng chung edu_plan_documents (V269): loại hồ sơ YEAR/TEAM, gán ở lớp con
+    @Column(name = "doc_type", nullable = false, updatable = false, length = 20)
+    protected String docType;
+
+    // Người thao tác cuối trên dòng chung: người soạn cuối, chưa có thì người tạo
+    @Column(name = "updated_by", nullable = false)
+    protected Long updatedBy;
+
+    @jakarta.persistence.PrePersist
+    @jakarta.persistence.PreUpdate
+    void stampUpdatedBy() {
+        updatedBy = lastAuthorId != null ? lastAuthorId : createdBy;
+    }
+
     @Transient
     protected Long curriculumSourcePlanId;
 
@@ -66,7 +80,7 @@ public abstract class EduPlan {
     @Column(name = "version_no", nullable = false, updatable = false)
     protected int versionNo = 1;
 
-    @Column(name = "source_plan_id", updatable = false)
+    @Column(name = "source_id", updatable = false)
     protected Long sourcePlanId;
 
     @Column(nullable = false, length = 150)
@@ -86,7 +100,7 @@ public abstract class EduPlan {
     @Column(name = "created_by", nullable = false, updatable = false)
     protected Long createdBy;
 
-    @Column(name = "content_revision", nullable = false)
+    @Column(name = "lock_version", nullable = false)
     protected long contentRevision;
 
     @Column(name = "last_save_request_id")
@@ -105,8 +119,8 @@ public abstract class EduPlan {
     @Column(name = "applied_policy_revision")
     protected Long appliedPolicyRevision;
 
-    @JdbcTypeCode(SqlTypes.JSON)
-    @Column(name = "completion_policy", columnDefinition = "jsonb")
+    // V268 bỏ cột completion_policy; giữ trong bộ nhớ cho luồng duyệt như khi còn view
+    @Transient
     protected String completionPolicy;
 
     @JdbcTypeCode(SqlTypes.JSON)

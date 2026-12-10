@@ -10,7 +10,7 @@ import org.springframework.data.repository.query.Param;
 
 public interface EduTeamPlanRepository extends EduHeaderRepository<EduTeamPlan> {
 
-    // EDU-91: kế hoạch tổ không có kế hoạch năm học nguồn (dữ liệu cũ trước khi tách 2 cấp) không hiện trên web
+    // EDU-91 (V267): mọi kế hoạch tổ đều có kế hoạch năm học nguồn
     @Override
     @Query("""
             select p from EduTeamPlan p
@@ -19,7 +19,6 @@ public interface EduTeamPlanRepository extends EduHeaderRepository<EduTeamPlan> 
                    (select g.id from AgeGroup g, AgeGroup chosen where chosen.id = :ageGroupId
                     and g.ageFromMonths = chosen.ageFromMonths and g.ageToMonths = chosen.ageToMonths))
               and (p.disabled = false or p.disabled is null)
-              and p.legacyTeamWithoutSource = false
               and (p.status in :schoolWideStatuses
                    or p.ageGroupId in :fullAgeGroupIds
                    or (p.status = com.carenest.utils.enums.EduPlanStatus.APPROVED
