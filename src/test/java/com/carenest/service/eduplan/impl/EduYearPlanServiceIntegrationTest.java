@@ -118,7 +118,7 @@ class EduYearPlanServiceIntegrationTest {
         var replacement = createYearPlanInConfiguredYear(
                 vicePrincipal, request, new YearPlanEditRequest(null, 0L, UUID.randomUUID()));
         assertThat(replacement.id()).isNotEqualTo(first.id());
-        assertThat(jdbc.queryForObject("SELECT disabled FROM edu_year_plans WHERE id=?", Boolean.class, first.id()))
+        assertThat(jdbc.queryForObject("SELECT disabled FROM edu_year_plan_docs WHERE id=?", Boolean.class, first.id()))
                 .isTrue();
     }
 
@@ -279,7 +279,7 @@ class EduYearPlanServiceIntegrationTest {
 
     private Long createApprovedAnnualPlan(long ageGroupId) {
         List<Long> existing = jdbc.query(
-                "SELECT id FROM edu_year_plans WHERE school_year_id = ? AND age_group_id = ? AND status = 'APPROVED'",
+                "SELECT id FROM edu_year_plan_docs WHERE school_year_id = ? AND age_group_id = ? AND status = 'APPROVED'",
                 (rs, rowNum) -> rs.getLong(1),
                 schoolYear,
                 ageGroupId);
@@ -469,7 +469,7 @@ class EduYearPlanServiceIntegrationTest {
     void reordersThemesAndBreaksKeepingIdsAndTicks() {
         YearPlanDetailResponse created = teamDraft(ageGroup3, leader3);
         jdbc.update(
-                "UPDATE edu_team_plans SET legacy_team_without_source = true, curriculum_source_plan_id = NULL WHERE id = ?",
+                "UPDATE edu_team_plan_docs SET legacy_team_without_source = true, curriculum_source_plan_id = NULL WHERE id = ?",
                 created.id());
         entityManager.clear();
 
@@ -1271,7 +1271,7 @@ class EduYearPlanServiceIntegrationTest {
     private YearPlanDetailResponse teamDraft(long ageGroupId, CurrentUser leader) {
         createApprovedAnnualPlan(ageGroupId);
         Long teamId = jdbc.queryForObject(
-                "SELECT id FROM edu_team_plans WHERE school_year_id = ? AND age_group_id = ? ORDER BY version_no LIMIT 1",
+                "SELECT id FROM edu_team_plan_docs WHERE school_year_id = ? AND age_group_id = ? ORDER BY version_no LIMIT 1",
                 Long.class,
                 schoolYear,
                 ageGroupId);
@@ -1636,19 +1636,19 @@ class EduYearPlanServiceIntegrationTest {
         service.submitYearPlan(vicePrincipal, annual.id(), "Gửi duyệt năm", edit(vicePrincipal, annual.id(), true));
         entityManager.flush();
         long priorAnnual = insertId(
-                "INSERT INTO edu_year_plans (code, school_year_id, age_group_id, title, status, created_by) "
+                "INSERT INTO edu_year_plan_docs (code, school_year_id, age_group_id, title, status, created_by) "
                         + "VALUES ('KHN-PRIOR', ?, ?, 'Kế hoạch năm trước', 'REVIEW', ?) RETURNING id",
                 priorYear,
                 ageGroup4,
                 vicePrincipal.userId());
         long priorSource = insertId(
-                "INSERT INTO edu_year_plans (code, school_year_id, age_group_id, title, status, created_by) "
+                "INSERT INTO edu_year_plan_docs (code, school_year_id, age_group_id, title, status, created_by) "
                         + "VALUES ('KHN-PRIOR-SOURCE', ?, ?, 'Nguồn đã ban hành', 'APPROVED', ?) RETURNING id",
                 priorYear,
                 ageGroup3,
                 vicePrincipal.userId());
         long priorTeam = insertId(
-                "INSERT INTO edu_team_plans "
+                "INSERT INTO edu_team_plan_docs "
                         + "(code, school_year_id, age_group_id, title, status, created_by, curriculum_source_plan_id) "
                         + "VALUES ('KHT-PRIOR', ?, ?, 'Kế hoạch tổ năm trước', 'REVIEW', ?, ?) RETURNING id",
                 priorYear,

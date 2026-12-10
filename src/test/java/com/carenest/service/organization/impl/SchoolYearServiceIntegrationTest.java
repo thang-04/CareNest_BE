@@ -410,7 +410,7 @@ class SchoolYearServiceIntegrationTest {
         long classroom = insertId("INSERT INTO classrooms (campus_id, school_year_id, name, age_group_id) VALUES ("
                 + campus + ", " + year + ", 'Lớp SP', " + ageGroup + ") RETURNING id");
         long plan = insertId(
-                "INSERT INTO edu_team_plans (legacy_team_without_source, code, school_year_id, age_group_id, title,"
+                "INSERT INTO edu_team_plan_docs (legacy_team_without_source, code, school_year_id, age_group_id, title,"
                         + " status, created_by, version_no) VALUES (true, 'KH-SP', " + year + ", " + ageGroup
                         + ", 'KH', 'APPROVED', " + principal.userId() + ", 1) RETURNING id");
         jdbc.update(

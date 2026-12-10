@@ -178,7 +178,7 @@ class EduDocumentAuthorIntegrationTest {
     /** Bản tổ nháp do hệ thống tạo khi ban hành năm; tick nội dung vào từng chủ đề để gửi duyệt được. */
     private YearPlanDetailResponse autoTeamPlan(CurrentUser owner) {
         Long teamId = jdbc.queryForObject(
-                "SELECT id FROM edu_team_plans WHERE school_year_id = ? AND age_group_id = ? ORDER BY version_no LIMIT 1",
+                "SELECT id FROM edu_team_plan_docs WHERE school_year_id = ? AND age_group_id = ? ORDER BY version_no LIMIT 1",
                 Long.class,
                 schoolYear,
                 ageGroup3);

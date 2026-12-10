@@ -232,13 +232,13 @@ class EduClassDocServiceIntegrationTest {
         java.util.UUID editSession = java.util.UUID.randomUUID();
         // Ban hành kế hoạch năm tự tạo bản nháp kế hoạch tổ cho nhóm tuổi (quy tắc hiện hành)
         Long teamId = jdbc.queryForObject(
-                "SELECT id FROM edu_team_plans WHERE school_year_id = ? AND age_group_id = ? ORDER BY version_no LIMIT 1",
+                "SELECT id FROM edu_team_plan_docs WHERE school_year_id = ? AND age_group_id = ? ORDER BY version_no LIMIT 1",
                 Long.class,
                 schoolYear,
                 ageGroup3);
         YearPlanDetailResponse draft = yearPlanService.getYearPlan(leader, teamId);
         jdbc.update(
-                "UPDATE edu_team_plans SET legacy_team_without_source = true, curriculum_source_plan_id = NULL WHERE id = ?",
+                "UPDATE edu_team_plan_docs SET legacy_team_without_source = true, curriculum_source_plan_id = NULL WHERE id = ?",
                 draft.id());
         entityManager.clear();
         Long contentId = jdbc.queryForObject(
@@ -264,7 +264,7 @@ class EduClassDocServiceIntegrationTest {
                 new com.carenest.dto.eduplan.YearPlanEditRequest(
                         null, submitted.revision(), java.util.UUID.randomUUID()));
         jdbc.update(
-                "UPDATE edu_team_plans SET legacy_team_without_source = true, curriculum_source_plan_id = NULL WHERE id = ?",
+                "UPDATE edu_team_plan_docs SET legacy_team_without_source = true, curriculum_source_plan_id = NULL WHERE id = ?",
                 plan.id());
         entityManager.clear();
         theme1 = String.valueOf(plan.themes().get(0).id());
@@ -374,13 +374,13 @@ class EduClassDocServiceIntegrationTest {
         assertApiError(
                 () -> service.previewBranchFile(teacher, classId, plan.id(), file), ApiCode.YEAR_PLAN_CLASS_MISMATCH);
         jdbc.update("UPDATE classrooms SET age_group_id = ? WHERE id = ?", ageGroup3, classId);
-        jdbc.update("UPDATE edu_team_plans SET status = 'DRAFT' WHERE id = ?", plan.id());
+        jdbc.update("UPDATE edu_team_plan_docs SET status = 'DRAFT' WHERE id = ?", plan.id());
         entityManager.clear();
         assertApiError(
                 () -> service.previewBranchFile(teacher, classId, plan.id(), file), ApiCode.YEAR_PLAN_NOT_ISSUED);
-        jdbc.update("UPDATE edu_team_plans SET status = 'APPROVED' WHERE id = ?", plan.id());
+        jdbc.update("UPDATE edu_team_plan_docs SET status = 'APPROVED' WHERE id = ?", plan.id());
         jdbc.update(
-                "INSERT INTO edu_team_plans (code, school_year_id, age_group_id, version_no, source_plan_id, title, description, status, created_by, content_revision, legacy_team_without_source, created_at, updated_at) SELECT code || '-V2', school_year_id, age_group_id, 2, id, title, description, 'APPROVED', created_by, 0, true, now(), now() FROM edu_team_plans WHERE id = ?",
+                "INSERT INTO edu_team_plan_docs (code, school_year_id, age_group_id, version_no, source_plan_id, title, description, status, created_by, content_revision, legacy_team_without_source, created_at, updated_at) SELECT code || '-V2', school_year_id, age_group_id, 2, id, title, description, 'APPROVED', created_by, 0, true, now(), now() FROM edu_team_plan_docs WHERE id = ?",
                 plan.id());
         entityManager.clear();
         assertApiError(
@@ -393,7 +393,7 @@ class EduClassDocServiceIntegrationTest {
         String key = "bp_" + classId + "_" + plan.id();
         ObjectNode content = branch(names("2026-09-07", "2026-09-21", "2026-09-28"));
         service.saveClassDoc(teacher, "branch", key, content, versionOf(key), rootVersionOf("branch", content));
-        jdbc.update("UPDATE edu_year_plans SET version_no=2, source_plan_id=id WHERE id=?", annualPlanId);
+        jdbc.update("UPDATE edu_year_plan_docs SET version_no=2, source_plan_id=id WHERE id=?", annualPlanId);
         entityManager.clear();
 
         assertThat(service.getClassDocs(teacher, schoolYear).branchPlans())
@@ -418,7 +418,7 @@ class EduClassDocServiceIntegrationTest {
         service.saveClassDoc(teacher, "branch", key, content, versionOf(key), rootVersionOf("branch", content));
         act(teacher, "branch", key, submit());
         jdbc.update(
-                "INSERT INTO edu_team_plans (code, school_year_id, age_group_id, version_no, source_plan_id, title, description, status, created_by, content_revision, legacy_team_without_source, created_at, updated_at) SELECT code || '-V2', school_year_id, age_group_id, 2, id, title, description, 'APPROVED', created_by, 0, true, now(), now() FROM edu_team_plans WHERE id = ?",
+                "INSERT INTO edu_team_plan_docs (code, school_year_id, age_group_id, version_no, source_plan_id, title, description, status, created_by, content_revision, legacy_team_without_source, created_at, updated_at) SELECT code || '-V2', school_year_id, age_group_id, 2, id, title, description, 'APPROVED', created_by, 0, true, now(), now() FROM edu_team_plan_docs WHERE id = ?",
                 plan.id());
         entityManager.clear();
 
@@ -1773,7 +1773,7 @@ class EduClassDocServiceIntegrationTest {
         assertThat(listed.get()).contains(semester);
 
         jdbc.update(
-                "INSERT INTO edu_team_plans (code, school_year_id, age_group_id, version_no, source_plan_id, title, description, status, created_by, content_revision, legacy_team_without_source, created_at, updated_at) SELECT code || '-V2', school_year_id, age_group_id, 2, id, title, description, 'APPROVED', created_by, 0, true, now(), now() FROM edu_team_plans WHERE id = ?",
+                "INSERT INTO edu_team_plan_docs (code, school_year_id, age_group_id, version_no, source_plan_id, title, description, status, created_by, content_revision, legacy_team_without_source, created_at, updated_at) SELECT code || '-V2', school_year_id, age_group_id, 2, id, title, description, 'APPROVED', created_by, 0, true, now(), now() FROM edu_team_plan_docs WHERE id = ?",
                 plan.id());
         entityManager.clear();
         assertThat(listed.get()).doesNotContain(semester);

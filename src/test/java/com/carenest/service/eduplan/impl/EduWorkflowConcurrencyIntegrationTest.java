@@ -101,7 +101,7 @@ class EduWorkflowConcurrencyIntegrationTest {
                 author.userId(),
                 classroom);
         long plan = draft(year, age, author.userId(), suffix);
-        jdbc.update("UPDATE edu_team_plans SET status='APPROVED' WHERE id=?", plan);
+        jdbc.update("UPDATE edu_team_plan_docs SET status='APPROVED' WHERE id=?", plan);
         long theme = id(
                 "INSERT INTO edu_themes(team_plan_id,sort_order,name,abbr,start_date,end_date,festivals,note) VALUES (?,1,'Synthetic','S','2026-09-07','2026-09-11','','') RETURNING id",
                 plan);
@@ -181,7 +181,7 @@ class EduWorkflowConcurrencyIntegrationTest {
         } finally {
             release.countDown();
             pool.shutdownNow();
-            jdbc.update("DELETE FROM edu_team_plans WHERE id=?", plan);
+            jdbc.update("DELETE FROM edu_team_plan_docs WHERE id=?", plan);
         }
     }
 
@@ -252,7 +252,7 @@ class EduWorkflowConcurrencyIntegrationTest {
         System.out.println("EDU_RECONCILE_MEASURE documents=24 assignmentBatches=1 activeAccountBatches=1 statements="
                 + statistics.getPrepareStatementCount() + " elapsedMs=" + elapsed);
         assertThat(statistics.getPrepareStatementCount()).isLessThan(24 * 3L);
-        jdbc.update("DELETE FROM edu_team_plans WHERE id=?", plan);
+        jdbc.update("DELETE FROM edu_team_plan_docs WHERE id=?", plan);
         workflow.savePolicy(principal, originalPolicy(principal));
     }
 
@@ -277,7 +277,7 @@ class EduWorkflowConcurrencyIntegrationTest {
 
     private long draft(long year, long age, long owner, String code) {
         return id(
-                "INSERT INTO edu_team_plans(legacy_team_without_source, code,school_year_id,age_group_id,title,description,status,created_by) VALUES (true, ?,?,?,'Synthetic','','DRAFT',?) RETURNING id",
+                "INSERT INTO edu_team_plan_docs(legacy_team_without_source, code,school_year_id,age_group_id,title,description,status,created_by) VALUES (true, ?,?,?,'Synthetic','','DRAFT',?) RETURNING id",
                 code,
                 year,
                 age,

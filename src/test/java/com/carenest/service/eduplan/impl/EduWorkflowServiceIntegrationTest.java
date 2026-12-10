@@ -445,8 +445,8 @@ class EduWorkflowServiceIntegrationTest {
         long year = jdbc.queryForObject(
                 "INSERT INTO school_years(name,start_date,end_date) VALUES ('PUB-2097-2098','2026-09-01','2027-05-31') RETURNING id",
                 Long.class);
-        long age =
-                jdbc.queryForObject("SELECT age_group_id FROM edu_team_plans WHERE id=?", Long.class, fixture.planId());
+        long age = jdbc.queryForObject(
+                "SELECT age_group_id FROM edu_team_plan_docs WHERE id=?", Long.class, fixture.planId());
         long domain = jdbc.queryForObject("SELECT id FROM edu_domains ORDER BY sort_order LIMIT 1", Long.class);
         var themes = java.util.stream.IntStream.range(0, 9)
                 .mapToObj(i -> new com.carenest.dto.eduplan.YearPlanRequest.Theme(
@@ -534,8 +534,8 @@ class EduWorkflowServiceIntegrationTest {
         long year = jdbc.queryForObject(
                 "INSERT INTO school_years(name,start_date,end_date) VALUES ('AUTO-2098-2099','2026-09-01','2027-05-31') RETURNING id",
                 Long.class);
-        long age =
-                jdbc.queryForObject("SELECT age_group_id FROM edu_team_plans WHERE id=?", Long.class, fixture.planId());
+        long age = jdbc.queryForObject(
+                "SELECT age_group_id FROM edu_team_plan_docs WHERE id=?", Long.class, fixture.planId());
         long domain = jdbc.queryForObject("SELECT id FROM edu_domains ORDER BY sort_order LIMIT 1", Long.class);
         var themes = java.util.stream.IntStream.range(0, 9)
                 .mapToObj(i -> new com.carenest.dto.eduplan.YearPlanRequest.Theme(
@@ -660,7 +660,7 @@ class EduWorkflowServiceIntegrationTest {
     void teamCannotBeDeletedOrHiddenInAnyRoleOrStatus(
             com.carenest.utils.enums.CareNestRole role, com.carenest.utils.enums.EduPlanStatus status) {
         var fixture = classFixture(true, true);
-        jdbc.update("UPDATE edu_team_plans SET status=? WHERE id=?", status.name(), fixture.planId());
+        jdbc.update("UPDATE edu_team_plan_docs SET status=? WHERE id=?", status.name(), fixture.planId());
         entityManager.clear();
         var user =
                 new com.carenest.security.CurrentUser(fixture.teacher().userId(), "wf", "wf", "wf", "", Set.of(role));
@@ -670,7 +670,7 @@ class EduWorkflowServiceIntegrationTest {
                         new com.carenest.dto.eduplan.YearPlanEditRequest(null, 0L, java.util.UUID.randomUUID())))
                 .isInstanceOf(GlobalException.class);
         assertThat(jdbc.queryForObject(
-                        "SELECT disabled FROM edu_team_plans WHERE id=?", Boolean.class, fixture.planId()))
+                        "SELECT disabled FROM edu_team_plan_docs WHERE id=?", Boolean.class, fixture.planId()))
                 .isFalse();
         assertThat(jdbc.queryForObject(
                         "SELECT count(*) FROM " + com.carenest.support.ClassDocTables.ALL + " d WHERE team_plan_id=?",

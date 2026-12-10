@@ -201,7 +201,7 @@ class DailyAssessmentIntegrationTest {
 
         // Giáo án tuần 26–30/10 của lớp A đã duyệt: Hoạt động học thứ 3 có MT1, thứ 4 có MT1 + MT2
         long plan = insertId(
-                "INSERT INTO edu_team_plans (legacy_team_without_source, code, school_year_id, age_group_id, title, status, created_by) "
+                "INSERT INTO edu_team_plan_docs (legacy_team_without_source, code, school_year_id, age_group_id, title, status, created_by) "
                         + "VALUES (true, 'KH-T', " + year + ", " + ag3 + ", 'KH', 'APPROVED', " + principal.userId()
                         + ") RETURNING id");
         long domain = jdbc.queryForObject("SELECT id FROM edu_domains ORDER BY sort_order LIMIT 1", Long.class);
@@ -1043,10 +1043,10 @@ class DailyAssessmentIntegrationTest {
         attendance(child1, classA, TODAY);
         service.saveSkills(
                 teacherA, classA, skills(TODAY, child1, null, activity("hoc", List.of(goal1), List.of(goal2))));
-        long nextPlan = insertId("INSERT INTO edu_team_plans "
+        long nextPlan = insertId("INSERT INTO edu_team_plan_docs "
                 + "(code, school_year_id, age_group_id, title, status, created_by, version_no, source_plan_id, legacy_team_without_source) "
                 + "SELECT 'KH-T-V2', school_year_id, age_group_id, title, status, created_by, 2, id, legacy_team_without_source "
-                + "FROM edu_team_plans WHERE id = (SELECT team_plan_id FROM edu_week_plan_docs WHERE id = "
+                + "FROM edu_team_plan_docs WHERE id = (SELECT team_plan_id FROM edu_week_plan_docs WHERE id = "
                 + weekDoc + ") RETURNING id");
         long domain = jdbc.queryForObject("SELECT domain_id FROM edu_plan_goals WHERE id = ?", Long.class, goal1);
         long copiedGoal = goal(nextPlan, domain, 1, "Trẻ nhận biết màu");
@@ -1307,7 +1307,7 @@ class DailyAssessmentIntegrationTest {
         // Xác nhận cuối năm cần mục tiêu năm của nhóm tuổi và lớp đã chốt ít nhất một chủ đề
         long ag5 = jdbc.queryForObject("SELECT id FROM age_groups WHERE code = 'ag-5' LIMIT 1", Long.class);
         long plan5 = insertId(
-                "INSERT INTO edu_team_plans (legacy_team_without_source, code, school_year_id, age_group_id, title, status, created_by)"
+                "INSERT INTO edu_team_plan_docs (legacy_team_without_source, code, school_year_id, age_group_id, title, status, created_by)"
                         + " SELECT true, 'KH-5T', school_year_id, " + ag5 + ", 'KH 5-6', 'APPROVED', "
                         + principal.userId() + " FROM classrooms WHERE id = " + classA + " RETURNING id");
         goal(plan5, jdbc.queryForObject("SELECT id FROM edu_domains ORDER BY sort_order LIMIT 1", Long.class), 1, "MT");
