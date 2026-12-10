@@ -39,6 +39,8 @@ public enum NotificationType {
     EDU_OVERDUE_DIGEST,
     /** Thông báo của trường do BGH gửi (PAR-05, spec 019). */
     SCHOOL_ANNOUNCEMENT,
+    /** Tới giờ gửi không còn người nhận, báo người gửi / người tạo lịch (G94-592). */
+    SCHOOL_ANNOUNCEMENT_NOT_SENT,
     /** Sức khỏe trong ngày có biểu hiện, báo phụ huynh ngay (HLT-14). */
     DAILY_HEALTH_NOTED,
     /** Công bố thực đơn tuần, báo phụ huynh (NUT-08). */
@@ -75,7 +77,7 @@ public enum NotificationType {
 
     public String typeLabel() {
         return switch (this) {
-            case SCHOOL_ANNOUNCEMENT -> "Thông báo nhà trường";
+            case SCHOOL_ANNOUNCEMENT, SCHOOL_ANNOUNCEMENT_NOT_SENT -> "Thông báo nhà trường";
             case EDU_SUBMITTED,
                     EDU_STEP_APPROVED,
                     EDU_RELEASED,

@@ -128,6 +128,13 @@ public class SchoolAnnouncement {
         updatedAt = at;
     }
 
+    /** Tới giờ gửi không còn người nhận: không đánh dấu đã gửi (G94-592). */
+    public void markFailed(Instant at) {
+        status = AnnouncementStatus.FAILED;
+        recipientCount = 0;
+        updatedAt = at;
+    }
+
     public void cancel(Instant at) {
         status = AnnouncementStatus.CANCELLED;
         updatedAt = at;
