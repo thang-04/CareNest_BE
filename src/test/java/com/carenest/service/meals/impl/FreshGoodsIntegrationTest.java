@@ -11,6 +11,7 @@ import com.carenest.dto.meals.FreshCheckRequest;
 import com.carenest.dto.meals.FreshCheckResponse;
 import com.carenest.dto.meals.FreshForecastRequest;
 import com.carenest.dto.meals.FreshForecastResponse;
+import com.carenest.dto.meals.FreshForecastUpdateRequest;
 import com.carenest.dto.meals.SchoolForecastRequest;
 import com.carenest.dto.meals.StockReceiptResponse;
 import com.carenest.exception.GlobalException;
@@ -253,38 +254,60 @@ class FreshGoodsIntegrationTest {
                         l -> l.food().code(),
                         l -> l.totalQty().stripTrailingZeros().toPlainString())
                 .containsExactlyInAnyOrder(tuple("THIT", "150"), tuple("RAU", "62.5"));
-        // Cùng cách làm tròn khi so lại với bản cân đối nên bản vừa lập không bị báo lệch
-        assertThat(freshService.getForecast(principal, created.id()).outdated()).isFalse();
+        // Cùng cách làm tròn khi so lại với bản cân đối nên bản vừa chốt không có chênh lệch
+        assertThat(freshService.getForecast(principal, created.id()).supplierDiffs())
+                .isEmpty();
     }
 
     @Test
-    @DisplayName(
-            "NUT-07: lưu lại cân đối lần 1 ⇒ sửa thẳng lượng ngày đó trong bản dự trù đang dùng; ngày khác không đổi")
-    void balanceRoundOneSyncsCurrentForecast() {
-        setOff(FRIDAY);
-        FreshForecastResponse saved = forecast(MONDAY, FRIDAY, 2);
+    @DisplayName("NUT-12: nháp tính lại theo cân đối lần 1 mỗi lần xem; chốt thì đóng băng số, lệch sau đó báo NCC")
+    void draftFollowsBalanceAndConfirmFreezes() {
+        FreshForecastResponse draft = draft(MONDAY, FRIDAY, 2);
+        assertThat(draft.status()).isEqualTo("DRAFT");
+        assertThat(draft.confirmedAt()).isNull();
+        assertThat(draft.supplierDiffs()).isEmpty();
+        assertThat(qty(draft, "THIT", MONDAY)).isEqualTo(80);
 
         balance(MONDAY, MONDAY, 1);
-        freshService.syncForecastsWithBalance(MONDAY);
-        entityManager.flush();
-        entityManager.clear();
+        assertThat(qty(freshService.getForecast(principal, draft.id()), "THIT", MONDAY))
+                .isEqualTo(40);
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM fresh_forecast_lines WHERE forecast_id = ?", Integer.class, draft.id()))
+                .isZero();
 
-        FreshForecastResponse synced = freshService.getForecast(principal, saved.id());
-        assertThat(synced.id()).isEqualTo(saved.id());
-        assertThat(synced.lines())
-                .filteredOn(l -> "THIT".equals(l.food().code()))
+        FreshForecastResponse confirmed = freshService.confirmForecast(principal, draft.id());
+        assertThat(confirmed.status()).isEqualTo("CONFIRMED");
+        assertThat(confirmed.confirmedBy()).isEqualTo(principal.userId());
+        assertThat(confirmed.confirmedAt()).isNotNull();
+        assertThat(confirmed.deletable()).isFalse();
+        assertThat(qty(confirmed, "THIT", MONDAY)).isEqualTo(40);
+
+        balance(MONDAY, MONDAY, 2);
+        entityManager.clear();
+        FreshForecastResponse frozen = freshService.getForecast(principal, draft.id());
+        assertThat(qty(frozen, "THIT", MONDAY)).isEqualTo(40);
+        assertThat(frozen.supplierDiffs())
+                .extracting(
+                        d -> d.date(),
+                        d -> d.food().code(),
+                        d -> d.orderedQty().intValue(),
+                        d -> d.neededQty().intValue(),
+                        d -> d.diffQty().intValue())
+                .contains(tuple(MONDAY, "THIT", 40, 80, 40));
+        assertThat(freshService.getForecasts(principal, campus))
                 .singleElement()
-                .satisfies(l -> assertThat(l.byDate())
-                        .extracting(d -> d.date(), d -> d.quantity().intValue())
-                        .contains(tuple(MONDAY, 40), tuple(MONDAY.plusDays(1), 80)));
-        assertThat(synced.outdated()).isFalse();
-        assertThat(freshService.getForecasts(principal, campus)).hasSize(1);
+                .satisfies(f -> {
+                    assertThat(f.status()).isEqualTo("CONFIRMED");
+                    assertThat(f.confirmedAt()).isNotNull();
+                    assertThat(f.deletable()).isFalse();
+                });
     }
 
     @Test
-    @DisplayName("NUT-12: ngày đã kiểm nhận lần 1 thì cân đối lại không đổi số đã kiểm")
-    void balanceSyncSkipsDayWithRoundOneCheck() {
-        FreshForecastResponse saved = forecast(MONDAY, MONDAY, 2);
+    @DisplayName("NUT-12: chênh lệch cần báo NCC chỉ ngày từ hôm nay chưa kiểm nhận lần 1")
+    void supplierDiffsOnlyForOpenFutureDays() {
+        LocalDate tuesday = MONDAY.plusDays(1);
+        FreshForecastResponse confirmed = forecast(MONDAY, tuesday, 1);
         freshService.recordCheck(
                 principal,
                 campus,
@@ -292,15 +315,127 @@ class FreshGoodsIntegrationTest {
                 1,
                 check(line(pork, FreshCheckResult.ENOUGH), line(veg, FreshCheckResult.ENOUGH)));
 
-        balance(MONDAY, MONDAY, 1);
-        freshService.syncForecastsWithBalance(MONDAY);
-        entityManager.flush();
+        balance(MONDAY, tuesday, 2);
         entityManager.clear();
 
-        assertThat(freshService.getForecast(principal, saved.id()).lines())
-                .filteredOn(l -> "THIT".equals(l.food().code()))
-                .singleElement()
-                .satisfies(l -> assertThat(l.totalQty()).isEqualByComparingTo("80"));
+        assertThat(freshService.getForecast(principal, confirmed.id()).supplierDiffs())
+                .isNotEmpty()
+                .extracting(d -> d.date())
+                .containsOnly(tuesday);
+        today(tuesday.plusDays(1));
+        assertThat(freshService.getForecast(principal, confirmed.id()).supplierDiffs())
+                .isEmpty();
+    }
+
+    @Test
+    @DisplayName("NUT-12: một ngày một điểm trường một bản dự trù; kỳ chồng bị từ chối, xóa nháp thì lập lại được")
+    void overlappingForecastIsRejected() {
+        FreshForecastResponse existing = draft(MONDAY, FRIDAY, 2);
+        LocalDate wednesday = MONDAY.plusDays(2);
+
+        assertThatThrownBy(() -> freshService.createForecast(principal, request(wednesday, wednesday, null)))
+                .isInstanceOf(GlobalException.class)
+                .hasMessageContaining("09/11 – 13/11")
+                .extracting("apiCode")
+                .isEqualTo(ApiCode.FRESH_FORECAST_PERIOD_OVERLAP);
+
+        freshService.deleteForecast(principal, existing.id());
+        entityManager.flush();
+        assertThat(freshService
+                        .createForecast(principal, request(wednesday, wednesday, null))
+                        .id())
+                .isNotNull();
+    }
+
+    @Test
+    @DisplayName("NUT-12: nháp sửa ghi chú và hàng khô, xóa được; đã chốt không sửa, không chốt lại, không xóa")
+    void draftEditConfirmAndDeleteRules() {
+        FreshForecastResponse draft = draft(MONDAY, MONDAY, 2);
+        assertThat(draft.dryOrderEdited()).isFalse();
+
+        FreshForecastResponse edited = freshService.updateForecast(
+                principal, draft.id(), new FreshForecastUpdateRequest(" Soát lần 2 ", List.of(dryOrder(rice, "500"))));
+        assertThat(edited.note()).isEqualTo("Soát lần 2");
+        assertThat(edited.dryOrderEdited()).isTrue();
+        assertThat(edited.dryOrder())
+                .extracting(line -> line.food().id(), FreshForecastResponse.DryOrderLine::quantity)
+                .containsExactly(tuple(rice, new BigDecimal("500.00")));
+        // Sửa lại cùng thực phẩm: cập nhật dòng đã có, không đụng khóa duy nhất (bản, thực phẩm)
+        freshService.updateForecast(
+                principal, draft.id(), new FreshForecastUpdateRequest("Soát lần 2", List.of(dryOrder(rice, "700"))));
+        entityManager.flush();
+        assertThat(jdbc.queryForObject(
+                        "SELECT quantity FROM fresh_forecast_lines WHERE forecast_id = ? AND menu_date IS NULL",
+                        BigDecimal.class,
+                        draft.id()))
+                .isEqualByComparingTo("700");
+
+        FreshForecastResponse reset = freshService.updateForecast(
+                principal, draft.id(), new FreshForecastUpdateRequest("Soát lần 2", null));
+        assertThat(reset.dryOrderEdited()).isFalse();
+        expectCode(
+                () -> freshService.updateForecast(
+                        principal,
+                        draft.id(),
+                        new FreshForecastUpdateRequest("Soát lần 2", List.of(dryOrder(pork, "100")))),
+                ApiCode.STOCK_FOOD_NOT_DRY);
+
+        FreshForecastResponse confirmed = freshService.confirmForecast(principal, draft.id());
+        assertThat(confirmed.note()).isEqualTo("Soát lần 2");
+        expectCode(() -> freshService.confirmForecast(principal, draft.id()), ApiCode.FRESH_FORECAST_NOT_DRAFT);
+        expectCode(
+                () -> freshService.updateForecast(principal, draft.id(), new FreshForecastUpdateRequest("x", null)),
+                ApiCode.FRESH_FORECAST_NOT_DRAFT);
+        expectCode(() -> freshService.deleteForecast(principal, draft.id()), ApiCode.FRESH_FORECAST_NOT_DRAFT);
+
+        FreshForecastResponse other = draft(MONDAY.plusDays(1), FRIDAY, 2);
+        freshService.deleteForecast(principal, other.id());
+        entityManager.flush();
+        assertThat(freshService.getForecasts(principal, campus))
+                .extracting(f -> f.id())
+                .containsExactly(draft.id());
+    }
+
+    @Test
+    @DisplayName("NUT-12: nháp có ngày mất cân đối lần 1 vẫn mở được, đánh dấu ngày thiếu; chốt bị chặn (6146)")
+    void draftWithLostBalanceStillOpensButCannotConfirm() {
+        LocalDate tuesday = MONDAY.plusDays(1);
+        FreshForecastResponse draft = draft(MONDAY, tuesday, 2);
+
+        jdbc.update("DELETE FROM day_balances WHERE balance_date = ?", tuesday);
+        entityManager.clear();
+
+        FreshForecastResponse reread = freshService.getForecast(principal, draft.id());
+        assertThat(reread.days())
+                .extracting(d -> d.date(), d -> d.balanceMissing())
+                .contains(tuple(MONDAY, false), tuple(tuesday, true));
+        expectCode(
+                () -> freshService.confirmForecast(principal, draft.id()), ApiCode.FRESH_FORECAST_BALANCE_MISSING);
+    }
+
+    @Test
+    @DisplayName("NUT-12: kỳ đã kết thúc thì không chốt được (6052)")
+    void confirmRejectsEndedPeriod() {
+        FreshForecastResponse draft = draft(MONDAY, MONDAY, 1);
+        today(MONDAY.plusDays(1));
+
+        expectCode(() -> freshService.confirmForecast(principal, draft.id()), ApiCode.FRESH_FORECAST_PERIOD_PAST);
+    }
+
+    @Test
+    @DisplayName("NUT-12: công bố thực đơn tự lập một bản nháp mỗi điểm trường; công bố lại không lập thêm")
+    void publishCreatesDraftOncePerCampus() {
+        balance(MONDAY, FRIDAY, 2);
+
+        freshService.createForecastsForPublishedWeek(MONDAY, principal.userId());
+        freshService.createForecastsForPublishedWeek(MONDAY, principal.userId());
+
+        assertThat(freshService.getForecasts(principal, campus)).singleElement().satisfies(f -> {
+            assertThat(f.status()).isEqualTo("DRAFT");
+            assertThat(f.note()).isEqualTo("Lập tự động khi công bố thực đơn");
+            assertThat(f.foodCount()).isEqualTo(2);
+            assertThat(f.deletable()).isTrue();
+        });
     }
 
     @Test
@@ -354,7 +489,7 @@ class FreshGoodsIntegrationTest {
 
     @Test
     @DisplayName(
-            "NUT-12: lần 1 cần nhận = dòng bản dự trù mới nhất của ngày; thiếu dòng, thực phẩm lạ, trùng ⇒ 6043; ghi đè tại chỗ")
+            "NUT-12: lần 1 cần nhận = dòng bản dự trù đã chốt của ngày; thiếu dòng, thực phẩm lạ, trùng ⇒ 6043; ghi đè tại chỗ")
     void roundOneUsesForecastLines() {
         FreshCheckResponse before = freshService.getChecks(principal, campus, MONDAY);
         assertThat(before.rounds().getFirst().available()).isFalse();
@@ -365,7 +500,6 @@ class FreshGoodsIntegrationTest {
                         principal, campus, MONDAY, 1, check(line(pork, FreshCheckResult.ENOUGH))),
                 ApiCode.FRESH_CHECK_NOT_AVAILABLE);
 
-        forecast(MONDAY, FRIDAY, 2);
         FreshForecastResponse latest = forecast(MONDAY, FRIDAY, 1);
 
         FreshCheckResponse pending = freshService.getChecks(principal, campus, MONDAY);
@@ -503,46 +637,16 @@ class FreshGoodsIntegrationTest {
     }
 
     @Test
-    @DisplayName("NUT-12: cùng kỳ chỉ bản mới nhất đang dùng, bản cũ đã thay thế; lần 1 đã ghi giữ bản lúc ghi")
-    void newerForecastReplacesOlderButSavedRoundOneKeepsItsForecast() {
-        FreshForecastResponse older = forecast(MONDAY, FRIDAY, 2);
-        FreshForecastResponse newer = forecast(MONDAY, FRIDAY, 1);
-
-        assertThat(freshService.getForecasts(principal, campus))
-                .extracting(f -> f.id(), f -> f.version(), f -> f.current())
-                .containsExactly(tuple(newer.id(), 2, true), tuple(older.id(), 1, false));
-
-        freshService.recordCheck(
-                principal,
-                campus,
-                MONDAY,
-                1,
-                check(line(pork, FreshCheckResult.ENOUGH), line(veg, FreshCheckResult.ENOUGH)));
-        FreshForecastResponse latest = forecast(MONDAY, FRIDAY, 2);
-
-        FreshCheckResponse.FreshCheckRound round1 =
-                freshService.getChecks(principal, campus, MONDAY).rounds().getFirst();
-        assertThat(round1.forecastId()).isEqualTo(newer.id());
-        assertThat(round1.lines())
-                .extracting(l -> l.food().code(), l -> l.expectedQty().intValue())
-                .containsExactlyInAnyOrder(tuple("THIT", 40), tuple("RAU", 62));
-        assertThat(freshService.getForecasts(principal, campus))
-                .extracting(f -> f.id(), f -> f.current())
-                .containsExactly(tuple(latest.id(), true), tuple(newer.id(), false), tuple(older.id(), false));
-    }
-
-    @Test
     @DisplayName(
-            "NUT-12: bản dự trù đã làm căn cứ kiểm nhận không xóa được; bản chưa dùng xóa được; danh sách mới nhất trước")
-    void deletingForecastUsedByChecksIsBlocked() {
-        FreshForecastResponse first = forecast(MONDAY, FRIDAY, 2);
-        FreshForecastResponse second = forecast(MONDAY, MONDAY, 1);
+            "NUT-12: bản đã chốt làm căn cứ kiểm nhận không xóa được; bản nháp xóa được; danh sách mới nhất trước")
+    void deletingConfirmedForecastIsBlocked() {
+        FreshForecastResponse first = forecast(MONDAY, MONDAY, 2);
+        FreshForecastResponse second = draft(MONDAY.plusDays(1), FRIDAY, 2);
         assertThat(freshService.getForecasts(vp, campus))
-                .extracting(f -> f.id(), f -> f.foodCount(), f -> f.deletable())
-                .containsExactly(tuple(second.id(), 2, true), tuple(first.id(), 2, true));
+                .extracting(f -> f.id(), f -> f.foodCount(), f -> f.status(), f -> f.deletable())
+                .containsExactly(tuple(second.id(), 2, "DRAFT", true), tuple(first.id(), 2, "CONFIRMED", false));
         assertThat(freshService.getForecast(vp, first.id()).lines()).hasSize(2);
 
-        // Lần 1 so bản mới nhất có kỳ chứa ngày (bản thứ hai) ⇒ bản đó thành căn cứ kiểm nhận, không xóa được
         freshService.recordCheck(
                 principal,
                 campus,
@@ -550,20 +654,17 @@ class FreshGoodsIntegrationTest {
                 1,
                 check(line(pork, FreshCheckResult.ENOUGH), line(veg, FreshCheckResult.ENOUGH)));
         entityManager.flush();
-        expectCode(() -> freshService.deleteForecast(principal, second.id()), ApiCode.FRESH_FORECAST_IN_USE);
-        assertThat(freshService.getForecasts(vp, campus))
-                .extracting(f -> f.id(), f -> f.deletable())
-                .containsExactly(tuple(second.id(), false), tuple(first.id(), true));
+        expectCode(() -> freshService.deleteForecast(principal, first.id()), ApiCode.FRESH_FORECAST_NOT_DRAFT);
 
-        freshService.deleteForecast(principal, first.id());
+        freshService.deleteForecast(principal, second.id());
         entityManager.flush();
         entityManager.clear();
         assertThat(jdbc.queryForObject("SELECT forecast_id FROM fresh_checks", Long.class))
-                .isEqualTo(second.id());
+                .isEqualTo(first.id());
         assertThat(freshService.getForecasts(vp, campus))
                 .extracting(f -> f.id())
-                .containsExactly(second.id());
-        expectCode(() -> freshService.deleteForecast(principal, first.id()), ApiCode.FRESH_FORECAST_NOT_FOUND);
+                .containsExactly(first.id());
+        expectCode(() -> freshService.deleteForecast(principal, second.id()), ApiCode.FRESH_FORECAST_NOT_FOUND);
     }
 
     @Test
@@ -667,11 +768,18 @@ class FreshGoodsIntegrationTest {
     @DisplayName("AUTH-20: PHT bị thu hồi STOCK_MANAGE xem dự trù, kiểm nhận được nhưng lưu/xóa/ghi bị chặn (6033)")
     void writesNeedStockManage() {
         CurrentUser revoked = withPermissions(vp, TestPermissions.without(vp.permissions(), Permission.STOCK_MANAGE));
-        FreshForecastResponse saved = forecast(MONDAY, FRIDAY, 2);
+        FreshForecastResponse saved = forecast(MONDAY, MONDAY, 2);
+        FreshForecastResponse pending = draft(MONDAY.plusDays(1), MONDAY.plusDays(1), 2);
+        balance(MONDAY.plusDays(2), FRIDAY, 2);
 
         expectCode(
-                () -> freshService.createForecast(revoked, request(MONDAY, FRIDAY, null)), ApiCode.STOCK_ACCESS_DENIED);
+                () -> freshService.createForecast(revoked, request(MONDAY.plusDays(2), FRIDAY, null)),
+                ApiCode.STOCK_ACCESS_DENIED);
         expectCode(() -> freshService.deleteForecast(revoked, saved.id()), ApiCode.STOCK_ACCESS_DENIED);
+        expectCode(
+                () -> freshService.updateForecast(revoked, pending.id(), new FreshForecastUpdateRequest("", null)),
+                ApiCode.STOCK_ACCESS_DENIED);
+        expectCode(() -> freshService.confirmForecast(revoked, pending.id()), ApiCode.STOCK_ACCESS_DENIED);
         expectCode(
                 () -> freshService.recordCheck(
                         revoked,
@@ -681,7 +789,7 @@ class FreshGoodsIntegrationTest {
                         check(line(pork, FreshCheckResult.ENOUGH), line(veg, FreshCheckResult.ENOUGH))),
                 ApiCode.STOCK_ACCESS_DENIED);
 
-        assertThat(freshService.getForecasts(revoked, campus)).hasSize(1);
+        assertThat(freshService.getForecasts(revoked, campus)).hasSize(2);
         FreshForecastResponse viewed = freshService.getForecast(revoked, saved.id());
         assertThat(viewed.canManage()).isFalse();
         assertThat(freshService
@@ -694,7 +802,7 @@ class FreshGoodsIntegrationTest {
 
         CurrentUser granted = withPermissions(vp, Set.of(Permission.STOCK_MANAGE));
         assertThat(freshService
-                        .createForecast(granted, request(MONDAY, FRIDAY, null))
+                        .createForecast(granted, request(MONDAY.plusDays(2), FRIDAY, null))
                         .canManage())
                 .isTrue();
         assertThat(freshService
@@ -845,16 +953,29 @@ class FreshGoodsIntegrationTest {
         FreshForecastResponse saved = freshService.createForecast(
                 principal, dryOrderRequest(today, dryOrder(rice, "1500"), dryOrder(oil, "0")));
 
-        assertThat(freshService.getForecast(principal, saved.id()).dryOrder())
+        FreshForecastResponse draft = freshService.getForecast(principal, saved.id());
+        assertThat(draft.dryOrderEdited()).isTrue();
+        assertThat(draft.dryOrder())
                 .extracting(line -> line.food().id(), FreshForecastResponse.DryOrderLine::quantity)
                 .containsExactly(tuple(rice, new BigDecimal("1500.00")));
         expectCode(
-                () -> freshService.createForecast(principal, dryOrderRequest(today, dryOrder(pork, "100"))),
+                () -> freshService.updateForecast(
+                        principal, saved.id(), new FreshForecastUpdateRequest("", List.of(dryOrder(pork, "100")))),
                 ApiCode.STOCK_FOOD_NOT_DRY);
         expectCode(
-                () -> freshService.createForecast(
-                        principal, dryOrderRequest(today, dryOrder(rice, "100"), dryOrder(rice, "200"))),
+                () -> freshService.updateForecast(
+                        principal,
+                        saved.id(),
+                        new FreshForecastUpdateRequest("", List.of(dryOrder(rice, "100"), dryOrder(rice, "200")))),
                 ApiCode.DRY_ORDER_INVALID);
+
+        // Chốt giữ đúng lượng hàng khô đã sửa tay
+        freshService.confirmForecast(principal, saved.id());
+        entityManager.flush();
+        entityManager.clear();
+        assertThat(freshService.getForecast(principal, saved.id()).dryOrder())
+                .extracting(line -> line.food().id(), FreshForecastResponse.DryOrderLine::quantity)
+                .containsExactly(tuple(rice, new BigDecimal("1500.00")));
     }
 
     @Test
@@ -866,6 +987,7 @@ class FreshGoodsIntegrationTest {
         long forecastId = freshService
                 .createForecast(principal, dryOrderRequest(today, dryOrder(rice, "3000")))
                 .id();
+        freshService.confirmForecast(principal, forecastId);
         long supplier = supplier();
 
         FreshCheckResponse first = freshService.recordDryIntake(
@@ -1041,10 +1163,26 @@ class FreshGoodsIntegrationTest {
         entityManager.flush();
     }
 
-    /** Bản dự trù lấy số trẻ từ cân đối lần 1 ⇒ cân đối với số trẻ dự kiến rồi mới lập. */
+    /** Bản dự trù đã chốt: cân đối với số trẻ dự kiến, lập nháp rồi chốt. */
     private FreshForecastResponse forecast(LocalDate from, LocalDate to, int children) {
+        return freshService.confirmForecast(principal, draft(from, to, children).id());
+    }
+
+    /** Bản dự trù nháp lấy số trẻ từ cân đối lần 1 ⇒ cân đối với số trẻ dự kiến rồi mới lập. */
+    private FreshForecastResponse draft(LocalDate from, LocalDate to, int children) {
         balance(from, to, children);
         return freshService.createForecast(principal, request(from, to, null));
+    }
+
+    /** Lượng của thực phẩm {@code code} trong ngày {@code date}; không có dòng ⇒ null. */
+    private static Integer qty(FreshForecastResponse forecast, String code, LocalDate date) {
+        return forecast.lines().stream()
+                .filter(l -> code.equals(l.food().code()))
+                .flatMap(l -> l.byDate().stream())
+                .filter(d -> d.date().equals(date))
+                .map(d -> d.quantity().intValue())
+                .findFirst()
+                .orElse(null);
     }
 
     @Test
@@ -1061,6 +1199,9 @@ class FreshGoodsIntegrationTest {
         assertThat(saved.deletable()).isFalse();
         expectCode(() -> freshService.recordCheck(nutrition, other, MONDAY, 1, null), ApiCode.STOCK_ACCESS_DENIED);
         expectCode(() -> freshService.deleteForecast(nutrition, saved.id()), ApiCode.STOCK_ACCESS_DENIED);
+        // Sửa nháp và chốt cùng quyền với lập
+        assertThat(freshService.confirmForecast(nutrition, saved.id()).status())
+                .isEqualTo("CONFIRMED");
     }
 
     @Test
@@ -1084,10 +1225,10 @@ class FreshGoodsIntegrationTest {
     }
 
     @Test
-    @DisplayName("NUT-07: dự trù cả trường chọn bản phủ ngày mới nhất và chỉ cộng ngày trong kỳ xem")
-    void schoolViewResolvesNewestCoveringDateAndClipsTotal() {
-        forecast(MONDAY, FRIDAY, 2);
-        var latest = freshService.createForecast(principal, request(MONDAY.plusDays(1), FRIDAY, null));
+    @DisplayName("NUT-07: dự trù cả trường chọn bản phủ ngày xem và chỉ cộng ngày trong kỳ xem")
+    void schoolViewResolvesCoveringForecastAndClipsTotal() {
+        forecast(MONDAY, MONDAY, 2);
+        var latest = forecast(MONDAY.plusDays(1), FRIDAY, 2);
         entityManager.flush();
         var school = schoolForecastService.getSchoolForecast(
                 principal, MONDAY.plusDays(2), MONDAY.plusDays(2), MONDAY.plusDays(2));

@@ -15,11 +15,9 @@ import jakarta.persistence.Table;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -125,10 +123,7 @@ public class FreshForecast {
     public void editDraft(String note, List<FreshForecastDryOrder> dryOrder) {
         requireDraft();
         this.note = note;
-        this.dryOrder.clear();
-        if (dryOrder != null) {
-            orderDry(dryOrder);
-        }
+        orderDry(dryOrder == null ? List.of() : dryOrder);
         this.dryOrderEdited = dryOrder != null;
     }
 
@@ -159,32 +154,16 @@ public class FreshForecast {
 
     /** Lượng hàng khô đặt cho kỳ; gán khi lập, sửa nháp hoặc chốt. */
     public void orderDry(List<FreshForecastDryOrder> order) {
-        this.dryOrder.clear();
-        order.forEach(line -> {
+        // Sửa tại chỗ dòng cùng thực phẩm: xóa rồi thêm lại trong một lần flush đụng khóa duy nhất (bản, thực phẩm)
+        Map<Long, FreshForecastDryOrder> incoming = new LinkedHashMap<>();
+        order.forEach(line -> incoming.put(line.foodId(), line));
+        dryOrder.removeIf(line -> !incoming.containsKey(line.foodId()));
+        dryOrder.forEach(
+                line -> line.changeQuantity(incoming.remove(line.foodId()).quantity()));
+        incoming.values().forEach(line -> {
             line.attachTo(this);
             dryOrder.add(line);
         });
-    }
-
-    /** Thay lượng của một ngày theo bản cân đối lần 1 mới lưu. */
-    public void syncDay(LocalDate date, List<FreshForecastLine> newLines) {
-        // Sửa tại chỗ dòng đã có (khóa duy nhất ngày + thực phẩm), bỏ dòng không còn, thêm dòng mới
-        Map<Long, FreshForecastLine> existing = new HashMap<>();
-        lines.stream()
-                .filter(line -> line.getMenuDate().equals(date))
-                .forEach(line -> existing.put(line.getFoodId(), line));
-        Set<Long> kept = new HashSet<>();
-        for (FreshForecastLine incoming : newLines) {
-            kept.add(incoming.getFoodId());
-            FreshForecastLine current = existing.get(incoming.getFoodId());
-            if (current == null) {
-                incoming.attachTo(this);
-                lines.add(incoming);
-            } else {
-                current.changeQuantity(incoming.getQuantity());
-            }
-        }
-        lines.removeIf(line -> line.getMenuDate().equals(date) && !kept.contains(line.getFoodId()));
     }
 
     public boolean covers(LocalDate date) {

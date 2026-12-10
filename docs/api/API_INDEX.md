@@ -8,7 +8,7 @@ File sinh tự động từ `BE:docs/api/openapi.yaml`, không sửa tay. Sinh l
 
 Nguồn: repo CareNest_BE (bản đang làm việc)
 
-Tổng: 453 endpoint.
+Tổng: 455 endpoint.
 
 ```text
 GET /accounts · src/main/java/com/carenest/controller/account/AccountController.java#searchAccounts
@@ -369,6 +369,8 @@ GET /nutrition/fresh-forecasts · src/main/java/com/carenest/controller/meals/Fr
 POST /nutrition/fresh-forecasts · src/main/java/com/carenest/controller/meals/FreshGoodsController.java#createForecast
 DELETE /nutrition/fresh-forecasts/{forecastId} · src/main/java/com/carenest/controller/meals/FreshGoodsController.java#deleteForecast
 GET /nutrition/fresh-forecasts/{forecastId} · src/main/java/com/carenest/controller/meals/FreshGoodsController.java#getForecast
+PUT /nutrition/fresh-forecasts/{forecastId} · src/main/java/com/carenest/controller/meals/FreshGoodsController.java#updateForecast
+POST /nutrition/fresh-forecasts/{forecastId}/confirm · src/main/java/com/carenest/controller/meals/FreshGoodsController.java#confirmForecast
 POST /nutrition/fresh-forecasts/preview · src/main/java/com/carenest/controller/meals/FreshGoodsController.java#previewForecast
 GET /nutrition/fresh-forecasts/school · src/main/java/com/carenest/controller/meals/FreshGoodsController.java#getSchoolForecast
 POST /nutrition/fresh-forecasts/school/ensure · src/main/java/com/carenest/controller/meals/FreshGoodsController.java#ensureSchoolForecast

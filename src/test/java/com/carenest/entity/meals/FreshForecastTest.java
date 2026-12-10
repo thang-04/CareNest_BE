@@ -48,6 +48,18 @@ class FreshForecastTest {
     }
 
     @Test
+    void editDraftUpdatesRowOfSameFoodInPlace() {
+        FreshForecast forecast = draft();
+        forecast.editDraft("mới", List.of(dry(5L), dry(6L)));
+        FreshForecastDryOrder kept = forecast.getDryOrder().getFirst();
+
+        forecast.editDraft("mới", List.of(new FreshForecastDryOrder(5L, BigDecimal.ONE)));
+
+        assertThat(forecast.getDryOrder()).singleElement().isSameAs(kept);
+        assertThat(kept.quantity()).isEqualByComparingTo("1");
+    }
+
+    @Test
     void confirmFreezesWithLinesAndAudit() {
         FreshForecast forecast = draft();
         Instant now = Instant.parse("2026-12-10T01:00:00Z");
