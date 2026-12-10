@@ -295,8 +295,9 @@ INSERT INTO d05_eval_new SELECT i.id, i.child_id, date_trunc('month', i.period_s
 INSERT INTO child_evaluation_events (evaluation_id, action, user_id, at)
 SELECT n.id, v.action, v.user_id, v.at
 FROM d05_eval_new n
-JOIN d05_eval e ON e.child_id = n.child_id AND e.month_start = n.month_start
 JOIN child_evaluations ev ON ev.id = n.id
+-- Trẻ chuyển lớp giữa tháng có một bản nhận xét mỗi lớp ⇒ ghép theo cả lớp, không lấy trạng thái của lớp kia
+JOIN d05_eval e ON e.child_id = n.child_id AND e.month_start = n.month_start AND e.classroom_id = ev.classroom_id
 CROSS JOIN LATERAL (
     VALUES ('AI_DRAFTED', NULL::bigint, ev.draft_at, TRUE),
            ('EDITED', e.actor, ev.updated_at - INTERVAL '12 minutes', e.edited),
