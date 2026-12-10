@@ -28,7 +28,7 @@ public abstract class EduPlan {
 
     @Id
     @GeneratedValue(strategy = GenerationType.SEQUENCE, generator = "edu_plan_ids")
-    @SequenceGenerator(name = "edu_plan_ids", sequenceName = "edu_plan_id_seq", allocationSize = 1)
+    @SequenceGenerator(name = "edu_plan_ids", sequenceName = "edu_class_doc_id_seq", allocationSize = 1)
     protected Long id;
 
     @Column(nullable = false, updatable = false, length = 30)

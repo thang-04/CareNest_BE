@@ -105,7 +105,7 @@ WHERE sp.kind = 'semester' AND sp.status = 'APPROVED'
 ) x)
 UNION ALL SELECT 'edu_i6_tai_lieu_lop_chi_thuoc_ke_hoach_to_da_ban_hanh_cung_nhom_tuoi_tuan_thuoc_dung_chu_de', (SELECT count(*) FROM (
 SELECT d.doc_key FROM edu_class_docs d
-JOIN classrooms c ON c.id = d.classroom_id JOIN edu_team_plans p ON p.id = d.team_plan_id
+JOIN classrooms c ON c.id = d.classroom_id JOIN edu_team_plan_docs p ON p.id = d.team_plan_id
 WHERE p.status <> 'APPROVED' OR p.age_group_id <> c.age_group_id
    OR (d.week_start IS NOT NULL AND NOT EXISTS (SELECT 1 FROM edu_plan_branch_templates b
         WHERE b.team_plan_id = d.team_plan_id AND b.theme_id = d.theme_id AND b.start_date = d.week_start))
@@ -154,23 +154,23 @@ WHERE ds.kind = 'dossier' AND ds.review_round > 0
 GROUP BY ds.doc_key, g.id
 ) x)
 UNION ALL SELECT 'edu_i11_ke_hoach_to_cay_giong_nguon_nam_hien_hanh_theo_lineage_so_dong_va_nguon_la_ban_nam_da_ban_hanh_moi_nhat', (SELECT count(*) FROM (
-SELECT t.code FROM edu_team_plans t
-WHERE t.curriculum_source_plan_id IS DISTINCT FROM (SELECT y.id FROM edu_year_plans y WHERE y.school_year_id = t.school_year_id
+SELECT t.code FROM edu_team_plan_docs t
+WHERE t.curriculum_source_plan_id IS DISTINCT FROM (SELECT y.id FROM edu_year_plan_docs y WHERE y.school_year_id = t.school_year_id
         AND y.age_group_id = t.age_group_id AND y.status = 'APPROVED' AND NOT y.disabled ORDER BY y.version_no DESC LIMIT 1)
    OR (SELECT count(*) FROM edu_plan_goals g WHERE g.team_plan_id = t.id)
-      <> (SELECT count(*) FROM edu_plan_goals g WHERE g.school_year_plan_id = t.curriculum_source_plan_id)
+      <> (SELECT count(*) FROM edu_plan_goals g WHERE g.year_plan_id = t.curriculum_source_plan_id)
    OR (SELECT count(*) FROM edu_goal_contents c JOIN edu_plan_goals g ON g.id = c.goal_id WHERE g.team_plan_id = t.id)
-      <> (SELECT count(*) FROM edu_goal_contents c JOIN edu_plan_goals g ON g.id = c.goal_id WHERE g.school_year_plan_id = t.curriculum_source_plan_id)
+      <> (SELECT count(*) FROM edu_goal_contents c JOIN edu_plan_goals g ON g.id = c.goal_id WHERE g.year_plan_id = t.curriculum_source_plan_id)
 ) x)
 UNION ALL SELECT 'edu_i12_ke_hoach_nam_9_chu_de_chu_de_t2_t6_khong_chong_lan_moi_noi_dung_duoc_tich_it_nhat_1_chu_de', (SELECT count(*) FROM (
-SELECT p.code, 'themes' FROM edu_year_plans p WHERE (SELECT count(*) FROM edu_themes t WHERE t.school_year_plan_id = p.id) < 9
+SELECT p.code, 'themes' FROM edu_year_plan_docs p WHERE (SELECT count(*) FROM edu_themes t WHERE t.year_plan_id = p.id) < 9
 UNION ALL
-SELECT p.code, t.abbr FROM edu_year_plans p JOIN edu_themes t ON t.school_year_plan_id = p.id
+SELECT p.code, t.abbr FROM edu_year_plan_docs p JOIN edu_themes t ON t.year_plan_id = p.id
 WHERE extract(isodow FROM t.start_date) <> 1 OR extract(isodow FROM t.end_date) <> 5
-   OR EXISTS (SELECT 1 FROM edu_themes o WHERE o.school_year_plan_id = p.id AND o.id <> t.id
+   OR EXISTS (SELECT 1 FROM edu_themes o WHERE o.year_plan_id = p.id AND o.id <> t.id
               AND o.start_date <= t.end_date AND t.start_date <= o.end_date)
 UNION ALL
-SELECT p.code, 'content ' || gc.id FROM edu_year_plans p JOIN edu_plan_goals g ON g.school_year_plan_id = p.id
+SELECT p.code, 'content ' || gc.id FROM edu_year_plan_docs p JOIN edu_plan_goals g ON g.year_plan_id = p.id
 JOIN edu_goal_contents gc ON gc.goal_id = g.id
 WHERE NOT EXISTS (SELECT 1 FROM edu_content_theme_ticks k WHERE k.content_id = gc.id)
 ) x)

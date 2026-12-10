@@ -156,7 +156,7 @@ class EduYearPlanSchemaIntegrationTest {
                 .singleElement()
                 .satisfies(row -> assertThat(row[1]).isEqualTo(1L));
 
-        jdbc.update("DELETE FROM edu_team_plans WHERE id = ?", plan.getId());
+        jdbc.update("DELETE FROM edu_team_plan_docs WHERE id = ?", plan.getId());
         assertThat(jdbc.queryForObject("SELECT count(*) FROM edu_content_theme_ticks", Integer.class))
                 .isZero();
         assertThat(jdbc.queryForObject("SELECT count(*) FROM edu_plan_goals", Integer.class))
@@ -223,6 +223,7 @@ class EduYearPlanSchemaIntegrationTest {
         EduPlan annual = EduPlan.createDraft(
                 EduPlanLevel.SCHOOL_YEAR, "Y-" + code, schoolYear, ageGroupId, "Năm " + code, "", owner, NOW);
         annual.initializePlanSource(EduPlanLevel.SCHOOL_YEAR, null, false);
+        annual.issue(NOW); // EDU-91: nguồn của kế hoạch tổ là kế hoạch năm học đã ban hành
         annual = yearPlanRepository.saveAndFlush(annual);
         EduPlan team = EduPlan.createDraft(
                 EduPlanLevel.TEAM, code, schoolYear, ageGroupId, "Kế hoạch " + code, "", owner, NOW);

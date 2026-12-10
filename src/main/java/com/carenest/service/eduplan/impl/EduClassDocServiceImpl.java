@@ -3112,6 +3112,10 @@ public class EduClassDocServiceImpl implements EduClassDocService {
                     if (m.getWeekStart() != null)
                         item.put("weekStart", m.getWeekStart().toString());
                     item.set("content", readObject(m.getContent()));
+                    // EDU-116: hủy phiên bản điều chỉnh khôi phục lượt duyệt và bản chụp ký từ đây (V269 bỏ detail lịch
+                    // sử)
+                    item.set("approvals", readArray(m.getApprovals()));
+                    if (m.getPrintSnapshot() != null) item.set("printSnapshot", readObject(m.getPrintSnapshot()));
                 });
         return root.toString();
     }
@@ -3665,8 +3669,11 @@ public class EduClassDocServiceImpl implements EduClassDocService {
         if (!canDiscardRevision(user, root)) throw GlobalException.of(ApiCode.FORBIDDEN);
         EduClassDocRelease release = releasesOfRoot(root).getLast();
         Map<String, JsonNode> published = new HashMap<>();
-        for (JsonNode m : readObject(release.getPrintSnapshot()).path("members"))
+        Map<String, JsonNode> releasedMembers = new HashMap<>();
+        for (JsonNode m : readObject(release.getPrintSnapshot()).path("members")) {
             if (m.path("content").isObject()) published.put(m.path("docKey").asString(""), m.path("content"));
+            releasedMembers.put(m.path("docKey").asString(""), m);
+        }
         List<EduClassDoc> restored = new ArrayList<>();
         List<EduClassDoc> removed = new ArrayList<>();
         for (EduClassDoc member : all) {
@@ -3686,8 +3693,9 @@ public class EduClassDocServiceImpl implements EduClassDocService {
             event.put("by", user.fullName());
             event.put("at", at.toString());
             event.put("round", member.getReviewRound());
-            JsonNode approvals = revision == null ? null : revision.get("previousApprovals");
-            JsonNode snapshot = revision == null ? null : revision.get("previousPrintSnapshot");
+            JsonNode releasedMember = releasedMembers.get(member.getDocKey());
+            JsonNode approvals = releasedMember == null ? null : releasedMember.get("approvals");
+            JsonNode snapshot = releasedMember == null ? null : releasedMember.get("printSnapshot");
             member.updateWorkflowState(
                     EduClassDocStatus.APPROVED,
                     revision == null
@@ -3726,9 +3734,6 @@ public class EduClassDocServiceImpl implements EduClassDocService {
             event.put("by", user.fullName());
             event.put("at", clock.instant().toString());
             event.put("round", member.getReviewRound());
-            event.set("previousApprovals", readArray(member.getApprovals()));
-            if (member.getPrintSnapshot() != null)
-                event.set("previousPrintSnapshot", objectMapper.readTree(member.getPrintSnapshot()));
             member.updateWorkflowState(
                     EduClassDocStatus.DRAFT,
                     member.getReviewRound(),
@@ -3780,7 +3785,7 @@ public class EduClassDocServiceImpl implements EduClassDocService {
         for (String key : keys) {
             JsonNode b = before.get(key);
             JsonNode a = after.get(key);
-            if (Objects.equals(b, a)) continue;
+            if (sameBranch(b, a)) continue;
             if (b != null) touched.add(b.path("themeId").asLong());
             if (a != null) touched.add(a.path("themeId").asLong());
         }
@@ -3817,6 +3822,17 @@ public class EduClassDocServiceImpl implements EduClassDocService {
             if (!after.containsKey(key)) dropped.addAll(branchWeeks(branch));
         });
         return dropped;
+    }
+
+    /**
+     * Cùng một nhánh: so theo giá trị từng trường. Lịch nhánh dựng từ bảng nhánh (V263) ghi số kiểu long, JSON gửi lên đọc
+     * thành int, mà Jackson coi 829L ≠ 829 ⇒ so thẳng ObjectNode báo sửa oan và khóa nhầm nhánh của chủ đề đã duyệt.
+     */
+    static boolean sameBranch(JsonNode before, JsonNode after) {
+        if (before == null || after == null) return before == after;
+        for (String field : List.of("themeId", "sourceTemplateId", "name", "startDate", "endDate", "note"))
+            if (!before.path(field).asString("").equals(after.path(field).asString(""))) return false;
+        return true;
     }
 
     private static Map<String, JsonNode> branchesByKey(ObjectNode content) {

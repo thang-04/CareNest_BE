@@ -1046,7 +1046,7 @@ class ThemeEvaluationIntegrationTest {
         jdbc.update(
                 "INSERT INTO edu_semester_packages (doc_key, classroom_id, team_plan_id, semester_no, status, created_by,"
                         + " updated_by) SELECT 'sp-t', " + classA
-                        + ", 9002, 1, 'APPROVED', created_by, created_by FROM edu_team_plans"
+                        + ", 9002, 1, 'APPROVED', created_by, created_by FROM edu_team_plan_docs"
                         + " WHERE id = 9002");
         entityManager.clear();
         assertThat(service.listThemes(teacher, classA).getFirst().startDate())

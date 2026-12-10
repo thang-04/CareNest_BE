@@ -68,14 +68,14 @@ erDiagram
 
 ```mermaid
 erDiagram
-    edu_year_plans |o--o{ edu_plan_sub_domains : school_year_plan_id
+    edu_year_plans |o--o{ edu_plan_sub_domains : year_plan_id
     edu_team_plans |o--o{ edu_plan_sub_domains : team_plan_id
-    edu_year_plans |o--o{ edu_plan_expected_results : school_year_plan_id
+    edu_year_plans |o--o{ edu_plan_expected_results : year_plan_id
     edu_team_plans |o--o{ edu_plan_expected_results : team_plan_id
-    edu_year_plans |o--o{ edu_plan_goals : school_year_plan_id
+    edu_year_plans |o--o{ edu_plan_goals : year_plan_id
     edu_team_plans |o--o{ edu_plan_goals : team_plan_id
-    edu_year_plans |o--o{ edu_team_plans : curriculum_source_plan_id
-    edu_year_plans |o--o{ edu_team_plans : previous_source_plan_id
+    edu_year_plans |o--o{ edu_team_plans : year_plan_id
+    edu_year_plans |o--o{ edu_team_plans : previous_year_plan_id
     edu_team_plans ||--o{ edu_semester_packages : team_plan_id
     edu_team_plans ||--o{ edu_theme_plans : team_plan_id
     edu_team_plans ||--o{ edu_day_dossiers : team_plan_id
@@ -93,13 +93,15 @@ erDiagram
     edu_week_plans ||--o{ daily_activity_results : week_plan_id
     edu_team_plans ||--o{ edu_team_review_items : team_plan_id
     edu_year_plans ||--o{ edu_team_review_items : source_plan_id
-    edu_year_plans |o--o{ edu_themes : school_year_plan_id
+    edu_year_plans |o--o{ edu_themes : year_plan_id
     edu_team_plans |o--o{ edu_themes : team_plan_id
-    edu_year_plans |o--o{ edu_breaks : school_year_plan_id
+    edu_year_plans |o--o{ edu_breaks : year_plan_id
     edu_team_plans |o--o{ edu_breaks : team_plan_id
-    edu_year_plans |o--o{ edu_plan_events : school_year_plan_id
-    edu_team_plans |o--o{ edu_plan_events : team_plan_id
-    edu_year_plans |o--o{ edu_branches : school_year_plan_id
+    edu_plan_documents ||--o{ edu_plan_events : document_id
+    edu_plan_documents ||--o| edu_year_plans : id
+    edu_plan_documents ||--o| edu_team_plans : id
+    edu_plan_documents |o--o{ edu_week_plans : day_dossier_id
+    edu_year_plans |o--o{ edu_branches : year_plan_id
     edu_team_plans |o--o{ edu_branches : team_plan_id
     edu_themes ||--o{ edu_branches : same_owner
     classrooms |o--o{ edu_branches : classroom_id

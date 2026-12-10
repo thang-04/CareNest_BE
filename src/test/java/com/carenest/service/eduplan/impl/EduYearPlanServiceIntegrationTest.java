@@ -1096,9 +1096,7 @@ class EduYearPlanServiceIntegrationTest {
         assertThat(jdbc.queryForObject("SELECT expected_result_id FROM edu_plan_goals WHERE id=?", Long.class, goal1))
                 .isEqualTo(groupA2);
         assertThat(jdbc.queryForObject(
-                        "SELECT count(*) FROM edu_plan_sub_domains WHERE school_year_plan_id=?",
-                        Long.class,
-                        created.id()))
+                        "SELECT count(*) FROM edu_plan_sub_domains WHERE year_plan_id=?", Long.class, created.id()))
                 .isEqualTo(1L);
         assertThat(domain(updated, domainPhysical).rows().get(2).contents())
                 .singleElement()

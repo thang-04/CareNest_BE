@@ -335,7 +335,7 @@ class EduReviewRoundIntegrationTest {
         var retried = yearPlanService.returnYearPlan(vicePrincipal, submitted.id(), "Sửa", request);
         assertThat(retried.revision()).isEqualTo(returned.revision());
         assertThat(jdbc.queryForObject(
-                        "SELECT count(*) FROM edu_plan_events WHERE team_plan_id=? AND action='RETURN'",
+                        "SELECT count(*) FROM edu_plan_events WHERE document_id=? AND action='RETURN'",
                         Long.class,
                         submitted.id()))
                 .isEqualTo(1);
@@ -682,7 +682,7 @@ class EduReviewRoundIntegrationTest {
         assertThat(workflowService.publisherOf(reloaded).userId()).isEqualTo(vicePrincipal.userId());
         assertThat(reloaded.getContentRevision()).isGreaterThan(approvedByVp.revision());
         assertThat(jdbc.queryForObject(
-                        "SELECT actor_id FROM edu_plan_events WHERE team_plan_id=? AND action='COMPLETED_BY_POLICY'",
+                        "SELECT actor_id FROM edu_plan_events WHERE document_id=? AND action='COMPLETED_BY_POLICY'",
                         Long.class,
                         submitted.id()))
                 .isEqualTo(principal.userId());

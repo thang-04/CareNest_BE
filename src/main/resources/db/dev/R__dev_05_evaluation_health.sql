@@ -527,7 +527,7 @@ SELECT c.classroom_id, c.campus_id, c.school_year_id, t.id AS theme_id, coalesce
 FROM d05_class c
 JOIN classrooms cl ON cl.id = c.classroom_id
 JOIN LATERAL (
-    SELECT p.id FROM edu_team_plans p
+    SELECT p.id FROM edu_team_plan_docs p
     WHERE p.school_year_id = c.school_year_id AND p.age_group_id = cl.age_group_id AND p.status = 'APPROVED'
     ORDER BY p.version_no DESC, p.id DESC LIMIT 1
 ) tp ON TRUE

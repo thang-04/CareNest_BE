@@ -741,7 +741,9 @@ class EduWorkflowServiceIntegrationTest {
         var result =
                 classDocs.saveClassDoc(fixture.teacher(), "theme", root.getDocKey(), body, root.getVersion(), null);
         assertThat(result.path("status").asString()).isEqualTo("DRAFT");
-        assertThat(root.getHistory()).contains("revise_future", "previousPrintSnapshot", "proof");
+        // V269: lịch sử không còn chép bản chụp cũ; bằng chứng ban hành giữ ở dòng RELEASE (hủy bản sửa khôi phục từ
+        // đó)
+        assertThat(root.getHistory()).contains("revise_future");
         entityManager.flush();
         entityManager.refresh(other);
         assertThat(other.getStatus()).isEqualTo(com.carenest.utils.enums.EduClassDocStatus.APPROVED);

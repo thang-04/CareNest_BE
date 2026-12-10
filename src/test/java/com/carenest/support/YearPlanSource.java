@@ -9,20 +9,20 @@ public final class YearPlanSource {
     /** Kế hoạch năm đã ban hành cho (năm học, nhóm tuổi); chưa có thì tạo bản tối thiểu. */
     public static long published(JdbcTemplate jdbc, long schoolYearId, long ageGroupId, long ownerId) {
         var found = jdbc.queryForList(
-                "SELECT id FROM edu_year_plans WHERE school_year_id = ? AND age_group_id = ? AND status = 'APPROVED'"
+                "SELECT id FROM edu_year_plan_docs WHERE school_year_id = ? AND age_group_id = ? AND status = 'APPROVED'"
                         + " AND NOT disabled ORDER BY version_no DESC LIMIT 1",
                 Long.class,
                 schoolYearId,
                 ageGroupId);
         if (!found.isEmpty()) return found.getFirst();
         Long version = jdbc.queryForObject(
-                "SELECT coalesce(max(version_no), 0) + 1 FROM edu_year_plans WHERE school_year_id = ? AND age_group_id = ?",
+                "SELECT coalesce(max(version_no), 0) + 1 FROM edu_year_plan_docs WHERE school_year_id = ? AND age_group_id = ?",
                 Long.class,
                 schoolYearId,
                 ageGroupId);
         Long source = jdbc
                 .queryForList(
-                        "SELECT id FROM edu_year_plans WHERE school_year_id = ? AND age_group_id = ?"
+                        "SELECT id FROM edu_year_plan_docs WHERE school_year_id = ? AND age_group_id = ?"
                                 + " ORDER BY version_no DESC LIMIT 1",
                         Long.class,
                         schoolYearId,
