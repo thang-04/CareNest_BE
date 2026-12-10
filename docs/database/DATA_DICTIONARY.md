@@ -541,7 +541,7 @@ Mục đích: Kiến thức kỹ năng — kết quả theo MT cho mỗi hoạt 
 | activity_key | VARCHAR(40) | không | Khóa dòng hoạt động trong `edu_settings.week_rows` | EDU-19 |
 | week_plan_id | BIGINT FK edu_week_plans | không | Kế hoạch tuần đã duyệt dùng khi chấm (V256 thay class_doc_id) | EDU-19 |
 | participation | VARCHAR(20) | có | `TICH_CUC` / `BINH_THUONG` / `CHUA_TICH_CUC` | OBS-15 |
-| goals_met / goals_effort / goals_not_met | VARCHAR(500) | không | id `edu_goal_rows` dạng `1,2`; một MT chỉ một kết quả; không tự ghi Đạt | OBS-17 |
+| goals_met / goals_not_met | VARCHAR(500) | không | id `edu_goal_rows` dạng `1,2`; một MT chỉ một kết quả; không tự ghi Đạt | OBS-17 |
 
 ## class_ratings  (module: learning-observation, scope: CLASS)
 Mục đích: xếp loại nhóm lớp theo kỳ (sổ chỉ đạo chuyên môn mục 7). Migration: V69.
@@ -1067,7 +1067,7 @@ V202: `attendance_cutoffs` thêm 8 mốc lịch sinh hoạt (TIME NOT NULL có m
 
 V171: child_evaluations thêm nguồn bản nháp (OBS-34, AI-01): `draft_source` VARCHAR(10) NOT NULL DEFAULT 'TEMPLATE' (CHECK TEMPLATE | AI), `draft_model` VARCHAR(100) và `draft_prompt_version` VARCHAR(60) (chỉ có khi nguồn là AI). Nháp cũ đều là mẫu câu nên mặc định TEMPLATE; không lưu prompt hay phản hồi thô (AI-05).
 
-V74: daily_activity_results.goals_effort gộp vào goals_not_met (bỏ mức "Cần cố gắng", OBS-15).
+V74: daily_activity_results.goals_effort gộp vào goals_not_met (bỏ mức "Cần cố gắng", OBS-15). V263: xóa cột goals_effort; API vẫn trả `goalsEffort` rỗng cho client cũ.
 
 ## Bảng đánh giá học kỳ theo lớp — 05/11/2026
 

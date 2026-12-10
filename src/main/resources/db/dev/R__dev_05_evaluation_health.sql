@@ -493,13 +493,13 @@ WHERE a.status = 'PRESENT' AND a.date <= CURRENT_DATE
   AND (a.date < CURRENT_DATE OR (c.campus_code = 'CS-A' AND act.row_key = 'hoc'));
 
 INSERT INTO daily_activity_results (child_id, classroom_id, campus_id, date, activity_key, week_plan_id, participation,
-                                    goals_met, goals_effort, goals_not_met, recorded_by, recorded_at, updated_by,
+                                    goals_met, goals_not_met, recorded_by, recorded_at, updated_by,
                                     updated_at)
 SELECT x.child_id, x.classroom_id, x.campus_id, x.d, x.row_key, x.doc_id,
        CASE WHEN g.not_met <> '' AND x.h % 100 < 30 THEN 'CHUA_TICH_CUC'
             WHEN g.not_met <> '' THEN 'BINH_THUONG'
             WHEN x.h % 100 < 60 THEN 'TICH_CUC' ELSE 'BINH_THUONG' END,
-       g.met, '', g.not_met, x.teacher_id, ts.at, x.teacher_id, ts.at
+       g.met, g.not_met, x.teacher_id, ts.at, x.teacher_id, ts.at
 FROM d05_dar x
 CROSS JOIN LATERAL (
     SELECT coalesce(string_agg(v::text, ',' ORDER BY v) FILTER (WHERE NOT miss), '') AS met,

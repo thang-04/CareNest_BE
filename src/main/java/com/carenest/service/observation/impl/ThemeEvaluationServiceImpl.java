@@ -862,7 +862,6 @@ public class ThemeEvaluationServiceImpl implements ThemeEvaluationService {
         results.forEach(r -> {
             goalIds.addAll(r.getGoalsMet());
             goalIds.addAll(r.getGoalsNotMet());
-            goalIds.addAll(r.getGoalsEffort());
         });
         lessons.values()
                 .forEach(lesson -> lesson.activities()
@@ -883,7 +882,6 @@ public class ThemeEvaluationServiceImpl implements ThemeEvaluationService {
             Set<Long> scheduled = scheduledByDate.computeIfAbsent(result.getDate(), ignored -> new HashSet<>());
             result.getGoalsMet().forEach(goal -> scheduled.add(lineageOf.getOrDefault(goal, goal)));
             result.getGoalsNotMet().forEach(goal -> scheduled.add(lineageOf.getOrDefault(goal, goal)));
-            result.getGoalsEffort().forEach(goal -> scheduled.add(lineageOf.getOrDefault(goal, goal)));
             scheduled.retainAll(lineages);
         });
         scheduledByDate.forEach((date, scheduled) -> {
@@ -904,7 +902,6 @@ public class ThemeEvaluationServiceImpl implements ThemeEvaluationService {
             Map<Key, Boolean> activity = new HashMap<>();
             mark(activity, r.getChildId(), r.getGoalsMet(), true, lineageOf, lineages);
             mark(activity, r.getChildId(), r.getGoalsNotMet(), false, lineageOf, lineages);
-            mark(activity, r.getChildId(), r.getGoalsEffort(), false, lineageOf, lineages);
             activity.forEach((key, met) -> {
                 if (met) {
                     anyMet.put(key, true);

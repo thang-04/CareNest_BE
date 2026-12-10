@@ -95,7 +95,7 @@ class EvaluationTimelineSourcesTest {
 
     private DailyActivityResult result(Long cls, LocalDate day, Long goal) {
         var result = DailyActivityResult.start(10L, cls, 1L, day, "hoc", 1L, Instant.parse("2026-10-21T00:00:00Z"));
-        result.record(1L, Participation.BINH_THUONG, List.of(goal), List.of(), List.of());
+        result.record(1L, Participation.BINH_THUONG, List.of(goal), List.of());
         return result;
     }
 

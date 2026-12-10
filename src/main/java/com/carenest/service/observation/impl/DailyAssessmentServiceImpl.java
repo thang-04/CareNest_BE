@@ -354,7 +354,7 @@ public class DailyAssessmentServiceImpl implements DailyAssessmentService {
                     // đạt
                     List<Long> notMetAll = new java.util.ArrayList<>(notMet);
                     notMetAll.addAll(effort);
-                    r.record(lesson.classDocId(), a.participation(), met, List.of(), notMetAll);
+                    r.record(lesson.classDocId(), a.participation(), met, notMetAll);
                     r.touch(currentUser.userId(), at);
                     resultRepository.save(r);
                     results.put(key, r);
