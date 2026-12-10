@@ -3,6 +3,8 @@ package com.carenest.entity.meals;
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
@@ -27,8 +29,8 @@ import org.hibernate.annotations.FetchMode;
 import org.hibernate.annotations.UpdateTimestamp;
 
 /**
- * Bản dự trù hàng tươi của một điểm trường theo kỳ (NUT-07). Lượng từng ngày theo bản cân đối lần 1 nên tự đổi theo khi
- * cân đối của ngày đó được lưu lại ({@link #syncDay}); các thông tin còn lại lưu xong không sửa.
+ * Bản dự trù hàng tươi của một điểm trường theo kỳ (NUT-07). Bản nháp chưa có dòng, sửa được ghi chú và hàng khô; chốt
+ * thì đóng băng số và không sửa nữa.
  */
 @Getter
 @Entity
@@ -61,6 +63,20 @@ public class FreshForecast {
     @OrderBy("menuDate, id")
     private List<FreshForecastLine> lines = new ArrayList<>();
 
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 20)
+    private FreshForecastStatus status = FreshForecastStatus.DRAFT;
+
+    @Column(name = "confirmed_at")
+    private Instant confirmedAt;
+
+    @Column(name = "confirmed_by")
+    private Long confirmedBy;
+
+    // Hàng khô chưa ai sửa tay thì tự theo thực đơn; sửa tay rồi thì giữ nguyên
+    @Column(name = "dry_order_edited", nullable = false)
+    private boolean dryOrderEdited;
+
     @Column(name = "created_by")
     private Long createdBy;
 
@@ -85,6 +101,7 @@ public class FreshForecast {
         forecast.periodTo = periodTo;
         forecast.note = note;
         forecast.createdBy = createdBy;
+        forecast.status = FreshForecastStatus.DRAFT;
         lines.forEach(line -> {
             line.attachTo(forecast);
             forecast.lines.add(line);
@@ -92,7 +109,55 @@ public class FreshForecast {
         return forecast;
     }
 
-    /** Lượng hàng khô đặt cho kỳ; chỉ gán trước khi lưu (bản dự trù lưu xong không sửa). */
+    public static FreshForecast draft(
+            Long campusId, LocalDate periodFrom, LocalDate periodTo, String note, Long createdBy) {
+        FreshForecast forecast = new FreshForecast();
+        forecast.campusId = campusId;
+        forecast.periodFrom = periodFrom;
+        forecast.periodTo = periodTo;
+        forecast.note = note;
+        forecast.createdBy = createdBy;
+        forecast.status = FreshForecastStatus.DRAFT;
+        return forecast;
+    }
+
+    /** Sửa bản nháp: dryOrder null nghĩa là bỏ hàng khô đã sửa tay để tính lại theo thực đơn. */
+    public void editDraft(String note, List<FreshForecastDryOrder> dryOrder) {
+        requireDraft();
+        this.note = note;
+        this.dryOrder.clear();
+        if (dryOrder != null) {
+            orderDry(dryOrder);
+        }
+        this.dryOrderEdited = dryOrder != null;
+    }
+
+    /** Chốt: ghi số đóng băng, không sửa được nữa. */
+    public void confirm(
+            List<FreshForecastLine> newLines, List<FreshForecastDryOrder> dryOrder, Long userId, Instant now) {
+        requireDraft();
+        lines.clear();
+        newLines.forEach(line -> {
+            line.attachTo(this);
+            lines.add(line);
+        });
+        orderDry(dryOrder);
+        this.status = FreshForecastStatus.CONFIRMED;
+        this.confirmedBy = userId;
+        this.confirmedAt = now;
+    }
+
+    public boolean isDraft() {
+        return status == FreshForecastStatus.DRAFT;
+    }
+
+    private void requireDraft() {
+        if (!isDraft()) {
+            throw new IllegalStateException("Bản dự trù đã chốt");
+        }
+    }
+
+    /** Lượng hàng khô đặt cho kỳ; gán khi lập, sửa nháp hoặc chốt. */
     public void orderDry(List<FreshForecastDryOrder> order) {
         this.dryOrder.clear();
         order.forEach(line -> {
