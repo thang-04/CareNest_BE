@@ -90,8 +90,7 @@ public class DailyActivityResult {
         return r;
     }
 
-    public void record(
-            Long weekPlanId, Participation participation, List<Long> met, List<Long> notMet) {
+    public void record(Long weekPlanId, Participation participation, List<Long> met, List<Long> notMet) {
         this.weekPlanId = weekPlanId;
         this.participation = participation;
         this.goalsMet = List.copyOf(met);
