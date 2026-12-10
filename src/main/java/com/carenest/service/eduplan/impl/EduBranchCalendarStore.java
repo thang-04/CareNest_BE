@@ -28,7 +28,7 @@ import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 
 /**
- * Lịch chủ đề nhánh của lớp lưu ở edu_branches (calendar_id), ghi chú theo nhánh (V261, V262). Lớp này dựng lại và đọc
+ * Lịch chủ đề nhánh của lớp lưu ở edu_branches (classroom_id), ghi chú theo nhánh (V262, V263). Lớp này dựng lại và đọc
  * hình dạng JSON cũ ({schemaVersion, themeSchedules, branches, names, notes}) để API và FE không đổi:
  * themeSchedules đọc từ edu_themes (chủ đề lớn chỉ đọc với lớp), names và notes suy ra từ nhánh, không lưu.
  */
@@ -62,7 +62,7 @@ class EduBranchCalendarStore {
                         calendar.getYearPlanId(),
                         () -> branchRepository.findAllByTeamPlanIdOrderBySortOrderAscIdAsc(calendar.getYearPlanId()))
                 .stream()
-                .filter(b -> calendar.getId().equals(b.getCalendarId()))
+                .filter(b -> calendar.getClassroomId().equals(b.getClassroomId()))
                 .toList();
         for (EduClassBranch row : rows) {
             ObjectNode b = branches.addObject();
@@ -108,12 +108,19 @@ class EduBranchCalendarStore {
     }
 
     /** Ghi lại tập nhánh (kèm ghi chú) của lịch theo JSON gửi lên; mã chủ đề và mẫu nguồn của nhánh cũ không đổi. */
-    void replace(EduClassDoc calendar, ObjectNode next) {
+    void replace(EduClassDoc calendar, ObjectNode next, Long userId) {
         TransactionSynchronizationManager.unbindResourceIfPossible("branchStore:branches:" + calendar.getYearPlanId());
         EduPlan plan = planRepository.findById(calendar.getYearPlanId()).orElseThrow();
-        Map<UUID, EduClassBranch> existing =
-                branchRepository.findAllByCalendarIdOrderBySortOrderAscIdAsc(calendar.getId()).stream()
-                        .collect(Collectors.toMap(EduClassBranch::getBranchKey, b -> b));
+        Map<UUID, EduClassBranch> existing = branchRepository
+                .findAllByClassroomIdAndTeamPlanIdOrderBySortOrderAscIdAsc(
+                        calendar.getClassroomId(), calendar.getYearPlanId())
+                .stream()
+                .collect(Collectors.toMap(EduClassBranch::getBranchKey, b -> b));
+        long version = existing.values().stream()
+                        .mapToLong(EduClassBranch::getLockVersion)
+                        .max()
+                        .orElse(0)
+                + 1;
         Set<UUID> seen = new HashSet<>();
         int order = 0;
         for (JsonNode bs : next.path("branches")) {
@@ -126,7 +133,7 @@ class EduBranchCalendarStore {
             if (row == null)
                 row = EduClassBranch.create(
                         plan,
-                        calendar.getId(),
+                        calendar.getClassroomId(),
                         key,
                         bs.path("themeId").asLong(),
                         bs.hasNonNull("sourceTemplateId")
@@ -138,6 +145,7 @@ class EduBranchCalendarStore {
                         order);
             else row.edit(name, start, end, order);
             row.changeNote(bs.path("note").asString(""));
+            row.stamp(userId, version);
             order++;
             branchRepository.save(row);
         }

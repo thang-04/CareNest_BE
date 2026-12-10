@@ -1559,17 +1559,18 @@ public class EduClassDocServiceImpl implements EduClassDocService {
                     requireRootEditable(root);
                 }
             }
+            // Lịch nhánh không có dòng riêng: chỉ ghi nhánh vào edu_branches
             boolean branchDoc = EduClassDoc.BRANCH.equals(kind);
-            entity.changeContent(branchDoc ? "{}" : objectMapper.writeValueAsString(nextContent), currentUser.userId());
-            if (branchDoc) entity.touchDossier(clock.instant());
+            if (!branchDoc) entity.changeContent(objectMapper.writeValueAsString(nextContent), currentUser.userId());
             if (root != null) {
                 root.touchDossier(clock.instant());
                 // EDU-21: người soạn cuối của gói/hồ sơ = người lưu thành viên gần nhất
                 root.recordAuthor(currentUser.userId());
             }
-            EduClassDoc saved = classDocRepository.saveAndFlush(entity);
-            if (branchDoc) branchStore.replace(saved, nextContent);
+            EduClassDoc saved = branchDoc ? entity : classDocRepository.saveAndFlush(entity);
+            if (branchDoc) branchStore.replace(entity, nextContent, currentUser.userId());
             ensureRoots(classId, plan.getId(), year, currentUser.userId());
+            if (branchDoc) saved = classDocRepository.reload(docKey).orElse(entity);
             ObjectNode response = toNode(currentUser, saved);
             log.info("{}|END", logPrefix);
             return response;

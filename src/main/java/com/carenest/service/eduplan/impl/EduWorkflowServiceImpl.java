@@ -459,6 +459,8 @@ public class EduWorkflowServiceImpl implements EduWorkflowService {
             var classInfos = batchClassroomInfos(pendingClassDocs);
             var policies = loadAllPolicies();
             for (EduClassDoc doc : pendingClassDocs) {
+                // Lịch nhánh không gửi duyệt riêng (view chỉ phản ánh gói học kỳ)
+                if (EduClassDoc.BRANCH.equals(doc.getKind())) continue;
                 // EDU-97: reconcile chỉ chạy lại sau khi Hiệu trưởng đã mở lại hạn của đúng lượt duyệt.
                 if (reviewDeadlineLocked(doc, settings, today)) continue;
                 RolePolicy currentPolicy = policies.get(EduClassDoc.policyType(doc.getKind()));

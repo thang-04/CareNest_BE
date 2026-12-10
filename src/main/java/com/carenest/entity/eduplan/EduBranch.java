@@ -15,14 +15,14 @@ import lombok.NoArgsConstructor;
 import org.hibernate.annotations.DiscriminatorFormula;
 
 /**
- * Chủ đề nhánh (V261): một bảng cho mẫu của kế hoạch ({@link EduPlanBranchTemplate}, calendar_id rỗng) và nhánh của lớp
- * ({@link EduClassBranch}, có calendar_id). Truy vấn theo lớp con tự lọc đúng loại.
+ * Chủ đề nhánh: một bảng cho mẫu của kế hoạch ({@link EduPlanBranchTemplate}, classroom_id rỗng) và nhánh của lớp
+ * ({@link EduClassBranch}, có classroom_id, V263). Truy vấn theo lớp con tự lọc đúng loại.
  */
 @Getter
 @Entity
 @Table(name = "edu_branches")
 @Inheritance(strategy = InheritanceType.SINGLE_TABLE)
-@DiscriminatorFormula("case when calendar_id is null then 'T' else 'C' end")
+@DiscriminatorFormula("case when classroom_id is null then 'T' else 'C' end")
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public abstract class EduBranch {
     @Id

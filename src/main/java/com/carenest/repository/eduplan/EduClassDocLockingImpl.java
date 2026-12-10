@@ -1,5 +1,6 @@
 package com.carenest.repository.eduplan;
 
+import com.carenest.entity.eduplan.EduBranchCalendar;
 import com.carenest.entity.eduplan.EduClassDoc;
 import com.carenest.utils.enums.EduClassDocStatus;
 import jakarta.persistence.EntityManager;
@@ -22,6 +23,17 @@ class EduClassDocLockingImpl implements EduClassDocLocking {
     @Override
     public Optional<EduClassDoc> findForUpdateById(Long id) {
         return lockAll("d.id = :id", Map.of("id", id)).stream().findFirst();
+    }
+
+    @Override
+    public Optional<EduClassDoc> reload(String docKey) {
+        entityManager.flush();
+        var docs = entityManager
+                .createQuery("select d from EduClassDoc d where d.docKey = :docKey", EduClassDoc.class)
+                .setParameter("docKey", docKey)
+                .getResultList();
+        docs.forEach(entityManager::refresh);
+        return docs.stream().findFirst();
     }
 
     @Override
@@ -55,7 +67,10 @@ class EduClassDocLockingImpl implements EduClassDocLocking {
                 "select d from EduClassDoc d where " + where + " order by d.id asc", EduClassDoc.class);
         params.forEach(query::setParameter);
         List<EduClassDoc> docs = query.getResultList();
-        docs.forEach(d -> entityManager.refresh(d, LockModeType.PESSIMISTIC_WRITE));
+        // Lịch nhánh là view, không khóa được; luồng ghi đã khóa dòng kế hoạch tổ
+        docs.stream()
+                .filter(d -> !(d instanceof EduBranchCalendar))
+                .forEach(d -> entityManager.refresh(d, LockModeType.PESSIMISTIC_WRITE));
         return docs;
     }
 }

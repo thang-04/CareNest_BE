@@ -76,7 +76,6 @@ erDiagram
     edu_team_plans |o--o{ edu_plan_goals : team_plan_id
     edu_year_plans |o--o{ edu_team_plans : curriculum_source_plan_id
     edu_year_plans |o--o{ edu_team_plans : previous_source_plan_id
-    edu_team_plans ||--o{ edu_branch_calendars : team_plan_id
     edu_team_plans ||--o{ edu_semester_packages : team_plan_id
     edu_team_plans ||--o{ edu_theme_plans : team_plan_id
     edu_team_plans ||--o{ edu_day_dossiers : team_plan_id
@@ -103,7 +102,7 @@ erDiagram
     edu_year_plans |o--o{ edu_branches : school_year_plan_id
     edu_team_plans |o--o{ edu_branches : team_plan_id
     edu_themes ||--o{ edu_branches : same_owner
-    edu_branch_calendars |o--o{ edu_branches : calendar_id
+    classrooms |o--o{ edu_branches : classroom_id
     edu_domains ||--o{ edu_plan_sub_domains : categorizes
     edu_domains ||--o{ edu_plan_expected_results : categorizes
     edu_domains ||--o{ edu_plan_goals : categorizes

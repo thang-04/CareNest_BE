@@ -9,14 +9,14 @@ import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 
-/** Nhánh của lớp (EDU-14): dòng của edu_branches thuộc một lịch nhánh (edu_branch_calendars). */
+/** Nhánh của lớp (EDU-14): dòng của edu_branches có classroom_id. */
 @Getter
 @Entity
 @DiscriminatorValue("C")
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class EduClassBranch extends EduBranch {
-    @Column(name = "calendar_id", insertable = true, updatable = false)
-    private Long calendarId;
+    @Column(name = "classroom_id", updatable = false)
+    private Long classroomId;
 
     @Column(name = "branch_key", updatable = false)
     private UUID branchKey;
@@ -25,10 +25,21 @@ public class EduClassBranch extends EduBranch {
     @Column(columnDefinition = "text")
     private String note;
 
+    @Column(name = "updated_by")
+    private Long updatedBy;
+
+    // Số lần lưu lịch nhánh của lớp; lớn nhất trong các nhánh = phiên bản chống ghi đè
+    @Column(name = "lock_version", nullable = false)
+    private long lockVersion;
+
+    @org.hibernate.annotations.UpdateTimestamp
+    @Column(name = "updated_at", nullable = false)
+    private java.time.Instant updatedAt;
+
     /** Mã chủ đề và mẫu nguồn bất biến sau khi lưu (validateBranchIdentity). */
     public static EduClassBranch create(
             EduPlan teamPlan,
-            Long calendarId,
+            Long classroomId,
             UUID key,
             Long themeId,
             Long sourceTemplateId,
@@ -38,10 +49,15 @@ public class EduClassBranch extends EduBranch {
             int order) {
         EduClassBranch b = new EduClassBranch();
         b.initializeOwner(teamPlan);
-        b.calendarId = calendarId;
+        b.classroomId = classroomId;
         b.branchKey = key;
         b.fill(themeId, sourceTemplateId, null, name, start, end, order);
         return b;
+    }
+
+    public void stamp(Long userId, long version) {
+        this.updatedBy = userId;
+        this.lockVersion = version;
     }
 
     public void changeNote(String note) {

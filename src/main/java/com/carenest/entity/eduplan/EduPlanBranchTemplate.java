@@ -6,7 +6,7 @@ import java.time.LocalDate;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 
-/** Mẫu chủ đề nhánh của kế hoạch năm/tổ (EDU-14): dòng của edu_branches không có calendar_id. */
+/** Mẫu chủ đề nhánh của kế hoạch năm/tổ (EDU-14): dòng của edu_branches không có classroom_id. */
 @Entity
 @DiscriminatorValue("T")
 @NoArgsConstructor(access = AccessLevel.PROTECTED)

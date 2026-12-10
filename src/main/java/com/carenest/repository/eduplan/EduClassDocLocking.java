@@ -15,6 +15,9 @@ public interface EduClassDocLocking {
 
     Optional<EduClassDoc> findForUpdateById(Long id);
 
+    /** Đọc lại từ DB, dùng cho lịch nhánh (view dựng từ edu_branches nên bản trong bộ nhớ bị cũ sau khi lưu). */
+    Optional<EduClassDoc> reload(String docKey);
+
     List<EduClassDoc> findAllByIdInForUpdateOrderByIdAsc(Collection<Long> ids);
 
     List<EduClassDoc> findAllByStatusInForUpdateOrderByIdAsc(Collection<EduClassDocStatus> statuses);
