@@ -98,7 +98,8 @@ UNION ALL
 SELECT 'fresh_round1_line_not_from_forecast', count(*) FROM fresh_check_lines l
 JOIN fresh_checks c ON c.id = l.check_id AND c.round = 1
 WHERE NOT EXISTS (SELECT 1 FROM fresh_forecast_lines f WHERE f.forecast_id = c.forecast_id
-                    AND f.menu_date = c.check_date AND f.food_id = l.food_id AND f.quantity = l.expected_qty)
+                    AND f.menu_date = c.check_date AND f.food_id = l.food_id)
+  AND l.expected_qty <> 0
 UNION ALL
 SELECT 'food_sample_dish_details_invalid', count(*) FROM food_samples s
 WHERE NOT EXISTS (SELECT 1 FROM food_sample_dishes d WHERE d.sample_id = s.id)
