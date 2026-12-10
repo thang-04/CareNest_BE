@@ -3,6 +3,7 @@ package com.carenest.entity.meals;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.carenest.utils.enums.FreshForecastStatus;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;

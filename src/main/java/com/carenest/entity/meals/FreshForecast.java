@@ -1,5 +1,6 @@
 package com.carenest.entity.meals;
 
+import com.carenest.utils.enums.FreshForecastStatus;
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;

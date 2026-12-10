@@ -1,4 +1,4 @@
-package com.carenest.entity.meals;
+package com.carenest.utils.enums;
 
 public enum FreshForecastStatus {
     DRAFT,
