@@ -397,3 +397,5 @@ Lịch sử duyệt (EDU-73/99): dùng cùng thẻ đóng/mở với các phần
 - **V264 (10/12/2026):** trạng thái và duyệt của hồ sơ lớp nằm ở `edu_plan_documents`; bảng `edu_semester_packages`, `edu_day_dossiers` bỏ, thay bằng view cùng tên; kế hoạch chủ đề/tuần ứng dụng đọc ghi qua `edu_theme_plan_docs`, `edu_week_plan_docs`. Nghiệp vụ không đổi.
 
 - **V265–V266 (10/12/2026):** V265 chép lại nhánh của tổ cho lớp bị trống sau V263. V266 bỏ bảng `edu_class_doc_releases`: bản ban hành là dòng RELEASE trong `edu_plan_documents`, đọc ghi qua view cùng tên. Nghiệp vụ không đổi.
+
+- **V267–V268 (10/12/2026):** kế hoạch năm/tổ lưu duyệt ở `edu_plan_documents` (view `edu_year_plan_docs`, `edu_team_plan_docs`); lịch sử mọi hồ sơ ở `edu_plan_events`. Nghiệp vụ không đổi. Sơ đồ DB thật: tab 21 của `ke_hoach_giao_duc_db_gop.drawio`.
