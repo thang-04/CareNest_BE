@@ -86,6 +86,7 @@ public class FreshGoodsServiceImpl implements FreshGoodsService {
     private static final int ROUND_SERVINGS = 2;
     private static final String AUTO_FORECAST_NOTE = "Lập tự động khi công bố thực đơn";
     private static final String NO_FORECAST_REASON = "Chưa có bản dự trù hàng tươi cho ngày này";
+    private static final String DRAFT_FORECAST_REASON = "Bản dự trù chưa chốt, chốt bản dự trù trước khi kiểm nhận";
     private static final String DAY_OFF_REASON = "Ngày nghỉ, không phục vụ bữa";
     private static final String MENU_NOT_PUBLISHED_REASON = "Thực đơn tuần chưa công bố";
     private static final String COUNT_NOT_CONFIRMED_REASON = "Suất ăn của ngày chưa được xác nhận";
@@ -145,7 +146,8 @@ public class FreshGoodsServiceImpl implements FreshGoodsService {
 
     /**
      * Lượng cần nhận của một lần kiểm: foodId → lượng (đơn vị gốc). {@code received1} khác null ⇒ lần 2 theo bản cân đối:
-     * số đã nhận lần 1 của từng thực phẩm, dùng để xử lý chênh lệch.
+     * số đã nhận lần 1 của từng thực phẩm, dùng để xử lý chênh lệch. {@code confirmed}: lần 1, lượng của ngày trong bản dự
+     * trù đã chốt (null ⇒ không có bản chốt).
      */
     private record Expected(
             boolean available,
@@ -153,14 +155,25 @@ public class FreshGoodsServiceImpl implements FreshGoodsService {
             FreshCheckSource source,
             Long forecastId,
             Map<Long, BigDecimal> lines,
-            Map<Long, BigDecimal> received1) {
+            Map<Long, BigDecimal> received1,
+            Map<Long, BigDecimal> confirmed) {
 
         static Expected unavailable(FreshCheckSource source, String reason) {
-            return new Expected(false, reason, source, null, Map.of(), null);
+            return new Expected(false, reason, source, null, Map.of(), null, null);
+        }
+
+        // Giữ id bản nháp để màn kiểm nhận mở được bản dự trù cần chốt
+        static Expected draftForecast(Long forecastId) {
+            return new Expected(
+                    false, DRAFT_FORECAST_REASON, FreshCheckSource.FORECAST, forecastId, Map.of(), null, null);
         }
 
         BigDecimal round1Of(Long foodId) {
             return received1 == null ? null : received1.getOrDefault(foodId, BigDecimal.ZERO);
+        }
+
+        BigDecimal confirmedOf(Long foodId) {
+            return confirmed == null ? null : confirmed.get(foodId);
         }
     }
 
@@ -336,8 +349,7 @@ public class FreshGoodsServiceImpl implements FreshGoodsService {
 
     @Override
     public FreshForecastResponse confirmForecast(CurrentUser currentUser, Long forecastId) {
-        String logPrefix =
-                LOG_PREFIX + "|confirmForecast|userId=" + currentUser.userId() + "|forecastId=" + forecastId;
+        String logPrefix = LOG_PREFIX + "|confirmForecast|userId=" + currentUser.userId() + "|forecastId=" + forecastId;
         log.info("{}|START", logPrefix);
         try {
             FreshForecast forecast = lockedDraft(currentUser, forecastId);
@@ -552,10 +564,14 @@ public class FreshGoodsServiceImpl implements FreshGoodsService {
             if (!date.equals(LocalDate.now(clock))) {
                 throw GlobalException.of(ApiCode.DRY_INTAKE_NOT_TODAY);
             }
-            Long forecastId = forecastRepository.findCovering(campusId, date).stream()
+            FreshForecast covering = forecastRepository.findCovering(campusId, date).stream()
                     .findFirst()
-                    .map(FreshForecast::getId)
                     .orElse(null);
+            // NUT-12: "đã đặt" chỉ theo bản đã chốt; bản còn nháp thì chốt trước rồi mới kiểm nhận
+            if (covering != null && covering.isDraft()) {
+                throw GlobalException.of(ApiCode.FRESH_FORECAST_NOT_CONFIRMED);
+            }
+            Long forecastId = covering == null ? null : covering.getId();
             stockReceiptService.recordIntake(currentUser, campusId, date, forecastId, request);
             FreshCheckResponse response = buildChecks(currentUser, campusId, date);
             log.info("{}|END", logPrefix);
@@ -758,8 +774,8 @@ public class FreshGoodsServiceImpl implements FreshGoodsService {
                 .collect(Collectors.toMap(AgeGroupDetailResponse::id, AgeGroupDetailResponse::name));
         Set<Long> foodIds =
                 forecastLines.stream().map(FreshForecastLine::getFoodId).collect(Collectors.toSet());
-        Map<Long, Food> foods = foods(
-                Stream.concat(foodIds.stream(), dryOrder.stream().map(FreshForecastDryOrder::foodId))
+        Map<Long, Food> foods =
+                foods(Stream.concat(foodIds.stream(), dryOrder.stream().map(FreshForecastDryOrder::foodId))
                         .collect(Collectors.toSet()));
         // NUT-27: NCC theo ngày thực đơn của từng dòng
         FoodPriceBook book = foodPriceService.book(foodIds);
@@ -866,8 +882,7 @@ public class FreshGoodsServiceImpl implements FreshGoodsService {
                 }
             }
         }
-        Map<Long, Food> foods =
-                foods(rows.stream().map(Row::foodId).collect(Collectors.toSet()));
+        Map<Long, Food> foods = foods(rows.stream().map(Row::foodId).collect(Collectors.toSet()));
         return rows.stream()
                 .map(row -> new FreshForecastResponse.SupplierDiff(
                         row.date(),
@@ -939,26 +954,56 @@ public class FreshGoodsServiceImpl implements FreshGoodsService {
     }
 
     /**
-     * Lần 1 (NUT-12): lượng cần nhận = dòng của ngày trong bản dự trù mới lập nhất có kỳ chứa ngày; lần 1 đã ghi thì giữ
-     * đúng bản dự trù lúc ghi, lập bản mới sau đó không làm đổi lượng cần nhận của lần đã ghi.
+     * Lần 1 (NUT-12, user chốt 10/12): cần nhận = phần của điểm trường trong cân đối lần 1 mới nhất của ngày (= số đã chốt
+     * + chênh lệch đã báo NCC), kèm số của bản đã chốt để tham khảo; ngày không còn cân đối thì theo bản đã chốt. Bản phủ
+     * ngày còn nháp ⇒ chặn. Lần 1 đã ghi thì giữ đúng bản dự trù và lượng cần nhận đã chụp lúc ghi.
      */
     private Expected forecastExpected(Long campusId, LocalDate date) {
-        FreshForecast forecast = checkRepository
+        FreshCheck recorded = checkRepository
                 .findByCampusIdAndCheckDateAndRound(campusId, date, (short) ROUND_FORECAST)
-                .map(FreshCheck::getForecastId)
-                .flatMap(forecastRepository::findWithLinesById)
-                .filter(saved -> saved.getCampusId().equals(campusId))
-                .orElseGet(() -> forecastRepository.findCovering(campusId, date).stream()
-                        .findFirst()
-                        .orElse(null));
+                .orElse(null);
+        if (recorded != null) {
+            Map<Long, BigDecimal> confirmed = Optional.ofNullable(recorded.getForecastId())
+                    .flatMap(forecastRepository::findWithLinesById)
+                    .filter(saved -> saved.getCampusId().equals(campusId) && !saved.isDraft())
+                    .map(saved -> confirmedLines(saved, date))
+                    .orElse(null);
+            Map<Long, BigDecimal> lines = new LinkedHashMap<>();
+            recorded.getLines().forEach(line -> lines.put(line.getFoodId(), line.getExpectedQty()));
+            return new Expected(
+                    true, null, FreshCheckSource.FORECAST, recorded.getForecastId(), lines, null, confirmed);
+        }
+        FreshForecast forecast = forecastRepository.findCovering(campusId, date).stream()
+                .findFirst()
+                .orElse(null);
         if (forecast == null) {
             return Expected.unavailable(FreshCheckSource.FORECAST, NO_FORECAST_REASON);
         }
+        if (forecast.isDraft()) {
+            return Expected.draftForecast(forecast.getId());
+        }
+        Map<Long, BigDecimal> confirmed = confirmedLines(forecast, date);
+        Map<Long, BigDecimal> lines = dayDemand
+                .of(date, DayBalanceReader.ROUND_EXPECTED)
+                .map(balanced -> {
+                    Map<Long, BigDecimal> latest = new LinkedHashMap<>();
+                    forecastLines(campusId, Map.of(date, balanced))
+                            .forEach(line -> latest.merge(line.getFoodId(), line.getQuantity(), BigDecimal::add));
+                    // Thực phẩm chỉ còn trong bản chốt vẫn hiện với cần nhận 0: NCC có thể vẫn giao theo đơn cũ
+                    confirmed.keySet().forEach(foodId -> latest.putIfAbsent(foodId, BigDecimal.ZERO.setScale(2)));
+                    return latest;
+                })
+                .orElse(confirmed);
+        return new Expected(true, null, FreshCheckSource.FORECAST, forecast.getId(), lines, null, confirmed);
+    }
+
+    /** Lượng hàng tươi của ngày trong bản đã chốt: foodId → lượng. */
+    private static Map<Long, BigDecimal> confirmedLines(FreshForecast forecast, LocalDate date) {
         Map<Long, BigDecimal> lines = new LinkedHashMap<>();
         forecast.getLines().stream()
                 .filter(line -> line.getMenuDate().equals(date))
                 .forEach(line -> lines.merge(line.getFoodId(), line.getQuantity(), BigDecimal::add));
-        return new Expected(true, null, FreshCheckSource.FORECAST, forecast.getId(), lines, null);
+        return lines;
     }
 
     /**
@@ -986,7 +1031,7 @@ public class FreshGoodsServiceImpl implements FreshGoodsService {
                 .sorted(Map.Entry.comparingByKey())
                 .forEach(entry ->
                         lines.put(entry.getKey(), PurchaseUnits.roundUp(entry.getValue(), foods.get(entry.getKey()))));
-        return new Expected(true, null, FreshCheckSource.CONFIRMED_SERVINGS, null, lines, null);
+        return new Expected(true, null, FreshCheckSource.CONFIRMED_SERVINGS, null, lines, null, null);
     }
 
     // Lần 2 theo cân đối: cần nhận = phần của điểm trường trong bản lần 2; gồm cả hàng đã nhận lần 1 nay không còn cần
@@ -1016,7 +1061,7 @@ public class FreshGoodsServiceImpl implements FreshGoodsService {
                 .filter(e -> e.getValue().signum() > 0)
                 .sorted(Map.Entry.comparingByKey())
                 .forEach(e -> lines.putIfAbsent(e.getKey(), BigDecimal.ZERO.setScale(2)));
-        return new Expected(true, null, FreshCheckSource.CONFIRMED_SERVINGS, null, lines, received);
+        return new Expected(true, null, FreshCheckSource.CONFIRMED_SERVINGS, null, lines, received, null);
     }
 
     /** Một dòng kiểm: lần 2 theo cân đối thì số thực nhận và đủ/thiếu/thừa suy từ cách xử lý chênh lệch. */
@@ -1172,10 +1217,14 @@ public class FreshGoodsServiceImpl implements FreshGoodsService {
                 dryIntake(currentUser, campusId, date));
     }
 
-    /** NUT-11, NUT-12: đã đặt theo bản dự trù có kỳ chứa ngày, đã nhận cộng dồn các đợt của bản đó. */
+    /**
+     * NUT-11, NUT-12: đã đặt theo bản dự trù đã chốt có kỳ chứa ngày, đã nhận cộng dồn các đợt của bản đó; bản còn nháp
+     * coi như chưa có đơn.
+     */
     private FreshCheckResponse.DryIntake dryIntake(CurrentUser currentUser, Long campusId, LocalDate date) {
         FreshForecast forecast = forecastRepository.findCovering(campusId, date).stream()
                 .findFirst()
+                .filter(covering -> !covering.isDraft())
                 .orElse(null);
         List<StockReceiptResponse> receipts = stockReceiptService.getIntakeReceipts(currentUser, campusId, date);
         if (forecast == null) {
@@ -1212,6 +1261,7 @@ public class FreshGoodsServiceImpl implements FreshGoodsService {
                         .map(entry -> new FreshCheckResponse.FreshCheckLine(
                                 stockMapper.toFoodRef(foods.get(entry.getKey())),
                                 entry.getValue(),
+                                expected.confirmedOf(entry.getKey()),
                                 null,
                                 null,
                                 null,
@@ -1224,6 +1274,7 @@ public class FreshGoodsServiceImpl implements FreshGoodsService {
                         .map(line -> new FreshCheckResponse.FreshCheckLine(
                                 stockMapper.toFoodRef(foods.get(line.getFoodId())),
                                 line.getExpectedQty(),
+                                expected.confirmedOf(line.getFoodId()),
                                 line.getReceivedQty(),
                                 line.getResult(),
                                 line.getNote(),

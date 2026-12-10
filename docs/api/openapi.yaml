@@ -17762,6 +17762,8 @@ components:
     FreshCheckLine:
       type: object
       properties:
+        confirmedQty:
+          type: number
         expectedQty:
           type: number
         food:
