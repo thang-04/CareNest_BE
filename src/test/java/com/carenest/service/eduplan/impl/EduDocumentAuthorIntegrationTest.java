@@ -273,10 +273,14 @@ class EduDocumentAuthorIntegrationTest {
         String themeKey = "ds_" + classId + "_" + themeId;
         var branch = com.carenest.entity.eduplan.EduClassDoc.create(
                 "bp_" + classId + "_" + yearPlan.id(), "branch", classId, yearPlan.id(), null, null, teacher1.userId());
-        branch.changeContent(
-                "{\"names\":{\"2026-09-07\":\"Nhánh 1\",\"2026-09-14\":\"Nhánh 2\",\"2026-09-21\":\"Nhánh 3\"}}",
-                teacher1.userId());
+        branch.changeContent("{}", teacher1.userId());
         classDocRepository.saveAndFlush(branch);
+        com.carenest.support.BranchFixtures.replace(
+                jdbc,
+                branch.getId(),
+                yearPlan.id(),
+                new java.util.LinkedHashMap<>(
+                        java.util.Map.of("2026-09-07", "Nhánh 1", "2026-09-14", "Nhánh 2", "2026-09-21", "Nhánh 3")));
         classDocRepository.saveAndFlush(com.carenest.entity.eduplan.EduClassDoc.create(
                 "tp_" + classId + "_" + themeId, "theme", classId, yearPlan.id(), themeId, null, teacher1.userId()));
         assertThat(classDocRepository.findByDocKey(themeKey)).isEmpty();

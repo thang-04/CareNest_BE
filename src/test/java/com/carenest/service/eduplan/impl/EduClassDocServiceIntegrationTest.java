@@ -851,12 +851,12 @@ class EduClassDocServiceIntegrationTest {
                 .findFirst()
                 .orElseThrow();
         String branchKey = "bp_" + cls + "_" + plan.id();
-        ObjectNode names = (ObjectNode) objectMapper
-                .readTree(jdbc.queryForObject(
-                        "SELECT content::text FROM " + com.carenest.support.ClassDocTables.ALL + " d WHERE doc_key=?",
-                        String.class,
-                        branchKey))
-                .path("names");
+        // Tên tuần của lịch nhánh lấy qua API (suy ra từ các nhánh đã lưu ở edu_branches, V261)
+        ObjectNode names = service.getClassDocs(user, schoolYear).branchPlans().stream()
+                .filter(n -> branchKey.equals(n.path("id").asString("")))
+                .findFirst()
+                .map(n -> ((ObjectNode) n.path("names")).deepCopy())
+                .orElseThrow();
         boolean renamed = false;
         for (var part : pkg.path("missing"))
             if ("branch".equals(part.path("kind").asString(""))) {
@@ -1261,10 +1261,45 @@ class EduClassDocServiceIntegrationTest {
         return names;
     }
 
+    /** Lịch nhánh schemaVersion 2: mỗi tuần có tên là một nhánh một tuần (Thứ Hai–Thứ Sáu) trong chủ đề chứa tuần đó. */
     private ObjectNode branch(ObjectNode names) {
         ObjectNode doc = base();
-        doc.set("names", names);
-        doc.putObject("notes");
+        doc.put("schemaVersion", 2);
+        var themes = jdbc.queryForList(
+                "SELECT id, start_date, end_date FROM edu_themes WHERE team_plan_id = ? ORDER BY sort_order",
+                plan.id());
+        var schedules = doc.putArray("themeSchedules");
+        for (var t : themes) {
+            var s = schedules.addObject();
+            s.put("themeId", ((Number) t.get("id")).longValue());
+            if (t.get("start_date") == null) s.putNull("startDate");
+            else s.put("startDate", String.valueOf(t.get("start_date")));
+            if (t.get("end_date") == null) s.putNull("endDate");
+            else s.put("endDate", String.valueOf(t.get("end_date")));
+        }
+        var branches = doc.putArray("branches");
+        names.properties().forEach(e -> {
+            LocalDate week = LocalDate.parse(e.getKey());
+            var theme = themes.stream()
+                    .filter(t -> t.get("start_date") != null
+                            && !week.isBefore(LocalDate.parse(String.valueOf(t.get("start_date"))))
+                            && !week.isAfter(LocalDate.parse(String.valueOf(t.get("end_date")))))
+                    .findFirst()
+                    .orElseThrow();
+            var b = branches.addObject();
+            b.put(
+                    "key",
+                    java.util
+                            .UUID
+                            .nameUUIDFromBytes(e.getKey().getBytes(java.nio.charset.StandardCharsets.UTF_8))
+                            .toString());
+            b.put("themeId", ((Number) theme.get("id")).longValue());
+            b.putNull("sourceTemplateId");
+            b.put("name", e.getValue().asString(""));
+            b.put("startDate", e.getKey());
+            b.put("endDate", week.plusDays(4).toString());
+            b.putObject("weekNotes");
+        });
         // Trạng thái client gửi bị bỏ qua
         doc.put("status", "APPROVED");
         return doc;

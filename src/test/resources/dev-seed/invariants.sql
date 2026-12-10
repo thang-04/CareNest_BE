@@ -8,6 +8,8 @@ WITH edu_class_docs AS (
     UNION ALL SELECT id, doc_key, classroom_id, team_plan_id, status, content, approvals, history, sign_chain, review_round, applied_policy_revision, completion_policy, print_snapshot, completed_at, created_by, updated_by, created_at, updated_at, version, 'dossier', theme_id, NULL, NULL FROM edu_day_dossiers
     UNION ALL SELECT id, doc_key, classroom_id, team_plan_id, status, content, approvals, history, sign_chain, review_round, applied_policy_revision, completion_policy, print_snapshot, completed_at, created_by, updated_by, created_at, updated_at, version, 'week', theme_id, week_start, NULL FROM edu_week_plans
     UNION ALL SELECT id, doc_key, classroom_id, team_plan_id, status, content, approvals, history, sign_chain, review_round, applied_policy_revision, completion_policy, print_snapshot, completed_at, created_by, updated_by, created_at, updated_at, version, 'day', theme_id, week_start, NULL FROM edu_day_plan_weeks
+), edu_plan_branch_templates AS (
+    SELECT * FROM edu_branches WHERE calendar_id IS NULL -- V261: mẫu nhánh nằm cùng bảng với nhánh lớp
 ), school_days AS (
     SELECT d::date AS day FROM generate_series(DATE '2026-09-03', CURRENT_DATE - 1, INTERVAL '1 day') d
     WHERE EXTRACT(ISODOW FROM d) < 6 AND NOT EXISTS (SELECT 1 FROM school_holidays h WHERE d::date BETWEEN h.start_date AND h.end_date)

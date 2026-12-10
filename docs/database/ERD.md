@@ -100,9 +100,11 @@ erDiagram
     edu_team_plans |o--o{ edu_breaks : team_plan_id
     edu_year_plans |o--o{ edu_plan_events : school_year_plan_id
     edu_team_plans |o--o{ edu_plan_events : team_plan_id
-    edu_year_plans |o--o{ edu_plan_branch_templates : school_year_plan_id
-    edu_team_plans |o--o{ edu_plan_branch_templates : team_plan_id
-    edu_themes ||--o{ edu_plan_branch_templates : same_owner
+    edu_year_plans |o--o{ edu_branches : school_year_plan_id
+    edu_team_plans |o--o{ edu_branches : team_plan_id
+    edu_themes ||--o{ edu_branches : same_owner
+    edu_branch_calendars |o--o{ edu_branches : calendar_id
+    edu_branches ||--o{ edu_branch_week_notes : branch_id
     edu_domains ||--o{ edu_plan_sub_domains : categorizes
     edu_domains ||--o{ edu_plan_expected_results : categorizes
     edu_domains ||--o{ edu_plan_goals : categorizes

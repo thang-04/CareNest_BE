@@ -1040,38 +1040,14 @@ class ThemeEvaluationIntegrationTest {
     }
 
     @Test
-    void approvedClassCalendarControlsEvaluationDatesWithoutChangingOtherClass() {
-        jdbc.update(
-                "UPDATE edu_branch_calendars SET team_plan_id = 9002, status = 'APPROVED', content = ?::jsonb WHERE id = ?",
-                "{\"schemaVersion\":2,\"themeSchedules\":[{\"themeId\":9201,\"startDate\":\"2026-10-26\",\"endDate\":\"2026-11-06\"}]}",
-                doc);
+    void evaluationDatesFollowTeamPlanEvenWhenClassCalendarIsApproved() {
+        // Chủ đề lớn chỉ đọc với lớp (V261): lịch nhánh đã duyệt không đổi ngày đánh giá, mọi lớp theo kế hoạch tổ
+        jdbc.update("UPDATE edu_branch_calendars SET team_plan_id = 9002, status = 'APPROVED' WHERE id = ?", doc);
+        entityManager.clear();
         assertThat(service.listThemes(teacher, classA).getFirst().startDate())
-                .isEqualTo(java.time.LocalDate.of(2026, 10, 26));
+                .isEqualTo(java.time.LocalDate.of(2026, 9, 7));
         assertThat(service.listThemes(principal, classB).getFirst().startDate())
                 .isEqualTo(java.time.LocalDate.of(2026, 9, 7));
-        expectCode(
-                () -> service.save(teacher, new ThemeEvaluationRequest(classA, 9201L, null, List.of())),
-                ApiCode.THEME_EVALUATION_NOT_STARTED);
-    }
-
-    @Test
-    void semesterGoalsFollowClassCalendar() {
-        // OBS-25: chủ đề thuộc học kỳ xét theo lịch chủ đề của lớp (Tiền: lịch lớp đã duyệt), không theo lịch tổ
-        jdbc.update(
-                "UPDATE school_years SET semester1_start='2026-09-01', semester1_end='2026-10-02',"
-                        + " semester2_start='2026-10-03', semester2_end='2027-05-31'"
-                        + " WHERE id=(SELECT school_year_id FROM classrooms WHERE id=?)",
-                classA);
-        assertThat(semesters.get(teacher, classA, 1).domains()).isNotEmpty();
-        jdbc.update(
-                "UPDATE edu_branch_calendars SET team_plan_id = 9002, status = 'APPROVED', content = ?::jsonb WHERE id = ?",
-                "{\"schemaVersion\":2,\"themeSchedules\":[{\"themeId\":9201,\"startDate\":\"2026-10-05\","
-                        + "\"endDate\":\"2026-10-16\"}]}",
-                doc);
-        entityManager.clear();
-        // Lớp A dời chủ đề sang HK II: HK I không còn MT; lớp B vẫn theo lịch tổ (kết thúc 02/10, thuộc HK I)
-        assertThat(semesters.get(teacher, classA, 1).domains()).isEmpty();
-        assertThat(semesters.get(principal, classB, 1).domains()).isNotEmpty();
     }
 
     @Test

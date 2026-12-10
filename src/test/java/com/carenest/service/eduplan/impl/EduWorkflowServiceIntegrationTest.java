@@ -414,6 +414,7 @@ class EduWorkflowServiceIntegrationTest {
                     .put("themeId", themes.get(i))
                     .put("startDate", LocalDate.of(2026, 9, 7).plusWeeks(i).toString())
                     .put("endDate", LocalDate.of(2026, 9, 11).plusWeeks(i).toString());
+        doc.put("schemaVersion", 2);
         doc.set("orderedThemeIds", mapper.valueToTree(themes.reversed()));
         String branchKey = "bp_" + fixture.classId() + "_" + fixture.planId();
         var branch = classDocRepository.findByDocKey(branchKey).orElseThrow();
@@ -427,7 +428,9 @@ class EduWorkflowServiceIntegrationTest {
                         classDocs.saveClassDoc(fixture.teacher(), "branch", branchKey, doc, branch.getVersion(), null))
                 .isInstanceOf(GlobalException.class)
                 .hasFieldOrPropertyWithValue("apiCode", ApiCode.EDUCATION_CALENDAR_INVALID);
-        assertThat(branch.getContent()).contains("Nhánh");
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM edu_branches WHERE calendar_id = ?", Integer.class, branch.getId()))
+                .isPositive();
     }
 
     @Test
@@ -793,9 +796,13 @@ class EduWorkflowServiceIntegrationTest {
         var branch = classDocRepository
                 .findByDocKey("bp_" + fixture.classId() + "_" + fixture.planId())
                 .orElseThrow();
-        branch.changeContent(
-                "{\"names\":{\"" + start + "\":\"Nhánh mới\"}}",
-                fixture.teacher().userId());
+        com.carenest.support.BranchFixtures.replace(
+                jdbc,
+                branch.getId(),
+                fixture.planId(),
+                new java.util.LinkedHashMap<>(
+                        java.util.Map.of(start.toString(), "Nhánh mới", "2026-09-14", "Nhánh 2")));
+        branch.touchDossier(clock.instant());
         entityManager.flush();
         classDocs.actOnClassDoc(
                 fixture.teacher(),
@@ -867,16 +874,22 @@ class EduWorkflowServiceIntegrationTest {
         var branch = classDocRepository
                 .findByDocKey("bp_" + fixture.classId() + "_" + fixture.planId())
                 .orElseThrow();
-        var content = mapper.createObjectNode();
-        content.putObject("names")
-                .put(start.toString(), "Nhánh cũ")
-                .put(start.plusWeeks(1).toString(), "Giữ nguyên");
-        branch.changeContent(
-                mapper.writeValueAsString(content), fixture.teacher().userId());
+        com.carenest.support.BranchFixtures.replace(
+                jdbc,
+                branch.getId(),
+                fixture.planId(),
+                java.util.Map.of(
+                        start.toString(), "Nhánh cũ", start.plusWeeks(1).toString(), "Giữ nguyên"));
+        branch.touchDossier(clock.instant());
         entityManager.flush();
         long oldVersion = branch.getVersion();
         long otherVersion = other.getVersion();
-        ((tools.jackson.databind.node.ObjectNode) content.path("names")).put(start.toString(), "Nhánh mới");
+        var content = com.carenest.support.BranchFixtures.payload(
+                jdbc,
+                mapper,
+                fixture.planId(),
+                java.util.Map.of(
+                        start.toString(), "Nhánh mới", start.plusWeeks(1).toString(), "Giữ nguyên"));
         content.put("classId", fixture.classId()).put("yearPlanId", fixture.planId());
         classDocs.saveClassDoc(fixture.teacher(), "branch", branch.getDocKey(), content, oldVersion, null);
         entityManager.flush();
@@ -972,8 +985,13 @@ class EduWorkflowServiceIntegrationTest {
         }
         var branch = EduClassDoc.create(
                 "bp_" + cls + "_" + plan.getId(), "branch", cls, plan.getId(), null, null, teacher.userId());
-        branch.changeContent("{\"names\":{\"2026-09-07\":\"Nhánh 1\",\"2026-09-14\":\"Nhánh 2\"}}", teacher.userId());
+        branch.changeContent("{}", teacher.userId());
         classDocRepository.saveAndFlush(branch);
+        com.carenest.support.BranchFixtures.replace(
+                jdbc,
+                branch.getId(),
+                plan.getId(),
+                new java.util.LinkedHashMap<>(java.util.Map.of("2026-09-07", "Nhánh 1", "2026-09-14", "Nhánh 2")));
         String key = "tp_" + cls + "_" + theme;
         classDocRepository.saveAndFlush(
                 EduClassDoc.create(key, "theme", cls, plan.getId(), theme, null, teacher.userId()));

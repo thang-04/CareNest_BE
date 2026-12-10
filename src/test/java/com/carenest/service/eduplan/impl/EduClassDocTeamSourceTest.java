@@ -69,6 +69,9 @@ class EduClassDocTeamSourceTest {
     @Mock
     Clock clock;
 
+    @Mock
+    EduBranchCalendarStore branchStore;
+
     @InjectMocks
     EduClassDocServiceImpl service;
 
@@ -269,6 +272,8 @@ class EduClassDocTeamSourceTest {
 
         var saved = EduClassDoc.create("bp_1_20", EduClassDoc.BRANCH, 1L, 20L, null, null, 9L);
         saved.changeContent("{\"names\":{\"2026-09-07\":\"\"}}", 9L);
+        when(branchStore.contentOf(saved)).thenReturn((tools.jackson.databind.node.ObjectNode)
+                new tools.jackson.databind.ObjectMapper().readTree("{\"names\":{\"2026-09-07\":\"\"}}"));
         var own = (tools.jackson.databind.JsonNode)
                 ReflectionTestUtils.invokeMethod(service, "branchNames", 20L, List.of(saved));
 
