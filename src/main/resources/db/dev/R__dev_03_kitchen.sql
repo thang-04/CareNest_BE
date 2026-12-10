@@ -470,12 +470,14 @@ GROUP BY r.id, r.received_date, st.code, n.food_id, n.food_code, n.unit_size, n.
 HAVING sum(n.qty) > 0;
 
 -- 6. Dự trù hàng tươi theo tuần (NUT-07): PHT cơ sở lập chiều thứ Năm tuần trước, có cả tuần sau
-INSERT INTO fresh_forecasts (campus_id, period_from, period_to, note, created_by, created_at, updated_at)
+INSERT INTO fresh_forecasts (campus_id, period_from, period_to, note, created_by, created_at, updated_at,
+                              status, confirmed_at, confirmed_by, dry_order_edited)
 SELECT f.campus_id, f.period_from, f.period_to,
        'Dự trù hàng tươi ' || to_char(f.period_from, 'DD/MM') || '–' || to_char(f.period_to, 'DD/MM')
            || (ARRAY['', ', sĩ số dự kiến trừ trẻ hay nghỉ', ', đã báo nhà cung cấp', ', theo thực đơn đã công bố'])
               [abs(hashtext('ff:' || st.code || f.week_start::text)) % 4 + 1],
-       st.vp_id, t.at, t.at
+       st.vp_id, t.at, t.at,
+       'CONFIRMED', t.at, st.vp_id, true
 FROM k3_fc_counts f
 JOIN k3_staff st ON st.campus_id = f.campus_id
 CROSS JOIN LATERAL (SELECT LEAST((f.week_start - 4 + TIME '14:00') AT TIME ZONE 'Asia/Ho_Chi_Minh',
