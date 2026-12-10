@@ -3013,7 +3013,6 @@ paths:
       - child-enrollment-controller
   /api/children/enrollments/import:
     post:
-      description: Gửi file XLSX có ảnh trẻ và ảnh của từng phụ huynh đã khai báo. Yêu cầu JSON thiếu ảnh trả lỗi 400.
       operationId: importRows
       requestBody:
         content:
