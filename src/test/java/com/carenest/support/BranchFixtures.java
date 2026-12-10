@@ -9,9 +9,9 @@ import org.springframework.jdbc.core.JdbcTemplate;
 public final class BranchFixtures {
     private BranchFixtures() {}
 
-    /** Thay toàn bộ nhánh của lịch bằng các nhánh một tuần theo ngày Thứ Hai → tên. */
-    public static void replace(JdbcTemplate jdbc, long calendarId, long planId, Map<String, String> namesByMonday) {
-        jdbc.update("DELETE FROM edu_branches WHERE calendar_id = ?", calendarId);
+    /** Thay toàn bộ nhánh của lớp (V263: theo classroom_id) bằng các nhánh một tuần theo ngày Thứ Hai → tên. */
+    public static void replace(JdbcTemplate jdbc, long classroomId, long planId, Map<String, String> namesByMonday) {
+        jdbc.update("DELETE FROM edu_branches WHERE classroom_id = ? AND team_plan_id = ?", classroomId, planId);
         // Bộ đọc lịch nhớ nhánh theo kế hoạch trong giao dịch; ghi bằng SQL phải xóa bộ nhớ đó
         org.springframework.transaction.support.TransactionSynchronizationManager.unbindResourceIfPossible(
                 "branchStore:branches:" + planId);
@@ -25,9 +25,9 @@ public final class BranchFixtures {
                     week,
                     week);
             jdbc.update(
-                    "INSERT INTO edu_branches(calendar_id, team_plan_id, branch_key, theme_id, name, start_date,"
+                    "INSERT INTO edu_branches(classroom_id, team_plan_id, branch_key, theme_id, name, start_date,"
                             + " end_date, sort_order) VALUES (?,?,?,?,?,?,?,?)",
-                    calendarId,
+                    classroomId,
                     planId,
                     UUID.nameUUIDFromBytes(e.getKey().getBytes()),
                     theme,

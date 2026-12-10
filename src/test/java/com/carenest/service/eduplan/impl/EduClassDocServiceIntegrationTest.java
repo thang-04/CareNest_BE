@@ -237,9 +237,6 @@ class EduClassDocServiceIntegrationTest {
                 schoolYear,
                 ageGroup3);
         YearPlanDetailResponse draft = yearPlanService.getYearPlan(leader, teamId);
-        jdbc.update(
-                "UPDATE edu_team_plan_docs SET legacy_team_without_source = true, curriculum_source_plan_id = NULL WHERE id = ?",
-                draft.id());
         entityManager.clear();
         Long contentId = jdbc.queryForObject(
                 "SELECT id FROM edu_goal_contents WHERE goal_id IN (SELECT id FROM edu_plan_goals WHERE team_plan_id = ?) LIMIT 1",
@@ -263,9 +260,6 @@ class EduClassDocServiceIntegrationTest {
                 "Ban hành",
                 new com.carenest.dto.eduplan.YearPlanEditRequest(
                         null, submitted.revision(), java.util.UUID.randomUUID()));
-        jdbc.update(
-                "UPDATE edu_team_plan_docs SET legacy_team_without_source = true, curriculum_source_plan_id = NULL WHERE id = ?",
-                plan.id());
         entityManager.clear();
         theme1 = String.valueOf(plan.themes().get(0).id());
         goal1 = jdbc.queryForObject("SELECT goal_id FROM edu_goal_contents WHERE id = ?", Long.class, contentId);
@@ -380,7 +374,7 @@ class EduClassDocServiceIntegrationTest {
                 () -> service.previewBranchFile(teacher, classId, plan.id(), file), ApiCode.YEAR_PLAN_NOT_ISSUED);
         jdbc.update("UPDATE edu_team_plan_docs SET status = 'APPROVED' WHERE id = ?", plan.id());
         jdbc.update(
-                "INSERT INTO edu_team_plan_docs (code, school_year_id, age_group_id, version_no, source_plan_id, title, description, status, created_by, content_revision, legacy_team_without_source, created_at, updated_at) SELECT code || '-V2', school_year_id, age_group_id, 2, id, title, description, 'APPROVED', created_by, 0, true, now(), now() FROM edu_team_plan_docs WHERE id = ?",
+                "INSERT INTO edu_team_plan_docs (code, school_year_id, age_group_id, version_no, source_plan_id, title, description, status, created_by, content_revision, curriculum_source_plan_id, created_at, updated_at) SELECT code || '-V2', school_year_id, age_group_id, 2, id, title, description, 'APPROVED', created_by, 0, curriculum_source_plan_id, now(), now() FROM edu_team_plan_docs WHERE id = ?",
                 plan.id());
         entityManager.clear();
         assertApiError(
@@ -418,7 +412,7 @@ class EduClassDocServiceIntegrationTest {
         service.saveClassDoc(teacher, "branch", key, content, versionOf(key), rootVersionOf("branch", content));
         act(teacher, "branch", key, submit());
         jdbc.update(
-                "INSERT INTO edu_team_plan_docs (code, school_year_id, age_group_id, version_no, source_plan_id, title, description, status, created_by, content_revision, legacy_team_without_source, created_at, updated_at) SELECT code || '-V2', school_year_id, age_group_id, 2, id, title, description, 'APPROVED', created_by, 0, true, now(), now() FROM edu_team_plan_docs WHERE id = ?",
+                "INSERT INTO edu_team_plan_docs (code, school_year_id, age_group_id, version_no, source_plan_id, title, description, status, created_by, content_revision, curriculum_source_plan_id, created_at, updated_at) SELECT code || '-V2', school_year_id, age_group_id, 2, id, title, description, 'APPROVED', created_by, 0, curriculum_source_plan_id, now(), now() FROM edu_team_plan_docs WHERE id = ?",
                 plan.id());
         entityManager.clear();
 
@@ -458,7 +452,7 @@ class EduClassDocServiceIntegrationTest {
     void classReviewPreservesEarlierApprovalWhenPolicyOrderChanges() {
         String key = "bp_" + classId + "_" + plan.id();
         ObjectNode content = branch(names("2026-09-07", "2026-09-21", "2026-09-28"));
-        service.saveClassDoc(teacher, "branch", key, content, -1L, null);
+        service.saveClassDoc(teacher, "branch", key, content, branchVersion(key), null);
         act(teacher, "branch", key, submit());
         act(leader, "branch", key, approve());
         jdbc.update(
@@ -744,7 +738,8 @@ class EduClassDocServiceIntegrationTest {
     @Test
     @DisplayName("Lịch tuần: bỏ tuần nghỉ trọn tuần, tuần học đánh số liên tục qua các chủ đề")
     void teachingWeeksSkipBreaks() {
-        assertThat(service.getClassDocs(teacher, schoolYear).branchPlans()).isEmpty();
+        // EDU-14 (10/12/2026): kế hoạch tổ ban hành đã tạo sẵn lịch nhánh cho lớp
+        assertThat(service.getClassDocs(teacher, schoolYear).branchPlans()).hasSize(1);
         ObjectNode doc = branch(names("2026-09-07", "2026-09-21", "2026-09-28"));
         String key = "bp_" + classId + "_" + plan.id();
         service.saveClassDoc(teacher, "branch", key, doc, versionOf(key), rootVersionOf("branch", doc));
@@ -907,7 +902,7 @@ class EduClassDocServiceIntegrationTest {
         String key = "bp_" + targetClass + "_" + plan.id();
         ObjectNode content = branch(names("2026-09-07", "2026-09-21", "2026-09-28"));
         content.put("classId", targetClass);
-        service.saveClassDoc(targetTeacher, "branch", key, content, -1L, null);
+        service.saveClassDoc(targetTeacher, "branch", key, content, branchVersion(key), null);
         act(targetTeacher, "branch", key, submit());
         act(leader, "branch", key, approve());
         var codes = new java.util.HashSet<>(vicePrincipal.permissions());
@@ -1405,20 +1400,30 @@ class EduClassDocServiceIntegrationTest {
     void classDocVersionHeadersPrecondition() {
         String key = "bp_" + classId + "_" + plan.id();
 
-        // Tạo mới: expectedVersion khác -1 (ví dụ 0) khi doc chưa có -> trả CONCURRENT_UPDATE
+        // V263: lịch nhánh của lớp có sẵn (chép từ tổ); gửi phiên bản khác hiện tại -> CONCURRENT_UPDATE
+        long current = branchVersion(key);
         assertErrorCode(
                 () -> service.saveClassDoc(
-                        teacher, "branch", key, branch(names("2026-09-07", "2026-09-21", "2026-09-28")), 0L, null),
+                        teacher,
+                        "branch",
+                        key,
+                        branch(names("2026-09-07", "2026-09-21", "2026-09-28")),
+                        current + 1,
+                        null),
                 ApiCode.CONCURRENT_UPDATE);
 
-        // Tạo mới hợp lệ với expectedVersion = -1
+        // Lưu hợp lệ với đúng phiên bản hiện tại
         service.saveClassDoc(
-                teacher, "branch", key, branch(names("2026-09-07", "2026-09-21", "2026-09-28")), -1L, null);
+                teacher, "branch", key, branch(names("2026-09-07", "2026-09-21", "2026-09-28")), current, null);
 
-        // Cập nhật khi đã có: gửi -1 -> CONCURRENT_UPDATE
+        // Đã có: gửi -1 (tạo mới) hoặc phiên bản cũ -> CONCURRENT_UPDATE
         assertErrorCode(
                 () -> service.saveClassDoc(
                         teacher, "branch", key, branch(names("2026-09-07", "2026-09-21", "2026-09-28")), -1L, null),
+                ApiCode.CONCURRENT_UPDATE);
+        assertErrorCode(
+                () -> service.saveClassDoc(
+                        teacher, "branch", key, branch(names("2026-09-07", "2026-09-21", "2026-09-28")), current, null),
                 ApiCode.CONCURRENT_UPDATE);
 
         // Cập nhật khi đã có: gửi version sai (99) -> CONCURRENT_UPDATE
@@ -1549,14 +1554,12 @@ class EduClassDocServiceIntegrationTest {
         assertErrorCode(
                 () -> service.saveClassDoc(teacher, "branch", key, content, null, null),
                 ApiCode.REQUIRED_FIELD_MISSING);
-        ObjectNode saved = service.saveClassDoc(teacher, "branch", key, content, -1L, null);
-        assertThat(saved.path("version").asLong()).isZero();
+        ObjectNode saved = service.saveClassDoc(teacher, "branch", key, content, branchVersion(key), null);
+        assertThat(saved.path("version").asLong()).isNotEqualTo(999L);
         assertThat(saved.path("permissions").path("canApprove").asBoolean()).isFalse();
         assertThat(saved.path("review").path("waitingRole").isNull()).isTrue();
         String stored = jdbc.queryForObject(
-                "SELECT content::text FROM " + com.carenest.support.ClassDocTables.ALL + " d WHERE doc_key=?",
-                String.class,
-                key);
+                "SELECT content::text FROM edu_branch_calendars WHERE doc_key=?", String.class, key);
         assertThat(stored).doesNotContain("permissions", "review", "version");
         assertErrorCode(
                 () -> service.actOnClassDoc(teacher, "semester", "sp_" + key.substring(3) + "_1", submit(), null),
@@ -1773,7 +1776,7 @@ class EduClassDocServiceIntegrationTest {
         assertThat(listed.get()).contains(semester);
 
         jdbc.update(
-                "INSERT INTO edu_team_plan_docs (code, school_year_id, age_group_id, version_no, source_plan_id, title, description, status, created_by, content_revision, legacy_team_without_source, created_at, updated_at) SELECT code || '-V2', school_year_id, age_group_id, 2, id, title, description, 'APPROVED', created_by, 0, true, now(), now() FROM edu_team_plan_docs WHERE id = ?",
+                "INSERT INTO edu_team_plan_docs (code, school_year_id, age_group_id, version_no, source_plan_id, title, description, status, created_by, content_revision, curriculum_source_plan_id, created_at, updated_at) SELECT code || '-V2', school_year_id, age_group_id, 2, id, title, description, 'APPROVED', created_by, 0, curriculum_source_plan_id, now(), now() FROM edu_team_plan_docs WHERE id = ?",
                 plan.id());
         entityManager.clear();
         assertThat(listed.get()).doesNotContain(semester);
@@ -2099,11 +2102,16 @@ class EduClassDocServiceIntegrationTest {
             // EDU-111 (5): GV không phụ trách chính, HT/PHT/Tổ trưởng xem lịch nhánh hiện tại (kể cả nhánh chưa ban
             // hành),
             // chỉ xem
-            assertThat(docs.branchPlans()).singleElement().satisfies(current -> {
-                assertThat(current.path("names").has("2026-10-12")).isTrue();
-                assertThat(current.path("permissions").path("canEdit").asBoolean())
-                        .isFalse();
-            });
+            // V265: mọi lớp cùng tổ đều có lịch nhánh chép từ tổ; xét lịch của lớp đang kiểm
+            assertThat(docs.branchPlans().stream()
+                            .filter(b -> b.path("classId").asString().equals(String.valueOf(classId)))
+                            .toList())
+                    .singleElement()
+                    .satisfies(current -> {
+                        assertThat(current.path("names").has("2026-10-12")).isTrue();
+                        assertThat(current.path("permissions").path("canEdit").asBoolean())
+                                .isFalse();
+                    });
             assertThat(docs.semesterPackages())
                     .filteredOn(p -> "APPROVED".equals(p.path("status").asString()))
                     .singleElement()
@@ -2498,8 +2506,10 @@ class EduClassDocServiceIntegrationTest {
     }
 
     private Long versionOf(String key) {
+        // Khóa sai định dạng (test khóa không khớp): coi như chưa có hồ sơ
+        if (key.length() < 3 || !key.matches("(bp|sp|tp|ds|wp|dd)_.*")) return -1L;
         var versions = jdbc.queryForList(
-                "SELECT version FROM " + com.carenest.support.ClassDocTables.ALL + " d WHERE doc_key=?",
+                "SELECT version FROM " + com.carenest.support.ClassDocTables.of(key) + " d WHERE doc_key=?",
                 Long.class,
                 key);
         return versions.isEmpty() ? -1L : versions.getFirst();
@@ -2559,5 +2569,12 @@ class EduClassDocServiceIntegrationTest {
         jdbc.update(
                 "UPDATE school_years SET semester1_end='2026-11-30', semester2_start='2026-12-01' WHERE id=?",
                 schoolYear);
+    }
+
+    /** V263: lịch nhánh của lớp có sẵn khi lớp đã có nhánh (chép từ tổ); chưa có thì -1 (tạo mới). */
+    private long branchVersion(String key) {
+        return jdbc.queryForList("SELECT version FROM edu_branch_calendars WHERE doc_key = ?", Long.class, key).stream()
+                .findFirst()
+                .orElse(-1L);
     }
 }

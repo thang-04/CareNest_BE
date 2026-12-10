@@ -120,7 +120,6 @@ class ThemeEvaluationIntegrationTest {
     private long oldGoal1;
     private long goal1;
     private long goal2;
-    private long doc;
     private long weekDoc;
 
     @BeforeEach
@@ -159,16 +158,19 @@ class ThemeEvaluationIntegrationTest {
         jdbc.update(
                 "INSERT INTO edu_domains (id, name, sort_order) OVERRIDING SYSTEM VALUE VALUES (9100, 'TEST lĩnh vực chủ đề', 99)");
         long owner = teacher.userId();
+        long source = com.carenest.support.YearPlanSource.published(jdbc, year, ag3, owner);
         jdbc.update(
-                "INSERT INTO edu_team_plan_docs (legacy_team_without_source, id, code, school_year_id, age_group_id, title, status, created_by, version_no)"
-                        + " OVERRIDING SYSTEM VALUE VALUES (true, 9001, 'KH-T1', ?, ?, 'KH 3-4 tuổi', 'APPROVED', ?, 1)",
+                "INSERT INTO edu_team_plan_docs (curriculum_source_plan_id, id, code, school_year_id, age_group_id, title, status, created_by, version_no)"
+                        + " OVERRIDING SYSTEM VALUE VALUES (?, 9001, 'KH-T1', ?, ?, 'KH 3-4 tuổi', 'APPROVED', ?, 1)",
+                source,
                 year,
                 ag3,
                 owner);
         jdbc.update(
-                "INSERT INTO edu_team_plan_docs (legacy_team_without_source, id, code, school_year_id, age_group_id, title, status, created_by, version_no,"
+                "INSERT INTO edu_team_plan_docs (curriculum_source_plan_id, id, code, school_year_id, age_group_id, title, status, created_by, version_no,"
                         + " source_plan_id)"
-                        + " OVERRIDING SYSTEM VALUE VALUES (true, 9002, 'KH-T2', ?, ?, 'KH 3-4 tuổi', 'APPROVED', ?, 2, 9001)",
+                        + " OVERRIDING SYSTEM VALUE VALUES (?, 9002, 'KH-T2', ?, ?, 'KH 3-4 tuổi', 'APPROVED', ?, 2, 9001)",
+                source,
                 year,
                 ag3,
                 owner);
@@ -188,8 +190,6 @@ class ThemeEvaluationIntegrationTest {
         tick(9301, goal1, 9201);
         tick(9302, goal2, 9201);
         tick(9303, goal3, 9202);
-        doc = insertId("INSERT INTO edu_branch_calendars (doc_key, classroom_id, team_plan_id, created_by, updated_by)"
-                + " VALUES ('branch-t', " + classA + ", 9001, " + owner + ", " + owner + ") RETURNING id");
         ClassDocTables.insertThemePlan(jdbc, classA, 9002, 9201, owner);
         // V256: kết quả hoạt động trỏ kế hoạch tuần
         weekDoc = insertId("INSERT INTO edu_week_plan_docs (doc_key, classroom_id, team_plan_id, theme_id, week_start,"
@@ -495,9 +495,9 @@ class ThemeEvaluationIntegrationTest {
         service.confirm(otherTeacher, new ThemeEvaluationRequest(classB, 9201L, null, List.of()));
         // Bản kế hoạch mới bỏ MT2: kết quả đã chốt ở lớp cũ vẫn phải hiện trên học kỳ.
         jdbc.update("INSERT INTO edu_team_plan_docs (id, code, school_year_id, age_group_id, title, status, created_by,"
-                + " version_no, source_plan_id, legacy_team_without_source) OVERRIDING SYSTEM VALUE"
+                + " version_no, source_plan_id, curriculum_source_plan_id) OVERRIDING SYSTEM VALUE"
                 + " SELECT 9004, 'KH-T4', school_year_id, age_group_id, title, 'APPROVED', created_by, 4, 9002,"
-                + " legacy_team_without_source FROM edu_team_plan_docs WHERE id=9002");
+                + " curriculum_source_plan_id FROM edu_team_plan_docs WHERE id=9002");
         jdbc.update("INSERT INTO edu_plan_goals (team_plan_id, domain_id, sort_order, text, goal_no, lineage_id)"
                 + " VALUES (9004, 9100, 1, 'MT còn trong kế hoạch', 1, " + oldGoal1 + ")");
         var afterPlanChange = semesters.get(teacher, classA, 1).rows().stream()
@@ -883,8 +883,8 @@ class ThemeEvaluationIntegrationTest {
         // Kế hoạch năm có bản mới (đổi câu MT, thêm MT): phiếu đã xác nhận giữ nguyên danh sách và câu MT đã chốt
         jdbc.update(
                 "INSERT INTO edu_team_plan_docs (id, code, school_year_id, age_group_id, title, status, created_by,"
-                        + " version_no, source_plan_id, legacy_team_without_source) OVERRIDING SYSTEM VALUE SELECT 9004, 'KH-T4', school_year_id,"
-                        + " age_group_id, title, 'APPROVED', created_by, 4, 9002, legacy_team_without_source FROM edu_team_plan_docs WHERE id = 9002");
+                        + " version_no, source_plan_id, curriculum_source_plan_id) OVERRIDING SYSTEM VALUE SELECT 9004, 'KH-T4', school_year_id,"
+                        + " age_group_id, title, 'APPROVED', created_by, 4, 9002, curriculum_source_plan_id FROM edu_team_plan_docs WHERE id = 9002");
         jdbc.update("INSERT INTO edu_plan_goals (team_plan_id, domain_id, sort_order, text, goal_no, lineage_id)"
                 + " VALUES (9004, 9100, 1, 'Câu MT đã sửa', 1, " + oldGoal1 + ")");
         jdbc.update("INSERT INTO edu_plan_goals (team_plan_id, domain_id, sort_order, text, goal_no)"
@@ -1001,8 +1001,8 @@ class ThemeEvaluationIntegrationTest {
         // PHT ban hành bản 3: chủ đề được chép với id mới, giữ dòng gốc
         jdbc.update(
                 "INSERT INTO edu_team_plan_docs (id, code, school_year_id, age_group_id, title, status, created_by,"
-                        + " version_no, source_plan_id, legacy_team_without_source) OVERRIDING SYSTEM VALUE SELECT 9003, 'KH-T3', school_year_id,"
-                        + " age_group_id, title, 'APPROVED', created_by, 3, 9002, legacy_team_without_source FROM edu_team_plan_docs WHERE id = 9002");
+                        + " version_no, source_plan_id, curriculum_source_plan_id) OVERRIDING SYSTEM VALUE SELECT 9003, 'KH-T3', school_year_id,"
+                        + " age_group_id, title, 'APPROVED', created_by, 3, 9002, curriculum_source_plan_id FROM edu_team_plan_docs WHERE id = 9002");
         jdbc.update("INSERT INTO edu_themes (id, team_plan_id, sort_order, name, start_date, end_date, lineage_id)"
                 + " OVERRIDING SYSTEM VALUE VALUES (9211, 9003, 1, 'Trường mầm non thân yêu', '2026-09-07',"
                 + " '2026-10-02', 9201)");
@@ -1042,7 +1042,12 @@ class ThemeEvaluationIntegrationTest {
     @Test
     void evaluationDatesFollowTeamPlanEvenWhenClassCalendarIsApproved() {
         // Chủ đề lớn chỉ đọc với lớp (V261): lịch nhánh đã duyệt không đổi ngày đánh giá, mọi lớp theo kế hoạch tổ
-        jdbc.update("UPDATE edu_branch_calendars SET team_plan_id = 9002, status = 'APPROVED' WHERE id = ?", doc);
+        // V263: lịch nhánh "đã duyệt" = gói học kỳ của lớp đã duyệt
+        jdbc.update(
+                "INSERT INTO edu_semester_packages (doc_key, classroom_id, team_plan_id, semester_no, status, created_by,"
+                        + " updated_by) SELECT 'sp-t', " + classA
+                        + ", 9002, 1, 'APPROVED', created_by, created_by FROM edu_team_plans"
+                        + " WHERE id = 9002");
         entityManager.clear();
         assertThat(service.listThemes(teacher, classA).getFirst().startDate())
                 .isEqualTo(java.time.LocalDate.of(2026, 9, 7));

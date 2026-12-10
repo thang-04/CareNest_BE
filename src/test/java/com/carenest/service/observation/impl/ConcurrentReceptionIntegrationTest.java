@@ -170,9 +170,11 @@ class ConcurrentReceptionIntegrationTest {
         teach(teacherB, classB);
 
         // Giáo án tuần 26–30/10 của lớp A đã duyệt: Hoạt động học thứ 3 có MT1, thứ 4 có MT1 + MT2
+        long source = com.carenest.support.YearPlanSource.published(jdbc, year, ag3, principal.userId());
         long plan = insertId(
-                "INSERT INTO edu_team_plan_docs (legacy_team_without_source, code, school_year_id, age_group_id, title, status, created_by) "
-                        + "VALUES (true, 'KH-T', " + year + ", " + ag3 + ", 'KH', 'APPROVED', " + principal.userId()
+                "INSERT INTO edu_team_plan_docs (curriculum_source_plan_id, code, school_year_id, age_group_id, title, status, created_by) "
+                        + "VALUES (" + source + ", 'KH-T', " + year + ", " + ag3 + ", 'KH', 'APPROVED', "
+                        + principal.userId()
                         + ") RETURNING id");
         long domain = jdbc.queryForObject("SELECT id FROM edu_domains ORDER BY sort_order LIMIT 1", Long.class);
         goal1 = goal(plan, domain, 1, "Trẻ nhận biết màu");

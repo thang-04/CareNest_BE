@@ -286,7 +286,7 @@ class EduBranchRangeIntegrationTest {
                         themes,
                         branch(a, themeId, "2026-11-02", "2026-11-06", "Nhánh A"),
                         branch(b, themeId, "2026-11-09", "2026-11-13", "Nhánh B")),
-                -1L,
+                branchVersion(key),
                 null);
         ClassDocTables.insertThemePlan(jdbc, classroomId, teamPlanId, themeId, teacher.userId());
         ClassDocTables.insertDayDossier(jdbc, classroomId, teamPlanId, themeId, teacher.userId());
@@ -368,16 +368,10 @@ class EduBranchRangeIntegrationTest {
         assertThat(saved.path("branches")).hasSize(2);
 
         // (2a) kế hoạch giáo dục ngày của chủ đề đã ban hành ⇒ nhánh của chủ đề khóa
+        // Hồ sơ ngày đã tạo ở đầu test; view không có ràng buộc để ON CONFLICT (V264)
         jdbc.update(
-                "INSERT INTO edu_day_dossiers (doc_key, classroom_id, theme_id, status, created_by, updated_by, team_plan_id) "
-                        + "VALUES (?, ?, ?, 'APPROVED', ?, ?, ?) "
-                        + "ON CONFLICT (doc_key) DO UPDATE SET status = 'APPROVED'",
-                "ds_" + classroomId + "_" + themeId,
-                classroomId,
-                themeId,
-                teacher.userId(),
-                teacher.userId(),
-                teamPlanId);
+                "UPDATE edu_day_dossiers SET status = 'APPROVED' WHERE doc_key = ?",
+                "ds_" + classroomId + "_" + themeId);
         entityManager.clear();
         long last = saved.path("version").asLong();
         assertCalendarInvalid(() -> classDocService.saveClassDoc(
@@ -465,4 +459,11 @@ class EduBranchRangeIntegrationTest {
 
     @org.springframework.beans.factory.annotation.Autowired
     private java.time.Clock testClock;
+
+    /** V263: lịch nhánh của lớp có sẵn khi lớp đã có nhánh (chép từ tổ); chưa có thì -1 (tạo mới). */
+    private long branchVersion(String key) {
+        return jdbc.queryForList("SELECT version FROM edu_branch_calendars WHERE doc_key = ?", Long.class, key).stream()
+                .findFirst()
+                .orElse(-1L);
+    }
 }

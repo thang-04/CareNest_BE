@@ -144,18 +144,23 @@ class EduWorkflowConcurrencyIntegrationTest {
         ExecutorService pool = Executors.newFixedThreadPool(2);
         try {
             workflow.savePolicy(principal, originalPolicy(principal));
+            // Đổi cấu hình duyệt tính lại mọi hồ sơ đang chờ duyệt (tăng phiên bản): đọc phiên bản sau đó
+            long rootVersion = jdbc.queryForObject(
+                    "SELECT version FROM edu_semester_packages WHERE doc_key = ?", Long.class, rootKey);
             Future<?> approval = pool.submit(() -> new TransactionTemplate(transactions).execute(status -> {
                 classDocs.actOnClassDoc(
                         leader,
                         "semester",
                         rootKey,
                         new com.carenest.dto.eduplan.ClassDocActionRequest("approve", null),
-                        0L);
+                        rootVersion);
                 approved.countDown();
                 await(release);
                 return null;
             }));
-            assertThat(approved.await(10, TimeUnit.SECONDS)).isTrue();
+            // Luồng duyệt lỗi thì nêu đúng ngoại lệ thay vì chỉ báo hết giờ
+            if (!approved.await(10, TimeUnit.SECONDS) && approval.isDone()) approval.get();
+            assertThat(approved.getCount()).isZero();
             Future<?> save = pool.submit(() -> new TransactionTemplate(transactions).execute(status -> {
                 jdbc.execute("SET LOCAL lock_timeout='400ms'");
                 return classDocs.saveClassDoc(author, "week", weekKey, content, 0L, 0L);
@@ -207,7 +212,8 @@ class EduWorkflowConcurrencyIntegrationTest {
                     age,
                     "L" + i);
             jdbc.update(
-                    "INSERT INTO edu_branch_calendars(doc_key,classroom_id,team_plan_id,status,created_by,updated_by,version) VALUES (?,?,?,'REVIEW',?,?,0)",
+                    // V263–V264: lịch nhánh không gửi duyệt riêng; hồ sơ chờ duyệt là gói học kỳ của lớp
+                    "INSERT INTO edu_semester_packages(doc_key,classroom_id,team_plan_id,semester_no,status,created_by,updated_by,version) VALUES (?,?,?,1,'REVIEW',?,?,0)",
                     suffix + i,
                     classroom,
                     plan,
@@ -218,7 +224,13 @@ class EduWorkflowConcurrencyIntegrationTest {
         var statistics =
                 entityManagerFactory.unwrap(org.hibernate.SessionFactory.class).getStatistics();
         statistics.clear();
+        // Đo như API thật (GET): tra cứu phân công nhớ theo request (RequestMemo)
+        var getRequest =
+                new org.springframework.mock.web.MockHttpServletRequest("GET", "/api/education-plans/class-docs");
+        org.springframework.web.context.request.RequestContextHolder.setRequestAttributes(
+                new org.springframework.web.context.request.ServletRequestAttributes(getRequest));
         var listing = classDocs.getClassDocs(principal, year);
+        org.springframework.web.context.request.RequestContextHolder.resetRequestAttributes();
         // EDU-111 (5): người xem được lớp đọc lịch nhánh hiện tại ở mọi trạng thái, chỉ xem (không quyền sửa, không
         // lịch sử)
         assertThat(listing.branchPlans()).hasSize(24).allSatisfy(node -> {
@@ -276,8 +288,10 @@ class EduWorkflowConcurrencyIntegrationTest {
     }
 
     private long draft(long year, long age, long owner, String code) {
+        long source = com.carenest.support.YearPlanSource.published(jdbc, year, age, owner);
         return id(
-                "INSERT INTO edu_team_plan_docs(legacy_team_without_source, code,school_year_id,age_group_id,title,description,status,created_by) VALUES (true, ?,?,?,'Synthetic','','DRAFT',?) RETURNING id",
+                "INSERT INTO edu_team_plan_docs(curriculum_source_plan_id, code,school_year_id,age_group_id,title,description,status,created_by) VALUES (?, ?,?,?,'Synthetic','','DRAFT',?) RETURNING id",
+                source,
                 code,
                 year,
                 age,

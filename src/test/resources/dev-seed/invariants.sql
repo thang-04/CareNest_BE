@@ -1,15 +1,15 @@
 -- Kiểm nhất quán bộ dữ liệu dev: mỗi dòng (tên kiểm, số vi phạm), kỳ vọng 0. DevSeedIntegrationTest chạy với search_path = schema thử.
 -- Ngày học = thứ 2–6 từ 03/09/2026 tới hôm qua, trừ school_holidays.
--- V256: tài liệu lớp ở 6 bảng; gộp lại dưới tên cũ để giữ nguyên các kiểm bên dưới
+-- V256/V264: tài liệu lớp đọc qua view; gộp lại dưới tên cũ để giữ nguyên các kiểm bên dưới
 WITH edu_class_docs AS (
     SELECT id, doc_key, classroom_id, team_plan_id, status, content, approvals, history, sign_chain, review_round, applied_policy_revision, completion_policy, print_snapshot, completed_at, created_by, updated_by, created_at, updated_at, version, 'branch' AS kind, NULL::bigint AS theme_id, NULL::date AS week_start, NULL::smallint AS semester_no FROM edu_branch_calendars
     UNION ALL SELECT id, doc_key, classroom_id, team_plan_id, status, content, approvals, history, sign_chain, review_round, applied_policy_revision, completion_policy, print_snapshot, completed_at, created_by, updated_by, created_at, updated_at, version, 'semester', NULL, NULL, semester_no FROM edu_semester_packages
-    UNION ALL SELECT id, doc_key, classroom_id, team_plan_id, status, content, approvals, history, sign_chain, review_round, applied_policy_revision, completion_policy, print_snapshot, completed_at, created_by, updated_by, created_at, updated_at, version, 'theme', theme_id, NULL, NULL FROM edu_theme_plans
+    UNION ALL SELECT id, doc_key, classroom_id, team_plan_id, status, content, approvals, history, sign_chain, review_round, applied_policy_revision, completion_policy, print_snapshot, completed_at, created_by, updated_by, created_at, updated_at, version, 'theme', theme_id, NULL, NULL FROM edu_theme_plan_docs
     UNION ALL SELECT id, doc_key, classroom_id, team_plan_id, status, content, approvals, history, sign_chain, review_round, applied_policy_revision, completion_policy, print_snapshot, completed_at, created_by, updated_by, created_at, updated_at, version, 'dossier', theme_id, NULL, NULL FROM edu_day_dossiers
-    UNION ALL SELECT id, doc_key, classroom_id, team_plan_id, status, content, approvals, history, sign_chain, review_round, applied_policy_revision, completion_policy, print_snapshot, completed_at, created_by, updated_by, created_at, updated_at, version, 'week', theme_id, week_start, NULL FROM edu_week_plans
+    UNION ALL SELECT id, doc_key, classroom_id, team_plan_id, status, content, approvals, history, sign_chain, review_round, applied_policy_revision, completion_policy, print_snapshot, completed_at, created_by, updated_by, created_at, updated_at, version, 'week', theme_id, week_start, NULL FROM edu_week_plan_docs
     UNION ALL SELECT id, doc_key, classroom_id, team_plan_id, status, content, approvals, history, sign_chain, review_round, applied_policy_revision, completion_policy, print_snapshot, completed_at, created_by, updated_by, created_at, updated_at, version, 'day', theme_id, week_start, NULL FROM edu_day_plan_weeks
 ), edu_plan_branch_templates AS (
-    SELECT * FROM edu_branches WHERE calendar_id IS NULL -- V261: mẫu nhánh nằm cùng bảng với nhánh lớp
+    SELECT * FROM edu_branches WHERE classroom_id IS NULL -- V263: mẫu nhánh nằm cùng bảng với nhánh lớp
 ), school_days AS (
     SELECT d::date AS day FROM generate_series(DATE '2026-09-03', CURRENT_DATE - 1, INTERVAL '1 day') d
     WHERE EXTRACT(ISODOW FROM d) < 6 AND NOT EXISTS (SELECT 1 FROM school_holidays h WHERE d::date BETWEEN h.start_date AND h.end_date)

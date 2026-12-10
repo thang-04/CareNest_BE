@@ -19,10 +19,12 @@ public final class ClassDocTables {
     private static final String COMMON = "id, doc_key, classroom_id, team_plan_id, status, content, approvals, history,"
             + " sign_chain, version, review_round, updated_by, applied_policy_revision, print_snapshot, completed_at";
 
-    /** Mọi tài liệu lớp (UNION 6 bảng) kèm cột kind, để đếm/đọc: dùng như một bảng, vd. "FROM " + ALL + " d". */
-    public static final String ALL = "(SELECT " + COMMON + ", 'branch' AS kind, NULL::bigint AS theme_id,"
-            + " NULL::date AS week_start, NULL::smallint AS semester_no FROM edu_branch_calendars"
-            + " UNION ALL SELECT " + COMMON + ", 'semester', NULL, NULL, semester_no FROM edu_semester_packages"
+    /**
+     * Mọi hồ sơ lớp có trạng thái thật (5 loại, V264) kèm cột kind: dùng như một bảng, vd. "FROM " + ALL + " d". Lịch nhánh
+     * (V263) chỉ là view suy từ gói học kỳ, không đếm.
+     */
+    public static final String ALL = "(SELECT " + COMMON + ", 'semester' AS kind, NULL::bigint AS theme_id,"
+            + " NULL::date AS week_start, semester_no FROM edu_semester_packages"
             + " UNION ALL SELECT " + COMMON + ", 'theme', theme_id, NULL, NULL FROM edu_theme_plan_docs"
             + " UNION ALL SELECT " + COMMON + ", 'dossier', theme_id, NULL, NULL FROM edu_day_dossiers"
             + " UNION ALL SELECT " + COMMON + ", 'week', theme_id, week_start, NULL FROM edu_week_plan_docs"

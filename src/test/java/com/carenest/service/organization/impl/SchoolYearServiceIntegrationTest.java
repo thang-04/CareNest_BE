@@ -409,9 +409,10 @@ class SchoolYearServiceIntegrationTest {
         long ageGroup = jdbc.queryForObject("SELECT id FROM age_groups WHERE code = 'ag-3'", Long.class);
         long classroom = insertId("INSERT INTO classrooms (campus_id, school_year_id, name, age_group_id) VALUES ("
                 + campus + ", " + year + ", 'Lớp SP', " + ageGroup + ") RETURNING id");
+        long source = com.carenest.support.YearPlanSource.published(jdbc, year, ageGroup, principal.userId());
         long plan = insertId(
-                "INSERT INTO edu_team_plan_docs (legacy_team_without_source, code, school_year_id, age_group_id, title,"
-                        + " status, created_by, version_no) VALUES (true, 'KH-SP', " + year + ", " + ageGroup
+                "INSERT INTO edu_team_plan_docs (curriculum_source_plan_id, code, school_year_id, age_group_id, title,"
+                        + " status, created_by, version_no) VALUES (" + source + ", 'KH-SP', " + year + ", " + ageGroup
                         + ", 'KH', 'APPROVED', " + principal.userId() + ", 1) RETURNING id");
         jdbc.update(
                 "INSERT INTO edu_themes (team_plan_id, sort_order, name, start_date, end_date)"

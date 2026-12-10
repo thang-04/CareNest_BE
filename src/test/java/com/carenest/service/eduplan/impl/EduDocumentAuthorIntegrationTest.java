@@ -277,7 +277,7 @@ class EduDocumentAuthorIntegrationTest {
         classDocRepository.saveAndFlush(branch);
         com.carenest.support.BranchFixtures.replace(
                 jdbc,
-                branch.getId(),
+                branch.getClassroomId(),
                 yearPlan.id(),
                 new java.util.LinkedHashMap<>(
                         java.util.Map.of("2026-09-07", "Nhánh 1", "2026-09-14", "Nhánh 2", "2026-09-21", "Nhánh 3")));

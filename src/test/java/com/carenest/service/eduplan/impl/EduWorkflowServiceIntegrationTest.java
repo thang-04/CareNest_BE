@@ -429,7 +429,7 @@ class EduWorkflowServiceIntegrationTest {
                 .isInstanceOf(GlobalException.class)
                 .hasFieldOrPropertyWithValue("apiCode", ApiCode.EDUCATION_CALENDAR_INVALID);
         assertThat(jdbc.queryForObject(
-                        "SELECT count(*) FROM edu_branches WHERE calendar_id = ?", Integer.class, branch.getId()))
+                        "SELECT count(*) FROM edu_branches WHERE classroom_id = ?", Integer.class, fixture.classId()))
                 .isPositive();
     }
 
@@ -676,7 +676,7 @@ class EduWorkflowServiceIntegrationTest {
                         "SELECT count(*) FROM " + com.carenest.support.ClassDocTables.ALL + " d WHERE team_plan_id=?",
                         Long.class,
                         fixture.planId()))
-                .isEqualTo(5L);
+                .isEqualTo(4L); // V263: lịch nhánh là view, không còn là hồ sơ lớp
         assertThat(jdbc.queryForObject(
                         "SELECT count(*) FROM edu_themes WHERE team_plan_id=?", Long.class, fixture.planId()))
                 .isEqualTo(2L);
@@ -798,7 +798,7 @@ class EduWorkflowServiceIntegrationTest {
                 .orElseThrow();
         com.carenest.support.BranchFixtures.replace(
                 jdbc,
-                branch.getId(),
+                branch.getClassroomId(),
                 fixture.planId(),
                 new java.util.LinkedHashMap<>(
                         java.util.Map.of(start.toString(), "Nhánh mới", "2026-09-14", "Nhánh 2")));
@@ -876,13 +876,13 @@ class EduWorkflowServiceIntegrationTest {
                 .orElseThrow();
         com.carenest.support.BranchFixtures.replace(
                 jdbc,
-                branch.getId(),
+                branch.getClassroomId(),
                 fixture.planId(),
                 java.util.Map.of(
                         start.toString(), "Nhánh cũ", start.plusWeeks(1).toString(), "Giữ nguyên"));
-        branch.touchDossier(clock.instant());
-        entityManager.flush();
-        long oldVersion = branch.getVersion();
+        // V263: lịch nhánh là view; phiên bản = lock_version lớn nhất của các nhánh lớp
+        long oldVersion = jdbc.queryForObject(
+                "SELECT version FROM edu_branch_calendars WHERE doc_key = ?", Long.class, branch.getDocKey());
         long otherVersion = other.getVersion();
         var content = com.carenest.support.BranchFixtures.payload(
                 jdbc,
@@ -989,7 +989,7 @@ class EduWorkflowServiceIntegrationTest {
         classDocRepository.saveAndFlush(branch);
         com.carenest.support.BranchFixtures.replace(
                 jdbc,
-                branch.getId(),
+                branch.getClassroomId(),
                 plan.getId(),
                 new java.util.LinkedHashMap<>(java.util.Map.of("2026-09-07", "Nhánh 1", "2026-09-14", "Nhánh 2")));
         String key = "tp_" + cls + "_" + theme;
@@ -1033,7 +1033,7 @@ class EduWorkflowServiceIntegrationTest {
                 "ACTIVE");
     }
 
-    private static com.carenest.entity.eduplan.EduPlan legacyDraft(
+    private com.carenest.entity.eduplan.EduPlan legacyDraft(
             String code,
             Long yearId,
             Long ageId,
@@ -1044,7 +1044,10 @@ class EduWorkflowServiceIntegrationTest {
             java.time.Instant now) {
         var plan =
                 com.carenest.entity.eduplan.EduPlan.createDraft(code, yearId, ageId, title, description, ownerId, now);
-        plan.initializePlanSource(com.carenest.utils.enums.EduPlanLevel.TEAM, null, true);
+        plan.initializePlanSource(
+                com.carenest.utils.enums.EduPlanLevel.TEAM,
+                com.carenest.support.YearPlanSource.published(jdbc, yearId, ageId, ownerId),
+                false);
         return plan;
     }
 

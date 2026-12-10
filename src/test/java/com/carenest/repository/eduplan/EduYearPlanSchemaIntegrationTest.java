@@ -238,7 +238,7 @@ class EduYearPlanSchemaIntegrationTest {
         return jdbc.queryForObject(sql, Long.class, args);
     }
 
-    private static com.carenest.entity.eduplan.EduPlan legacyDraft(
+    private com.carenest.entity.eduplan.EduPlan legacyDraft(
             String code,
             Long yearId,
             Long ageId,
@@ -249,7 +249,10 @@ class EduYearPlanSchemaIntegrationTest {
             java.time.Instant now) {
         var plan =
                 com.carenest.entity.eduplan.EduPlan.createDraft(code, yearId, ageId, title, description, ownerId, now);
-        plan.initializePlanSource(com.carenest.utils.enums.EduPlanLevel.TEAM, null, true);
+        plan.initializePlanSource(
+                com.carenest.utils.enums.EduPlanLevel.TEAM,
+                com.carenest.support.YearPlanSource.published(jdbc, yearId, ageId, ownerId),
+                false);
         return plan;
     }
 }
