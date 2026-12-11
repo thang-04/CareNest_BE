@@ -688,7 +688,7 @@ class EduWorkflowServiceIntegrationTest {
                         "SELECT count(*) FROM " + com.carenest.support.ClassDocTables.ALL + " d WHERE team_plan_id=?",
                         Long.class,
                         fixture.planId()))
-                .isEqualTo(4L); // V263: lịch nhánh là view, không còn là hồ sơ lớp
+                .isEqualTo(4L); // V269: lịch nhánh là view, không còn là hồ sơ lớp
         assertThat(jdbc.queryForObject(
                         "SELECT count(*) FROM edu_themes WHERE team_plan_id=?", Long.class, fixture.planId()))
                 .isEqualTo(2L);
@@ -753,7 +753,7 @@ class EduWorkflowServiceIntegrationTest {
         var result =
                 classDocs.saveClassDoc(fixture.teacher(), "theme", root.getDocKey(), body, root.getVersion(), null);
         assertThat(result.path("status").asString()).isEqualTo("DRAFT");
-        // V269: lịch sử không còn chép bản chụp cũ; bằng chứng ban hành giữ ở dòng RELEASE (hủy bản sửa khôi phục từ
+        // V275: lịch sử không còn chép bản chụp cũ; bằng chứng ban hành giữ ở dòng RELEASE (hủy bản sửa khôi phục từ
         // đó)
         assertThat(root.getHistory()).contains("revise_future");
         entityManager.flush();
@@ -894,7 +894,7 @@ class EduWorkflowServiceIntegrationTest {
                 fixture.planId(),
                 java.util.Map.of(
                         start.toString(), "Nhánh cũ", start.plusWeeks(1).toString(), "Giữ nguyên"));
-        // V263: lịch nhánh là view; phiên bản = lock_version lớn nhất của các nhánh lớp
+        // V269: lịch nhánh là view; phiên bản = lock_version lớn nhất của các nhánh lớp
         long oldVersion = jdbc.queryForObject(
                 "SELECT version FROM " + com.carenest.support.ClassDocTables.BRANCH_CALENDARS
                         + " edu_branch_calendars WHERE doc_key = ?",

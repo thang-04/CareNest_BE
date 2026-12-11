@@ -372,7 +372,7 @@ class EduBranchRangeIntegrationTest {
         assertThat(saved.path("branches")).hasSize(2);
 
         // (2a) kế hoạch giáo dục ngày của chủ đề đã ban hành ⇒ nhánh của chủ đề khóa
-        // Hồ sơ ngày đã tạo ở đầu test; view không có ràng buộc để ON CONFLICT (V264)
+        // Hồ sơ ngày đã tạo ở đầu test; view không có ràng buộc để ON CONFLICT (V270)
         jdbc.update(
                 "UPDATE edu_plan_documents SET status = 'APPROVED' WHERE doc_type = 'DOSSIER' AND code = ?",
                 "ds_" + classroomId + "_" + themeId);
@@ -467,7 +467,7 @@ class EduBranchRangeIntegrationTest {
     @org.springframework.beans.factory.annotation.Autowired
     private java.time.Clock testClock;
 
-    /** V263: lịch nhánh của lớp có sẵn khi lớp đã có nhánh (chép từ tổ); chưa có thì -1 (tạo mới). */
+    /** V269: lịch nhánh của lớp có sẵn khi lớp đã có nhánh (chép từ tổ); chưa có thì -1 (tạo mới). */
     private long branchVersion(String key) {
         return jdbc
                 .queryForList(

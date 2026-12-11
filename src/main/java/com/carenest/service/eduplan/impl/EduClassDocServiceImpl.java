@@ -269,7 +269,7 @@ public class EduClassDocServiceImpl implements EduClassDocService {
         }
     }
 
-    /** Nội dung JSON của hồ sơ lớp; lịch nhánh dựng từ bảng edu_branches (V261). */
+    /** Nội dung JSON của hồ sơ lớp; lịch nhánh dựng từ bảng edu_branches (V267). */
     private ObjectNode docContent(EduClassDoc doc) {
         return EduClassDoc.BRANCH.equals(doc.getKind()) ? branchStore.contentOf(doc) : readObject(doc.getContent());
     }
@@ -3112,7 +3112,7 @@ public class EduClassDocServiceImpl implements EduClassDocService {
                     if (m.getWeekStart() != null)
                         item.put("weekStart", m.getWeekStart().toString());
                     item.set("content", readObject(m.getContent()));
-                    // EDU-116: hủy phiên bản điều chỉnh khôi phục lượt duyệt và bản chụp ký từ đây (V269 bỏ detail lịch
+                    // EDU-116: hủy phiên bản điều chỉnh khôi phục lượt duyệt và bản chụp ký từ đây (V275 bỏ detail lịch
                     // sử)
                     item.set("approvals", readArray(m.getApprovals()));
                     if (m.getPrintSnapshot() != null) item.set("printSnapshot", readObject(m.getPrintSnapshot()));
@@ -3826,7 +3826,7 @@ public class EduClassDocServiceImpl implements EduClassDocService {
     }
 
     /**
-     * Cùng một nhánh: so theo giá trị từng trường. Lịch nhánh dựng từ bảng nhánh (V263) ghi số kiểu long, JSON gửi lên đọc
+     * Cùng một nhánh: so theo giá trị từng trường. Lịch nhánh dựng từ bảng nhánh (V269) ghi số kiểu long, JSON gửi lên đọc
      * thành int, mà Jackson coi 829L ≠ 829 ⇒ so thẳng ObjectNode báo sửa oan và khóa nhầm nhánh của chủ đề đã duyệt.
      */
     static boolean sameBranch(JsonNode before, JsonNode after) {

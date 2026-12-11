@@ -5,7 +5,7 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Table;
 
-// V269 (D28): dòng chung edu_plan_documents + bảng riêng edu_year_plans cùng id
+// V275 (D28): dòng chung edu_plan_documents + bảng riêng edu_year_plans cùng id
 @Entity
 @Table(name = "edu_plan_documents")
 @jakarta.persistence.SecondaryTable(

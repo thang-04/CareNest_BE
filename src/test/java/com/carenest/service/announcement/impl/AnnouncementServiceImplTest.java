@@ -29,6 +29,7 @@ import com.carenest.utils.ApiCode;
 import com.carenest.utils.enums.AnnouncementScopeType;
 import com.carenest.utils.enums.AnnouncementStatus;
 import com.carenest.utils.enums.CareNestRole;
+import com.carenest.utils.enums.NotificationType;
 import com.carenest.utils.enums.RecipientRole;
 import java.time.Clock;
 import java.time.Duration;
@@ -304,6 +305,28 @@ class AnnouncementServiceImplTest {
         assertThat(a.getStatus()).isEqualTo(AnnouncementStatus.SENT);
         assertThat(a.getRecipientCount()).isEqualTo(2);
         assertThat(a.getSentAt()).isEqualTo(NOW);
+    }
+
+    @Test
+    void dueAnnouncementWithNoRecipientsLeftIsFailedAndSenderIsNotified() {
+        SchoolAnnouncement a = existing(AnnouncementStatus.SCHEDULED);
+        given(announcements.lockDue(eq(7L), any(), eq(NOW))).willReturn(Optional.of(a));
+        given(resolver.resolve(any(), any(), any())).willReturn(Map.of(RecipientRole.PARENT, Set.of()));
+
+        assertThat(service.dispatchDue(7L)).isTrue();
+
+        assertThat(a.getStatus()).isEqualTo(AnnouncementStatus.FAILED);
+        assertThat(a.getRecipientCount()).isZero();
+        assertThat(a.getSentAt()).isNull();
+        verify(notifications, never()).notifyAnnouncement(anyLong(), anyCollection(), anyString(), anyString());
+        verify(notifications)
+                .notifyUsers(
+                        eq(List.of(1L)),
+                        eq(NotificationType.SCHOOL_ANNOUNCEMENT_NOT_SENT),
+                        anyString(),
+                        anyString(),
+                        eq("/announcements/7"),
+                        eq(false));
     }
 
     @Test

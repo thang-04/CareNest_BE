@@ -18,10 +18,20 @@ public interface FreshForecastRepository extends JpaRepository<FreshForecast, Lo
 
     List<FreshForecast> findByCampusIdOrderByCreatedAtDescIdDesc(Long campusId);
 
+    // Chỉ lấy điểm trường để khóa trước khi nạp bản dự trù: nạp sau khóa mới thấy trạng thái giao dịch khác vừa chốt
+    @Query("select f.campusId from FreshForecast f where f.id = :id")
+    Optional<Long> findCampusIdById(@Param("id") Long id);
+
     /** Các bản có kỳ chứa ngày, mới lập nhất trước (NUT-12: lần 1 kiểm theo bản đầu tiên). */
     @Query("select f from FreshForecast f where f.campusId = :campusId and f.periodFrom <= :date"
             + " and f.periodTo >= :date order by f.createdAt desc, f.id desc")
     List<FreshForecast> findCovering(@Param("campusId") Long campusId, @Param("date") LocalDate date);
+
+    /** Các bản có kỳ giao với [from, to], mới lập nhất trước. */
+    @Query("select f from FreshForecast f where f.campusId = :campusId and f.periodFrom <= :to"
+            + " and f.periodTo >= :from order by f.createdAt desc, f.id desc")
+    List<FreshForecast> findOverlapping(
+            @Param("campusId") Long campusId, @Param("from") LocalDate from, @Param("to") LocalDate to);
 
     @Query("select l.forecast.id as forecastId, count(distinct l.foodId) as foodCount from FreshForecastLine l"
             + " where l.forecast.id in :forecastIds group by l.forecast.id")

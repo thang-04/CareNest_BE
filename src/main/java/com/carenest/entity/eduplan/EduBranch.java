@@ -16,7 +16,7 @@ import org.hibernate.annotations.DiscriminatorFormula;
 
 /**
  * Chủ đề nhánh: một bảng cho mẫu của kế hoạch ({@link EduPlanBranchTemplate}, classroom_id rỗng) và nhánh của lớp
- * ({@link EduClassBranch}, có classroom_id, V263). Truy vấn theo lớp con tự lọc đúng loại.
+ * ({@link EduClassBranch}, có classroom_id, V269). Truy vấn theo lớp con tự lọc đúng loại.
  */
 @Getter
 @Entity

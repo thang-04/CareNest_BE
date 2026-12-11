@@ -198,7 +198,7 @@ class EduWorkflowConcurrencyIntegrationTest {
                     year,
                     age,
                     "L" + i);
-            // V263–V264: lịch nhánh không gửi duyệt riêng; hồ sơ chờ duyệt là gói học kỳ của lớp
+            // V269–V270: lịch nhánh không gửi duyệt riêng; hồ sơ chờ duyệt là gói học kỳ của lớp
             com.carenest.support.ClassDocTables.insertSemester(
                     jdbc, suffix + i, classroom, plan, 1, "REVIEW", author.userId());
         }

@@ -103,7 +103,9 @@ class AssessmentDayUnlockConcurrencyIntegrationTest {
 
         assertThat(outcomes).containsExactlyInAnyOrder("OK", "ASSESSMENT_UNLOCK_ALREADY_ACTIVE");
         assertThat(jdbc.queryForObject(
-                        "SELECT count(*) FROM assessment_day_unlocks WHERE classroom_id = ?", Long.class, classId))
+                        "SELECT count(*) FROM evaluation_unlocks WHERE kind = 'DAY' AND classroom_id = ?",
+                        Long.class,
+                        classId))
                 .isEqualTo(1L);
     }
 

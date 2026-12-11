@@ -99,25 +99,17 @@ Mục đích: nhận xét tuần theo trẻ gửi phụ huynh. Migration: V129.
 | ai_reviewed_at | TIMESTAMPTZ | có | Lần đầu GV xem / sửa nháp AI; null = chưa xem, chặn "Gửi tất cả"; viết lại nháp đặt null (V179, Cần chốt 24/11/2026) | OBS-29 |
 | created_* / updated_* / version | BIGINT, TIMESTAMPTZ, BIGINT | có / không | Người tạo, lần lưu gần nhất, khóa lạc quan | OBS-29 |
 
-## weekly_comment_unlocks  (module: learning-observation, scope: CLASS)
-Mục đích: mở lại nhận xét tuần đã khóa của một lớp – tuần tới hạn (HT / PHT có quyền mở lại đánh giá), như `assessment_day_unlocks`. Migration: V131 (thay `weekly_comment_reopens` của V130, đã bỏ).
-| Column | Type | Null | Ý nghĩa | Rule ID |
-| --- | --- | --- | --- | --- |
-| classroom_id / campus_id | BIGINT FK | không | Lớp, điểm trường | OBS-29 |
-| week_start | DATE | không | Thứ Hai của tuần (CHECK ISODOW = 1) | OBS-29 |
-| valid_until | TIMESTAMPTZ | không | Mở đến; kết thúc sớm ⇒ = lúc thu hồi | OBS-29 |
-| reason | VARCHAR(300) | không | Lý do, không trống (CHECK) | OBS-29 |
-| unlocked_by / unlocked_at, revoked_by / revoked_at | BIGINT FK, TIMESTAMPTZ | có (revoked) | Người, lúc mở; người, lúc kết thúc sớm | OBS-29 |
-Index: `idx_weekly_comment_unlocks_class_week (classroom_id, week_start)`, `idx_weekly_comment_unlocks_at (unlocked_at DESC)`.
+## weekly_comment_unlocks — đã gộp vào `evaluation_unlocks` (V266)
+Mở lại nhận xét tuần (OBS-29) nay là dòng `evaluation_unlocks` với `kind = WEEK`, `period_key` = thứ Hai đầu tuần `YYYY-MM-DD`.
 
 ## evaluation_unlocks  (module: learning-observation, scope: CLASS)
 Mục đích: mở lại đánh giá cuối chủ đề / học kỳ / cuối năm đã khóa của một lớp – kỳ tới hạn (HT / PHT có quyền mở lại đánh giá), như `weekly_comment_unlocks`. Migration: V133.
 | Column | Type | Null | Ý nghĩa | Rule ID |
 |---|---|---|---|---|
 | id | BIGSERIAL PK | không | Khóa | OBS-30 |
-| kind | VARCHAR(20) | không | `THEME` / `SEMESTER` / `YEAR` (CHECK) | OBS-30 |
+| kind | VARCHAR(20) | không | `DAY` / `WEEK` / `THEME` / `SEMESTER` / `YEAR` (CHECK; DAY, WEEK từ V266) | OBS-19, OBS-29, OBS-30 |
 | classroom_id / campus_id | BIGINT FK | không | Lớp, điểm trường | OBS-30 |
-| period_key | VARCHAR(40) | không | THEME: dòng gốc chủ đề; SEMESTER: `1` / `2`; YEAR: `Y` | OBS-30 |
+| period_key | VARCHAR(40) | không | DAY: ngày `YYYY-MM-DD`; WEEK: thứ Hai `YYYY-MM-DD` (CHECK ISODOW = 1); THEME: dòng gốc chủ đề; SEMESTER: `1` / `2`; YEAR: `Y` | OBS-19, OBS-29, OBS-30 |
 | valid_until | TIMESTAMPTZ | không | Mở đến; kết thúc sớm ⇒ = lúc thu hồi | OBS-30 |
 | reason | VARCHAR(300) | không | Lý do, không trống (CHECK) | OBS-30 |
 | unlocked_by / unlocked_at, revoked_by / revoked_at | BIGINT FK, TIMESTAMPTZ | có (revoked) | Người, lúc mở; người, lúc kết thúc sớm | OBS-30 |
@@ -236,14 +228,8 @@ Mục đích: nhóm tuổi (khối) dùng chung toàn trường. Migration: `V10
 | created_at, updated_at | TIMESTAMPTZ | không | | — |
 V16 điền số liệu cho `ag-2`..`ag-5` theo dữ liệu mẫu FE. Tên UNIQUE theo `LOWER(name)`. Không xóa nhóm có lớp hoặc tổ trưởng.
 
-## school_year_rooms / school_year_campuses / school_year_age_groups  (module: school-structure, scope: SCHOOL)
-Mục đích: bản chụp phòng, điểm trường, nhóm tuổi lúc năm học kết thúc (CFG-YR-02). Xem năm đã kết thúc đọc bản chụp; sửa/xóa ở năm sau không đổi năm cũ. Migration: `V20__create_school_year_snapshots.sql` (tạo bản chụp cho năm đã kết thúc trước V20: phòng theo `created_at`/`deleted_at`, các trường khác lấy giá trị lúc chạy migration).
-| Column | Type | Null | Ý nghĩa | Rule ID |
-| --- | --- | --- | --- | --- |
-| school_year_id | BIGINT FK school_years (ON DELETE CASCADE) | không | Năm học được chụp; UNIQUE cùng id gốc | CFG-YR-02 |
-| room_id / campus_id / age_group_id | BIGINT | không | Id bản ghi gốc (không FK: gốc có thể bị xóa hẳn) | — |
-| các cột còn lại | như bảng gốc | | Giá trị lúc kết thúc năm (mã, tên, loại, sức chứa, người phụ trách, trạng thái, địa chỉ, bữa ăn, sĩ số tối đa…) | — |
-Ghi khi năm chuyển CLOSED (kết thúc tay hoặc tự đóng khi kích hoạt năm mới), trong cùng transaction.
+## school_year_rooms / school_year_campuses / school_year_age_groups — đã xóa (V265)
+Bản chụp lúc năm học kết thúc (V20). V265 chép bản chụp vào `school_year_*_members` rồi xóa ba bảng: năm đã kết thúc đọc thẳng danh sách riêng của năm (chỉ đọc sau khi đóng năm, CFG-YR-01/02). `school_year_age_group_members` thêm `code`, `sort_order` (chốt lúc đóng năm; năm còn mở để trống, đọc từ `age_groups`).
 
 ## school_year_campus_members  (module: school-structure, scope: SCHOOL)
 Mục đích: danh sách điểm trường riêng của từng năm học (Cần chốt 22/10/2026), như `school_year_age_group_members`. Thêm điểm trường ở năm đang chọn chỉ thêm vào năm đó; xóa ở một năm chỉ bỏ khỏi năm đó (còn lớp / PHT / phòng năm đó thì chặn), không còn năm nào thì xóa hẳn (chỉ khi chưa có dữ liệu). Tạo năm mới chép danh sách của năm gần nhất; lớp và phòng chỉ mở ở điểm trường của năm. Migration: `V151__school_year_campus_members.sql`, `V152__school_year_campus_info.sql`, `V154__school_year_config_per_year.sql`, `V180__school_year_campus_main.sql`.
@@ -430,7 +416,7 @@ Mục đích: thông báo theo người nhận để App/Web hiện danh sách; 
 | Column | Type | Null | Ý nghĩa | Rule ID |
 | --- | --- | --- | --- | --- |
 | user_id | BIGINT FK user_accounts | không | Người nhận | PAR-06 |
-| type | VARCHAR(40) | không | `CHILD_PICKED_UP`, `MEAL_COUNT_RECONFIRM` (V79), `CHILD_WITHDRAWN`, `GUARDIAN_PHONE_CHANGE_REQUESTED`, `GUARDIAN_PHONE_CHANGE_DECIDED` (V87), `CHILD_TB_CONTACT`, `CHILD_TB_CONTACT_DATE_CHANGED`, `HEALTH_RESULT_PUBLISHED`, `HEALTH_RESULT_UPDATED`, `HEALTH_CHECK_OPENED` (V88), `CHILD_PLACED` (V89), `EDU_SUBMITTED`, `EDU_STEP_APPROVED`, `EDU_RELEASED`, `EDU_RETURNED`, `EDU_DEADLINE_EXTENDED`, `EDU_DEADLINE_NEAR` (V109), `ATTENDANCE_DAY_UNLOCKED` (V119); V121 đặt lại danh sách đủ; `WEEKLY_COMMENT_SENT` (V129, OBS-29); `ATTENDANCE_REMINDER`, `ASSESSMENT_REMINDER`, `ASSESSMENT_REOPENED`, `LEADER_REMINDER` (V133, OBS-30); `STAFF_ASSIGNED`, `CUTOFF_CHANGED`, `LEAVE_REQUEST_CHANGED`, `MEAL_COUNT_CONFIRMED`, `REWARD_LIST_UPDATED` (V134, OBS-31); `DAILY_HEALTH_NOTED`, `SCHOOL_YEAR_ACTIVATED` (V135, OBS-31 bổ sung 14/11); `HEALTH_TREND_APPROVED` (V138, HLT-21).; `SCHOOL_ANNOUNCEMENT` (V140), `MENU_PUBLISHED`, `LEAVE_REQUEST_CREATED`, `CHILD_EVALUATION_CONFIRMED`, `THEME_EVALUATION_CONFIRMED` (V141). CHECK `ck_notifications_type` liệt kê đủ — thêm loại phải tạo lại trong migration mới | PCK-04, NUT-03, G94-180/CHD-03, AUTH-21, G94-180/CHD-07, HLT-08, HLT-11, PAR-03, CHD-10, EDU-74, ATT-08, OBS-29, OBS-30, HLT-21 |
+| type | VARCHAR(40) | không | `CHILD_PICKED_UP`, `MEAL_COUNT_RECONFIRM` (V79), `CHILD_WITHDRAWN`, `GUARDIAN_PHONE_CHANGE_REQUESTED`, `GUARDIAN_PHONE_CHANGE_DECIDED` (V87), `CHILD_TB_CONTACT`, `CHILD_TB_CONTACT_DATE_CHANGED`, `HEALTH_RESULT_PUBLISHED`, `HEALTH_RESULT_UPDATED`, `HEALTH_CHECK_OPENED` (V88), `CHILD_PLACED` (V89), `EDU_SUBMITTED`, `EDU_STEP_APPROVED`, `EDU_RELEASED`, `EDU_RETURNED`, `EDU_DEADLINE_EXTENDED`, `EDU_DEADLINE_NEAR` (V109), `ATTENDANCE_DAY_UNLOCKED` (V119); V121 đặt lại danh sách đủ; `WEEKLY_COMMENT_SENT` (V129, OBS-29); `ATTENDANCE_REMINDER`, `ASSESSMENT_REMINDER`, `ASSESSMENT_REOPENED`, `LEADER_REMINDER` (V133, OBS-30); `STAFF_ASSIGNED`, `CUTOFF_CHANGED`, `LEAVE_REQUEST_CHANGED`, `MEAL_COUNT_CONFIRMED`, `REWARD_LIST_UPDATED` (V134, OBS-31); `DAILY_HEALTH_NOTED`, `SCHOOL_YEAR_ACTIVATED` (V135, OBS-31 bổ sung 14/11); `HEALTH_TREND_APPROVED` (V138, HLT-21).; `SCHOOL_ANNOUNCEMENT` (V140), `MENU_PUBLISHED`, `LEAVE_REQUEST_CREATED`, `CHILD_EVALUATION_CONFIRMED`, `THEME_EVALUATION_CONFIRMED` (V141); `SCHOOL_ANNOUNCEMENT_NOT_SENT` (V262, G94-592). CHECK `ck_notifications_type` liệt kê đủ — thêm loại phải tạo lại trong migration mới | PCK-04, NUT-03, G94-180/CHD-03, AUTH-21, G94-180/CHD-07, HLT-08, HLT-11, PAR-03, CHD-10, EDU-74, ATT-08, OBS-29, OBS-30, HLT-21 |
 | title, body | VARCHAR(150), VARCHAR(500) | không | Nội dung hiển thị (có tên trẻ — không ghi log) | — |
 | child_id | BIGINT FK children | có | Trẻ liên quan (App mở đúng màn hình) | — |
 | link | VARCHAR(255) | có | V109: đường dẫn Web mở thẳng hồ sơ kế hoạch giáo dục; nhắc "Gần đến hạn" không tạo trùng cùng người + loại + link | EDU-74 |
@@ -451,7 +437,7 @@ Mục đích: thông báo của trường do BGH soạn (PAR-05, PAR-07, PAR-08)
 | scope_type | VARCHAR(10) | không | `SCHOOL`, `CAMPUS`, `AGE_GROUP`, `CLASSROOM` | PAR-07 |
 | scope_campus_id, scope_age_group_id, scope_classroom_id | BIGINT FK | có | Theo phạm vi; lớp thì lưu cả điểm trường của lớp | PAR-07 |
 | roles | VARCHAR(60) | không | `PARENT,TEACHER,KITCHEN,BGH` | PAR-07 |
-| status | VARCHAR(10) | không | `SCHEDULED` → `SENDING` → `SENT`; `SCHEDULED` → `CANCELLED` | PAR-08 |
+| status | VARCHAR(10) | không | `SCHEDULED` → `SENDING` → `SENT`; `SCHEDULED` → `CANCELLED`; tới giờ gửi không còn người nhận ⇒ `FAILED` (V262, G94-592; lịch lặp cũng ghi một dòng `FAILED`) | PAR-08 |
 | send_at, sent_at | TIMESTAMPTZ | không / có | Giờ hẹn (≤ 30 ngày) / lúc gửi xong | PAR-08 |
 | recipient_count | INT | không | Số người nhận (không theo dõi ai đã đọc) | PAR-05 |
 | schedule_id | BIGINT FK announcement_schedules | có | Tạo từ lịch gửi lặp | PAR-10 |
@@ -541,7 +527,7 @@ Mục đích: Kiến thức kỹ năng — kết quả theo MT cho mỗi hoạt 
 | activity_key | VARCHAR(40) | không | Khóa dòng hoạt động trong `edu_settings.week_rows` | EDU-19 |
 | week_plan_id | BIGINT FK edu_week_plans | không | Kế hoạch tuần đã duyệt dùng khi chấm (V256 thay class_doc_id) | EDU-19 |
 | participation | VARCHAR(20) | có | `TICH_CUC` / `BINH_THUONG` / `CHUA_TICH_CUC` | OBS-15 |
-| goals_met / goals_effort / goals_not_met | VARCHAR(500) | không | id `edu_goal_rows` dạng `1,2`; một MT chỉ một kết quả; không tự ghi Đạt | OBS-17 |
+| goals_met / goals_not_met | VARCHAR(500) | không | id `edu_goal_rows` dạng `1,2`; một MT chỉ một kết quả; không tự ghi Đạt | OBS-17 |
 
 ## class_ratings  (module: learning-observation, scope: CLASS)
 Mục đích: xếp loại nhóm lớp theo kỳ (sổ chỉ đạo chuyên môn mục 7). Migration: V69.
@@ -555,9 +541,9 @@ Mục đích: xếp loại nhóm lớp theo kỳ (sổ chỉ đạo chuyên môn
 | rated_by / rated_at | BIGINT, TIMESTAMPTZ | không | Người chấm, thời điểm lưu gần nhất | OBS-24 |
 | version | BIGINT | không | Khóa lạc quan: HT, PHT cùng sửa ⇒ người lưu sau nhận 409 | OBS-24 |
 
-## assessment_day_unlocks  (module: learning-observation, scope: CLASS)
+## assessment_day_unlocks — đã gộp vào `evaluation_unlocks` (V266)
 
-Mục đích: mở lại đánh giá một lớp/ngày đã khóa. Cột giống `attendance_day_unlocks`. Migration: V41. | OBS-19
+Mở lại đánh giá ngày (OBS-19) nay là dòng `evaluation_unlocks` với `kind = DAY`, `period_key` = ngày `YYYY-MM-DD`. Entity `AssessmentDayUnlock`, `WeeklyCommentUnlock`, `EvaluationUnlock` dùng chung bảng, mỗi entity lọc theo `kind`.
 
 ## class_daily_comments (module: learning-observation, scope: CLASS)
 
@@ -959,17 +945,17 @@ Schema bên dưới là đích sau V97; chỉ kiểm trên scratch, chưa áp d�
 | edu_themes | school_year_plan_id / team_plan_id, lineage_id (V32), sort_order, name VARCHAR(150), abbr VARCHAR(20) mặc định rỗng, start_date, end_date, festivals, note | Không ràng buộc viết tắt/ngày ở DB (V12): bản nháp lưu được khi còn soạn dở; service kiểm khi gửi/ban hành | EDU-04, EDU-05 |
 | edu_breaks | school_year_plan_id / team_plan_id, lineage_id (V32), sort_order, label VARCHAR(150), start_date, end_date | Không CHECK ngày (V12), như chủ đề | — |
 | edu_content_theme_ticks | content_id, theme_id | PK 2 cột; xóa theo nội dung/chủ đề | EDU-09 |
-| edu_plan_events | school_year_plan_id / team_plan_id, action, ~~action_label~~, actor_id, actor_name, ~~actor_role_label~~, ~~tone~~ (V272 bỏ, thêm actor_role), note, occurred_at, deadline (DATE NULL, V105: hạn mới khi `action='unlock'` — Hiệu trưởng mở khóa kế hoạch năm/tổ, spec 004) | tone ∈ '' / ok / warn / err (theo UI) | — |
+| edu_plan_events | school_year_plan_id / team_plan_id, action, ~~action_label~~, actor_id, actor_name, ~~actor_role_label~~, ~~tone~~ (V278 bỏ, thêm actor_role), note, occurred_at, deadline (DATE NULL, V105: hạn mới khi `action='unlock'` — Hiệu trưởng mở khóa kế hoạch năm/tổ, spec 004) | tone ∈ '' / ok / warn / err (theo UI) | — |
 | edu_domains | name VARCHAR(150), display_label, short_label, sort_order, active, standard | UNIQUE name; seed 5 lĩnh vực chuẩn (standard, không xóa); lĩnh vực trường thêm bỏ đi thì active = false (V27) | EDU-09, EDU-11 |
 | edu_branch_calendars, edu_semester_packages, edu_theme_plans, edu_day_dossiers, edu_week_plans, edu_day_plans (V256, thay ~~edu_class_docs~~) | Cột chung mỗi bảng: id (sequence chung `edu_class_doc_id_seq`, giữ id cũ), doc_key UNIQUE (`bp_` lịch nhánh, `sp_<lớp>_<kế hoạch tổ>_<1|2>` gói học kỳ, `tp_` kế hoạch chủ đề, `ds_<lớp>_<chủ đề>` hồ sơ giáo án ngày, `wp_` kế hoạch tuần, `dd_` giáo án ngày), classroom_id FK, team_plan_id FK (ON DELETE CASCADE), status (DRAFT/REVIEW/APPROVED), content JSONB object (spec 005: kế hoạch tuần có `prep`, `corners`; giáo án ngày lưu theo ngày từ V258, API tuần vẫn có `days[i].sections`, `dayGoals`, `week` theo EDU-79), approvals, history (JSONB array), sign_chain (JSONB array, EDU-18), source_doc_id (FK cùng bảng, ON DELETE SET NULL), review_round, applied_policy_revision, completion_policy, print_snapshot, completed_at, created_by, last_author_id (V254, EDU-54), updated_by, created_at, updated_at, version. Cột riêng NOT NULL: semester_no SMALLINT 1/2 (gói học kỳ); theme_id FK edu_themes (kế hoạch chủ đề, hồ sơ giáo án ngày, kế hoạch tuần, giáo án ngày); week_start DATE thứ Hai (kế hoạch tuần, giáo án ngày) | Mỗi loại tài liệu lớp một bảng (FEAT-185 phương án A, Tiền duyệt 08–09/12/2026). UNIQUE theo lớp: lịch nhánh (classroom, team_plan); gói học kỳ (+ semester_no); kế hoạch chủ đề, hồ sơ (+ theme_id); kế hoạch tuần (+ theme_id, week_start), giáo án ngày (+ day_date từ V258). Java: `EduClassDoc` lớp cha (JPA TABLE_PER_CLASS), khóa dòng từng bảng con qua `EduClassDocLocking` | EDU-12..18, EDU-54, EDU-74, EDU-75 |
-| edu_plan_documents (V264) | Bảng chung của hồ sơ lớp: `doc_type` (SEMESTER, THEME, WEEK, DOSSIER, DAY), `code`, trạng thái, duyệt, `source_id`, người sửa, `lock_version`. `edu_theme_plans`, `edu_week_plans`, `edu_day_plans` chỉ còn nội dung, nối bằng `id`. `edu_semester_packages`, `edu_day_dossiers`, `edu_theme_plan_docs`, `edu_week_plan_docs`, `edu_day_plan_weeks` là view đọc ghi cho ứng dụng. |
-| edu_plan_documents — bản ban hành (V266) | Mỗi lần ban hành gói học kỳ / hồ sơ chủ đề là một dòng `doc_type` = RELEASE: `source_id` = hồ sơ gốc, `version_no`, `print_snapshot`, `completed_at` = lúc ban hành. `edu_class_doc_releases` là view chỉ cho đọc và thêm, không sửa/xóa. |
-| edu_plan_documents — kế hoạch năm, tổ (V267) | `doc_type` YEAR/TEAM; `edu_year_plans`, `edu_team_plans` thêm `document_id` (giữ ID cũ), bỏ cột duyệt và `legacy_team_without_source`; ứng dụng đọc ghi qua view `edu_year_plan_docs`, `edu_team_plan_docs`. |
-| edu_plan_events (V268) | Lịch sử của mọi hồ sơ: hồ sơ lớp dùng `document_id` + `detail` (JSON nguyên sự kiện); bỏ cột `history`, `sign_chain`, `completion_policy` của `edu_plan_documents`. Hàm `edu_history(id)` dựng lại danh sách cho view. |
-| Khớp tab 20 (V269) | (1) `edu_year_plans`, `edu_team_plans`: `id` = id dòng `edu_plan_documents` (PK + FK, dãy số chung `edu_class_doc_id_seq`, bỏ `edu_plan_id_seq`); chỉ còn `school_year_id`, `age_group_id`, `title`, `description`, `disabled`, `last_save_request_id`, `created_request_id`; tổ thêm `year_plan_id` (nguồn, NOT NULL theo EDU-91), `previous_year_plan_id`. `code`, `status`, `version_no`, `source_id`, người/thời điểm tạo, `lock_version` ở bảng chung. Ràng buộc 1 bản đang soạn / phiên bản / mã / nguồn là năm học đã ban hành cùng năm, nhóm tuổi: trigger `edu_check_age_plan`. (2) Bảng con: `school_year_plan_id` → `year_plan_id`. (3) `edu_plan_events`: `document_id` NOT NULL, thêm `review_round`; bỏ `school_year_plan_id`, `team_plan_id`, `detail` (hủy bản sửa khôi phục duyệt, bản chụp ký từ dòng RELEASE). (4) `edu_day_plans`: bỏ `week_last_author_id` (D19), `week_plan_id` cho phép NULL (D6); `edu_week_plans.day_dossier_id` (NULL, UNIQUE cùng `week_start`): phần tuần sửa trong hồ sơ ngày là dòng riêng (D13), thôi chép `weekPart` vào từng ngày. (5) `edu_plan_documents.doc_type` VARCHAR(20), `code` VARCHAR(80), mã duy nhất trừ YEAR/TEAM. View `edu_*_docs`, `edu_day_plan_weeks` giữ tên cột cũ cho ứng dụng. |
-| Entity thẳng bảng chung (V270–V272, D28) | V270: kiểm nguồn kế hoạch tổ chỉ khi INSERT. V271: trigger điền `edu_week_plans.theme_plan_id`. V272: xóa dữ liệu kế hoạch giáo dục (Tiền duyệt), bỏ mọi view hồ sơ (`edu_year_plan_docs`, `edu_team_plan_docs`, `edu_branch_calendars`, `edu_semester_packages`, `edu_theme_plan_docs`, `edu_day_dossiers`, `edu_week_plan_docs`, `edu_day_plan_weeks`, `edu_class_doc_releases`, `edu_week_resource_attachments`) và hàm ghi qua view (`edu_write_*`, `edu_history`, `edu_save_history`, `edu_split_day_week`, `edu_merge_day_week`, `edu_day_fields`, `edu_day_has_input`); entity Java ghi thẳng `edu_plan_documents` + bảng riêng. `edu_plan_events`: bỏ `action_label`, `tone`, `actor_role_label` (suy từ enum `EduPlanEventAction`, `EduActorRole`), thêm `actor_role` VARCHAR(30) ∈ PRINCIPAL / VICE_PRINCIPAL / TEAM_LEADER / AUTHOR; `action` CHECK theo enum (chữ hoa). `edu_plan_documents`: bỏ `updated_by` (dùng `last_author_id`). |
-| edu_branches (V261, V263) | Mẫu nhánh của kế hoạch (`classroom_id` rỗng) và nhánh của lớp (`classroom_id`, `team_plan_id`, `branch_key`, `note`, `updated_by`, `lock_version`). Tổ ban hành thì chép mẫu cho từng lớp (EDU-14). `edu_branch_calendars` từ V263 là **view chỉ đọc** suy ra từ nhánh và gói học kỳ, không còn là bảng. |
-| edu_branches.note (V262) | Ghi chú của chủ đề nhánh lớp, mỗi nhánh một ghi chú (EDU-111 (9)); thay bảng edu_branch_week_notes. |
+| edu_plan_documents (V270) | Bảng chung của hồ sơ lớp: `doc_type` (SEMESTER, THEME, WEEK, DOSSIER, DAY), `code`, trạng thái, duyệt, `source_id`, người sửa, `lock_version`. `edu_theme_plans`, `edu_week_plans`, `edu_day_plans` chỉ còn nội dung, nối bằng `id`. `edu_semester_packages`, `edu_day_dossiers`, `edu_theme_plan_docs`, `edu_week_plan_docs`, `edu_day_plan_weeks` là view đọc ghi cho ứng dụng. |
+| edu_plan_documents — bản ban hành (V272) | Mỗi lần ban hành gói học kỳ / hồ sơ chủ đề là một dòng `doc_type` = RELEASE: `source_id` = hồ sơ gốc, `version_no`, `print_snapshot`, `completed_at` = lúc ban hành. `edu_class_doc_releases` là view chỉ cho đọc và thêm, không sửa/xóa. |
+| edu_plan_documents — kế hoạch năm, tổ (V273) | `doc_type` YEAR/TEAM; `edu_year_plans`, `edu_team_plans` thêm `document_id` (giữ ID cũ), bỏ cột duyệt và `legacy_team_without_source`; ứng dụng đọc ghi qua view `edu_year_plan_docs`, `edu_team_plan_docs`. |
+| edu_plan_events (V274) | Lịch sử của mọi hồ sơ: hồ sơ lớp dùng `document_id` + `detail` (JSON nguyên sự kiện); bỏ cột `history`, `sign_chain`, `completion_policy` của `edu_plan_documents`. Hàm `edu_history(id)` dựng lại danh sách cho view. |
+| Khớp tab 20 (V275) | (1) `edu_year_plans`, `edu_team_plans`: `id` = id dòng `edu_plan_documents` (PK + FK, dãy số chung `edu_class_doc_id_seq`, bỏ `edu_plan_id_seq`); chỉ còn `school_year_id`, `age_group_id`, `title`, `description`, `disabled`, `last_save_request_id`, `created_request_id`; tổ thêm `year_plan_id` (nguồn, NOT NULL theo EDU-91), `previous_year_plan_id`. `code`, `status`, `version_no`, `source_id`, người/thời điểm tạo, `lock_version` ở bảng chung. Ràng buộc 1 bản đang soạn / phiên bản / mã / nguồn là năm học đã ban hành cùng năm, nhóm tuổi: trigger `edu_check_age_plan`. (2) Bảng con: `school_year_plan_id` → `year_plan_id`. (3) `edu_plan_events`: `document_id` NOT NULL, thêm `review_round`; bỏ `school_year_plan_id`, `team_plan_id`, `detail` (hủy bản sửa khôi phục duyệt, bản chụp ký từ dòng RELEASE). (4) `edu_day_plans`: bỏ `week_last_author_id` (D19), `week_plan_id` cho phép NULL (D6); `edu_week_plans.day_dossier_id` (NULL, UNIQUE cùng `week_start`): phần tuần sửa trong hồ sơ ngày là dòng riêng (D13), thôi chép `weekPart` vào từng ngày. (5) `edu_plan_documents.doc_type` VARCHAR(20), `code` VARCHAR(80), mã duy nhất trừ YEAR/TEAM. View `edu_*_docs`, `edu_day_plan_weeks` giữ tên cột cũ cho ứng dụng. |
+| Entity thẳng bảng chung (V276–V278, D28) | V276: kiểm nguồn kế hoạch tổ chỉ khi INSERT. V277: trigger điền `edu_week_plans.theme_plan_id`. V278: xóa dữ liệu kế hoạch giáo dục (Tiền duyệt), bỏ mọi view hồ sơ (`edu_year_plan_docs`, `edu_team_plan_docs`, `edu_branch_calendars`, `edu_semester_packages`, `edu_theme_plan_docs`, `edu_day_dossiers`, `edu_week_plan_docs`, `edu_day_plan_weeks`, `edu_class_doc_releases`, `edu_week_resource_attachments`) và hàm ghi qua view (`edu_write_*`, `edu_history`, `edu_save_history`, `edu_split_day_week`, `edu_merge_day_week`, `edu_day_fields`, `edu_day_has_input`); entity Java ghi thẳng `edu_plan_documents` + bảng riêng. `edu_plan_events`: bỏ `action_label`, `tone`, `actor_role_label` (suy từ enum `EduPlanEventAction`, `EduActorRole`), thêm `actor_role` VARCHAR(30) ∈ PRINCIPAL / VICE_PRINCIPAL / TEAM_LEADER / AUTHOR; `action` CHECK theo enum (chữ hoa). `edu_plan_documents`: bỏ `updated_by` (dùng `last_author_id`). |
+| edu_branches (V267, V269) | Mẫu nhánh của kế hoạch (`classroom_id` rỗng) và nhánh của lớp (`classroom_id`, `team_plan_id`, `branch_key`, `note`, `updated_by`, `lock_version`). Tổ ban hành thì chép mẫu cho từng lớp (EDU-14). `edu_branch_calendars` từ V269 là **view chỉ đọc** suy ra từ nhánh và gói học kỳ, không còn là bảng. |
+| edu_branches.note (V268) | Ghi chú của chủ đề nhánh lớp, mỗi nhánh một ghi chú (EDU-111 (9)); thay bảng edu_branch_week_notes. |
 | edu_theme_plans.semester_package_id (V257) | BIGINT NULL, FK edu_semester_packages(id) ON DELETE SET NULL, có index | Trigger lấy ngày bắt đầu chủ đề trong lịch lớp, dự phòng bằng edu_themes.start_date. Thiếu gói hoặc ngoài lịch học kỳ thì để NULL. |
 | edu_day_plans (V258) | day_date DATE NOT NULL từ thứ Hai đến thứ Sáu của week_start, UNIQUE (classroom_id, team_plan_id, day_date). doc_key có hậu tố _0 đến _4. content chứa phần ngày (day, goals, grid, picks, unlinked) và weekPart. Dòng thứ Hai giữ ID tuần cũ, weekShape để phục hồi các ô trống và week_last_author_id cho API tuần. | View edu_day_plan_weeks trả JSON tuần và khóa dòng thứ Hai khi cập nhật. Hai hàm edu_split_day_week và edu_merge_day_week dùng chung cho dữ liệu cũ và thao tác lưu mới. Bản phát hành đã có giữ nguyên print_snapshot. |
 | Quan hệ hồ sơ lớp (V257) | Hồ sơ ngày, kế hoạch tuần và giáo án ngày đều tham chiếu kế hoạch chủ đề qua (classroom_id, team_plan_id, theme_id). Giáo án ngày tham chiếu hồ sơ qua cùng bộ cột và kế hoạch tuần qua bộ cột đó kèm week_start. | Cả năm FK là DEFERRABLE INITIALLY DEFERRED. PostgreSQL kiểm quan hệ cha – con khi commit. |
@@ -1075,7 +1061,7 @@ V202: `attendance_cutoffs` thêm 8 mốc lịch sinh hoạt (TIME NOT NULL có m
 
 V171: child_evaluations thêm nguồn bản nháp (OBS-34, AI-01): `draft_source` VARCHAR(10) NOT NULL DEFAULT 'TEMPLATE' (CHECK TEMPLATE | AI), `draft_model` VARCHAR(100) và `draft_prompt_version` VARCHAR(60) (chỉ có khi nguồn là AI). Nháp cũ đều là mẫu câu nên mặc định TEMPLATE; không lưu prompt hay phản hồi thô (AI-05).
 
-V74: daily_activity_results.goals_effort gộp vào goals_not_met (bỏ mức "Cần cố gắng", OBS-15).
+V74: daily_activity_results.goals_effort gộp vào goals_not_met (bỏ mức "Cần cố gắng", OBS-15). V263: xóa cột goals_effort; API vẫn trả `goalsEffort` rỗng cho client cũ.
 
 ## Bảng đánh giá học kỳ theo lớp — 05/11/2026
 

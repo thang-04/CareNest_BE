@@ -107,7 +107,7 @@ Giữ **chỉ số tuần trong nhánh** để hành vi y hệt hiện tại (gh
 | 24 | Trigger V257 `edu_relink_semester_packages` | Đọc chỉ `edu_themes`; **bỏ** `trg_edu_branch_calendars_link_ins/upd` |
 | 25 | Khóa lạc quan | Ghi bảng con phải tăng `version` của dòng lịch trong cùng giao dịch; thay `calendarRevision` |
 
-## 4. Migration (V261+, chưa viết)
+## 4. Migration (V267+, chưa viết)
 1. Thêm `UNIQUE (id, team_plan_id)` vào `edu_branch_calendars`.
 2. `RENAME` bảng mẫu thành `edu_branches`, đổi tên `source_template_id` → `source_branch_id`, thêm `calendar_id`, `branch_key`, CHECK, index.
 3. Tạo `edu_branch_week_notes`.

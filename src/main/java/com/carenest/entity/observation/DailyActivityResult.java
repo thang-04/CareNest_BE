@@ -56,10 +56,6 @@ public class DailyActivityResult {
     private List<Long> goalsMet = List.of();
 
     @Convert(converter = ObservationConverters.Ids.class)
-    @Column(name = "goals_effort", nullable = false, length = 500)
-    private List<Long> goalsEffort = List.of();
-
-    @Convert(converter = ObservationConverters.Ids.class)
     @Column(name = "goals_not_met", nullable = false, length = 500)
     private List<Long> goalsNotMet = List.of();
 
@@ -94,12 +90,10 @@ public class DailyActivityResult {
         return r;
     }
 
-    public void record(
-            Long weekPlanId, Participation participation, List<Long> met, List<Long> effort, List<Long> notMet) {
+    public void record(Long weekPlanId, Participation participation, List<Long> met, List<Long> notMet) {
         this.weekPlanId = weekPlanId;
         this.participation = participation;
         this.goalsMet = List.copyOf(met);
-        this.goalsEffort = List.copyOf(effort);
         this.goalsNotMet = List.copyOf(notMet);
     }
 

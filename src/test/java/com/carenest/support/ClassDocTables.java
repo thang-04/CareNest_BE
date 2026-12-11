@@ -5,7 +5,7 @@ import java.util.Map;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
- * D28 (V272 bỏ view): hồ sơ kế hoạch giáo dục là dòng edu_plan_documents + bảng riêng. Test viết SQL tay dùng các truy
+ * D28 (V278 bỏ view): hồ sơ kế hoạch giáo dục là dòng edu_plan_documents + bảng riêng. Test viết SQL tay dùng các truy
  * vấn con ở đây (cùng tên cột như các view cũ) để đọc, và các hàm insert* để dựng dữ liệu thẳng vào bảng thật.
  */
 public final class ClassDocTables {
@@ -199,7 +199,7 @@ public final class ClassDocTables {
         return document(jdbc, null, "SEMESTER", code, status, classroom, plan, null, semesterNo, 1, null, author);
     }
 
-    /** Kế hoạch tuần (theme_plan_id do trigger V271 nối kế hoạch chủ đề cùng lớp, tổ, chủ đề). */
+    /** Kế hoạch tuần (theme_plan_id do trigger V277 nối kế hoạch chủ đề cùng lớp, tổ, chủ đề). */
     public static long insertWeekPlan(
             JdbcTemplate jdbc, long classroom, long plan, long theme, LocalDate weekStart, String status, long author) {
         long id = document(

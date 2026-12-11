@@ -10,7 +10,7 @@ import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.annotations.SecondaryRow;
 import org.hibernate.type.SqlTypes;
 
-/** Kế hoạch tuần của lớp: dòng chung + edu_week_plans cùng id (theme_plan_id do trigger bảng điền, V271). */
+/** Kế hoạch tuần của lớp: dòng chung + edu_week_plans cùng id (theme_plan_id do trigger bảng điền, V277). */
 @Entity
 @DiscriminatorValue("WEEK")
 @SecondaryTable(name = "edu_week_plans", pkJoinColumns = @PrimaryKeyJoinColumn(name = "id"))

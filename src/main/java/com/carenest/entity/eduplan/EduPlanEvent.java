@@ -23,7 +23,7 @@ public class EduPlanEvent {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    // V269: id kế hoạch năm/tổ = id dòng edu_plan_documents ⇒ sự kiện gắn thẳng document_id
+    // V275: id kế hoạch năm/tổ = id dòng edu_plan_documents ⇒ sự kiện gắn thẳng document_id
     @Column(name = "document_id", nullable = false, updatable = false)
     private Long yearPlanId;
 

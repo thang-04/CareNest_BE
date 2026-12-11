@@ -108,7 +108,7 @@ public abstract class EduClassDoc {
     private Long sourceDocId;
 
     // EDU-18: chuỗi role duyệt chụp lúc gửi; null = hồ sơ gửi trước khi có cột
-    // V268 bỏ cột sign_chain; giữ trong bộ nhớ như khi còn view
+    // V274 bỏ cột sign_chain; giữ trong bộ nhớ như khi còn view
     @jakarta.persistence.Transient
     private String signChain;
 

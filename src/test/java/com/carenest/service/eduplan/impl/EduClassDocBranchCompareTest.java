@@ -10,7 +10,7 @@ class EduClassDocBranchCompareTest {
     private final JsonMapper mapper = JsonMapper.builder().build();
 
     private ObjectNode stored() {
-        // Lịch nhánh dựng từ bảng nhánh (V263): số kiểu long, ghi chú rỗng là ""
+        // Lịch nhánh dựng từ bảng nhánh (V269): số kiểu long, ghi chú rỗng là ""
         ObjectNode b = mapper.createObjectNode();
         b.put("key", "k1");
         b.put("themeId", 829L);

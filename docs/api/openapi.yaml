@@ -844,6 +844,7 @@ paths:
           - SENDING
           - SENT
           - CANCELLED
+          - FAILED
       responses:
         "200":
           content:
@@ -898,6 +899,7 @@ paths:
           - SENDING
           - SENT
           - CANCELLED
+          - FAILED
       responses:
         "200":
           content:
@@ -8104,6 +8106,7 @@ paths:
           - EDU_DEADLINE_NEAR
           - EDU_OVERDUE_DIGEST
           - SCHOOL_ANNOUNCEMENT
+          - SCHOOL_ANNOUNCEMENT_NOT_SENT
           - DAILY_HEALTH_NOTED
           - MENU_PUBLISHED
           - MENU_CHANGED
@@ -9100,6 +9103,49 @@ paths:
       - fresh-goods-controller
     get:
       operationId: getForecast
+      parameters:
+      - in: path
+        name: forecastId
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ResponseJsonFreshForecastResponse"
+          description: OK
+      tags:
+      - fresh-goods-controller
+    put:
+      operationId: updateForecast
+      parameters:
+      - in: path
+        name: forecastId
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FreshForecastUpdateRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ResponseJsonFreshForecastResponse"
+          description: OK
+      tags:
+      - fresh-goods-controller
+  /api/nutrition/fresh-forecasts/{forecastId}/confirm:
+    post:
+      operationId: confirmForecast
       parameters:
       - in: path
         name: forecastId
@@ -12178,6 +12224,7 @@ components:
           - SENDING
           - SENT
           - CANCELLED
+          - FAILED
         target:
           $ref: "#/components/schemas/RecipientTargetRequest"
         title:
@@ -12279,6 +12326,7 @@ components:
           - SENDING
           - SENT
           - CANCELLED
+          - FAILED
     AnnouncementTemplateRequest:
       type: object
       properties:
@@ -17718,6 +17766,8 @@ components:
     FreshCheckLine:
       type: object
       properties:
+        confirmedQty:
+          type: number
         expectedQty:
           type: number
         food:
@@ -17958,6 +18008,12 @@ components:
           format: int64
         canManage:
           type: boolean
+        confirmedAt:
+          type: string
+          format: date-time
+        confirmedBy:
+          type: integer
+          format: int64
         counts:
           type: array
           items:
@@ -17982,6 +18038,8 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/DryOrderLine"
+        dryOrderEdited:
+          type: boolean
         id:
           type: integer
           format: int64
@@ -17991,25 +18049,30 @@ components:
             $ref: "#/components/schemas/FreshForecastLine"
         note:
           type: string
-        outdated:
-          type: boolean
         periodFrom:
           type: string
           format: date
         periodTo:
           type: string
           format: date
+        status:
+          type: string
+        supplierDiffs:
+          type: array
+          items:
+            $ref: "#/components/schemas/SupplierDiff"
     FreshForecastSummaryResponse:
       type: object
       properties:
         campusId:
           type: integer
           format: int64
+        confirmedAt:
+          type: string
+          format: date-time
         createdAt:
           type: string
           format: date-time
-        current:
-          type: boolean
         deletable:
           type: boolean
         foodCount:
@@ -18026,9 +18089,19 @@ components:
         periodTo:
           type: string
           format: date
-        version:
-          type: integer
-          format: int32
+        status:
+          type: string
+    FreshForecastUpdateRequest:
+      type: object
+      properties:
+        dryOrder:
+          type: array
+          items:
+            $ref: "#/components/schemas/DryOrderInput"
+        note:
+          type: string
+          maxLength: 500
+          minLength: 0
     Goal:
       type: object
       properties:
@@ -21788,6 +21861,7 @@ components:
           - EDU_DEADLINE_NEAR
           - EDU_OVERDUE_DIGEST
           - SCHOOL_ANNOUNCEMENT
+          - SCHOOL_ANNOUNCEMENT_NOT_SENT
           - DAILY_HEALTH_NOTED
           - MENU_PUBLISHED
           - MENU_CHANGED
@@ -21861,6 +21935,7 @@ components:
           - EDU_DEADLINE_NEAR
           - EDU_OVERDUE_DIGEST
           - SCHOOL_ANNOUNCEMENT
+          - SCHOOL_ANNOUNCEMENT_NOT_SENT
           - DAILY_HEALTH_NOTED
           - MENU_PUBLISHED
           - MENU_CHANGED
@@ -29626,6 +29701,20 @@ components:
           format: int64
         supplierName:
           type: string
+    SupplierDiff:
+      type: object
+      properties:
+        date:
+          type: string
+          format: date
+        diffQty:
+          type: number
+        food:
+          $ref: "#/components/schemas/StockFoodRef"
+        neededQty:
+          type: number
+        orderedQty:
+          type: number
     SupplierFoodResponse:
       type: object
       properties:

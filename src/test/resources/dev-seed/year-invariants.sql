@@ -2,9 +2,10 @@
 SELECT 'year_exactly_one_active', abs((SELECT count(*) FROM school_years WHERE status = 'ACTIVE') - 1)
 UNION ALL SELECT 'year_closed_without_closer_or_snapshot', count(*) FROM school_years y WHERE y.status = 'CLOSED'
    AND (y.closed_at IS NULL OR y.closed_by IS NULL
-        OR (SELECT count(*) FROM school_year_campuses s WHERE s.school_year_id = y.id) <> (SELECT count(*) FROM campuses)
-        OR (SELECT count(*) FROM school_year_age_groups s WHERE s.school_year_id = y.id) <> (SELECT count(*) FROM age_groups)
-        OR NOT EXISTS (SELECT 1 FROM school_year_rooms s WHERE s.school_year_id = y.id))
+        OR (SELECT count(*) FROM school_year_campus_members s WHERE s.school_year_id = y.id) <> (SELECT count(*) FROM campuses)
+        OR (SELECT count(*) FROM school_year_age_group_members s WHERE s.school_year_id = y.id
+            AND s.code IS NOT NULL AND s.sort_order IS NOT NULL) <> (SELECT count(*) FROM age_groups)
+        OR NOT EXISTS (SELECT 1 FROM school_year_room_members s WHERE s.school_year_id = y.id))
 UNION ALL SELECT 'year_closed_class_not_closed', count(*) FROM classrooms c JOIN school_years y ON y.id = c.school_year_id
  WHERE y.status = 'CLOSED' AND c.status <> 'CLOSED'
 UNION ALL SELECT 'year_open_class_closed', count(*) FROM classrooms c JOIN school_years y ON y.id = c.school_year_id

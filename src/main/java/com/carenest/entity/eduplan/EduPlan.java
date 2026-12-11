@@ -34,7 +34,7 @@ public abstract class EduPlan {
     @Column(nullable = false, updatable = false, length = 30)
     protected String code;
 
-    // Bảng chung edu_plan_documents (V269): loại hồ sơ YEAR/TEAM, gán ở lớp con
+    // Bảng chung edu_plan_documents (V275): loại hồ sơ YEAR/TEAM, gán ở lớp con
     @Column(name = "doc_type", nullable = false, updatable = false, length = 20)
     protected String docType;
 
@@ -109,7 +109,7 @@ public abstract class EduPlan {
     @Column(name = "applied_policy_revision")
     protected Long appliedPolicyRevision;
 
-    // V268 bỏ cột completion_policy; giữ trong bộ nhớ cho luồng duyệt như khi còn view
+    // V274 bỏ cột completion_policy; giữ trong bộ nhớ cho luồng duyệt như khi còn view
     @Transient
     protected String completionPolicy;
 

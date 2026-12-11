@@ -1,8 +1,8 @@
 -- Kiểm nhất quán bộ dữ liệu dev: mỗi dòng (tên kiểm, số vi phạm), kỳ vọng 0. DevSeedIntegrationTest chạy với search_path = schema thử.
 -- Ngày học = thứ 2–6 từ 03/09/2026 tới hôm qua, trừ school_holidays.
--- V256/V264: tài liệu lớp đọc qua view; gộp lại dưới tên cũ để giữ nguyên các kiểm bên dưới
+-- V256/V270: tài liệu lớp đọc qua view; gộp lại dưới tên cũ để giữ nguyên các kiểm bên dưới
 WITH edu_class_docs AS (
-    -- D28 (V272 bỏ view): hồ sơ lớp = dòng edu_plan_documents + bảng riêng; giáo án tuần = dòng ngày thứ Hai
+    -- D28 (V278 bỏ view): hồ sơ lớp = dòng edu_plan_documents + bảng riêng; giáo án tuần = dòng ngày thứ Hai
     SELECT d.id, CASE WHEN d.doc_type = 'DAY' THEN left(d.code, -2) ELSE d.code END AS doc_key, d.classroom_id,
            d.team_plan_id, d.status, coalesce(t.content, w.content, m.content, '{}'::jsonb) AS content, d.approvals,
            '[]'::jsonb AS history, NULL::jsonb AS sign_chain, d.review_round, d.applied_policy_revision,
@@ -30,7 +30,7 @@ WITH edu_class_docs AS (
         AND s.team_plan_id = k.team_plan_id
     GROUP BY k.classroom_id, k.team_plan_id
 ), edu_plan_branch_templates AS (
-    SELECT * FROM edu_branches WHERE classroom_id IS NULL -- V263: mẫu nhánh nằm cùng bảng với nhánh lớp
+    SELECT * FROM edu_branches WHERE classroom_id IS NULL -- V269: mẫu nhánh nằm cùng bảng với nhánh lớp
 ), school_days AS (
     SELECT d::date AS day FROM generate_series(DATE '2026-09-03', CURRENT_DATE - 1, INTERVAL '1 day') d
     WHERE EXTRACT(ISODOW FROM d) < 6 AND NOT EXISTS (SELECT 1 FROM school_holidays h WHERE d::date BETWEEN h.start_date AND h.end_date)
@@ -88,7 +88,7 @@ UNION ALL SELECT 'interp_bad_points', count(*) FROM health_interpretations i WHE
 UNION ALL SELECT 'interp_generated_before_last_point', count(*) FROM health_interpretations i JOIN health_measurements m ON m.id=(i.measurement_ids->>-1)::bigint WHERE i.generated_at < m.published_at
 UNION ALL SELECT 'exam_history_vs_declaration', count(*) FROM health_measurements m JOIN child_health_declarations d ON d.child_id=m.child_id WHERE m.exam_status='CONCLUDED' AND ((m.exam->'history'->>'self'='YES') <> (d.self_history_state='REPORTED') OR (m.exam->'history'->>'tbContact'='YES') <> (d.tb_contact_state='REPORTED'))
 UNION ALL SELECT 'future_timestamps', (SELECT count(*) FROM child_evaluations WHERE greatest(updated_at, confirmed_at, draft_at) > now()) + (SELECT count(*) FROM health_measurements WHERE updated_at > now()) + (SELECT count(*) FROM behaviour_tickets WHERE issued_at > now()) + (SELECT count(*) FROM health_interpretations WHERE updated_at > now())
-UNION ALL SELECT 'unlock_active_per_class_day_gt1', count(*) FROM (SELECT classroom_id, date FROM assessment_day_unlocks WHERE valid_until > now() GROUP BY 1,2 HAVING count(*)>1) x
+UNION ALL SELECT 'unlock_active_per_class_day_gt1', count(*) FROM (SELECT classroom_id, period_key FROM evaluation_unlocks WHERE kind = 'DAY' AND valid_until > now() GROUP BY 1,2 HAVING count(*)>1) x
 UNION ALL SELECT 'edu_i1_thanh_vien_khac_trang_thai_goc', (SELECT count(*) FROM (
 SELECT m.doc_key, m.status, r.doc_key, r.status
 FROM edu_class_docs m

@@ -1,6 +1,7 @@
 package com.carenest.entity.observation;
 
 import jakarta.persistence.Column;
+import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
@@ -11,11 +12,14 @@ import java.time.LocalDate;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.SQLRestriction;
 
 /** Mở lại ngày đánh giá một lớp đã khóa tới hạn validUntil (HT, PHT điểm trường). */
 @Getter
 @Entity
-@Table(name = "assessment_day_unlocks")
+@Table(name = "evaluation_unlocks")
+// Dùng chung bảng evaluation_unlocks với kind = DAY, period_key = ngày (V266)
+@SQLRestriction("kind = 'DAY'")
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class AssessmentDayUnlock {
 
@@ -23,13 +27,17 @@ public class AssessmentDayUnlock {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    @Column(nullable = false, length = 20, updatable = false)
+    private String kind = "DAY";
+
     @Column(name = "classroom_id", nullable = false)
     private Long classroomId;
 
     @Column(name = "campus_id", nullable = false)
     private Long campusId;
 
-    @Column(nullable = false)
+    @Convert(converter = ObservationConverters.IsoDate.class)
+    @Column(name = "period_key", nullable = false, length = 40, updatable = false)
     private LocalDate date;
 
     @Column(name = "valid_until", nullable = false)

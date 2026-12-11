@@ -5,11 +5,11 @@ import java.util.Map;
 import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
 
-/** Dựng nhánh lớp (edu_branches, V261) cho test: mỗi tuần có tên là một nhánh một tuần trong chủ đề chứa tuần đó. */
+/** Dựng nhánh lớp (edu_branches, V267) cho test: mỗi tuần có tên là một nhánh một tuần trong chủ đề chứa tuần đó. */
 public final class BranchFixtures {
     private BranchFixtures() {}
 
-    /** Thay toàn bộ nhánh của lớp (V263: theo classroom_id) bằng các nhánh một tuần theo ngày Thứ Hai → tên. */
+    /** Thay toàn bộ nhánh của lớp (V269: theo classroom_id) bằng các nhánh một tuần theo ngày Thứ Hai → tên. */
     public static void replace(JdbcTemplate jdbc, long classroomId, long planId, Map<String, String> namesByMonday) {
         jdbc.update("DELETE FROM edu_branches WHERE classroom_id = ? AND team_plan_id = ?", classroomId, planId);
         // Bộ đọc lịch nhớ nhánh theo kế hoạch trong giao dịch; ghi bằng SQL phải xóa bộ nhớ đó

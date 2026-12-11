@@ -839,7 +839,7 @@ class EduClassDocServiceIntegrationTest {
                 .findFirst()
                 .orElseThrow();
         String branchKey = "bp_" + cls + "_" + plan.id();
-        // Tên tuần của lịch nhánh lấy qua API (suy ra từ các nhánh đã lưu ở edu_branches, V261)
+        // Tên tuần của lịch nhánh lấy qua API (suy ra từ các nhánh đã lưu ở edu_branches, V267)
         ObjectNode names = service.getClassDocs(user, schoolYear).branchPlans().stream()
                 .filter(n -> branchKey.equals(n.path("id").asString("")))
                 .findFirst()
@@ -1393,7 +1393,7 @@ class EduClassDocServiceIntegrationTest {
     void classDocVersionHeadersPrecondition() {
         String key = "bp_" + classId + "_" + plan.id();
 
-        // V263: lịch nhánh của lớp có sẵn (chép từ tổ); gửi phiên bản khác hiện tại -> CONCURRENT_UPDATE
+        // V269: lịch nhánh của lớp có sẵn (chép từ tổ); gửi phiên bản khác hiện tại -> CONCURRENT_UPDATE
         long current = branchVersion(key);
         assertErrorCode(
                 () -> service.saveClassDoc(
@@ -2096,7 +2096,7 @@ class EduClassDocServiceIntegrationTest {
             // EDU-111 (5): GV không phụ trách chính, HT/PHT/Tổ trưởng xem lịch nhánh hiện tại (kể cả nhánh chưa ban
             // hành),
             // chỉ xem
-            // V265: mọi lớp cùng tổ đều có lịch nhánh chép từ tổ; xét lịch của lớp đang kiểm
+            // V271: mọi lớp cùng tổ đều có lịch nhánh chép từ tổ; xét lịch của lớp đang kiểm
             assertThat(docs.branchPlans().stream()
                             .filter(b -> b.path("classId").asString().equals(String.valueOf(classId)))
                             .toList())
@@ -2565,7 +2565,7 @@ class EduClassDocServiceIntegrationTest {
                 schoolYear);
     }
 
-    /** V263: lịch nhánh của lớp có sẵn khi lớp đã có nhánh (chép từ tổ); chưa có thì -1 (tạo mới). */
+    /** V269: lịch nhánh của lớp có sẵn khi lớp đã có nhánh (chép từ tổ); chưa có thì -1 (tạo mới). */
     private long branchVersion(String key) {
         return jdbc
                 .queryForList(

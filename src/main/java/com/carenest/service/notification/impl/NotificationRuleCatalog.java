@@ -168,6 +168,7 @@ final class NotificationRuleCatalog {
             case EDU_DEADLINE_NEAR -> "Kế hoạch giáo dục gần đến hạn";
             case EDU_OVERDUE_DIGEST -> "Kế hoạch giáo dục quá hạn (báo Hiệu trưởng)";
             case SCHOOL_ANNOUNCEMENT -> "Thông báo của trường";
+            case SCHOOL_ANNOUNCEMENT_NOT_SENT -> "Thông báo của trường không gửi được";
             default -> type.name();
         };
     }

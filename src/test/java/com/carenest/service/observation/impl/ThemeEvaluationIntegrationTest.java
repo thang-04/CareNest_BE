@@ -1020,8 +1020,8 @@ class ThemeEvaluationIntegrationTest {
 
     @Test
     void evaluationDatesFollowTeamPlanEvenWhenClassCalendarIsApproved() {
-        // Chủ đề lớn chỉ đọc với lớp (V261): lịch nhánh đã duyệt không đổi ngày đánh giá, mọi lớp theo kế hoạch tổ
-        // V263: lịch nhánh "đã duyệt" = gói học kỳ của lớp đã duyệt
+        // Chủ đề lớn chỉ đọc với lớp (V267): lịch nhánh đã duyệt không đổi ngày đánh giá, mọi lớp theo kế hoạch tổ
+        // V269: lịch nhánh "đã duyệt" = gói học kỳ của lớp đã duyệt
         ClassDocTables.insertSemester(jdbc, "sp-t", classA, 9002, 1, "APPROVED", teacher.userId());
         entityManager.clear();
         assertThat(service.listThemes(teacher, classA).getFirst().startDate())

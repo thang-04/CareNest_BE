@@ -28,7 +28,7 @@ import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 
 /**
- * Lịch chủ đề nhánh của lớp lưu ở edu_branches (classroom_id), ghi chú theo nhánh (V262, V263). Lớp này dựng lại và đọc
+ * Lịch chủ đề nhánh của lớp lưu ở edu_branches (classroom_id), ghi chú theo nhánh (V268, V269). Lớp này dựng lại và đọc
  * hình dạng JSON cũ ({schemaVersion, themeSchedules, branches, names, notes}) để API và FE không đổi:
  * themeSchedules đọc từ edu_themes (chủ đề lớn chỉ đọc với lớp), names và notes suy ra từ nhánh, không lưu.
  */

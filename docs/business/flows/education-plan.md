@@ -203,7 +203,7 @@ Tiền 29/11/2026 — Trang Dự kiến chủ đề – chủ đề nhánh cho P
 5. Gói học kỳ đã duyệt bất biến: tên, lịch, ghi chú nhánh giữ như lúc ban hành; thay đổi chỉ đi xuống trang Kế hoạch giáo dục ngày.
 6. Xóa nhánh ⇒ tuần biến mất khỏi trang Kế hoạch giáo dục ngày; kế hoạch tuần, giáo án ngày đang soạn (Nháp) của tuần đó bị xóa; bản đã ban hành giữ nguyên. Thêm lại nhánh vào tuần còn bản đã ban hành ⇒ hiện lại bản đó.
 7. Thêm nhánh ⇒ tuần mới hiện ở trang Kế hoạch giáo dục ngày với biểu mẫu kế hoạch tuần rỗng để tạo.
-8. Ghi chú tuần nhập ở trang Dự kiến hiện chỉ đọc ("Ghi chú tuần: …") ở tuần đó trên trang Kế hoạch giáo dục ngày; không vào bản in. **Từ V262 (10/12/2026): ghi chú theo chủ đề nhánh thay vì theo tuần (EDU-111 (9)), trường `branches[].note`.**
+8. Ghi chú tuần nhập ở trang Dự kiến hiện chỉ đọc ("Ghi chú tuần: …") ở tuần đó trên trang Kế hoạch giáo dục ngày; không vào bản in. **Từ V268 (10/12/2026): ghi chú theo chủ đề nhánh thay vì theo tuần (EDU-111 (9)), trường `branches[].note`.**
 9. Mọi người xem được lớp (HT, PHT, Tổ trưởng, GV) đọc lịch nhánh hiện tại trên trang Dự kiến ở mọi trạng thái.
 
 ## Hoạt động dạy học trên app giáo viên (EDU-117 — Tiền 29/11/2026)

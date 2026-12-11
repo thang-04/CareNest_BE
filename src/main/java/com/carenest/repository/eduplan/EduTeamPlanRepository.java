@@ -10,7 +10,7 @@ import org.springframework.data.repository.query.Param;
 
 public interface EduTeamPlanRepository extends EduHeaderRepository<EduTeamPlan> {
 
-    // EDU-91 (V267): mọi kế hoạch tổ đều có kế hoạch năm học nguồn
+    // EDU-91 (V273): mọi kế hoạch tổ đều có kế hoạch năm học nguồn
     @Override
     @Query("""
             select p from EduTeamPlan p
