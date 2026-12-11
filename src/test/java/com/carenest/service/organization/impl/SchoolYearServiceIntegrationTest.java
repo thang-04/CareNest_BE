@@ -409,22 +409,20 @@ class SchoolYearServiceIntegrationTest {
         long ageGroup = jdbc.queryForObject("SELECT id FROM age_groups WHERE code = 'ag-3'", Long.class);
         long classroom = insertId("INSERT INTO classrooms (campus_id, school_year_id, name, age_group_id) VALUES ("
                 + campus + ", " + year + ", 'Lớp SP', " + ageGroup + ") RETURNING id");
-        long plan = insertId(
-                "INSERT INTO edu_team_plans (legacy_team_without_source, code, school_year_id, age_group_id, title,"
-                        + " status, created_by, version_no) VALUES (true, 'KH-SP', " + year + ", " + ageGroup
-                        + ", 'KH', 'APPROVED', " + principal.userId() + ", 1) RETURNING id");
+        long source = com.carenest.support.YearPlanSource.published(jdbc, year, ageGroup, principal.userId());
+        long plan = com.carenest.support.ClassDocTables.insertTeamPlan(
+                jdbc, null, "KH-SP", year, ageGroup, "KH", "APPROVED", principal.userId(), 1, null, source);
         jdbc.update(
                 "INSERT INTO edu_themes (team_plan_id, sort_order, name, start_date, end_date)"
                         + " VALUES (?, 1, 'Tết', '2028-01-17', '2028-01-28')",
                 plan);
-        long doc = insertId("INSERT INTO edu_semester_packages (doc_key, classroom_id, team_plan_id, semester_no,"
-                + " created_by, updated_by) VALUES ('sp-test', " + classroom + ", " + plan + ", 2, "
-                + principal.userId() + ", " + principal.userId() + ") RETURNING id");
+        long doc = com.carenest.support.ClassDocTables.insertSemester(
+                jdbc, "sp-test", classroom, plan, 2, "DRAFT", principal.userId());
 
         // Hồ sơ còn nháp: đổi tự do
         service.updateSemester(principal, year, semesters("2027-09-06", "2028-01-14", "2028-01-18", "2028-05-31"));
         service.updateSemester(principal, year, semesters("2027-09-06", "2028-01-14", "2028-01-17", "2028-05-31"));
-        jdbc.update("UPDATE edu_semester_packages SET status = 'APPROVED' WHERE id = ?", doc);
+        jdbc.update("UPDATE edu_plan_documents SET status = 'APPROVED' WHERE doc_type = 'SEMESTER' AND id = ?", doc);
         // Đổi trạng thái bằng SQL: bỏ bản đã nạp trong phiên để đọc lại
         entityManager.clear();
 

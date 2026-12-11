@@ -152,7 +152,7 @@ class EduYearPlanUnlockIntegrationTest {
         service.issueYearPlan(
                 ht, draft.id(), "Ban hành", new YearPlanEditRequest(null, sent.revision(), UUID.randomUUID()));
         // Hạn mở đã qua ⇒ bản đã ban hành khóa lại và không mở khóa nữa
-        jdbc.update("UPDATE edu_plan_events SET deadline = '2026-10-21' WHERE action = 'unlock'");
+        jdbc.update("UPDATE edu_plan_events SET deadline = '2026-10-21' WHERE action = 'UNLOCK'");
         entityManager.clear();
         assertThat(listed(ht, year, draft.id()).timeLock()).satisfies(lock -> {
             assertThat(lock.timeLocked()).isTrue();

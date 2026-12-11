@@ -15,7 +15,6 @@ import java.util.Optional;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
-import tools.jackson.databind.ObjectMapper;
 
 /**
  * EDU-76: hồ sơ kế hoạch học kỳ đã gửi duyệt hoặc đã ban hành gắn với khoảng ngày học kỳ (chủ đề thuộc kỳ theo ngày
@@ -28,7 +27,6 @@ class EduSemesterPlanUsage implements SemesterUsageCheck {
     private final ClassroomService classroomService;
     private final EduClassDocRepository classDocRepository;
     private final EduThemeRepository themeRepository;
-    private final ObjectMapper objectMapper;
 
     // Không khóa ngày theo kiểu "đã có dữ liệu": xét từng thay đổi ở semesterChangeConflict
     @Override
@@ -76,23 +74,9 @@ class EduSemesterPlanUsage implements SemesterUsageCheck {
                 || (doc.getHistory() != null && doc.getHistory().contains("\"revise_future\""));
     }
 
-    // Lịch chủ đề riêng của lớp (chủ đề nhánh) thay ngày của kế hoạch năm
+    // Chủ đề lớn của lớp chỉ đọc, luôn bằng ngày của kế hoạch tổ: không có ngày riêng của lớp
     private Map<Long, LocalDate> classThemeStarts(List<EduClassDoc> docs, EduClassDoc plan) {
-        return docs.stream()
-                .filter(d -> EduClassDoc.BRANCH.equals(d.getKind())
-                        && d.getClassroomId().equals(plan.getClassroomId())
-                        && d.getYearPlanId().equals(plan.getYearPlanId())
-                        && d.getContent() != null
-                        && !d.getContent().isBlank())
-                .flatMap(d -> objectMapper
-                        .readTree(d.getContent())
-                        .path("themeSchedules")
-                        .valueStream())
-                .filter(s -> s.hasNonNull("startDate"))
-                .collect(Collectors.toMap(
-                        s -> s.path("themeId").asLong(),
-                        s -> LocalDate.parse(s.path("startDate").asString("")),
-                        (first, second) -> first));
+        return Map.of();
     }
 
     private static LocalDate start(SemesterDates dates, int no) {

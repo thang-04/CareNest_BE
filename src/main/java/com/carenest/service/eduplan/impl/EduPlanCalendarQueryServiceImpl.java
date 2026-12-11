@@ -12,8 +12,6 @@ import com.carenest.service.organization.ClassroomService;
 import com.carenest.utils.enums.EduClassDocStatus;
 import com.carenest.utils.enums.EduPlanLevel;
 import com.carenest.utils.enums.EduPlanStatus;
-import java.time.LocalDate;
-import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
@@ -24,7 +22,6 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 @Service
@@ -77,36 +74,21 @@ public class EduPlanCalendarQueryServiceImpl implements EduPlanCalendarQueryServ
                     .findFirst();
 
             if (approvedBranch.isPresent()) {
-                try {
-                    JsonNode root = objectMapper.readTree(approvedBranch.get().getContent());
-                    JsonNode schedules = root.path("themeSchedules");
-                    if (schedules.isArray() && schedules.size() > 0) {
-                        List<EffectiveTheme> classThemes = new ArrayList<>();
-                        for (JsonNode s : schedules) {
-                            Long themeId = s.path("themeId").asLong();
-                            EduTheme theme = themesById.get(themeId);
-                            if (theme != null) {
-                                LocalDate start = s.has("startDate")
-                                                && !s.path("startDate").isNull()
-                                        ? LocalDate.parse(s.path("startDate").asText())
-                                        : theme.getStartDate();
-                                LocalDate end = s.has("endDate")
-                                                && !s.path("endDate").isNull()
-                                        ? LocalDate.parse(s.path("endDate").asText())
-                                        : theme.getEndDate();
-                                classThemes.add(new EffectiveTheme(
-                                        theme.getId(), theme.lineage(), teamPlan.getId(), theme.getName(), start, end));
-                            }
-                        }
-                        if (!classThemes.isEmpty()) {
-                            classThemes.sort(Comparator.comparing(
-                                    EffectiveTheme::startDate, Comparator.nullsLast(Comparator.naturalOrder())));
-                            log.info("{}|END|classBranchScheduleCount={}", logPrefix, classThemes.size());
-                            return List.copyOf(classThemes);
-                        }
-                    }
-                } catch (Exception ex) {
-                    log.warn("{}|parseBranchCalendarError|msg={}", logPrefix, ex.getMessage());
+                // Chủ đề lớn của lớp chỉ đọc, bằng ngày của kế hoạch tổ (lịch nhánh lưu ở edu_branches)
+                List<EffectiveTheme> classThemes = themes.stream()
+                        .map(t -> new EffectiveTheme(
+                                t.getId(),
+                                t.lineage(),
+                                teamPlan.getId(),
+                                t.getName(),
+                                t.getStartDate(),
+                                t.getEndDate()))
+                        .sorted(Comparator.comparing(
+                                EffectiveTheme::startDate, Comparator.nullsLast(Comparator.naturalOrder())))
+                        .toList();
+                if (!classThemes.isEmpty()) {
+                    log.info("{}|END|classBranchScheduleCount={}", logPrefix, classThemes.size());
+                    return classThemes;
                 }
             }
 

@@ -497,7 +497,7 @@ class EduConfigServiceIntegrationTest {
                 com.carenest.security.TestPermissions.eduDefaultsOf(role));
     }
 
-    private static com.carenest.entity.eduplan.EduPlan legacyDraft(
+    private com.carenest.entity.eduplan.EduPlan legacyDraft(
             String code,
             Long yearId,
             Long ageId,
@@ -508,7 +508,10 @@ class EduConfigServiceIntegrationTest {
             java.time.Instant now) {
         var plan =
                 com.carenest.entity.eduplan.EduPlan.createDraft(code, yearId, ageId, title, description, ownerId, now);
-        plan.initializePlanSource(com.carenest.utils.enums.EduPlanLevel.TEAM, null, true);
+        plan.initializePlanSource(
+                com.carenest.utils.enums.EduPlanLevel.TEAM,
+                com.carenest.support.YearPlanSource.published(jdbc, yearId, ageId, ownerId),
+                false);
         return plan;
     }
 }

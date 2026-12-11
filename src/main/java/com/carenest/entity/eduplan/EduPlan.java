@@ -28,11 +28,15 @@ public abstract class EduPlan {
 
     @Id
     @GeneratedValue(strategy = GenerationType.SEQUENCE, generator = "edu_plan_ids")
-    @SequenceGenerator(name = "edu_plan_ids", sequenceName = "edu_plan_id_seq", allocationSize = 1)
+    @SequenceGenerator(name = "edu_plan_ids", sequenceName = "edu_class_doc_id_seq", allocationSize = 1)
     protected Long id;
 
     @Column(nullable = false, updatable = false, length = 30)
     protected String code;
+
+    // Bảng chung edu_plan_documents (V275): loại hồ sơ YEAR/TEAM, gán ở lớp con
+    @Column(name = "doc_type", nullable = false, updatable = false, length = 20)
+    protected String docType;
 
     @Transient
     protected Long curriculumSourcePlanId;
@@ -66,7 +70,7 @@ public abstract class EduPlan {
     @Column(name = "version_no", nullable = false, updatable = false)
     protected int versionNo = 1;
 
-    @Column(name = "source_plan_id", updatable = false)
+    @Column(name = "source_id", updatable = false)
     protected Long sourcePlanId;
 
     @Column(nullable = false, length = 150)
@@ -86,7 +90,7 @@ public abstract class EduPlan {
     @Column(name = "created_by", nullable = false, updatable = false)
     protected Long createdBy;
 
-    @Column(name = "content_revision", nullable = false)
+    @Column(name = "lock_version", nullable = false)
     protected long contentRevision;
 
     @Column(name = "last_save_request_id")
@@ -105,8 +109,8 @@ public abstract class EduPlan {
     @Column(name = "applied_policy_revision")
     protected Long appliedPolicyRevision;
 
-    @JdbcTypeCode(SqlTypes.JSON)
-    @Column(name = "completion_policy", columnDefinition = "jsonb")
+    // V274 bỏ cột completion_policy; giữ trong bộ nhớ cho luồng duyệt như khi còn view
+    @Transient
     protected String completionPolicy;
 
     @JdbcTypeCode(SqlTypes.JSON)

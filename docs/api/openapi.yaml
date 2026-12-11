@@ -12795,6 +12795,8 @@ components:
           type: string
         name:
           type: string
+        note:
+          type: string
         sourceTemplateId:
           type: integer
           format: int64
@@ -12804,10 +12806,6 @@ components:
         themeId:
           type: integer
           format: int64
-        weekNotes:
-          type: object
-          additionalProperties:
-            type: string
     Brief:
       type: object
       properties:

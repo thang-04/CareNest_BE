@@ -225,7 +225,8 @@ class EduReviewRoundIntegrationTest {
     /** Ban hành kế hoạch năm tự tạo bản nháp tổ cho nhóm tuổi; test dùng bản đó thay vì tạo mới. */
     private Long autoTeamPlanId() {
         Long teamId = jdbc.queryForObject(
-                "SELECT id FROM edu_team_plans WHERE school_year_id = ? AND age_group_id = ? ORDER BY version_no LIMIT 1",
+                "SELECT id FROM " + com.carenest.support.ClassDocTables.TEAM_PLANS
+                        + " edu_team_plan_docs WHERE school_year_id = ? AND age_group_id = ? ORDER BY version_no LIMIT 1",
                 Long.class,
                 schoolYear,
                 ageGroup3);
@@ -335,7 +336,7 @@ class EduReviewRoundIntegrationTest {
         var retried = yearPlanService.returnYearPlan(vicePrincipal, submitted.id(), "Sửa", request);
         assertThat(retried.revision()).isEqualTo(returned.revision());
         assertThat(jdbc.queryForObject(
-                        "SELECT count(*) FROM edu_plan_events WHERE team_plan_id=? AND action='RETURN'",
+                        "SELECT count(*) FROM edu_plan_events WHERE document_id=? AND action='RETURN'",
                         Long.class,
                         submitted.id()))
                 .isEqualTo(1);
@@ -364,7 +365,8 @@ class EduReviewRoundIntegrationTest {
         insertAssignment(author.userId(), "TEACHER", null, null, classroom);
         // Bản tổ tự tạo giao cho tổ trưởng; giao lại cho giáo viên để tổ trưởng vẫn là người duyệt
         Long teamId = autoTeamPlanId();
-        jdbc.update("UPDATE edu_team_plans SET created_by=? WHERE id=?", author.userId(), teamId);
+        jdbc.update(
+                "UPDATE edu_plan_documents SET created_by=? WHERE doc_type = 'TEAM' AND id=?", author.userId(), teamId);
         var created = yearPlanService.getYearPlan(author, teamId);
         var submitted = yearPlanService.submitYearPlan(
                 author,
@@ -682,7 +684,7 @@ class EduReviewRoundIntegrationTest {
         assertThat(workflowService.publisherOf(reloaded).userId()).isEqualTo(vicePrincipal.userId());
         assertThat(reloaded.getContentRevision()).isGreaterThan(approvedByVp.revision());
         assertThat(jdbc.queryForObject(
-                        "SELECT actor_id FROM edu_plan_events WHERE team_plan_id=? AND action='COMPLETED_BY_POLICY'",
+                        "SELECT actor_id FROM edu_plan_events WHERE document_id=? AND action='COMPLETED_BY_POLICY'",
                         Long.class,
                         submitted.id()))
                 .isEqualTo(principal.userId());

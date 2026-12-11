@@ -170,10 +170,9 @@ class ConcurrentDailyAssessmentIntegrationTest {
         teach(teacherB, classB);
 
         // Giáo án tuần 26–30/10 của lớp A đã duyệt: Hoạt động học thứ 3 có MT1, thứ 4 có MT1 + MT2
-        long plan = insertId(
-                "INSERT INTO edu_team_plans (legacy_team_without_source, code, school_year_id, age_group_id, title, status, created_by) "
-                        + "VALUES (true, 'KH-T', " + year + ", " + ag3 + ", 'KH', 'APPROVED', " + principal.userId()
-                        + ") RETURNING id");
+        long source = com.carenest.support.YearPlanSource.published(jdbc, year, ag3, principal.userId());
+        long plan = com.carenest.support.ClassDocTables.insertTeamPlan(
+                jdbc, null, "KH-T", year, ag3, "KH", "APPROVED", principal.userId(), 1, null, source);
         long domain = jdbc.queryForObject("SELECT id FROM edu_domains ORDER BY sort_order LIMIT 1", Long.class);
         goal1 = goal(plan, domain, 1, "Trẻ nhận biết màu");
         goal2 = goal(plan, domain, 2, "Trẻ đếm đến 5");
@@ -186,15 +185,26 @@ class ConcurrentDailyAssessmentIntegrationTest {
                 + "\"}]}}";
         ClassDocTables.insertThemePlan(jdbc, classA, plan, theme, principal.userId());
         ClassDocTables.insertDayDossier(jdbc, classA, plan, theme, principal.userId());
-        weekDoc = insertId("INSERT INTO edu_week_plans (doc_key, classroom_id, team_plan_id, theme_id, "
-                + "week_start, status, content, created_by, updated_by) VALUES ('w-a', " + classA + ", "
-                + plan + ", " + theme + ", '2026-10-26', 'APPROVED', '" + content + "'::jsonb, "
-                + principal.userId() + ", " + principal.userId() + ") RETURNING id");
+        weekDoc = com.carenest.support.ClassDocTables.insertWeekPlan(
+                jdbc,
+                "w-a",
+                classA,
+                plan,
+                theme,
+                java.time.LocalDate.parse("2026-10-26"),
+                "APPROVED",
+                content,
+                principal.userId());
         // Spec 003 FR-008: chỉ chấm theo tuần có cả giáo án ngày đã ban hành (kế hoạch giáo dục ngày)
-        jdbc.update(
-                "INSERT INTO edu_day_plan_weeks (doc_key, classroom_id, team_plan_id, theme_id, week_start, status, content, "
-                        + "created_by, updated_by) SELECT 'd-a', classroom_id, team_plan_id, theme_id, week_start, status, '{}'::jsonb, "
-                        + "created_by, updated_by FROM edu_week_plans WHERE id = " + weekDoc);
+        com.carenest.support.ClassDocTables.insertDayWeek(
+                jdbc,
+                "d-a",
+                classA,
+                plan,
+                theme,
+                java.time.LocalDate.parse("2026-10-26"),
+                "APPROVED",
+                principal.userId());
     }
 
     @Test

@@ -95,9 +95,6 @@ public class EduYearPlanServiceImpl implements EduYearPlanService {
     private static final String ACTION_RETURN = "RETURN";
     private static final String ACTION_REOPEN_REVIEW_DEADLINE = "REOPEN_REVIEW_DEADLINE";
     private static final String ACTION_CREATE_VERSION = "CREATE_VERSION";
-    private static final String TONE_NONE = "";
-    private static final String TONE_OK = "ok";
-    private static final String TONE_ERR = "err";
 
     private final EduPlanRepository yearPlanRepository;
     private final EduPlanSubDomainRepository subDomainRepository;
@@ -376,7 +373,8 @@ public class EduYearPlanServiceImpl implements EduYearPlanService {
         Map<Long, String> lastTransition = new HashMap<>();
         if (!draftIds.isEmpty()) {
             for (Object[] event : eventRepository.findReviewTransitions(draftIds)) {
-                lastTransition.putIfAbsent((Long) event[0], (String) event[1]);
+                lastTransition.putIfAbsent(
+                        (Long) event[0], ((com.carenest.utils.enums.EduPlanEventAction) event[1]).planCode());
             }
         }
         return plan -> mapper.toSummaryResponse(
@@ -601,15 +599,7 @@ public class EduYearPlanServiceImpl implements EduYearPlanService {
             plan.recordSave(null);
             yearPlanRepository.save(plan);
             // EDU-97: chụp hạn hiệu lực của lượt REVIEW, không hồi tố theo cấu hình sau này.
-            EduPlanEvent submitEvent = recordEvent(
-                    plan,
-                    ACTION_SUBMIT,
-                    "Gửi duyệt kế hoạch",
-                    currentUser,
-                    roleLabel(currentUser),
-                    TONE_NONE,
-                    note,
-                    now);
+            EduPlanEvent submitEvent = recordEvent(plan, ACTION_SUBMIT, currentUser, roleLabel(currentUser), note, now);
             notifyReviewers(plan, currentUser, com.carenest.utils.enums.NotificationType.EDU_SUBMITTED, note);
 
             YearPlanDetailResponse response = toDetail(currentUser, plan);
@@ -642,12 +632,9 @@ public class EduYearPlanServiceImpl implements EduYearPlanService {
             EduPlanEvent event = EduPlanEvent.of(
                             plan.getId(),
                             EduPlanTimeLock.ACTION_UNLOCK,
-                            "Mở khóa tới "
-                                    + deadline.format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy")),
                             currentUser.userId(),
                             currentUser.fullName(),
                             roleLabel(currentUser),
-                            TONE_NONE,
                             reason,
                             now)
                     .withDeadline(deadline);
@@ -746,7 +733,7 @@ public class EduYearPlanServiceImpl implements EduYearPlanService {
                 teamUpdates.updateAfterPublication(plan, now);
                 // EDU-98: kế hoạch tổ ban hành ⇒ hai danh sách hồ sơ lớp hiện ngay
                 classRoots.seed(plan);
-                recordEvent(plan, ACTION_ISSUE, "Ban hành", currentUser, roleLabel(currentUser), TONE_OK, note, now);
+                recordEvent(plan, ACTION_ISSUE, currentUser, roleLabel(currentUser), note, now);
                 notifyAuthor(
                         plan,
                         currentUser,
@@ -757,15 +744,7 @@ public class EduYearPlanServiceImpl implements EduYearPlanService {
             } else {
                 plan.advanceReview(updatedApprovalsJson, now);
                 yearPlanRepository.save(plan);
-                recordEvent(
-                        plan,
-                        ACTION_ISSUE,
-                        "Duyệt bước " + eval.waitingRole(),
-                        currentUser,
-                        roleLabel(currentUser),
-                        TONE_OK,
-                        note,
-                        now);
+                recordEvent(plan, "APPROVE", currentUser, roleLabel(currentUser), note, now);
                 notifyReviewers(plan, currentUser, com.carenest.utils.enums.NotificationType.EDU_STEP_APPROVED, note);
             }
 
@@ -839,7 +818,7 @@ public class EduYearPlanServiceImpl implements EduYearPlanService {
             teamUpdates.updateAfterPublication(plan, now);
             // EDU-98: kế hoạch tổ ban hành ⇒ hai danh sách hồ sơ lớp hiện ngay
             classRoots.seed(plan);
-            recordEvent(plan, ACTION_ISSUE, "Ban hành", currentUser, roleLabel(currentUser), TONE_OK, note, now);
+            recordEvent(plan, ACTION_ISSUE, currentUser, roleLabel(currentUser), note, now);
             YearPlanDetailResponse response = toDetail(currentUser, plan);
             log.info("{}|END", logPrefix);
             return response;
@@ -884,8 +863,7 @@ public class EduYearPlanServiceImpl implements EduYearPlanService {
             plan.returnToDraft(now);
             plan.recordSave(edit.requestId());
             yearPlanRepository.save(plan);
-            recordEvent(
-                    plan, ACTION_RETURN, "Trả lại để sửa", currentUser, roleLabel(currentUser), TONE_ERR, note, now);
+            recordEvent(plan, ACTION_RETURN, currentUser, roleLabel(currentUser), note, now);
             notifyAuthor(
                     plan,
                     currentUser,
@@ -922,11 +900,9 @@ public class EduYearPlanServiceImpl implements EduYearPlanService {
             EduPlanEvent event = EduPlanEvent.of(
                             plan.getId(),
                             ACTION_REOPEN_REVIEW_DEADLINE,
-                            "Mở lại hạn duyệt tới " + deadline.format(DateTimeFormatter.ofPattern("dd/MM/yyyy")),
                             currentUser.userId(),
                             currentUser.fullName(),
                             roleLabel(currentUser),
-                            TONE_NONE,
                             reason,
                             now)
                     .withDeadline(deadline);
@@ -1177,15 +1153,7 @@ public class EduYearPlanServiceImpl implements EduYearPlanService {
                 throw GlobalException.withCause(ApiCode.YEAR_PLAN_OPEN_VERSION_EXISTS, ex, "khác");
             }
             copyContent(nextCurriculum == null ? source.getId() : nextCurriculum.getId(), plan.getId());
-            recordEvent(
-                    plan,
-                    ACTION_CREATE_VERSION,
-                    "Tạo phiên bản " + versionNo + " từ phiên bản " + source.getVersionNo(),
-                    currentUser,
-                    actorTitle(currentUser),
-                    TONE_NONE,
-                    null,
-                    now);
+            recordEvent(plan, ACTION_CREATE_VERSION, currentUser, actorTitle(currentUser), null, now);
 
             YearPlanDetailResponse response = toDetail(currentUser, plan);
             log.info("{}|newPlanId={}|END", logPrefix, plan.getId());
@@ -2062,17 +2030,10 @@ public class EduYearPlanServiceImpl implements EduYearPlanService {
     }
 
     private EduPlanEvent recordEvent(
-            EduPlan plan,
-            String action,
-            String label,
-            CurrentUser actor,
-            String actorRoleLabel,
-            String tone,
-            String note,
-            Instant now) {
+            EduPlan plan, String action, CurrentUser actor, String actorRoleLabel, String note, Instant now) {
         String cleanNote = note == null || note.isBlank() ? null : note.trim();
-        EduPlanEvent event = EduPlanEvent.of(
-                plan.getId(), action, label, actor.userId(), actor.fullName(), actorRoleLabel, tone, cleanNote, now);
+        EduPlanEvent event =
+                EduPlanEvent.of(plan.getId(), action, actor.userId(), actor.fullName(), actorRoleLabel, cleanNote, now);
         event.initializeOwner(plan);
         return eventRepository.save(event);
     }
@@ -2255,7 +2216,8 @@ public class EduYearPlanServiceImpl implements EduYearPlanService {
                         .toList(),
                 events.stream()
                         .filter(e -> seesHistory || (deadlineBoard && isDeadlineEvent(e)))
-                        .map(mapper::toHistory)
+                        // CREATE_VERSION: câu hiển thị kèm số phiên bản mới và bản nguồn (D28, không lưu câu)
+                        .map(e -> mapper.toHistory(e, plan.getVersionNo(), sourceVersionNo(plan)))
                         .toList(),
                 seesHistory ? lastReturnNote : null,
                 buildReviewState(plan),
@@ -2507,6 +2469,15 @@ public class EduYearPlanServiceImpl implements EduYearPlanService {
                 planLink(plan),
                 false,
                 planScope(plan));
+    }
+
+    private Integer sourceVersionNo(EduPlan plan) {
+        return plan.getSourcePlanId() == null
+                ? null
+                : yearPlanRepository
+                        .findById(plan.getSourcePlanId())
+                        .map(EduPlan::getVersionNo)
+                        .orElse(null);
     }
 
     private String roleLabel(CurrentUser user) {

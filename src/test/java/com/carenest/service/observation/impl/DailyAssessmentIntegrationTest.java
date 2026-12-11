@@ -200,10 +200,9 @@ class DailyAssessmentIntegrationTest {
         teach(teacherB, classB);
 
         // Giáo án tuần 26–30/10 của lớp A đã duyệt: Hoạt động học thứ 3 có MT1, thứ 4 có MT1 + MT2
-        long plan = insertId(
-                "INSERT INTO edu_team_plans (legacy_team_without_source, code, school_year_id, age_group_id, title, status, created_by) "
-                        + "VALUES (true, 'KH-T', " + year + ", " + ag3 + ", 'KH', 'APPROVED', " + principal.userId()
-                        + ") RETURNING id");
+        long source = com.carenest.support.YearPlanSource.published(jdbc, year, ag3, principal.userId());
+        long plan = com.carenest.support.ClassDocTables.insertTeamPlan(
+                jdbc, null, "KH-T", year, ag3, "KH", "APPROVED", principal.userId(), 1, null, source);
         long domain = jdbc.queryForObject("SELECT id FROM edu_domains ORDER BY sort_order LIMIT 1", Long.class);
         goal1 = goal(plan, domain, 1, "Trẻ nhận biết màu");
         goal2 = goal(plan, domain, 2, "Trẻ đếm đến 5");
@@ -216,15 +215,26 @@ class DailyAssessmentIntegrationTest {
                 + "\"}]}}";
         ClassDocTables.insertThemePlan(jdbc, classA, plan, theme, principal.userId());
         ClassDocTables.insertDayDossier(jdbc, classA, plan, theme, principal.userId());
-        weekDoc = insertId("INSERT INTO edu_week_plans (doc_key, classroom_id, team_plan_id, theme_id, "
-                + "week_start, status, content, created_by, updated_by) VALUES ('w-a', " + classA + ", "
-                + plan + ", " + theme + ", '2026-10-26', 'APPROVED', '" + content + "'::jsonb, "
-                + principal.userId() + ", " + principal.userId() + ") RETURNING id");
+        weekDoc = com.carenest.support.ClassDocTables.insertWeekPlan(
+                jdbc,
+                "w-a",
+                classA,
+                plan,
+                theme,
+                java.time.LocalDate.parse("2026-10-26"),
+                "APPROVED",
+                content,
+                principal.userId());
         // Spec 003 FR-008: chỉ chấm theo tuần có cả giáo án ngày đã ban hành (kế hoạch giáo dục ngày)
-        jdbc.update(
-                "INSERT INTO edu_day_plan_weeks (doc_key, classroom_id, team_plan_id, theme_id, week_start, status, content, "
-                        + "created_by, updated_by) SELECT 'd-a', classroom_id, team_plan_id, theme_id, week_start, status, '{}'::jsonb, "
-                        + "created_by, updated_by FROM edu_week_plans WHERE id = " + weekDoc);
+        com.carenest.support.ClassDocTables.insertDayWeek(
+                jdbc,
+                "d-a",
+                classA,
+                plan,
+                theme,
+                java.time.LocalDate.parse("2026-10-26"),
+                "APPROVED",
+                principal.userId());
     }
 
     @Test
@@ -545,7 +555,7 @@ class DailyAssessmentIntegrationTest {
         assertThat(rowB.activities()).isEmpty();
 
         // Giáo án chưa duyệt không dùng để chấm
-        jdbc.update("UPDATE edu_week_plans SET status = 'REVIEW' WHERE id = ?", weekDoc);
+        jdbc.update("UPDATE edu_plan_documents SET status = 'REVIEW' WHERE doc_type = 'WEEK' AND id = ?", weekDoc);
         entityManager.clear();
         attendance(child1, classA, TODAY);
         assertThat(service.getDailySheet(teacherA, classA, TODAY).lesson()).isNull();
@@ -1043,11 +1053,25 @@ class DailyAssessmentIntegrationTest {
         attendance(child1, classA, TODAY);
         service.saveSkills(
                 teacherA, classA, skills(TODAY, child1, null, activity("hoc", List.of(goal1), List.of(goal2))));
-        long nextPlan = insertId("INSERT INTO edu_team_plans "
-                + "(code, school_year_id, age_group_id, title, status, created_by, version_no, source_plan_id, legacy_team_without_source) "
-                + "SELECT 'KH-T-V2', school_year_id, age_group_id, title, status, created_by, 2, id, legacy_team_without_source "
-                + "FROM edu_team_plans WHERE id = (SELECT team_plan_id FROM edu_week_plans WHERE id = "
-                + weekDoc + ") RETURNING id");
+        var week = jdbc.queryForMap(
+                "SELECT d.team_plan_id, d.theme_id, d.classroom_id, w.week_start FROM edu_plan_documents d"
+                        + " JOIN edu_week_plans w ON w.id = d.id WHERE d.id = ?",
+                weekDoc);
+        long oldPlan = ((Number) week.get("team_plan_id")).longValue();
+        var team = jdbc.queryForMap(
+                "SELECT school_year_id, age_group_id, title, year_plan_id FROM edu_team_plans WHERE id = ?", oldPlan);
+        long nextPlan = com.carenest.support.ClassDocTables.insertTeamPlan(
+                jdbc,
+                null,
+                "KH-T-V2",
+                ((Number) team.get("school_year_id")).longValue(),
+                ((Number) team.get("age_group_id")).longValue(),
+                (String) team.get("title"),
+                "APPROVED",
+                principal.userId(),
+                2,
+                oldPlan,
+                ((Number) team.get("year_plan_id")).longValue());
         long domain = jdbc.queryForObject("SELECT domain_id FROM edu_plan_goals WHERE id = ?", Long.class, goal1);
         long copiedGoal = goal(nextPlan, domain, 1, "Trẻ nhận biết màu");
         long addedGoal = goal(nextPlan, domain, 2, "Trẻ nhảy bật");
@@ -1055,20 +1079,18 @@ class DailyAssessmentIntegrationTest {
         jdbc.update("UPDATE edu_plan_goals SET lineage_id = ? WHERE id = ?", goal3, addedGoal);
         long nextTheme = insertId("INSERT INTO edu_themes (team_plan_id, sort_order, name, abbr, lineage_id) "
                 + "SELECT " + nextPlan + ", 1, name, abbr, id FROM edu_themes "
-                + "WHERE id = (SELECT theme_id FROM edu_week_plans WHERE id = " + weekDoc + ") RETURNING id");
+                + "WHERE id = (SELECT theme_id FROM " + com.carenest.support.ClassDocTables.WEEKS
+                + " edu_week_plan_docs WHERE id = " + weekDoc + ") RETURNING id");
         String content =
                 "{\"picks\":{\"hoc.2\":[{\"goalId\":\"" + copiedGoal + "\"},{\"goalId\":\"" + addedGoal + "\"}]}}";
         ClassDocTables.insertThemePlan(jdbc, classA, nextPlan, nextTheme, principal.userId());
         ClassDocTables.insertDayDossier(jdbc, classA, nextPlan, nextTheme, principal.userId());
-        long nextDoc = insertId("INSERT INTO edu_week_plans "
-                + "(doc_key, classroom_id, team_plan_id, theme_id, week_start, status, content, created_by, updated_by, source_doc_id) "
-                + "SELECT 'w-a-v2', classroom_id, " + nextPlan + ", " + nextTheme
-                + ", week_start, status, '" + content + "'::jsonb, created_by, updated_by, id "
-                + "FROM edu_week_plans WHERE id = " + weekDoc + " RETURNING id");
-        jdbc.update(
-                "INSERT INTO edu_day_plan_weeks (doc_key, classroom_id, team_plan_id, theme_id, week_start, status, content, "
-                        + "created_by, updated_by) SELECT 'd-a-v2', classroom_id, team_plan_id, theme_id, week_start, status, '{}'::jsonb, "
-                        + "created_by, updated_by FROM edu_week_plans WHERE id = " + nextDoc);
+        java.time.LocalDate weekStart = ((java.sql.Date) week.get("week_start")).toLocalDate();
+        long nextDoc = com.carenest.support.ClassDocTables.insertWeekPlan(
+                jdbc, "w-a-v2", classA, nextPlan, nextTheme, weekStart, "APPROVED", content, principal.userId());
+        jdbc.update("UPDATE edu_plan_documents SET source_id = ? WHERE id = ?", weekDoc, nextDoc);
+        com.carenest.support.ClassDocTables.insertDayWeek(
+                jdbc, "d-a-v2", classA, nextPlan, nextTheme, weekStart, "APPROVED", principal.userId());
         entityManager.clear();
 
         DailySheetResponse sheet = service.getDailySheet(teacherA, classA, TODAY);
@@ -1306,10 +1328,23 @@ class DailyAssessmentIntegrationTest {
                 classB);
         // Xác nhận cuối năm cần mục tiêu năm của nhóm tuổi và lớp đã chốt ít nhất một chủ đề
         long ag5 = jdbc.queryForObject("SELECT id FROM age_groups WHERE code = 'ag-5' LIMIT 1", Long.class);
-        long plan5 = insertId(
-                "INSERT INTO edu_team_plans (legacy_team_without_source, code, school_year_id, age_group_id, title, status, created_by)"
-                        + " SELECT true, 'KH-5T', school_year_id, " + ag5 + ", 'KH 5-6', 'APPROVED', "
-                        + principal.userId() + " FROM classrooms WHERE id = " + classA + " RETURNING id");
+        long source5 = com.carenest.support.YearPlanSource.published(
+                jdbc,
+                jdbc.queryForObject("SELECT school_year_id FROM classrooms WHERE id = ?", Long.class, classA),
+                ag5,
+                principal.userId());
+        long plan5 = com.carenest.support.ClassDocTables.insertTeamPlan(
+                jdbc,
+                null,
+                "KH-5T",
+                jdbc.queryForObject("SELECT school_year_id FROM classrooms WHERE id = ?", Long.class, classA),
+                ag5,
+                "KH 5-6",
+                "APPROVED",
+                principal.userId(),
+                1,
+                null,
+                source5);
         goal(plan5, jdbc.queryForObject("SELECT id FROM edu_domains ORDER BY sort_order LIMIT 1", Long.class), 1, "MT");
         confirmedTheme(classA);
         confirmedTheme(classB);

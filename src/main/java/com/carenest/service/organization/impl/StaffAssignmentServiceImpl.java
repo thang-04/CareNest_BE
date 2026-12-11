@@ -258,8 +258,10 @@ public class StaffAssignmentServiceImpl implements StaffAssignmentService {
                 LOG_PREFIX + "|findYearTeamLeaderIds|ageGroupId=" + ageGroupId + "|schoolYearId=" + schoolYearId;
         log.info("{}|START", logPrefix);
         try {
-            Set<Long> userIds =
-                    Set.copyOf(staffAssignmentRepository.findYearTeamLeaderIds(ageGroupId, schoolYearId, date));
+            // Danh sách hồ sơ lớp tra cùng nhóm tuổi/năm cho mỗi hồ sơ: nhớ trong một request đọc
+            Set<Long> userIds = RequestMemo.get(
+                    "yearLeaders:" + ageGroupId + ":" + schoolYearId + ":" + date,
+                    () -> Set.copyOf(staffAssignmentRepository.findYearTeamLeaderIds(ageGroupId, schoolYearId, date)));
             log.info("{}|END", logPrefix);
             return userIds;
         } catch (RuntimeException ex) {

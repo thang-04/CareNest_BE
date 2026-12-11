@@ -1,15 +1,16 @@
 package com.carenest.entity.eduplan;
 
 import jakarta.persistence.Column;
-import jakarta.persistence.Entity;
+import jakarta.persistence.MappedSuperclass;
 import java.time.LocalDate;
 import lombok.Getter;
 
 /** Tài liệu lớp theo một tuần dạy: kế hoạch tuần, giáo án ngày. */
 @Getter
-@Entity
+@MappedSuperclass
 public abstract class EduWeekScopedClassDoc extends EduThemeScopedClassDoc {
-    @Column(name = "week_start", nullable = false, updatable = false)
+    // Kế hoạch tuần: cột ở bảng riêng edu_week_plans (giáo án tuần chưa là entity, D28)
+    @Column(name = "week_start", table = "edu_week_plans", updatable = false)
     private LocalDate weekStart;
 
     protected EduWeekScopedClassDoc() {}

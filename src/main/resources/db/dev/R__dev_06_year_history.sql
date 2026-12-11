@@ -288,17 +288,17 @@ SELECT p.age_group_id, COALESCE(g.lineage_id, g.id) AS lineage, g.goal_no, g.tex
        row_number() OVER (PARTITION BY p.age_group_id, d.id ORDER BY g.goal_no, g.sort_order, g.id)::int AS dom_rank,
        row_number() OVER (PARTITION BY p.age_group_id ORDER BY d.sort_order NULLS LAST, d.id NULLS LAST, g.goal_no,
                           g.sort_order, g.id)::int AS ord
-FROM edu_team_plans p
+FROM (SELECT tp.id, tp.school_year_id, tp.age_group_id, td.status, td.version_no FROM edu_team_plans tp JOIN edu_plan_documents td ON td.id = tp.id) p
 CROSS JOIN d06_ctx x
 JOIN edu_plan_goals g ON g.team_plan_id = p.id
 LEFT JOIN edu_domains d ON d.id = g.domain_id
 WHERE p.school_year_id = x.cur_id AND p.status = 'APPROVED'
-  AND p.id = (SELECT q.id FROM edu_team_plans q WHERE q.school_year_id = p.school_year_id
+  AND p.id = (SELECT q.id FROM (SELECT tp.id, tp.school_year_id, tp.age_group_id, td.status, td.version_no FROM edu_team_plans tp JOIN edu_plan_documents td ON td.id = tp.id) q WHERE q.school_year_id = p.school_year_id
               AND q.age_group_id = p.age_group_id AND q.status = 'APPROVED' ORDER BY q.version_no DESC, q.id DESC LIMIT 1);
 
 CREATE TEMP TABLE d06_theme AS
 SELECT p.age_group_id, array_agg(t.name ORDER BY t.start_date) AS names
-FROM edu_team_plans p CROSS JOIN d06_ctx x JOIN edu_themes t ON t.team_plan_id = p.id
+FROM (SELECT tp.id, tp.school_year_id, tp.age_group_id, td.status, td.version_no FROM edu_team_plans tp JOIN edu_plan_documents td ON td.id = tp.id) p CROSS JOIN d06_ctx x JOIN edu_themes t ON t.team_plan_id = p.id
 WHERE p.school_year_id = x.cur_id AND p.status = 'APPROVED'
 GROUP BY p.age_group_id;
 

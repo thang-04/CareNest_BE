@@ -66,6 +66,8 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.multipart.MultipartFile;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -176,6 +178,7 @@ public class EduClassDocServiceImpl implements EduClassDocService {
     private final EduPlanRepository yearPlanRepository;
     private final EduThemeRepository themeRepository;
     private final com.carenest.repository.eduplan.EduPlanBranchTemplateRepository templateRepository;
+    private final EduBranchCalendarStore branchStore;
     private final EduBreakRepository breakRepository;
     private final EduConfigService eduConfigService;
     private final EduWorkflowService eduWorkflowService;
@@ -266,6 +269,11 @@ public class EduClassDocServiceImpl implements EduClassDocService {
         }
     }
 
+    /** Nội dung JSON của hồ sơ lớp; lịch nhánh dựng từ bảng edu_branches (V267). */
+    private ObjectNode docContent(EduClassDoc doc) {
+        return EduClassDoc.BRANCH.equals(doc.getKind()) ? branchStore.contentOf(doc) : readObject(doc.getContent());
+    }
+
     private ClassCalendarPreviewRequest.CalendarDraft calendarDraft(ObjectNode doc) {
         return new ClassCalendarPreviewRequest.CalendarDraft(
                 objectMapper.convertValue(
@@ -313,7 +321,8 @@ public class EduClassDocServiceImpl implements EduClassDocService {
                         com.carenest.entity.eduplan.EduPlanBranchTemplate::getId, Function.identity()));
         Map<String, JsonNode> previous = new java.util.HashMap<>();
         if (current != null)
-            readObject(current.getContent())
+            branchStore
+                    .rawContent(current)
                     .path("branches")
                     .forEach(b -> previous.put(b.path("key").asText(), b));
         Set<String> keys = new HashSet<>();
@@ -1082,6 +1091,7 @@ public class EduClassDocServiceImpl implements EduClassDocService {
                     : loadDocs != null
                             ? loadDocs.apply(classIds)
                             : classDocRepository.findAllByClassroomIdInOrderByIdAsc(classIds);
+            preloadReleases(docs);
             List<EduClassDoc> shownDocs = outputIds == null
                     ? docs
                     : docs.stream().filter(d -> outputIds.contains(d.getId())).toList();
@@ -1423,9 +1433,8 @@ public class EduClassDocServiceImpl implements EduClassDocService {
             // Spec 004: bỏ lựa chọn cách gửi; Web cũ còn gửi thì bỏ qua
             if (EduClassDoc.THEME.equals(kind)) doc.remove("submitMode");
             if (EduClassDoc.BRANCH.equals(kind)) {
-                if (current.isPresent()
-                        && readObject(entity.getContent()).path("schemaVersion").asInt() == 2
-                        && doc.path("schemaVersion").asInt() != 2) throw GlobalException.of(ApiCode.CONCURRENT_UPDATE);
+                if (current.isPresent() && doc.path("schemaVersion").asInt() != 2)
+                    throw GlobalException.of(ApiCode.CONCURRENT_UPDATE);
                 if (doc.path("schemaVersion").asInt() == 2) {
                     var draft = calendarDraft(doc);
                     validateBranchIdentity(plan.getId(), draft, current.orElse(null), cls);
@@ -1455,14 +1464,6 @@ public class EduClassDocServiceImpl implements EduClassDocService {
 
                     List<ClassCalendarPreviewRequest.BranchSchedule> branchSchedules = new ArrayList<>();
                     doc.path("branches").forEach(bs -> {
-                        Map<String, String> weekNotesMap = new LinkedHashMap<>();
-                        JsonNode notesNode = bs.path("weekNotes");
-                        if (notesNode != null && notesNode.isObject()) {
-                            notesNode
-                                    .properties()
-                                    .forEach(p -> weekNotesMap.put(
-                                            p.getKey(), p.getValue().asText()));
-                        }
                         branchSchedules.add(new ClassCalendarPreviewRequest.BranchSchedule(
                                 bs.path("key").asText(),
                                 bs.path("themeId").asLong(),
@@ -1473,7 +1474,7 @@ public class EduClassDocServiceImpl implements EduClassDocService {
                                 bs.path("name").asText(),
                                 LocalDate.parse(bs.path("startDate").asText()),
                                 LocalDate.parse(bs.path("endDate").asText()),
-                                weekNotesMap));
+                                bs.path("note").asString("")));
                     });
 
                     ClassCalendarPreviewRequest.CalendarDraft baseDraft =
@@ -1500,7 +1501,7 @@ public class EduClassDocServiceImpl implements EduClassDocService {
                     validateBranchIdentity(plan.getId(), calendarDraft(doc), current.orElse(null), cls);
                 }
             }
-            ObjectNode previousContent = readObject(entity.getContent());
+            ObjectNode previousContent = docContent(entity);
             ObjectNode nextContent = contentOf(doc);
             // Spec 005: cấu trúc mẫu, độ dài và dòng Góc do server bảo đảm, không chỉ dựa vào giao diện
             if (EduClassDoc.WEEK.equals(kind)) EduDayTemplate.normalizeWeek(nextContent);
@@ -1561,14 +1562,18 @@ public class EduClassDocServiceImpl implements EduClassDocService {
                     requireRootEditable(root);
                 }
             }
-            entity.changeContent(objectMapper.writeValueAsString(nextContent), currentUser.userId());
+            // Lịch nhánh không có dòng riêng: chỉ ghi nhánh vào edu_branches
+            boolean branchDoc = EduClassDoc.BRANCH.equals(kind);
+            if (!branchDoc) entity.changeContent(objectMapper.writeValueAsString(nextContent), currentUser.userId());
             if (root != null) {
                 root.touchDossier(clock.instant());
                 // EDU-21: người soạn cuối của gói/hồ sơ = người lưu thành viên gần nhất
                 root.recordAuthor(currentUser.userId());
             }
-            EduClassDoc saved = classDocRepository.saveAndFlush(entity);
+            EduClassDoc saved = branchDoc ? entity : classDocRepository.saveAndFlush(entity);
+            if (branchDoc) branchStore.replace(entity, nextContent, currentUser.userId());
             ensureRoots(classId, plan.getId(), year, currentUser.userId());
+            if (branchDoc) saved = classDocRepository.reload(docKey).orElse(entity);
             ObjectNode response = toNode(currentUser, saved);
             log.info("{}|END", logPrefix);
             return response;
@@ -1770,6 +1775,9 @@ public class EduClassDocServiceImpl implements EduClassDocService {
             classDocRepository.saveAllAndFlush(all);
             if (next == EduClassDocStatus.APPROVED && EduClassDoc.SEMESTER.equals(kind) && !previousReleases.isEmpty())
                 resetDaysOfChangedWeeks(previousReleases.getLast(), all, planDocs, cls, currentUser, at, today);
+            // Có bản ban hành mới: bỏ danh sách nạp trước (preloadReleases) để lần đọc sau thấy bản mới
+            if (next == EduClassDocStatus.APPROVED)
+                TransactionSynchronizationManager.unbindResourceIfPossible(RELEASE_CACHE);
             if (next == EduClassDocStatus.APPROVED)
                 releaseRepository.save(EduClassDocRelease.create(
                         doc,
@@ -2066,31 +2074,9 @@ public class EduClassDocServiceImpl implements EduClassDocService {
                 breakRepository.findAllByYearPlanIdOrderBySortOrderAsc(yearPlanId));
     }
 
+    // Lịch chủ đề lớn của lớp luôn bằng chủ đề của kế hoạch tổ (chỉ đọc), nên tuần học tính từ kế hoạch
     private List<TeachingWeek> teachingWeeks(Long classId, Long planId, boolean includeDraft) {
-        var branch = classDocRepository.findAllByClassroomIdAndYearPlanId(classId, planId).stream()
-                .filter(d -> EduClassDoc.BRANCH.equals(d.getKind())
-                        && (includeDraft || d.getStatus() == EduClassDocStatus.APPROVED))
-                .findFirst();
-        if (branch.isEmpty()) return teachingWeeks(planId);
-        var schedules = readObject(branch.get().getContent()).path("themeSchedules");
-        if (!schedules.isArray() || schedules.isEmpty()) return teachingWeeks(planId);
-        List<TeachingWeek> weeks = new ArrayList<>();
-        List<JsonNode> themes = new ArrayList<>();
-        schedules.forEach(themes::add);
-        themes.sort(Comparator.comparing(t -> t.path("startDate").asText()));
-        var breaks = breakRepository.findAllByYearPlanIdOrderBySortOrderAsc(planId).stream()
-                .map(b -> new EduTeachingCalendar.BreakRange(b.getStartDate(), b.getEndDate()))
-                .toList();
-        for (var theme : themes) {
-            if (!theme.hasNonNull("startDate") || !theme.hasNonNull("endDate")) continue;
-            for (LocalDate monday : EduTeachingCalendar.teachingMondays(
-                    LocalDate.parse(theme.path("startDate").asText()),
-                    LocalDate.parse(theme.path("endDate").asText()),
-                    breaks))
-                weeks.add(new TeachingWeek(
-                        weeks.size() + 1, monday, theme.path("themeId").asLong()));
-        }
-        return weeks;
+        return teachingWeeks(planId);
     }
 
     private EduTeachingCalendar.ReorderResult projectBranch(
@@ -2648,7 +2634,7 @@ public class EduClassDocServiceImpl implements EduClassDocService {
                         .get(containerKey(
                                 doc, planDocsOf(doc, context), context.years().get(doc.getClassroomId())));
         if (root == null) return null;
-        var releases = releaseRepository.findAllByClassDocIdInOrderByReleasedAtAscIdAsc(List.of(root.getId()));
+        var releases = releasesOf(root.getId());
         if (releases.isEmpty()) {
             if (doc.getStatus() != EduClassDocStatus.APPROVED || root.getStatus() != EduClassDocStatus.APPROVED)
                 return null;
@@ -2839,7 +2825,7 @@ public class EduClassDocServiceImpl implements EduClassDocService {
         if (doc.getWeekStart() != null) {
             node.put("weekStart", doc.getWeekStart().toString());
         }
-        readObject(doc.getContent()).properties().forEach(e -> {
+        docContent(doc).properties().forEach(e -> {
             if (!META_FIELDS.contains(e.getKey())) {
                 node.set(e.getKey(), e.getValue());
             }
@@ -2869,9 +2855,8 @@ public class EduClassDocServiceImpl implements EduClassDocService {
                         .findFirst()
                         .orElse(null);
         node.put("calendarRevision", calendarDoc == null ? -1L : calendarDoc.getVersion());
-        if (calendarDoc != null
-                && readObject(calendarDoc.getContent()).path("schemaVersion").asInt() == 2) {
-            ObjectNode calendar = readObject(calendarDoc.getContent());
+        if (calendarDoc != null) {
+            ObjectNode calendar = branchStore.rawContent(calendarDoc);
             node.set(
                     "effectiveCalendar",
                     objectMapper.createObjectNode().set("themeSchedules", calendar.path("themeSchedules")));
@@ -3127,6 +3112,10 @@ public class EduClassDocServiceImpl implements EduClassDocService {
                     if (m.getWeekStart() != null)
                         item.put("weekStart", m.getWeekStart().toString());
                     item.set("content", readObject(m.getContent()));
+                    // EDU-116: hủy phiên bản điều chỉnh khôi phục lượt duyệt và bản chụp ký từ đây (V275 bỏ detail lịch
+                    // sử)
+                    item.set("approvals", readArray(m.getApprovals()));
+                    if (m.getPrintSnapshot() != null) item.set("printSnapshot", readObject(m.getPrintSnapshot()));
                 });
         return root.toString();
     }
@@ -3134,7 +3123,7 @@ public class EduClassDocServiceImpl implements EduClassDocService {
     private ArrayNode releasesOf(EduClassDoc doc) {
         ArrayNode list = objectMapper.createArrayNode();
         if (!EduClassDoc.isRoot(doc.getKind())) return list;
-        var releases = releaseRepository.findAllByClassDocIdInOrderByReleasedAtAscIdAsc(List.of(doc.getId()));
+        var releases = releasesOf(doc.getId());
         Map<Long, String> names = accountService.findFullNames(
                 releases.stream().map(EduClassDocRelease::getApprovedBy).collect(Collectors.toSet()));
         releases.forEach(r -> list.addObject()
@@ -3228,17 +3217,24 @@ public class EduClassDocServiceImpl implements EduClassDocService {
 
     private LocalDate themeDate(
             Long themeId, List<EduClassDoc> docs, String field, Function<EduTheme, LocalDate> sourceDate) {
-        for (EduClassDoc d : docs) {
-            if (!EduClassDoc.BRANCH.equals(d.getKind())) continue;
-            for (JsonNode ts : readObject(d.getContent()).path("themeSchedules"))
-                if (ts.path("themeId").asLong() == themeId && ts.hasNonNull(field))
-                    return LocalDate.parse(ts.path(field).asString(""));
-        }
+        // Chủ đề lớn của lớp chỉ đọc, bằng ngày của kế hoạch tổ
         return themeRepository.findById(themeId).map(sourceDate).orElse(null);
     }
 
+    private static final String THEME_CACHE = "classDocService:themesByPlan";
+
+    @SuppressWarnings("unchecked")
+    private List<EduTheme> themesOfPlan(Long planId) {
+        var cache = TransactionSynchronizationManager.isSynchronizationActive()
+                ? (Map<Long, List<EduTheme>>) TransactionSynchronizationManager.getResource(THEME_CACHE)
+                : null;
+        return cache == null
+                ? themeRepository.findAllByYearPlanIdOrderBySortOrderAsc(planId)
+                : cache.computeIfAbsent(planId, themeRepository::findAllByYearPlanIdOrderBySortOrderAsc);
+    }
+
     private List<Long> semesterThemes(Long planId, int no, List<EduClassDoc> docs, SchoolYearDetailResponse year) {
-        return themeRepository.findAllByYearPlanIdOrderBySortOrderAsc(planId).stream()
+        return themesOfPlan(planId).stream()
                 .map(EduTheme::getId)
                 .filter(id -> EduSemesters.of(year, themeStart(id, docs))
                         .filter(n -> n == no)
@@ -3288,9 +3284,42 @@ public class EduClassDocServiceImpl implements EduClassDocService {
     }
 
     private List<EduClassDocRelease> releasesOfRoot(EduClassDoc root) {
-        return root.getId() == null
-                ? List.of()
-                : releaseRepository.findAllByClassDocIdInOrderByReleasedAtAscIdAsc(List.of(root.getId()));
+        return root.getId() == null ? List.of() : releasesOf(root.getId());
+    }
+
+    private static final String RELEASE_CACHE = "classDocService:releases";
+
+    /** Bản ban hành của một hồ sơ; danh sách nạp trước cho cả trang (preloadReleases) để không truy vấn mỗi hồ sơ. */
+    @SuppressWarnings("unchecked")
+    private List<EduClassDocRelease> releasesOf(Long rootId) {
+        var cache = TransactionSynchronizationManager.isSynchronizationActive()
+                ? (Map<Long, List<EduClassDocRelease>>) TransactionSynchronizationManager.getResource(RELEASE_CACHE)
+                : null;
+        if (cache != null && cache.containsKey(rootId)) return cache.get(rootId);
+        return releaseRepository.findAllByClassDocIdInOrderByReleasedAtAscIdAsc(List.of(rootId));
+    }
+
+    /** Nạp một lần bản ban hành của mọi gói học kỳ / hồ sơ chủ đề trong trang; hết giao dịch thì bỏ. */
+    private void preloadReleases(List<EduClassDoc> docs) {
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) return;
+        List<Long> roots = docs.stream()
+                .filter(d -> EduClassDoc.isRoot(d.getKind()))
+                .map(EduClassDoc::getId)
+                .toList();
+        if (roots.isEmpty()) return;
+        Map<Long, List<EduClassDocRelease>> byRoot = new HashMap<>();
+        roots.forEach(id -> byRoot.put(id, new ArrayList<>()));
+        releaseRepository
+                .findAllByClassDocIdInOrderByReleasedAtAscIdAsc(roots)
+                .forEach(r -> byRoot.get(r.getClassDocId()).add(r));
+        TransactionSynchronizationManager.unbindResourceIfPossible(RELEASE_CACHE);
+        TransactionSynchronizationManager.bindResource(RELEASE_CACHE, byRoot);
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCompletion(int status) {
+                TransactionSynchronizationManager.unbindResourceIfPossible(RELEASE_CACHE);
+            }
+        });
     }
 
     /** Kế hoạch giáo dục chủ đề chứa chủ đề: đã từng ban hành? Năm chưa cấu hình học kỳ thì không có gói để chờ. */
@@ -3336,6 +3365,54 @@ public class EduClassDocServiceImpl implements EduClassDocService {
     }
 
     /** EDU-109 (9): dùng cho reconcile (EduWorkflowServiceImpl) — cùng phép tính Quá hạn với màn hình. */
+    /**
+     * Hồ sơ đang khóa duyệt vì quá hạn, tính cho cả lô (tính lại người duyệt khi đổi cấu hình): nạp lớp, hồ sơ cùng
+     * kế hoạch, bản ban hành và chủ đề một lần thay vì mỗi hồ sơ.
+     */
+    Set<Long> reviewDeadlineLockedIds(List<EduClassDoc> docs, Map<Long, ClassroomInfoResponse> classes) {
+        List<EduClassDoc> roots =
+                docs.stream().filter(d -> EduClassDoc.isRoot(d.getKind())).toList();
+        if (roots.isEmpty()) return Set.of();
+        preloadReleases(roots);
+        // Hạn duyệt chỉ cần hồ sơ thật (không nạp lịch nhánh)
+        Map<String, List<EduClassDoc>> byPlan = classDocRepository
+                .findDocsByClassroomsAndPlans(
+                        roots.stream().map(EduClassDoc::getClassroomId).collect(Collectors.toSet()),
+                        roots.stream().map(EduClassDoc::getYearPlanId).collect(Collectors.toSet()))
+                .stream()
+                .collect(Collectors.groupingBy(d -> d.getClassroomId() + ":" + d.getYearPlanId()));
+        Map<Long, Optional<SchoolYearDetailResponse>> years = new HashMap<>();
+        boolean bound = TransactionSynchronizationManager.isSynchronizationActive()
+                && TransactionSynchronizationManager.getResource(THEME_CACHE) == null;
+        if (bound) TransactionSynchronizationManager.bindResource(THEME_CACHE, new HashMap<Long, List<EduTheme>>());
+        try {
+            LocalDate today = LocalDate.now(clock);
+            Set<Long> locked = new HashSet<>();
+            for (EduClassDoc root : roots) {
+                ClassroomInfoResponse cls = classes.get(root.getClassroomId());
+                if (cls == null)
+                    cls = classroomService
+                            .findClassroomInfo(root.getClassroomId())
+                            .orElse(null);
+                if (cls == null) continue;
+                SchoolYearDetailResponse year = cls.schoolYearId() == null
+                        ? null
+                        : years.computeIfAbsent(cls.schoolYearId(), schoolYearService::findSchoolYearDetail)
+                                .orElse(null);
+                RootInfo info = rootInfo(
+                        root,
+                        byPlan.getOrDefault(root.getClassroomId() + ":" + root.getYearPlanId(), List.of()),
+                        year,
+                        null,
+                        today);
+                if (reviewDeadlineOf(info).locked()) locked.add(root.getId());
+            }
+            return locked;
+        } finally {
+            if (bound) TransactionSynchronizationManager.unbindResourceIfPossible(THEME_CACHE);
+        }
+    }
+
     boolean reviewDeadlineLocked(EduClassDoc root) {
         // Hồ sơ cũ không phải gốc (vd. chủ đề nhánh) không có hạn duyệt riêng, không có chủ đề ⇒ không khóa
         if (!EduClassDoc.isRoot(root.getKind())) return false;
@@ -3443,7 +3520,7 @@ public class EduClassDocServiceImpl implements EduClassDocService {
     /** Tên nhánh các tuần thuộc học kỳ của gói (chụp vào bản ban hành, FR-015). */
     /** EDU-111 (8): gói học kỳ đã duyệt giữ tên nhánh, lịch như lúc ban hành; sửa nhánh sau đó không đổi gói. */
     private void applyReleasedBranches(EduClassDoc doc, ObjectNode node) {
-        var releases = releaseRepository.findAllByClassDocIdInOrderByReleasedAtAscIdAsc(List.of(doc.getId()));
+        var releases = releasesOf(doc.getId());
         if (releases.isEmpty()) return;
         for (JsonNode m : readObject(releases.getLast().getPrintSnapshot()).path("members")) {
             if (!EduClassDoc.BRANCH.equals(m.path("kind").asString(""))) continue;
@@ -3478,7 +3555,7 @@ public class EduClassDocServiceImpl implements EduClassDocService {
         var saved = docs.stream()
                 .filter(d -> EduClassDoc.BRANCH.equals(d.getKind()))
                 .findFirst();
-        if (saved.isPresent()) return readObject(saved.get().getContent()).path("names");
+        if (saved.isPresent()) return branchStore.contentOf(saved.get()).path("names");
         ObjectNode names = objectMapper.createObjectNode();
         var templates = templateRepository.findAllByYearPlanIdOrderBySortOrderAsc(planId).stream()
                 .filter(t -> t.getStartDate() != null
@@ -3504,8 +3581,7 @@ public class EduClassDocServiceImpl implements EduClassDocService {
         return docs.stream()
                 .filter(d -> EduClassDoc.BRANCH.equals(d.getKind()))
                 .findFirst()
-                .map(d -> readObject(d.getContent()))
-                .filter(calendar -> calendar.path("schemaVersion").asInt() == 2)
+                .map(branchStore::rawContent)
                 .map(calendar -> {
                     ObjectNode scoped = objectMapper.createObjectNode().put("schemaVersion", 2);
                     for (String field : List.of("themeSchedules", "branches")) {
@@ -3594,8 +3670,11 @@ public class EduClassDocServiceImpl implements EduClassDocService {
         if (!canDiscardRevision(user, root)) throw GlobalException.of(ApiCode.FORBIDDEN);
         EduClassDocRelease release = releasesOfRoot(root).getLast();
         Map<String, JsonNode> published = new HashMap<>();
-        for (JsonNode m : readObject(release.getPrintSnapshot()).path("members"))
+        Map<String, JsonNode> releasedMembers = new HashMap<>();
+        for (JsonNode m : readObject(release.getPrintSnapshot()).path("members")) {
             if (m.path("content").isObject()) published.put(m.path("docKey").asString(""), m.path("content"));
+            releasedMembers.put(m.path("docKey").asString(""), m);
+        }
         List<EduClassDoc> restored = new ArrayList<>();
         List<EduClassDoc> removed = new ArrayList<>();
         for (EduClassDoc member : all) {
@@ -3615,8 +3694,9 @@ public class EduClassDocServiceImpl implements EduClassDocService {
             event.put("by", user.fullName());
             event.put("at", at.toString());
             event.put("round", member.getReviewRound());
-            JsonNode approvals = revision == null ? null : revision.get("previousApprovals");
-            JsonNode snapshot = revision == null ? null : revision.get("previousPrintSnapshot");
+            JsonNode releasedMember = releasedMembers.get(member.getDocKey());
+            JsonNode approvals = releasedMember == null ? null : releasedMember.get("approvals");
+            JsonNode snapshot = releasedMember == null ? null : releasedMember.get("printSnapshot");
             member.updateWorkflowState(
                     EduClassDocStatus.APPROVED,
                     revision == null
@@ -3655,9 +3735,6 @@ public class EduClassDocServiceImpl implements EduClassDocService {
             event.put("by", user.fullName());
             event.put("at", clock.instant().toString());
             event.put("round", member.getReviewRound());
-            event.set("previousApprovals", readArray(member.getApprovals()));
-            if (member.getPrintSnapshot() != null)
-                event.set("previousPrintSnapshot", objectMapper.readTree(member.getPrintSnapshot()));
             member.updateWorkflowState(
                     EduClassDocStatus.DRAFT,
                     member.getReviewRound(),
@@ -3709,7 +3786,7 @@ public class EduClassDocServiceImpl implements EduClassDocService {
         for (String key : keys) {
             JsonNode b = before.get(key);
             JsonNode a = after.get(key);
-            if (Objects.equals(b, a)) continue;
+            if (sameBranch(b, a)) continue;
             if (b != null) touched.add(b.path("themeId").asLong());
             if (a != null) touched.add(a.path("themeId").asLong());
         }
@@ -3746,6 +3823,17 @@ public class EduClassDocServiceImpl implements EduClassDocService {
             if (!after.containsKey(key)) dropped.addAll(branchWeeks(branch));
         });
         return dropped;
+    }
+
+    /**
+     * Cùng một nhánh: so theo giá trị từng trường. Lịch nhánh dựng từ bảng nhánh (V269) ghi số kiểu long, JSON gửi lên đọc
+     * thành int, mà Jackson coi 829L ≠ 829 ⇒ so thẳng ObjectNode báo sửa oan và khóa nhầm nhánh của chủ đề đã duyệt.
+     */
+    static boolean sameBranch(JsonNode before, JsonNode after) {
+        if (before == null || after == null) return before == after;
+        for (String field : List.of("themeId", "sourceTemplateId", "name", "startDate", "endDate", "note"))
+            if (!before.path(field).asString("").equals(after.path(field).asString(""))) return false;
+        return true;
     }
 
     private static Map<String, JsonNode> branchesByKey(ObjectNode content) {
