@@ -12795,6 +12795,8 @@ components:
           type: string
         name:
           type: string
+        note:
+          type: string
         sourceTemplateId:
           type: integer
           format: int64
@@ -12804,9 +12806,6 @@ components:
         themeId:
           type: integer
           format: int64
-        note:
-          type: string
-          description: Ghi chú của chủ đề nhánh (EDU-111 (9)).
     Brief:
       type: object
       properties:
