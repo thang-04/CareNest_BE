@@ -559,7 +559,9 @@ class TeacherAssignmentIntegrationTest {
         assertThat(leaderView.classes()).extracting(c -> c.id()).containsExactly(classA1);
         assertThat(leaderView.ageGroups()).isNotEmpty();
 
-        assertThat(classManagementService.getSchoolStructure(principal, year, null).teamLeaders())
+        assertThat(classManagementService
+                        .getSchoolStructure(principal, year, null)
+                        .teamLeaders())
                 .extracting(SchoolStructureResponse.TeamLeader::userId)
                 .containsExactlyInAnyOrder(teacher1, teacher2);
         assertThat(classManagementService
