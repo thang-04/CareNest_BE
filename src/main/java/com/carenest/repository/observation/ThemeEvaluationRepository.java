@@ -54,9 +54,9 @@ public interface ThemeEvaluationRepository extends JpaRepository<ThemeEvaluation
     @Query(
             value =
                     "SELECT t.id AS id, COALESCE(t.lineage_id, t.id) AS lineage, t.name AS name, t.abbr AS abbr, t.start_date AS startDate, t.end_date AS endDate"
-                            + " FROM edu_themes t WHERE t.team_plan_id = (SELECT p.id FROM edu_team_plan_docs p"
-                            + " WHERE p.school_year_id = :schoolYearId AND p.age_group_id = :ageGroupId AND p.status = 'APPROVED'"
-                            + " ORDER BY p.version_no DESC, p.id DESC LIMIT 1)"
+                            + " FROM edu_themes t WHERE t.team_plan_id = (SELECT p.id FROM edu_team_plans p JOIN edu_plan_documents pd ON pd.id = p.id"
+                            + " WHERE p.school_year_id = :schoolYearId AND p.age_group_id = :ageGroupId AND pd.status = 'APPROVED'"
+                            + " ORDER BY pd.version_no DESC, p.id DESC LIMIT 1)"
                             + " AND t.start_date IS NOT NULL AND t.end_date IS NOT NULL ORDER BY t.start_date, t.sort_order, t.id",
             nativeQuery = true)
     List<ThemeRow> findApprovedThemes(@Param("schoolYearId") Long schoolYearId, @Param("ageGroupId") Long ageGroupId);
@@ -65,10 +65,10 @@ public interface ThemeEvaluationRepository extends JpaRepository<ThemeEvaluation
     @Query(
             value =
                     // V255: người duyệt PHT lấy từ approvals (bỏ cột issued_by)
-                    "SELECT (SELECT CAST(a ->> 'userId' AS BIGINT) FROM jsonb_array_elements(p.approvals) a"
+                    "SELECT (SELECT CAST(a ->> 'userId' AS BIGINT) FROM jsonb_array_elements(pd.approvals) a"
                             + " WHERE a ->> 'roleKey' = 'VICE_PRINCIPAL' ORDER BY a ->> 'at' DESC LIMIT 1)"
-                            + " FROM edu_team_plan_docs p WHERE p.school_year_id = :schoolYearId"
-                            + " AND p.age_group_id = :ageGroupId AND p.status = 'APPROVED' ORDER BY p.version_no DESC, p.id DESC LIMIT 1",
+                            + " FROM edu_team_plans p JOIN edu_plan_documents pd ON pd.id = p.id WHERE p.school_year_id = :schoolYearId"
+                            + " AND p.age_group_id = :ageGroupId AND pd.status = 'APPROVED' ORDER BY pd.version_no DESC, p.id DESC LIMIT 1",
             nativeQuery = true)
     Long findApprovedPlanIssuer(@Param("schoolYearId") Long schoolYearId, @Param("ageGroupId") Long ageGroupId);
 
@@ -100,8 +100,8 @@ public interface ThemeEvaluationRepository extends JpaRepository<ThemeEvaluation
             value = "SELECT COALESCE(g.lineage_id, g.id) AS lineage, g.goal_no AS goalNo, g.text AS text,"
                     + " COALESCE(g.display_label, 'MT' || g.goal_no) AS label, d.id AS domainId, d.name AS domainName FROM edu_plan_goals g"
                     + " LEFT JOIN edu_domains d ON d.id = g.domain_id"
-                    + " WHERE g.team_plan_id = (SELECT p.id FROM edu_team_plan_docs p WHERE p.school_year_id = :schoolYearId"
-                    + " AND p.age_group_id = :ageGroupId AND p.status = 'APPROVED' ORDER BY p.version_no DESC, p.id DESC LIMIT 1)"
+                    + " WHERE g.team_plan_id = (SELECT p.id FROM edu_team_plans p JOIN edu_plan_documents pd ON pd.id = p.id WHERE p.school_year_id = :schoolYearId"
+                    + " AND p.age_group_id = :ageGroupId AND pd.status = 'APPROVED' ORDER BY pd.version_no DESC, p.id DESC LIMIT 1)"
                     + " ORDER BY d.sort_order NULLS LAST, d.id NULLS LAST, g.goal_no, g.sort_order, g.id",
             nativeQuery = true)
     List<YearGoalRow> findYearGoals(@Param("schoolYearId") Long schoolYearId, @Param("ageGroupId") Long ageGroupId);
@@ -111,10 +111,10 @@ public interface ThemeEvaluationRepository extends JpaRepository<ThemeEvaluation
             value = "SELECT DISTINCT ON (COALESCE(g.lineage_id, g.id))"
                     + " COALESCE(g.lineage_id, g.id) AS lineage, g.goal_no AS goalNo, g.text AS text,"
                     + " COALESCE(g.display_label, 'MT' || g.goal_no) AS label, d.id AS domainId, d.name AS domainName FROM edu_plan_goals g"
-                    + " JOIN edu_team_plan_docs p ON p.id=g.team_plan_id LEFT JOIN edu_domains d ON d.id=g.domain_id"
-                    + " WHERE p.school_year_id=:schoolYearId AND p.age_group_id=:ageGroupId AND p.status='APPROVED'"
+                    + " JOIN edu_team_plans p ON p.id=g.team_plan_id JOIN edu_plan_documents pd ON pd.id = p.id LEFT JOIN edu_domains d ON d.id=g.domain_id"
+                    + " WHERE p.school_year_id=:schoolYearId AND p.age_group_id=:ageGroupId AND pd.status='APPROVED'"
                     + " AND COALESCE(g.lineage_id,g.id) IN (:lineages)"
-                    + " ORDER BY COALESCE(g.lineage_id,g.id), p.version_no DESC, p.id DESC, g.id DESC",
+                    + " ORDER BY COALESCE(g.lineage_id,g.id), pd.version_no DESC, p.id DESC, g.id DESC",
             nativeQuery = true)
     List<YearGoalRow> findHistoricalYearGoals(
             @Param("schoolYearId") Long schoolYearId,

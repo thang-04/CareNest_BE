@@ -38,16 +38,6 @@ public abstract class EduPlan {
     @Column(name = "doc_type", nullable = false, updatable = false, length = 20)
     protected String docType;
 
-    // Người thao tác cuối trên dòng chung: người soạn cuối, chưa có thì người tạo
-    @Column(name = "updated_by", nullable = false)
-    protected Long updatedBy;
-
-    @jakarta.persistence.PrePersist
-    @jakarta.persistence.PreUpdate
-    void stampUpdatedBy() {
-        updatedBy = lastAuthorId != null ? lastAuthorId : createdBy;
-    }
-
     @Transient
     protected Long curriculumSourcePlanId;
 

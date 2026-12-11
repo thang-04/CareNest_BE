@@ -33,11 +33,11 @@ public class EduPlanEvent {
         yearPlanId = plan.getId();
     }
 
-    @Column(nullable = false, length = 30)
-    private String action;
-
-    @Column(name = "action_label", nullable = false, length = 200)
-    private String actionLabel;
+    // D28: mã thao tác (enum); câu hiển thị, màu dựng từ enum khi đọc
+    @jakarta.persistence.Enumerated(jakarta.persistence.EnumType.STRING)
+    @Column(name = "action", nullable = false, length = 30)
+    @lombok.Getter(lombok.AccessLevel.NONE)
+    private com.carenest.utils.enums.EduPlanEventAction type;
 
     @Column(name = "actor_id")
     private Long actorId;
@@ -45,11 +45,10 @@ public class EduPlanEvent {
     @Column(name = "actor_name", nullable = false, length = 100)
     private String actorName;
 
-    @Column(name = "actor_role_label", length = 100)
-    private String actorRoleLabel;
-
-    @Column(nullable = false, length = 5)
-    private String tone;
+    // Vai trò lúc thao tác (mã); nhãn dịch khi đọc
+    @jakarta.persistence.Enumerated(jakarta.persistence.EnumType.STRING)
+    @Column(name = "actor_role", length = 30)
+    private com.carenest.utils.enums.EduActorRole actorRole;
 
     @Column(columnDefinition = "text")
     private String note;
@@ -66,24 +65,43 @@ public class EduPlanEvent {
         return this;
     }
 
+    /** Mã kế hoạch năm/tổ trả API (giữ chuỗi cũ: SUBMIT, ISSUE, RETURN, unlock…). */
+    public String getAction() {
+        return type.planCode();
+    }
+
+    public com.carenest.utils.enums.EduPlanEventAction getType() {
+        return type;
+    }
+
+    public String getActorRoleLabel() {
+        return actorRole == null ? null : actorRole.planLabel();
+    }
+
+    public String getTone() {
+        return type.tone();
+    }
+
+    /** Câu hiển thị; tạo phiên bản cần số phiên bản mới và bản nguồn. */
+    public String actionLabel(Integer versionNo, Integer sourceVersionNo) {
+        return type.label(getActorRoleLabel(), deadline, versionNo, sourceVersionNo);
+    }
+
+    /** action: mã enum (SUBMIT, APPROVE, ISSUE, RETURN, UNLOCK…, không phân biệt hoa thường); vai trò theo nhãn. */
     public static EduPlanEvent of(
             Long yearPlanId,
             String action,
-            String actionLabel,
             Long actorId,
             String actorName,
             String actorRoleLabel,
-            String tone,
             String note,
             Instant occurredAt) {
         EduPlanEvent event = new EduPlanEvent();
         event.yearPlanId = yearPlanId;
-        event.action = action;
-        event.actionLabel = actionLabel;
+        event.type = com.carenest.utils.enums.EduPlanEventAction.valueOf(action.toUpperCase(java.util.Locale.ROOT));
         event.actorId = actorId;
         event.actorName = actorName;
-        event.actorRoleLabel = actorRoleLabel;
-        event.tone = tone;
+        event.actorRole = com.carenest.utils.enums.EduActorRole.fromLabel(actorRoleLabel);
         event.note = note;
         event.occurredAt = occurredAt;
         return event;

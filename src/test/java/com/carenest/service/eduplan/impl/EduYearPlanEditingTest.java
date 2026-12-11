@@ -154,7 +154,7 @@ class EduYearPlanEditingTest {
         original.initializePlanSource(EduPlanLevel.TEAM, 10L, false);
         EduTeamPlan plan = (EduTeamPlan) EduPlan.createVersion(original, "TEAM-V2", 7L, NOW);
         ReflectionTestUtils.setField(plan, "id", 30L);
-        var event = EduPlanEvent.of(30L, "CREATE_VERSION", "Tạo phiên bản", 7L, "Tổ trưởng", "TT", "", null, NOW);
+        var event = EduPlanEvent.of(30L, "CREATE_VERSION", 7L, "Tổ trưởng", "Tổ trưởng nhóm tuổi", null, NOW);
         when(eventRepository.findAllByYearPlanIdOrderByOccurredAtAscIdAsc(30L)).thenReturn(List.of(event));
         when(settingsRepository.findForUpdate()).thenReturn(Optional.of(org.mockito.Mockito.mock(EduSettings.class)));
         when(yearPlanRepository.findForUpdateById(30L)).thenReturn(Optional.of(plan));

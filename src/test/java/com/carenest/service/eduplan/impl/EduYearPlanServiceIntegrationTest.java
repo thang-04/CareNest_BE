@@ -118,7 +118,11 @@ class EduYearPlanServiceIntegrationTest {
         var replacement = createYearPlanInConfiguredYear(
                 vicePrincipal, request, new YearPlanEditRequest(null, 0L, UUID.randomUUID()));
         assertThat(replacement.id()).isNotEqualTo(first.id());
-        assertThat(jdbc.queryForObject("SELECT disabled FROM edu_year_plan_docs WHERE id=?", Boolean.class, first.id()))
+        assertThat(jdbc.queryForObject(
+                        "SELECT disabled FROM " + com.carenest.support.ClassDocTables.YEAR_PLANS
+                                + " edu_year_plan_docs WHERE id=?",
+                        Boolean.class,
+                        first.id()))
                 .isTrue();
     }
 
@@ -279,7 +283,8 @@ class EduYearPlanServiceIntegrationTest {
 
     private Long createApprovedAnnualPlan(long ageGroupId) {
         List<Long> existing = jdbc.query(
-                "SELECT id FROM edu_year_plan_docs WHERE school_year_id = ? AND age_group_id = ? AND status = 'APPROVED'",
+                "SELECT id FROM " + com.carenest.support.ClassDocTables.YEAR_PLANS
+                        + " edu_year_plan_docs WHERE school_year_id = ? AND age_group_id = ? AND status = 'APPROVED'",
                 (rs, rowNum) -> rs.getLong(1),
                 schoolYear,
                 ageGroupId);
@@ -1266,7 +1271,8 @@ class EduYearPlanServiceIntegrationTest {
     private YearPlanDetailResponse teamDraft(long ageGroupId, CurrentUser leader) {
         createApprovedAnnualPlan(ageGroupId);
         Long teamId = jdbc.queryForObject(
-                "SELECT id FROM edu_team_plan_docs WHERE school_year_id = ? AND age_group_id = ? ORDER BY version_no LIMIT 1",
+                "SELECT id FROM " + com.carenest.support.ClassDocTables.TEAM_PLANS
+                        + " edu_team_plan_docs WHERE school_year_id = ? AND age_group_id = ? ORDER BY version_no LIMIT 1",
                 Long.class,
                 schoolYear,
                 ageGroupId);
@@ -1651,25 +1657,39 @@ class EduYearPlanServiceIntegrationTest {
                 new YearPlanEditRequest(session(vicePrincipal), 0L, UUID.randomUUID()));
         service.submitYearPlan(vicePrincipal, annual.id(), "Gửi duyệt năm", edit(vicePrincipal, annual.id(), true));
         entityManager.flush();
-        long priorAnnual = insertId(
-                "INSERT INTO edu_year_plan_docs (code, school_year_id, age_group_id, title, status, created_by) "
-                        + "VALUES ('KHN-PRIOR', ?, ?, 'Kế hoạch năm trước', 'REVIEW', ?) RETURNING id",
+        long priorAnnual = com.carenest.support.ClassDocTables.insertYearPlan(
+                jdbc,
+                null,
+                "KHN-PRIOR",
                 priorYear,
                 ageGroup4,
-                vicePrincipal.userId());
-        long priorSource = insertId(
-                "INSERT INTO edu_year_plan_docs (code, school_year_id, age_group_id, title, status, created_by) "
-                        + "VALUES ('KHN-PRIOR-SOURCE', ?, ?, 'Nguồn đã ban hành', 'APPROVED', ?) RETURNING id",
+                "Kế hoạch năm trước",
+                "REVIEW",
+                vicePrincipal.userId(),
+                1,
+                null);
+        long priorSource = com.carenest.support.ClassDocTables.insertYearPlan(
+                jdbc,
+                null,
+                "KHN-PRIOR-SOURCE",
                 priorYear,
                 ageGroup3,
-                vicePrincipal.userId());
-        long priorTeam = insertId(
-                "INSERT INTO edu_team_plan_docs "
-                        + "(code, school_year_id, age_group_id, title, status, created_by, curriculum_source_plan_id) "
-                        + "VALUES ('KHT-PRIOR', ?, ?, 'Kế hoạch tổ năm trước', 'REVIEW', ?, ?) RETURNING id",
+                "Nguồn đã ban hành",
+                "APPROVED",
+                vicePrincipal.userId(),
+                1,
+                null);
+        long priorTeam = com.carenest.support.ClassDocTables.insertTeamPlan(
+                jdbc,
+                null,
+                "KHT-PRIOR",
                 priorYear,
                 ageGroup3,
+                "Kế hoạch tổ năm trước",
+                "REVIEW",
                 leader3.userId(),
+                1,
+                null,
                 priorSource);
         entityManager.clear();
 

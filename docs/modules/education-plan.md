@@ -399,3 +399,5 @@ Lịch sử duyệt (EDU-73/99): dùng cùng thẻ đóng/mở với các phần
 - **V265–V266 (10/12/2026):** V265 chép lại nhánh của tổ cho lớp bị trống sau V263. V266 bỏ bảng `edu_class_doc_releases`: bản ban hành là dòng RELEASE trong `edu_plan_documents`, đọc ghi qua view cùng tên. Nghiệp vụ không đổi.
 
 - **V267–V268 (10/12/2026):** kế hoạch năm/tổ lưu duyệt ở `edu_plan_documents` (view `edu_year_plan_docs`, `edu_team_plan_docs`); lịch sử mọi hồ sơ ở `edu_plan_events`. Nghiệp vụ không đổi. Sơ đồ DB thật: tab 21 của `ke_hoach_giao_duc_db_gop.drawio`.
+
+- **V269–V272 (D27, D28, 11/12/2026):** bỏ hết view hồ sơ và hàm ghi qua view; entity Java (`EduClassDoc` SINGLE_TABLE, `EduYearPlan`/`EduTeamPlan` + `@SecondaryTable`, `EduClassDocRelease`, `EduResourceAttachment`) ghi thẳng `edu_plan_documents` + bảng riêng. Lịch nhánh lớp và giáo án tuần không phải entity: `EduClassDocLockingImpl` / `EduDayPlanStore` đọc ghi bằng SQL (giáo án tuần = dòng ngày + dòng tuần hồ sơ ngày, D13). Lịch sử hồ sơ lớp ghi gộp một lần trước commit (`EduClassDocHistory`). Nhãn hành động, màu, nhãn vai trò suy từ enum, không lưu DB. Nghiệp vụ không đổi.

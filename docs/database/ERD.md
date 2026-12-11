@@ -76,19 +76,16 @@ erDiagram
     edu_team_plans |o--o{ edu_plan_goals : team_plan_id
     edu_year_plans |o--o{ edu_team_plans : year_plan_id
     edu_year_plans |o--o{ edu_team_plans : previous_year_plan_id
-    edu_team_plans ||--o{ edu_semester_packages : team_plan_id
-    edu_team_plans ||--o{ edu_theme_plans : team_plan_id
-    edu_team_plans ||--o{ edu_day_dossiers : team_plan_id
-    edu_team_plans ||--o{ edu_week_plans : team_plan_id
-    edu_team_plans ||--o{ edu_day_plans : team_plan_id
-    edu_semester_packages |o--o{ edu_theme_plans : semester_package_id
-    edu_theme_plans ||--o| edu_day_dossiers : class_team_theme
-    edu_theme_plans ||--o{ edu_week_plans : class_team_theme
-    edu_theme_plans ||--o{ edu_day_plans : class_team_theme
-    edu_week_plans ||--o{ edu_day_plans : class_team_theme_week
-    edu_day_dossiers ||--o{ edu_day_plans : class_team_theme
-    edu_semester_packages |o--o{ edu_class_doc_releases : semester_package_id
-    edu_day_dossiers |o--o{ edu_class_doc_releases : day_dossier_id
+    edu_team_plans ||--o{ edu_plan_documents : team_plan_id
+    edu_plan_documents ||--o| edu_year_plans : id
+    edu_plan_documents ||--o| edu_team_plans : id
+    edu_plan_documents ||--o| edu_theme_plans : id
+    edu_plan_documents ||--o| edu_week_plans : id
+    edu_plan_documents ||--o| edu_day_plans : id
+    edu_plan_documents |o--o{ edu_plan_documents : source_id
+    edu_theme_plans ||--o{ edu_week_plans : theme_plan_id
+    edu_week_plans ||--o{ edu_day_plans : week_plan_id
+    edu_plan_documents ||--o{ edu_day_plans : day_dossier_id
     edu_day_plans ||--o{ edu_resource_attachments : day_plan_id
     edu_week_plans ||--o{ daily_activity_results : week_plan_id
     edu_team_plans ||--o{ edu_team_review_items : team_plan_id

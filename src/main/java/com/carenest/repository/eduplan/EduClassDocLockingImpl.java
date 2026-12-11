@@ -15,17 +15,38 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import org.springframework.orm.ObjectOptimisticLockingFailureException;
 
 class EduClassDocLockingImpl implements EduClassDocLocking {
     private static final String BRANCH_COLS = "id, doc_key, classroom_id, team_plan_id, status, created_by,"
-            + " last_author_id, updated_by, created_at, updated_at, version";
-    private static final String DAY_COLS = "id, doc_key, classroom_id, team_plan_id, theme_id, week_start, status,"
-            + " content::text, approvals::text, history::text, source_doc_id, review_round, applied_policy_revision,"
-            + " print_snapshot::text, completed_at, created_by, last_author_id, updated_by, created_at, updated_at, version";
+            + " last_author_id, created_at, updated_at, version";
+
+    // D21/D28: lịch nhánh lớp suy ra từ nhánh của lớp và gói học kỳ (không phải hồ sơ): trạng thái theo gói học kỳ,
+    // phiên bản = lock_version lớn nhất của các nhánh, người sửa cuối theo nhánh sửa gần nhất
+    private static final String BRANCH_SOURCE = "(with keys as (select classroom_id, team_plan_id from edu_branches"
+            + " where classroom_id is not null union select classroom_id, team_plan_id from edu_plan_documents"
+            + " where doc_type = 'SEMESTER')"
+            + " select -(k.classroom_id * 1000000000 + k.team_plan_id) as id,"
+            + " 'bp_' || k.classroom_id || '_' || k.team_plan_id as doc_key, k.classroom_id, k.team_plan_id,"
+            + " case when s.in_review then 'REVIEW' when s.approved then 'APPROVED' else 'DRAFT' end as status,"
+            + " coalesce(b.author, s.created_by) as created_by, coalesce(b.author, s.created_by) as last_author_id,"
+            + " coalesce(b.created_at, s.created_at) as created_at, coalesce(b.updated_at, s.updated_at) as updated_at,"
+            + " coalesce(b.version, 0)::bigint as version"
+            + " from keys k"
+            + " cross join lateral (select max(lock_version) as version, min(created_at) as created_at,"
+            + "   max(updated_at) as updated_at, (array_agg(updated_by order by updated_at desc)"
+            + "   filter (where updated_by is not null))[1] as author from edu_branches e"
+            + "   where e.classroom_id = k.classroom_id and e.team_plan_id = k.team_plan_id) b"
+            + " cross join lateral (select bool_or(status = 'REVIEW') as in_review, bool_or(status = 'APPROVED') as approved,"
+            + "   min(created_by) as created_by, min(created_at) as created_at, max(updated_at) as updated_at"
+            + "   from edu_plan_documents p where p.doc_type = 'SEMESTER' and p.classroom_id = k.classroom_id"
+            + "   and p.team_plan_id = k.team_plan_id) s) bc";
 
     @PersistenceContext
     private EntityManager entityManager;
+
+    private EduDayPlanStore days() {
+        return new EduDayPlanStore(entityManager, new EduClassDocHistory(entityManager));
+    }
 
     // ---- đọc lịch nhánh, giáo án tuần -------------------------------------------------------------------------
 
@@ -38,14 +59,14 @@ class EduClassDocLockingImpl implements EduClassDocLocking {
         List<EduClassDoc> out = new ArrayList<>();
         if (branches)
             out.addAll(branchRows(bind(
-                    native_("select " + BRANCH_COLS + " from edu_branch_calendars" + where + " order by id"),
+                    native_("select " + BRANCH_COLS + " from " + BRANCH_SOURCE + "" + where + " order by id"),
                     classroomIds,
                     yearPlanIds)));
-        if (days)
-            out.addAll(dayRows(bind(
-                    native_("select " + DAY_COLS + " from edu_day_plan_weeks" + where + " order by id"),
-                    classroomIds,
-                    yearPlanIds)));
+        if (days) {
+            Map<String, Object> params = new java.util.HashMap<>(Map.of("classIds", classroomIds));
+            if (yearPlanIds != null) params.put("planIds", yearPlanIds);
+            out.addAll(days().where(where.replace(" where ", ""), params));
+        }
         return out;
     }
 
@@ -53,22 +74,18 @@ class EduClassDocLockingImpl implements EduClassDocLocking {
     public Optional<EduClassDoc> nonEntityDoc(String docKey) {
         if (docKey == null) return Optional.empty();
         if (docKey.startsWith("bp_"))
-            return branchRows(native_("select " + BRANCH_COLS + " from edu_branch_calendars where doc_key = :key")
+            return branchRows(native_("select " + BRANCH_COLS + " from " + BRANCH_SOURCE + " where doc_key = :key")
                             .setParameter("key", docKey))
                     .stream()
                     .findFirst();
         if (docKey.startsWith("dd_"))
-            return dayRows(native_("select " + DAY_COLS + " from edu_day_plan_weeks where doc_key = :key")
-                            .setParameter("key", docKey))
-                    .stream()
+            return days().where("doc_key = :key", Map.of("key", docKey)).stream()
                     .findFirst();
         return Optional.empty();
     }
 
     private List<EduClassDoc> daysWhere(String where, Map<String, Object> params) {
-        Query q = native_("select " + DAY_COLS + " from edu_day_plan_weeks where " + where + " order by id");
-        params.forEach(q::setParameter);
-        return dayRows(q);
+        return days().where(where, params);
     }
 
     private Query native_(String sql) {
@@ -91,37 +108,9 @@ class EduClassDocLockingImpl implements EduClassDocLocking {
                         EduClassDocStatus.valueOf((String) r[4]),
                         num(r[5]),
                         num(r[6]),
-                        num(r[7]),
+                        instant(r[7]),
                         instant(r[8]),
-                        instant(r[9]),
-                        num(r[10])))
-                .toList();
-    }
-
-    private static List<EduClassDoc> dayRows(Query q) {
-        return rows(q).stream()
-                .map(r -> EduClassDoc.dayPlan(
-                        num(r[0]),
-                        (String) r[1],
-                        num(r[2]),
-                        num(r[3]),
-                        num(r[4]),
-                        date(r[5]),
-                        EduClassDocStatus.valueOf((String) r[6]),
-                        (String) r[7],
-                        (String) r[8],
-                        (String) r[9],
-                        num(r[10]),
-                        ((Number) r[11]).intValue(),
-                        num(r[12]),
-                        (String) r[13],
-                        instant(r[14]),
-                        num(r[15]),
-                        num(r[16]),
-                        num(r[17]),
-                        instant(r[18]),
-                        instant(r[19]),
-                        num(r[20])))
+                        num(r[9])))
                 .toList();
     }
 
@@ -297,11 +286,7 @@ class EduClassDocLockingImpl implements EduClassDocLocking {
     public void delete(EduClassDoc doc) {
         if (doc instanceof EduBranchCalendar) return;
         if (doc instanceof EduDayPlan) {
-            entityManager.flush();
-            int n = native_("delete from edu_day_plan_weeks where id = :id")
-                    .setParameter("id", doc.getId())
-                    .executeUpdate();
-            if (n == 0) throw new ObjectOptimisticLockingFailureException(EduDayPlan.class, doc.getId());
+            days().delete(doc);
             return;
         }
         entityManager.remove(entityManager.contains(doc) ? doc : entityManager.merge(doc));
@@ -315,7 +300,7 @@ class EduClassDocLockingImpl implements EduClassDocLocking {
     private void store(EduClassDoc doc) {
         if (doc instanceof EduBranchCalendar) return; // lịch nhánh lưu qua EduBranchCalendarStore
         if (doc instanceof EduDayPlan) {
-            storeDay(doc);
+            days().store(doc);
             return;
         }
         if (doc.getId() == null) entityManager.persist(doc);
@@ -376,84 +361,10 @@ class EduClassDocLockingImpl implements EduClassDocLocking {
     }
 
     private void writeHistory(List<EduClassDoc> changed) {
-        entityManager.flush();
-        // Một câu cho cả lô (tính lại người duyệt chạm nhiều hồ sơ một lúc)
-        var payload = new StringBuilder("[");
-        for (EduClassDoc d : changed) {
-            if (payload.length() > 1) payload.append(',');
-            payload.append("{\"id\":")
-                    .append(d.getId())
-                    .append(",\"h\":")
-                    .append(d.getHistory())
-                    .append('}');
-        }
-        native_("select count(edu_save_history((e->>'id')::bigint, e->'h'))"
-                        + " from jsonb_array_elements(cast(:payload as jsonb)) e")
-                .setParameter("payload", payload.append(']').toString())
-                .getSingleResult();
+        entityManager.flush(); // dòng chung phải có trước khi chèn sự kiện
+        Map<Long, String> map = new java.util.LinkedHashMap<>();
+        changed.forEach(d -> map.put(d.getId(), d.getHistory()));
+        new EduClassDocHistory(entityManager).save(map);
         changed.forEach(EduClassDoc::markHistorySaved);
-    }
-
-    // Giáo án tuần ghi qua view edu_day_plan_weeks (trigger tách thành dòng ngày); sai phiên bản ⇒ không dòng nào đổi
-    private void storeDay(EduClassDoc d) {
-        entityManager.flush();
-        Instant now = Instant.now();
-        if (d.getId() == null) {
-            Long id =
-                    ((Number) native_("select nextval('edu_class_doc_id_seq')").getSingleResult()).longValue();
-            native_("insert into edu_day_plan_weeks (id, doc_key, classroom_id, team_plan_id, theme_id, week_start,"
-                            + " status, content, approvals, history, source_doc_id, review_round, applied_policy_revision,"
-                            + " print_snapshot, completed_at, created_by, last_author_id, updated_by, created_at,"
-                            + " updated_at, version) values (:id, :key, :classId, :planId, :themeId, :week, :status,"
-                            + " cast(:content as jsonb), cast(:approvals as jsonb), cast(:history as jsonb), :source,"
-                            + " :round, :policy, cast(:print as jsonb), :completed, :createdBy, :author, :updatedBy, :now,"
-                            + " :now, 0)")
-                    .setParameter("id", id)
-                    .setParameter("key", d.getDocKey())
-                    .setParameter("classId", d.getClassroomId())
-                    .setParameter("planId", d.getYearPlanId())
-                    .setParameter("themeId", d.getThemeId())
-                    .setParameter("week", d.getWeekStart())
-                    .setParameter("status", d.getStatus().name())
-                    .setParameter("content", d.getContent())
-                    .setParameter("approvals", d.getApprovals())
-                    .setParameter("history", d.getHistory())
-                    .setParameter("source", d.getSourceDocId())
-                    .setParameter("round", d.getReviewRound())
-                    .setParameter("policy", d.getAppliedPolicyRevision())
-                    .setParameter("print", d.getPrintSnapshot())
-                    .setParameter("completed", d.getCompletedAt())
-                    .setParameter("createdBy", d.getCreatedBy())
-                    .setParameter("author", d.getLastAuthorId())
-                    .setParameter("updatedBy", d.getUpdatedBy())
-                    .setParameter("now", now)
-                    .executeUpdate();
-            d.acceptStored(id, 0L, now);
-            return;
-        }
-        if (!d.storedStateChanged()) return;
-        int n = native_("update edu_day_plan_weeks set status = :status, content = cast(:content as jsonb),"
-                        + " approvals = cast(:approvals as jsonb), history = cast(:history as jsonb), source_doc_id = :source,"
-                        + " review_round = :round, applied_policy_revision = :policy, print_snapshot = cast(:print as jsonb),"
-                        + " completed_at = :completed, last_author_id = :author, updated_by = :updatedBy, updated_at = :now,"
-                        + " version = :next where id = :id and version = :version")
-                .setParameter("status", d.getStatus().name())
-                .setParameter("content", d.getContent())
-                .setParameter("approvals", d.getApprovals())
-                .setParameter("history", d.getHistory())
-                .setParameter("source", d.getSourceDocId())
-                .setParameter("round", d.getReviewRound())
-                .setParameter("policy", d.getAppliedPolicyRevision())
-                .setParameter("print", d.getPrintSnapshot())
-                .setParameter("completed", d.getCompletedAt())
-                .setParameter("author", d.getLastAuthorId())
-                .setParameter("updatedBy", d.getUpdatedBy())
-                .setParameter("now", now)
-                .setParameter("next", d.getVersion() + 1)
-                .setParameter("id", d.getId())
-                .setParameter("version", d.getVersion())
-                .executeUpdate();
-        if (n == 0) throw new ObjectOptimisticLockingFailureException(EduDayPlan.class, d.getId());
-        d.acceptStored(d.getId(), d.getVersion() + 1, now);
     }
 }

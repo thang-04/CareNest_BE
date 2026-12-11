@@ -2,12 +2,33 @@
 -- Ngày học = thứ 2–6 từ 03/09/2026 tới hôm qua, trừ school_holidays.
 -- V256/V264: tài liệu lớp đọc qua view; gộp lại dưới tên cũ để giữ nguyên các kiểm bên dưới
 WITH edu_class_docs AS (
-    SELECT id, doc_key, classroom_id, team_plan_id, status, content, approvals, history, sign_chain, review_round, applied_policy_revision, completion_policy, print_snapshot, completed_at, created_by, updated_by, created_at, updated_at, version, 'branch' AS kind, NULL::bigint AS theme_id, NULL::date AS week_start, NULL::smallint AS semester_no FROM edu_branch_calendars
-    UNION ALL SELECT id, doc_key, classroom_id, team_plan_id, status, content, approvals, history, sign_chain, review_round, applied_policy_revision, completion_policy, print_snapshot, completed_at, created_by, updated_by, created_at, updated_at, version, 'semester', NULL, NULL, semester_no FROM edu_semester_packages
-    UNION ALL SELECT id, doc_key, classroom_id, team_plan_id, status, content, approvals, history, sign_chain, review_round, applied_policy_revision, completion_policy, print_snapshot, completed_at, created_by, updated_by, created_at, updated_at, version, 'theme', theme_id, NULL, NULL FROM edu_theme_plan_docs
-    UNION ALL SELECT id, doc_key, classroom_id, team_plan_id, status, content, approvals, history, sign_chain, review_round, applied_policy_revision, completion_policy, print_snapshot, completed_at, created_by, updated_by, created_at, updated_at, version, 'dossier', theme_id, NULL, NULL FROM edu_day_dossiers
-    UNION ALL SELECT id, doc_key, classroom_id, team_plan_id, status, content, approvals, history, sign_chain, review_round, applied_policy_revision, completion_policy, print_snapshot, completed_at, created_by, updated_by, created_at, updated_at, version, 'week', theme_id, week_start, NULL FROM edu_week_plan_docs
-    UNION ALL SELECT id, doc_key, classroom_id, team_plan_id, status, content, approvals, history, sign_chain, review_round, applied_policy_revision, completion_policy, print_snapshot, completed_at, created_by, updated_by, created_at, updated_at, version, 'day', theme_id, week_start, NULL FROM edu_day_plan_weeks
+    -- D28 (V272 bỏ view): hồ sơ lớp = dòng edu_plan_documents + bảng riêng; giáo án tuần = dòng ngày thứ Hai
+    SELECT d.id, CASE WHEN d.doc_type = 'DAY' THEN left(d.code, -2) ELSE d.code END AS doc_key, d.classroom_id,
+           d.team_plan_id, d.status, coalesce(t.content, w.content, m.content, '{}'::jsonb) AS content, d.approvals,
+           '[]'::jsonb AS history, NULL::jsonb AS sign_chain, d.review_round, d.applied_policy_revision,
+           NULL::jsonb AS completion_policy, d.print_snapshot, d.completed_at, d.created_by,
+           coalesce(d.last_author_id, d.created_by) AS updated_by, d.created_at, d.updated_at, d.lock_version AS version,
+           lower(d.doc_type) AS kind, d.theme_id, coalesce(w.week_start, m.week_start) AS week_start, d.semester_no
+    FROM edu_plan_documents d
+    LEFT JOIN edu_theme_plans t ON t.id = d.id
+    LEFT JOIN edu_week_plans w ON w.id = d.id
+    LEFT JOIN edu_day_plans m ON m.id = d.id
+    WHERE d.doc_type IN ('SEMESTER', 'THEME', 'DOSSIER', 'WEEK', 'DAY') AND w.day_dossier_id IS NULL
+      AND (m.id IS NULL OR m.day_date = m.week_start)
+    UNION ALL
+    -- Lịch nhánh lớp (D21): suy từ nhánh của lớp và gói học kỳ, trạng thái theo gói học kỳ
+    SELECT -(k.classroom_id * 1000000000 + k.team_plan_id), 'bp_' || k.classroom_id || '_' || k.team_plan_id,
+           k.classroom_id, k.team_plan_id,
+           CASE WHEN bool_or(s.status = 'REVIEW') THEN 'REVIEW' WHEN bool_or(s.status = 'APPROVED') THEN 'APPROVED'
+                ELSE 'DRAFT' END,
+           '{}'::jsonb, '[]'::jsonb, '[]'::jsonb, NULL::jsonb, 0, NULL::bigint, NULL::jsonb, '{}'::jsonb,
+           NULL::timestamptz, min(s.created_by), min(s.created_by), min(s.created_at), max(s.updated_at), 0::bigint,
+           'branch', NULL::bigint, NULL::date, NULL::smallint
+    FROM (SELECT classroom_id, team_plan_id FROM edu_branches WHERE classroom_id IS NOT NULL
+          UNION SELECT classroom_id, team_plan_id FROM edu_plan_documents WHERE doc_type = 'SEMESTER') k
+    LEFT JOIN edu_plan_documents s ON s.doc_type = 'SEMESTER' AND s.classroom_id = k.classroom_id
+        AND s.team_plan_id = k.team_plan_id
+    GROUP BY k.classroom_id, k.team_plan_id
 ), edu_plan_branch_templates AS (
     SELECT * FROM edu_branches WHERE classroom_id IS NULL -- V263: mẫu nhánh nằm cùng bảng với nhánh lớp
 ), school_days AS (
@@ -82,7 +103,7 @@ WHERE m.status <> r.status OR m.review_round <> r.review_round OR m.approvals <>
 UNION ALL SELECT 'edu_i2_goc_da_ban_hanh_phai_co_ban_ban_hanh_va_print_snapshot', (SELECT count(*) FROM (
 SELECT r.doc_key FROM edu_class_docs r
 WHERE r.kind IN ('semester', 'dossier') AND r.status = 'APPROVED'
-  AND (r.print_snapshot IS NULL OR NOT EXISTS (SELECT 1 FROM edu_class_doc_releases x WHERE r.id IN (x.semester_package_id, x.day_dossier_id)))
+  AND (r.print_snapshot IS NULL OR NOT EXISTS (SELECT 1 FROM edu_plan_documents x WHERE x.doc_type = 'RELEASE' AND x.source_id = r.id))
 ) x)
 UNION ALL SELECT 'edu_i3_ho_so_cho_duyet_phai_ap_dung_policy_revision_hien_hanh_neu_khong_startup_reconcile_ghi_lai', (SELECT count(*) FROM (
 SELECT d.doc_key FROM edu_class_docs d, edu_settings s
@@ -105,7 +126,7 @@ WHERE sp.kind = 'semester' AND sp.status = 'APPROVED'
 ) x)
 UNION ALL SELECT 'edu_i6_tai_lieu_lop_chi_thuoc_ke_hoach_to_da_ban_hanh_cung_nhom_tuoi_tuan_thuoc_dung_chu_de', (SELECT count(*) FROM (
 SELECT d.doc_key FROM edu_class_docs d
-JOIN classrooms c ON c.id = d.classroom_id JOIN edu_team_plan_docs p ON p.id = d.team_plan_id
+JOIN classrooms c ON c.id = d.classroom_id JOIN (SELECT p.id, d.code, p.school_year_id, p.age_group_id, d.status, d.version_no, p.disabled, p.year_plan_id AS curriculum_source_plan_id FROM edu_team_plans p JOIN edu_plan_documents d ON d.id = p.id) p ON p.id = d.team_plan_id
 WHERE p.status <> 'APPROVED' OR p.age_group_id <> c.age_group_id
    OR (d.week_start IS NOT NULL AND NOT EXISTS (SELECT 1 FROM edu_plan_branch_templates b
         WHERE b.team_plan_id = d.team_plan_id AND b.theme_id = d.theme_id AND b.start_date = d.week_start))
@@ -154,8 +175,8 @@ WHERE ds.kind = 'dossier' AND ds.review_round > 0
 GROUP BY ds.doc_key, g.id
 ) x)
 UNION ALL SELECT 'edu_i11_ke_hoach_to_cay_giong_nguon_nam_hien_hanh_theo_lineage_so_dong_va_nguon_la_ban_nam_da_ban_hanh_moi_nhat', (SELECT count(*) FROM (
-SELECT t.code FROM edu_team_plan_docs t
-WHERE t.curriculum_source_plan_id IS DISTINCT FROM (SELECT y.id FROM edu_year_plan_docs y WHERE y.school_year_id = t.school_year_id
+SELECT t.code FROM (SELECT p.id, d.code, p.school_year_id, p.age_group_id, d.status, d.version_no, p.disabled, p.year_plan_id AS curriculum_source_plan_id FROM edu_team_plans p JOIN edu_plan_documents d ON d.id = p.id) t
+WHERE t.curriculum_source_plan_id IS DISTINCT FROM (SELECT y.id FROM (SELECT p.id, d.code, p.school_year_id, p.age_group_id, d.status, d.version_no, p.disabled FROM edu_year_plans p JOIN edu_plan_documents d ON d.id = p.id) y WHERE y.school_year_id = t.school_year_id
         AND y.age_group_id = t.age_group_id AND y.status = 'APPROVED' AND NOT y.disabled ORDER BY y.version_no DESC LIMIT 1)
    OR (SELECT count(*) FROM edu_plan_goals g WHERE g.team_plan_id = t.id)
       <> (SELECT count(*) FROM edu_plan_goals g WHERE g.year_plan_id = t.curriculum_source_plan_id)
@@ -163,14 +184,14 @@ WHERE t.curriculum_source_plan_id IS DISTINCT FROM (SELECT y.id FROM edu_year_pl
       <> (SELECT count(*) FROM edu_goal_contents c JOIN edu_plan_goals g ON g.id = c.goal_id WHERE g.year_plan_id = t.curriculum_source_plan_id)
 ) x)
 UNION ALL SELECT 'edu_i12_ke_hoach_nam_9_chu_de_chu_de_t2_t6_khong_chong_lan_moi_noi_dung_duoc_tich_it_nhat_1_chu_de', (SELECT count(*) FROM (
-SELECT p.code, 'themes' FROM edu_year_plan_docs p WHERE (SELECT count(*) FROM edu_themes t WHERE t.year_plan_id = p.id) < 9
+SELECT p.code, 'themes' FROM (SELECT p.id, d.code, p.school_year_id, p.age_group_id, d.status, d.version_no, p.disabled FROM edu_year_plans p JOIN edu_plan_documents d ON d.id = p.id) p WHERE (SELECT count(*) FROM edu_themes t WHERE t.year_plan_id = p.id) < 9
 UNION ALL
-SELECT p.code, t.abbr FROM edu_year_plan_docs p JOIN edu_themes t ON t.year_plan_id = p.id
+SELECT p.code, t.abbr FROM (SELECT p.id, d.code, p.school_year_id, p.age_group_id, d.status, d.version_no, p.disabled FROM edu_year_plans p JOIN edu_plan_documents d ON d.id = p.id) p JOIN edu_themes t ON t.year_plan_id = p.id
 WHERE extract(isodow FROM t.start_date) <> 1 OR extract(isodow FROM t.end_date) <> 5
    OR EXISTS (SELECT 1 FROM edu_themes o WHERE o.year_plan_id = p.id AND o.id <> t.id
               AND o.start_date <= t.end_date AND t.start_date <= o.end_date)
 UNION ALL
-SELECT p.code, 'content ' || gc.id FROM edu_year_plan_docs p JOIN edu_plan_goals g ON g.year_plan_id = p.id
+SELECT p.code, 'content ' || gc.id FROM (SELECT p.id, d.code, p.school_year_id, p.age_group_id, d.status, d.version_no, p.disabled FROM edu_year_plans p JOIN edu_plan_documents d ON d.id = p.id) p JOIN edu_plan_goals g ON g.year_plan_id = p.id
 JOIN edu_goal_contents gc ON gc.goal_id = g.id
 WHERE NOT EXISTS (SELECT 1 FROM edu_content_theme_ticks k WHERE k.content_id = gc.id)
 ) x)

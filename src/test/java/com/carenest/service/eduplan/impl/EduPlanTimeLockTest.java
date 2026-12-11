@@ -54,15 +54,7 @@ class EduPlanTimeLockTest {
         assertThat(lock.info(plan).state()).isEqualTo(EduDeadline.OVERDUE);
 
         EduPlanEvent unlock = EduPlanEvent.of(
-                        null,
-                        EduPlanTimeLock.ACTION_UNLOCK,
-                        "Mở khóa",
-                        1L,
-                        "HT",
-                        "Hiệu trưởng",
-                        "",
-                        "Lý do",
-                        clock.instant())
+                        null, EduPlanTimeLock.ACTION_UNLOCK, 1L, "HT", "Hiệu trưởng", "Lý do", clock.instant())
                 .withDeadline(LocalDate.of(2026, 10, 30));
         when(events.findAllByYearPlanIdOrderByOccurredAtAscIdAsc(any())).thenReturn(List.of(unlock));
         assertThat(lock.locked(plan)).isFalse();
@@ -73,15 +65,7 @@ class EduPlanTimeLockTest {
     void unlockOnIssuedVersionAlsoOpensLaterAdjustmentVersion() {
         yearStarts(LocalDate.of(2026, 9, 1));
         EduPlanEvent unlock = EduPlanEvent.of(
-                        null,
-                        EduPlanTimeLock.ACTION_UNLOCK,
-                        "Mở khóa",
-                        1L,
-                        "HT",
-                        "Hiệu trưởng",
-                        "",
-                        "Lý do",
-                        clock.instant())
+                        null, EduPlanTimeLock.ACTION_UNLOCK, 1L, "HT", "Hiệu trưởng", "Lý do", clock.instant())
                 .withDeadline(LocalDate.of(2026, 10, 30));
         when(events.findAllByYearPlanIdOrderByOccurredAtAscIdAsc(any())).thenReturn(List.of());
         when(events.findAllByYearPlanIdOrderByOccurredAtAscIdAsc(eq(9L))).thenReturn(List.of(unlock));

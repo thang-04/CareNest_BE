@@ -92,12 +92,15 @@ public abstract class EduClassDoc {
     @Column(nullable = false, columnDefinition = "jsonb")
     private String approvals;
 
-    // Lịch sử ở edu_plan_events: đọc qua hàm edu_history, repository ghi lại khi đổi (edu_save_history)
+    // Lịch sử ở edu_plan_events: đọc thô cùng câu truy vấn, Java đổi thành JSON; repository chỉ chèn sự kiện mới
     @jakarta.persistence.Transient
     private String history;
 
-    @org.hibernate.annotations.Formula("edu_history(id)")
-    @JdbcTypeCode(SqlTypes.JSON)
+    @org.hibernate.annotations.Formula(EduPlanHistoryJson.RAW_FORMULA)
+    private String rawHistory;
+
+    // Lịch sử lúc đọc/ghi gần nhất (để biết có cần ghi lại)
+    @jakarta.persistence.Transient
     private String storedHistory;
 
     // Spec 004: bản chép từ tài liệu cùng lớp ở phiên bản kế hoạch năm cũ
@@ -111,9 +114,6 @@ public abstract class EduClassDoc {
 
     @Column(name = "created_by", nullable = false, updatable = false)
     private Long createdBy;
-
-    @Column(name = "updated_by", nullable = false)
-    private Long updatedBy;
 
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
@@ -174,7 +174,6 @@ public abstract class EduClassDoc {
         doc.approvals = "[]";
         doc.history = "[]";
         doc.createdBy = userId;
-        doc.updatedBy = userId;
         doc.reviewRound = 0;
         doc.lastAuthorId = userId;
         return doc;
@@ -184,7 +183,8 @@ public abstract class EduClassDoc {
 
     @jakarta.persistence.PostLoad
     void afterLoad() {
-        history = storedHistory != null ? storedHistory : "[]";
+        history = EduPlanHistoryJson.decode(rawHistory);
+        storedHistory = history;
         content = loadContent();
     }
 
@@ -225,7 +225,6 @@ public abstract class EduClassDoc {
             Instant completedAt,
             Long createdBy,
             Long lastAuthorId,
-            Long updatedBy,
             Instant createdAt,
             Instant updatedAt,
             Long version) {
@@ -246,7 +245,6 @@ public abstract class EduClassDoc {
         doc.completedAt = completedAt;
         doc.createdBy = createdBy;
         doc.lastAuthorId = lastAuthorId;
-        doc.updatedBy = updatedBy;
         doc.createdAt = createdAt;
         doc.updatedAt = updatedAt;
         doc.version = version;
@@ -280,7 +278,6 @@ public abstract class EduClassDoc {
                 String.valueOf(printSnapshot),
                 String.valueOf(completedAt),
                 String.valueOf(lastAuthorId),
-                String.valueOf(updatedBy),
                 String.valueOf(updatedAt));
     }
 
@@ -297,7 +294,6 @@ public abstract class EduClassDoc {
             EduClassDocStatus status,
             Long createdBy,
             Long lastAuthorId,
-            Long updatedBy,
             Instant createdAt,
             Instant updatedAt,
             Long version) {
@@ -312,7 +308,6 @@ public abstract class EduClassDoc {
         doc.history = "[]";
         doc.createdBy = createdBy;
         doc.lastAuthorId = lastAuthorId;
-        doc.updatedBy = updatedBy;
         doc.createdAt = createdAt;
         doc.updatedAt = updatedAt;
         doc.version = version;
@@ -360,19 +355,16 @@ public abstract class EduClassDoc {
         this.completionPolicy = completionPolicy;
         this.printSnapshot = printSnapshot;
         this.completedAt = completedAt;
-        this.updatedBy = userId;
     }
 
     public void returnToDraft(String history, Long userId) {
         this.status = EduClassDocStatus.DRAFT;
         this.history = history != null ? history : "[]";
-        this.updatedBy = userId;
     }
 
     public void changeContent(String content, Long userId) {
         this.content = content;
         storeContent(content);
-        this.updatedBy = userId;
         this.lastAuthorId = userId;
     }
 
@@ -399,7 +391,6 @@ public abstract class EduClassDoc {
 
     public void changeHistory(String history, Long userId) {
         this.history = history;
-        this.updatedBy = userId;
     }
 
     public void touchDossier(Instant now) {
@@ -410,7 +401,6 @@ public abstract class EduClassDoc {
         this.status = status;
         this.approvals = approvals;
         this.history = history;
-        this.updatedBy = userId;
     }
 
     public void snapshotSignChain(String signChain) {
@@ -439,16 +429,11 @@ public abstract class EduClassDoc {
         this.completionPolicy = completionPolicy;
         this.printSnapshot = printSnapshot;
         this.completedAt = completedAt;
-        this.updatedBy = userId;
     }
 
     public void backfillLegacySnapshot(String printSnapshot, Long userId) {
         if (this.printSnapshot == null || this.printSnapshot.isBlank()) {
             this.printSnapshot = printSnapshot;
-        }
-        // Tạo bù lúc khởi động không có người sửa: giữ người sửa cũ (updated_by NOT NULL)
-        if (userId != null) {
-            this.updatedBy = userId;
         }
     }
 }

@@ -137,7 +137,8 @@ class EduWorkflowCompatibilityIntegrationTest {
     /** Ban hành kế hoạch năm tự tạo bản nháp tổ cho nhóm tuổi (tổ trưởng là người soạn). */
     private YearPlanDetailResponse autoTeamPlan(CurrentUser leader, long ageGroupId) {
         Long id = jdbc.queryForObject(
-                "SELECT id FROM edu_team_plan_docs WHERE school_year_id = ? AND age_group_id = ? ORDER BY version_no LIMIT 1",
+                "SELECT id FROM " + com.carenest.support.ClassDocTables.TEAM_PLANS
+                        + " edu_team_plan_docs WHERE school_year_id = ? AND age_group_id = ? ORDER BY version_no LIMIT 1",
                 Long.class,
                 schoolYear,
                 ageGroupId);

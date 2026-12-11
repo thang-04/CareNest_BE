@@ -177,7 +177,8 @@ class EduBranchRangeIntegrationTest {
         // Ban hành kế hoạch năm tự tạo bản nháp tổ cho nhóm tuổi; tổ trưởng gửi duyệt bản đó
         UUID leaderSession = UUID.randomUUID();
         Long teamId = jdbc.queryForObject(
-                "SELECT id FROM edu_team_plan_docs WHERE school_year_id = ? AND age_group_id = ? ORDER BY version_no LIMIT 1",
+                "SELECT id FROM " + com.carenest.support.ClassDocTables.TEAM_PLANS
+                        + " edu_team_plan_docs WHERE school_year_id = ? AND age_group_id = ? ORDER BY version_no LIMIT 1",
                 Long.class,
                 schoolYear,
                 ageGroup);
@@ -290,17 +291,17 @@ class EduBranchRangeIntegrationTest {
                 null);
         ClassDocTables.insertThemePlan(jdbc, classroomId, teamPlanId, themeId, teacher.userId());
         ClassDocTables.insertDayDossier(jdbc, classroomId, teamPlanId, themeId, teacher.userId());
-        for (String prefix : List.of("wp_", "dd_"))
-            jdbc.update(
-                    "INSERT INTO " + com.carenest.support.ClassDocTables.of(prefix)
-                            + " (doc_key, classroom_id, theme_id, week_start, created_by, updated_by, team_plan_id) "
-                            + "VALUES (?, ?, ?, '2026-11-09', ?, ?, ?)",
-                    prefix + classroomId + "_2026-11-09",
-                    classroomId,
-                    themeId,
-                    teacher.userId(),
-                    teacher.userId(),
-                    teamPlanId);
+        var week = java.time.LocalDate.parse("2026-11-09");
+        ClassDocTables.insertWeekPlan(jdbc, classroomId, teamPlanId, themeId, week, "DRAFT", teacher.userId());
+        ClassDocTables.insertDayWeek(
+                jdbc,
+                "dd_" + classroomId + "_2026-11-09",
+                classroomId,
+                teamPlanId,
+                themeId,
+                week,
+                "DRAFT",
+                teacher.userId());
         entityManager.flush();
         entityManager.clear();
 
@@ -322,7 +323,9 @@ class EduBranchRangeIntegrationTest {
         // (2) EDU-111 (1) Tiền 25/11/2026: khóa theo hồ sơ chủ đề, không theo học kỳ ⇒ học kỳ 1 đã duyệt mà chủ đề chưa
         // gửi thì vẫn thêm, đổi tên/ngày nhánh được
         String sp = "sp_" + classroomId + "_" + teamPlanId + "_1";
-        assertThat(jdbc.update("UPDATE edu_semester_packages SET status = 'APPROVED' WHERE doc_key = ?", sp))
+        assertThat(jdbc.update(
+                        "UPDATE edu_plan_documents SET status = 'APPROVED' WHERE doc_type = 'SEMESTER' AND code = ?",
+                        sp))
                 .isOne();
         entityManager.clear();
         long version = saved.path("version").asLong();
@@ -348,12 +351,13 @@ class EduBranchRangeIntegrationTest {
 
         // (2b) phiên bản điều chỉnh: kế hoạch giáo dục chủ đề về Nháp, còn bản ban hành cũ ⇒ sửa như Nháp, thêm nhánh
         // được
-        jdbc.update(
-                "INSERT INTO edu_class_doc_releases (semester_package_id, dossier_version, print_snapshot, approved_by, released_at) "
-                        + "SELECT id, version, '{}', ?, now() FROM edu_semester_packages WHERE doc_key = ?",
-                teacher.userId(),
-                sp);
-        jdbc.update("UPDATE edu_semester_packages SET status = 'DRAFT' WHERE doc_key = ?", sp);
+        com.carenest.support.ClassDocTables.insertRelease(
+                jdbc,
+                jdbc.queryForObject("SELECT id FROM edu_plan_documents WHERE code = ?", Long.class, sp),
+                1,
+                "{}",
+                teacher.userId());
+        jdbc.update("UPDATE edu_plan_documents SET status = 'DRAFT' WHERE doc_type = 'SEMESTER' AND code = ?", sp);
         entityManager.clear();
         saved = classDocService.saveClassDoc(
                 teacher,
@@ -370,7 +374,7 @@ class EduBranchRangeIntegrationTest {
         // (2a) kế hoạch giáo dục ngày của chủ đề đã ban hành ⇒ nhánh của chủ đề khóa
         // Hồ sơ ngày đã tạo ở đầu test; view không có ràng buộc để ON CONFLICT (V264)
         jdbc.update(
-                "UPDATE edu_day_dossiers SET status = 'APPROVED' WHERE doc_key = ?",
+                "UPDATE edu_plan_documents SET status = 'APPROVED' WHERE doc_type = 'DOSSIER' AND code = ?",
                 "ds_" + classroomId + "_" + themeId);
         entityManager.clear();
         long last = saved.path("version").asLong();
@@ -384,7 +388,7 @@ class EduBranchRangeIntegrationTest {
 
         // (2b) phiên bản điều chỉnh của kế hoạch giáo dục ngày (về Nháp) ⇒ nhánh của chủ đề sửa lại được
         jdbc.update(
-                "UPDATE edu_day_dossiers SET status = 'DRAFT' WHERE classroom_id = ? AND theme_id = ?",
+                "UPDATE edu_plan_documents SET status = 'DRAFT' WHERE doc_type = 'DOSSIER' AND classroom_id = ? AND theme_id = ?",
                 classroomId,
                 themeId);
         entityManager.clear();
@@ -438,7 +442,10 @@ class EduBranchRangeIntegrationTest {
     @Test
     void calendarPreviewRejectsAnnualAsClassSource() {
         Long source = jdbc.queryForObject(
-                "SELECT curriculum_source_plan_id FROM edu_team_plan_docs WHERE id=?", Long.class, teamPlanId);
+                "SELECT curriculum_source_plan_id FROM " + com.carenest.support.ClassDocTables.TEAM_PLANS
+                        + " edu_team_plan_docs WHERE id=?",
+                Long.class,
+                teamPlanId);
         org.assertj.core.api.Assertions.assertThatThrownBy(
                         () -> classDocService.previewClassCalendar(teacher, previewRequest(source, -1)))
                 .isInstanceOf(com.carenest.exception.GlobalException.class);
@@ -462,7 +469,13 @@ class EduBranchRangeIntegrationTest {
 
     /** V263: lịch nhánh của lớp có sẵn khi lớp đã có nhánh (chép từ tổ); chưa có thì -1 (tạo mới). */
     private long branchVersion(String key) {
-        return jdbc.queryForList("SELECT version FROM edu_branch_calendars WHERE doc_key = ?", Long.class, key).stream()
+        return jdbc
+                .queryForList(
+                        "SELECT version FROM " + com.carenest.support.ClassDocTables.BRANCH_CALENDARS
+                                + " edu_branch_calendars WHERE doc_key = ?",
+                        Long.class,
+                        key)
+                .stream()
                 .findFirst()
                 .orElse(-1L);
     }

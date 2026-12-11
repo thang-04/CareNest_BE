@@ -432,15 +432,19 @@ SELECT DISTINCT ON (w.classroom_id, w.week_start) w.id AS doc_id, w.classroom_id
        w.week_start,
        CASE WHEN jsonb_typeof(dd.content -> 'week') = 'object' THEN dd.content -> 'week' ELSE w.content END AS content,
        CASE WHEN jsonb_typeof(dd.content -> 'week') = 'object' THEN dd.content -> 'week' -> 'cards' END AS day_cards
-FROM edu_week_plan_docs w
+FROM (SELECT d.id, d.classroom_id, d.team_plan_id, d.theme_id, d.status, wp.week_start, wp.content,
+             EXISTS (SELECT 1 FROM edu_plan_events e WHERE e.document_id = d.id AND e.action = 'REVISE') AS revised
+      FROM edu_plan_documents d JOIN edu_week_plans wp ON wp.id = d.id WHERE wp.day_dossier_id IS NULL) w
 JOIN d05_class c ON c.classroom_id = w.classroom_id
 JOIN LATERAL (
-    SELECT x.content FROM edu_day_plan_weeks x
-    WHERE x.classroom_id = w.classroom_id AND x.team_plan_id = w.team_plan_id
-      AND x.week_start = w.week_start AND (x.status = 'APPROVED' OR x.history::text LIKE '%"revise_future"%')
-    ORDER BY x.id LIMIT 1
+    -- D13: phần tuần sửa trong hồ sơ ngày là dòng edu_week_plans của hồ sơ
+    SELECT jsonb_build_object('week', dw.content -> 'week') AS content
+    FROM edu_week_plans dw JOIN edu_plan_documents dd2 ON dd2.id = dw.id
+    WHERE dw.day_dossier_id IS NOT NULL AND dd2.classroom_id = w.classroom_id AND dd2.team_plan_id = w.team_plan_id
+      AND dw.week_start = w.week_start AND dd2.status = 'APPROVED'
+    ORDER BY dw.id LIMIT 1
 ) dd ON TRUE
-WHERE (w.status = 'APPROVED' OR w.history::text LIKE '%"revise_future"%')
+WHERE (w.status = 'APPROVED' OR w.revised)
   AND w.week_start <= CURRENT_DATE
 ORDER BY w.classroom_id, w.week_start, w.id DESC;
 
@@ -458,8 +462,8 @@ CROSS JOIN LATERAL unnest(CASE WHEN mg.merged THEN ARRAY[r.row_key || '.all']
 CROSS JOIN LATERAL jsonb_array_elements(coalesce(lw.content -> 'picks' -> k.key, '[]'::jsonb)) p (pick)
 LEFT JOIN LATERAL (
     SELECT card FROM (
-        SELECT a.card, 1 AS src FROM edu_theme_plan_docs t, jsonb_array_elements(t.content -> 'activities') a (card)
-        WHERE t.id = (SELECT t2.id FROM edu_theme_plan_docs t2
+        SELECT a.card, 1 AS src FROM (SELECT d.id, d.classroom_id, d.team_plan_id, d.theme_id, tp.content FROM edu_plan_documents d JOIN edu_theme_plans tp ON tp.id = d.id) t, jsonb_array_elements(t.content -> 'activities') a (card)
+        WHERE t.id = (SELECT t2.id FROM (SELECT d.id, d.classroom_id, d.team_plan_id, d.theme_id, tp.content FROM edu_plan_documents d JOIN edu_theme_plans tp ON tp.id = d.id) t2
                       WHERE t2.classroom_id = lw.classroom_id
                         AND t2.team_plan_id = lw.team_plan_id AND t2.theme_id = lw.theme_id
                       ORDER BY t2.id LIMIT 1)
@@ -527,13 +531,14 @@ SELECT c.classroom_id, c.campus_id, c.school_year_id, t.id AS theme_id, coalesce
 FROM d05_class c
 JOIN classrooms cl ON cl.id = c.classroom_id
 JOIN LATERAL (
-    SELECT p.id FROM edu_team_plan_docs p
+    SELECT p.id FROM (SELECT tp.id, tp.school_year_id, tp.age_group_id, td.status, td.version_no FROM edu_team_plans tp JOIN edu_plan_documents td ON td.id = tp.id) p
     WHERE p.school_year_id = c.school_year_id AND p.age_group_id = cl.age_group_id AND p.status = 'APPROVED'
     ORDER BY p.version_no DESC, p.id DESC LIMIT 1
 ) tp ON TRUE
 JOIN edu_themes t ON t.team_plan_id = tp.id AND t.start_date IS NOT NULL AND t.end_date IS NOT NULL
 WHERE t.end_date + 3 < CURRENT_DATE
-  AND NOT EXISTS (SELECT 1 FROM edu_branch_calendars b WHERE b.classroom_id = c.classroom_id
+  -- D21: lịch nhánh "đã duyệt" = gói học kỳ của lớp đã duyệt
+  AND NOT EXISTS (SELECT 1 FROM edu_plan_documents b WHERE b.doc_type = 'SEMESTER' AND b.classroom_id = c.classroom_id
                       AND b.team_plan_id = tp.id AND b.status = 'APPROVED');
 
 CREATE TEMP TABLE d05_theme_cell AS

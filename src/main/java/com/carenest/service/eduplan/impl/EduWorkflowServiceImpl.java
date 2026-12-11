@@ -439,11 +439,9 @@ public class EduWorkflowServiceImpl implements EduWorkflowService {
                 var event = com.carenest.entity.eduplan.EduPlanEvent.of(
                         plan.getId(),
                         action,
-                        action,
                         userId,
                         "",
                         null,
-                        "",
                         policyAudit(plan.getReviewRound(), revision).toString(),
                         now);
                 event.initializeOwner(plan);
@@ -495,7 +493,7 @@ public class EduWorkflowServiceImpl implements EduWorkflowService {
                             settings.getWorkflowPolicy(),
                             printSnap,
                             now,
-                            userId != null ? userId : doc.getUpdatedBy());
+                            userId != null ? userId : doc.lastAuthorOrCreator());
                 } else {
                     doc.updateWorkflowState(
                             EduClassDocStatus.REVIEW,
@@ -506,7 +504,7 @@ public class EduWorkflowServiceImpl implements EduWorkflowService {
                             doc.getCompletionPolicy(),
                             doc.getPrintSnapshot(),
                             doc.getCompletedAt(),
-                            userId != null ? userId : doc.getUpdatedBy());
+                            userId != null ? userId : doc.lastAuthorOrCreator());
                 }
                 doc.touchDossier(now);
                 classDocRepository.save(doc);

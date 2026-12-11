@@ -98,7 +98,8 @@ class EduWorkflowServiceIntegrationTest {
                 "INSERT INTO staff_assignments(user_id,staff_role,age_group_id,valid_from) VALUES (?,'AGE_GROUP_TEAM_LEADER',?,'2020-01-01')",
                 weekAuthorId,
                 ageId);
-        jdbc.update("UPDATE edu_theme_plan_docs SET status='REVIEW' WHERE id=?", themeDoc.getId());
+        jdbc.update(
+                "UPDATE edu_plan_documents SET status='REVIEW' WHERE doc_type = 'THEME' AND id=?", themeDoc.getId());
         entityManager.refresh(themeDoc);
         var evaluation = workflowService
                 .evaluateClassDocs(java.util.List.of(themeDoc), LocalDate.now())
@@ -447,7 +448,10 @@ class EduWorkflowServiceIntegrationTest {
                 "INSERT INTO school_years(name,start_date,end_date) VALUES ('PUB-2097-2098','2026-09-01','2027-05-31') RETURNING id",
                 Long.class);
         long age = jdbc.queryForObject(
-                "SELECT age_group_id FROM edu_team_plan_docs WHERE id=?", Long.class, fixture.planId());
+                "SELECT age_group_id FROM " + com.carenest.support.ClassDocTables.TEAM_PLANS
+                        + " edu_team_plan_docs WHERE id=?",
+                Long.class,
+                fixture.planId());
         long domain = jdbc.queryForObject("SELECT id FROM edu_domains ORDER BY sort_order LIMIT 1", Long.class);
         var themes = java.util.stream.IntStream.range(0, 9)
                 .mapToObj(i -> new com.carenest.dto.eduplan.YearPlanRequest.Theme(
@@ -536,7 +540,10 @@ class EduWorkflowServiceIntegrationTest {
                 "INSERT INTO school_years(name,start_date,end_date) VALUES ('AUTO-2098-2099','2026-09-01','2027-05-31') RETURNING id",
                 Long.class);
         long age = jdbc.queryForObject(
-                "SELECT age_group_id FROM edu_team_plan_docs WHERE id=?", Long.class, fixture.planId());
+                "SELECT age_group_id FROM " + com.carenest.support.ClassDocTables.TEAM_PLANS
+                        + " edu_team_plan_docs WHERE id=?",
+                Long.class,
+                fixture.planId());
         long domain = jdbc.queryForObject("SELECT id FROM edu_domains ORDER BY sort_order LIMIT 1", Long.class);
         var themes = java.util.stream.IntStream.range(0, 9)
                 .mapToObj(i -> new com.carenest.dto.eduplan.YearPlanRequest.Theme(
@@ -626,9 +633,7 @@ class EduWorkflowServiceIntegrationTest {
                 "SELECT min(id) FROM " + com.carenest.support.ClassDocTables.ALL + " d WHERE team_plan_id=?",
                 Long.class,
                 fixture.planId());
-        String table = com.carenest.support.ClassDocTables.ofKind(jdbc.queryForObject(
-                "SELECT kind FROM " + com.carenest.support.ClassDocTables.ALL + " d WHERE id=?", String.class, id));
-        jdbc.update("UPDATE " + table + " SET status='APPROVED', print_snapshot=NULL WHERE id=?", id);
+        jdbc.update("UPDATE edu_plan_documents SET status='APPROVED', print_snapshot=NULL WHERE id=?", id);
         Long updatedBy = jdbc.queryForObject(
                 "SELECT updated_by FROM " + com.carenest.support.ClassDocTables.ALL + " d WHERE id=?", Long.class, id);
         entityManager.clear();
@@ -661,7 +666,10 @@ class EduWorkflowServiceIntegrationTest {
     void teamCannotBeDeletedOrHiddenInAnyRoleOrStatus(
             com.carenest.utils.enums.CareNestRole role, com.carenest.utils.enums.EduPlanStatus status) {
         var fixture = classFixture(true, true);
-        jdbc.update("UPDATE edu_team_plan_docs SET status=? WHERE id=?", status.name(), fixture.planId());
+        jdbc.update(
+                "UPDATE edu_plan_documents SET status=? WHERE doc_type = 'TEAM' AND id=?",
+                status.name(),
+                fixture.planId());
         entityManager.clear();
         var user =
                 new com.carenest.security.CurrentUser(fixture.teacher().userId(), "wf", "wf", "wf", "", Set.of(role));
@@ -671,7 +679,10 @@ class EduWorkflowServiceIntegrationTest {
                         new com.carenest.dto.eduplan.YearPlanEditRequest(null, 0L, java.util.UUID.randomUUID())))
                 .isInstanceOf(GlobalException.class);
         assertThat(jdbc.queryForObject(
-                        "SELECT disabled FROM edu_team_plan_docs WHERE id=?", Boolean.class, fixture.planId()))
+                        "SELECT disabled FROM " + com.carenest.support.ClassDocTables.TEAM_PLANS
+                                + " edu_team_plan_docs WHERE id=?",
+                        Boolean.class,
+                        fixture.planId()))
                 .isFalse();
         assertThat(jdbc.queryForObject(
                         "SELECT count(*) FROM " + com.carenest.support.ClassDocTables.ALL + " d WHERE team_plan_id=?",
@@ -885,7 +896,10 @@ class EduWorkflowServiceIntegrationTest {
                         start.toString(), "Nhánh cũ", start.plusWeeks(1).toString(), "Giữ nguyên"));
         // V263: lịch nhánh là view; phiên bản = lock_version lớn nhất của các nhánh lớp
         long oldVersion = jdbc.queryForObject(
-                "SELECT version FROM edu_branch_calendars WHERE doc_key = ?", Long.class, branch.getDocKey());
+                "SELECT version FROM " + com.carenest.support.ClassDocTables.BRANCH_CALENDARS
+                        + " edu_branch_calendars WHERE doc_key = ?",
+                Long.class,
+                branch.getDocKey());
         long otherVersion = other.getVersion();
         var content = com.carenest.support.BranchFixtures.payload(
                 jdbc,
@@ -924,12 +938,8 @@ class EduWorkflowServiceIntegrationTest {
                 fixture.classId(), fixture.planId(), 1, fixture.teacher().userId());
         semester.publish(fixture.vp().userId(), "[]", 1L, "{}", "{\"proof\":true}", clock.instant());
         classDocRepository.saveAndFlush(semester);
-        jdbc.update(
-                "INSERT INTO edu_class_doc_releases(semester_package_id,dossier_version,print_snapshot,approved_by,released_at)"
-                        + " VALUES (?,?,'{\"members\":[]}'::jsonb,?,now())",
-                semester.getId(),
-                semester.getVersion(),
-                fixture.vp().userId());
+        com.carenest.support.ClassDocTables.insertRelease(
+                jdbc, semester.getId(), 1, "{\"members\":[]}", fixture.vp().userId());
         return semester;
     }
 

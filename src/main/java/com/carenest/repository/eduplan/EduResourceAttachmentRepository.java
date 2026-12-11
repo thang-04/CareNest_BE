@@ -8,7 +8,20 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
-public interface EduResourceAttachmentRepository extends JpaRepository<EduResourceAttachment, Long> {
+public interface EduResourceAttachmentRepository
+        extends JpaRepository<EduResourceAttachment, Long>, EduResourceAttachmentStoring {
+    @Override
+    <S extends EduResourceAttachment> S save(S attachment);
+
+    @Override
+    <S extends EduResourceAttachment> S saveAndFlush(S attachment);
+
+    @Override
+    <S extends EduResourceAttachment> List<S> saveAll(Iterable<S> attachments);
+
+    @Override
+    <S extends EduResourceAttachment> List<S> saveAllAndFlush(Iterable<S> attachments);
+
     List<EduResourceAttachment> findAllByDayPlanIdOrderBySortOrderAscIdAsc(Long dayPlanId);
 
     Optional<EduResourceAttachment> findByIdAndDayPlanId(Long id, Long dayPlanId);

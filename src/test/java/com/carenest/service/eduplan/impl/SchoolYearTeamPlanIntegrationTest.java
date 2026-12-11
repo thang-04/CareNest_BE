@@ -225,7 +225,8 @@ class SchoolYearTeamPlanIntegrationTest {
     /** Ban hành kế hoạch năm tự tạo bản nháp tổ cho nhóm tuổi; dùng bản đó thay vì tạo mới. */
     private YearPlanDetailResponse teamFrom(YearPlanDetailResponse source) {
         Long teamId = jdbc.queryForObject(
-                "SELECT id FROM edu_team_plan_docs WHERE school_year_id = ? AND age_group_id = ? "
+                "SELECT id FROM " + com.carenest.support.ClassDocTables.TEAM_PLANS
+                        + " edu_team_plan_docs WHERE school_year_id = ? AND age_group_id = ? "
                         + "AND curriculum_source_plan_id = ? ORDER BY version_no LIMIT 1",
                 Long.class,
                 schoolYear,
@@ -298,7 +299,9 @@ class SchoolYearTeamPlanIntegrationTest {
                 principal, annualV2.id(), "Đạt", new YearPlanEditRequest(null, reviewed.revision(), UUID.randomUUID()));
 
         var teamVersions = jdbc.queryForList(
-                "SELECT id, version_no, status, curriculum_source_plan_id FROM edu_team_plan_docs WHERE school_year_id=? AND age_group_id=? ORDER BY id",
+                "SELECT id, version_no, status, curriculum_source_plan_id FROM "
+                        + com.carenest.support.ClassDocTables.TEAM_PLANS
+                        + " edu_team_plan_docs WHERE school_year_id=? AND age_group_id=? ORDER BY id",
                 schoolYear,
                 ageGroup3);
         assertThat(teamVersions).hasSize(1);
@@ -321,7 +324,7 @@ class SchoolYearTeamPlanIntegrationTest {
         var team = teamFrom(annual);
         // Bản tổ đã ban hành: lớp đang soạn kế hoạch chủ đề/tuần/ngày trên bản này
         entityManager.flush();
-        jdbc.update("UPDATE edu_team_plan_docs SET status = 'APPROVED' WHERE id = ?", team.id());
+        jdbc.update("UPDATE edu_plan_documents SET status = 'APPROVED' WHERE doc_type = 'TEAM' AND id = ?", team.id());
         entityManager.clear();
         var v2 = service.createVersion(vicePrincipal, annual.id(), edit(vicePrincipal, annual.id(), true));
         updateYearPlanBeforeThemes(
@@ -339,7 +342,8 @@ class SchoolYearTeamPlanIntegrationTest {
         entityManager.clear();
 
         Long updateId = jdbc.queryForObject(
-                "SELECT id FROM edu_team_plan_docs WHERE school_year_id = ? AND age_group_id = ?"
+                "SELECT id FROM " + com.carenest.support.ClassDocTables.TEAM_PLANS
+                        + " edu_team_plan_docs WHERE school_year_id = ? AND age_group_id = ?"
                         + " AND curriculum_source_plan_id = ?",
                 Long.class,
                 schoolYear,
@@ -399,13 +403,18 @@ class SchoolYearTeamPlanIntegrationTest {
     @Test
     @DisplayName("FR014: không tạo mới TEAM thiếu nguồn; từ chối trước mutation")
     void newTeamRequiresIssuedAnnualSource() {
-        Long before = jdbc.queryForObject("SELECT count(*) FROM edu_year_plan_docs", Long.class);
+        Long before = jdbc.queryForObject(
+                "SELECT count(*) FROM " + com.carenest.support.ClassDocTables.YEAR_PLANS + " edu_year_plan_docs",
+                Long.class);
         assertThatThrownBy(() -> createYearPlanInConfiguredYear(
                         leader3,
                         new YearPlanRequest(schoolYear, ageGroup3, "Tổ", "", List.of(), List.of(), List.of()),
                         new YearPlanEditRequest(session(leader3), 0L, UUID.randomUUID())))
                 .isInstanceOf(GlobalException.class);
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM edu_year_plan_docs", Long.class))
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM " + com.carenest.support.ClassDocTables.YEAR_PLANS
+                                + " edu_year_plan_docs",
+                        Long.class))
                 .isEqualTo(before);
     }
 
@@ -513,7 +522,9 @@ class SchoolYearTeamPlanIntegrationTest {
     void creatingTeamRejectsSubmittedCurriculumDifferentFromAnnual() {
         var annual = issuedAnnual();
         var request = annualRequest();
-        Long before = jdbc.queryForObject("SELECT count(*) FROM edu_year_plan_docs", Long.class);
+        Long before = jdbc.queryForObject(
+                "SELECT count(*) FROM " + com.carenest.support.ClassDocTables.YEAR_PLANS + " edu_year_plan_docs",
+                Long.class);
         assertThatThrownBy(() -> createYearPlanInConfiguredYear(
                         leader3,
                         new YearPlanRequest(
@@ -529,7 +540,10 @@ class SchoolYearTeamPlanIntegrationTest {
                                 request.branchTemplates()),
                         new YearPlanEditRequest(session(leader3), 0L, UUID.randomUUID())))
                 .isInstanceOf(GlobalException.class);
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM edu_year_plan_docs", Long.class))
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM " + com.carenest.support.ClassDocTables.YEAR_PLANS
+                                + " edu_year_plan_docs",
+                        Long.class))
                 .isEqualTo(before);
     }
 

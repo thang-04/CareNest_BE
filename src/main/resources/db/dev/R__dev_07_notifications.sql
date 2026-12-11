@@ -14,18 +14,20 @@ SELECT d.id AS doc_id, d.kind, d.classroom_id, cl.campus_id, cl.age_group_id,
            || ' · ' || cl.name AS what,
        CASE WHEN d.kind = 'semester' THEN '/education/class/' || d.classroom_id || '/semesters/' || d.semester_no
             ELSE '/education/class/' || d.classroom_id || '/themes/' || d.theme_id END AS link,
-       h.e->>'action' AS action, h.e->>'roleKey' AS role_key, h.e->>'by' AS actor_name,
-       (h.e->>'actorId')::bigint AS actor_id, COALESCE(h.e->>'note', '') AS note, (h.e->>'at')::timestamptz AS at,
+       CASE h.action WHEN 'SUBMIT' THEN 'submit' WHEN 'RETURN' THEN 'reject' ELSE 'approve' END AS action,
+       h.actor_role AS role_key, h.actor_name, h.actor_id, COALESCE(h.note, '') AS note, h.occurred_at AS at,
        -- bước cuối của hồ sơ còn chờ duyệt ⇒ thông báo vẫn chưa đọc
-       d.status = 'REVIEW' AND h.ord = jsonb_array_length(d.history) AS pending
-FROM (SELECT id, 'semester' AS kind, classroom_id, semester_no, NULL::bigint AS theme_id, status, history
-      FROM edu_semester_packages
+       d.status = 'REVIEW' AND h.ord = h.total AS pending
+FROM (SELECT id, 'semester' AS kind, classroom_id, semester_no, NULL::bigint AS theme_id, status
+      FROM edu_plan_documents WHERE doc_type = 'SEMESTER'
       UNION ALL
-      SELECT id, 'dossier', classroom_id, NULL, theme_id, status, history FROM edu_day_dossiers) d
+      SELECT id, 'dossier', classroom_id, NULL, theme_id, status FROM edu_plan_documents WHERE doc_type = 'DOSSIER') d
 JOIN classrooms cl ON cl.id = d.classroom_id
 LEFT JOIN edu_themes t ON t.id = d.theme_id
-CROSS JOIN LATERAL jsonb_array_elements(d.history) WITH ORDINALITY AS h (e, ord)
-WHERE h.e->>'action' IN ('submit', 'approve', 'reject');
+-- D28: lịch sử là các dòng edu_plan_events
+JOIN LATERAL (SELECT e.*, row_number() OVER (ORDER BY e.id) AS ord, count(*) OVER () AS total
+              FROM edu_plan_events e WHERE e.document_id = d.id) h ON TRUE
+WHERE h.action IN ('SUBMIT', 'APPROVE', 'ISSUE', 'RETURN');
 
 -- Gửi duyệt: chờ tổ trưởng nhóm tuổi; người gửi chính là tổ trưởng thì bỏ bước tổ, chờ PHT điểm trường
 INSERT INTO n7
@@ -68,7 +70,7 @@ SELECT hr.user_id, 'EDU_DEADLINE_NEAR', 'Gần đến hạn: Hồ sơ chủ đ�
        'Chưa gửi duyệt, còn ' || (t.start_date - 1 - CURRENT_DATE) || ' ngày tới hạn ' || to_char(t.start_date - 1, 'DD/MM/YYYY'),
        NULL, '/education/class/' || d.classroom_id || '/themes/' || d.theme_id,
        (CURRENT_DATE + time '06:30') AT TIME ZONE 'Asia/Ho_Chi_Minh', true
-FROM edu_day_dossiers d
+FROM (SELECT * FROM edu_plan_documents WHERE doc_type = 'DOSSIER') d
 JOIN edu_themes t ON t.id = d.theme_id
 JOIN classrooms cl ON cl.id = d.classroom_id
 JOIN staff_assignments hr ON hr.staff_role = 'TEACHER' AND hr.is_homeroom AND hr.classroom_id = d.classroom_id

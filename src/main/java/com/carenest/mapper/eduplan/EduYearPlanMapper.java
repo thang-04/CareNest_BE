@@ -122,10 +122,10 @@ public class EduYearPlanMapper {
         return new YearPlanDetailResponse.Break(item.getId(), item.getLabel(), item.getStartDate(), item.getEndDate());
     }
 
-    public YearPlanDetailResponse.History toHistory(EduPlanEvent event) {
+    public YearPlanDetailResponse.History toHistory(EduPlanEvent event, Integer versionNo, Integer sourceVersionNo) {
         return new YearPlanDetailResponse.History(
                 event.getAction(),
-                event.getActionLabel(),
+                event.actionLabel(versionNo, sourceVersionNo),
                 event.getActorName(),
                 event.getActorRoleLabel(),
                 event.getTone(),

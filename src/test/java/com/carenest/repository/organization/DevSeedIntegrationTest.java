@@ -59,11 +59,8 @@ class DevSeedIntegrationTest {
             // Không seed kế hoạch giáo dục (năm học, tổ, hồ sơ lớp, đánh giá theo chủ đề): Tiền chốt
             // 08/12/2026 xóa để test lại theo nghiệp vụ chuẩn (R__dev_04_education.sql)
             "daily_activity_results",
-            "edu_branch_calendars",
             "edu_breaks",
-            "edu_class_doc_releases",
             "edu_content_theme_ticks",
-            "edu_day_dossiers",
             "edu_day_plans",
             "edu_goal_contents",
             "edu_branches",
@@ -73,7 +70,6 @@ class DevSeedIntegrationTest {
             "edu_plan_goals",
             "edu_plan_sub_domains",
             "edu_resource_item_tags",
-            "edu_semester_packages",
             "edu_team_plans",
             "edu_team_review_items",
             "edu_theme_plans",

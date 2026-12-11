@@ -156,7 +156,7 @@ class EduYearPlanSchemaIntegrationTest {
                 .singleElement()
                 .satisfies(row -> assertThat(row[1]).isEqualTo(1L));
 
-        jdbc.update("DELETE FROM edu_team_plan_docs WHERE id = ?", plan.getId());
+        jdbc.update("DELETE FROM edu_plan_documents WHERE doc_type = 'TEAM' AND id = ?", plan.getId());
         assertThat(jdbc.queryForObject("SELECT count(*) FROM edu_content_theme_ticks", Integer.class))
                 .isZero();
         assertThat(jdbc.queryForObject("SELECT count(*) FROM edu_plan_goals", Integer.class))

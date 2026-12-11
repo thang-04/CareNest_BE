@@ -106,7 +106,7 @@ public interface EduClassDocRepository extends JpaRepository<EduClassDoc, Long>,
             // Người không soạn lớp chỉ thấy hồ sơ đã ban hành hoặc đã từng ban hành (không thấy khung chưa ban hành)
             + " and (:allDocs = true or d.classroomId in :authorClassIds"
             + " or d.status = com.carenest.utils.enums.EduClassDocStatus.APPROVED"
-            + " or exists (select r.id from EduClassDocRelease r where r.semesterPackageId = d.id or r.dayDossierId = d.id))";
+            + " or exists (select r.id from EduClassDocRelease r where r.sourceId = d.id))";
 
     @Query(
             value = "select d from EduClassDoc d where " + SUMMARY_PAGE_WHERE,
