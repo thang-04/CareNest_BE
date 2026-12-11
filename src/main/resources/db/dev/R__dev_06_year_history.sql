@@ -104,7 +104,8 @@ CROSS JOIN LATERAL (SELECT y0.id, y0.st, y0.created,
                            CASE WHEN y0.st = 'CLOSED' THEN (SELECT closed_at FROM school_years WHERE id = x.old_id)
                                 ELSE y0.created END AS updated) y
 WHERE cl.school_year_id = x.cur_id
-ON CONFLICT ON CONSTRAINT uk_classrooms_school_year_campus_name DO NOTHING;
+-- Bỏ qua lớp trùng tên hoặc trùng phòng: DB dev có thể đã có lớp người dùng tạo tay ở năm này
+ON CONFLICT DO NOTHING;
 
 CREATE TEMP TABLE d06_cls AS
 SELECT cur.id AS cur_id, o.id AS old_id, n.id AS next_id, cur.campus_id, cp.code AS campus_code, cur.name,
