@@ -3,6 +3,7 @@ package com.carenest.entity.child;
 import com.carenest.utils.enums.ChildStatus;
 import com.carenest.utils.enums.Gender;
 import jakarta.persistence.Column;
+import jakarta.persistence.Embedded;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
@@ -117,6 +118,21 @@ public class Child {
     @UpdateTimestamp
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
+
+    // Hồ sơ hành chính, khai báo sức khỏe 1–1 lưu cùng dòng (V280); null khi chưa có
+    @Embedded
+    private ChildProfile profile;
+
+    @Embedded
+    private ChildHealthDeclaration declaration;
+
+    public void updateProfile(ChildProfile profile) {
+        this.profile = profile;
+    }
+
+    public void declareHealth(ChildHealthDeclaration declaration) {
+        this.declaration = declaration;
+    }
 
     /**
      * Trẻ vừa tiếp nhận: có lớp ⇒ Đang học (điểm trường theo lớp); chưa có lớp ⇒ Chờ xếp lớp ở điểm trường tiếp nhận

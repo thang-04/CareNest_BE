@@ -308,9 +308,10 @@ class DevSeedIntegrationTest {
         assertThat(jdbc.queryForObject(
                         "select count(*) from " + s
                                 + "planned_admissions a where a.status in ('PENDING', 'PLACED') and ("
-                                + "not exists (select 1 from " + s + "child_profiles p where p.child_id = a.child_id)"
+                                + "not exists (select 1 from " + s
+                                + "children p where p.id = a.child_id and p.premature is not null)"
                                 + " or not exists (select 1 from " + s
-                                + "child_health_declarations d where d.child_id = a.child_id)"
+                                + "children d where d.id = a.child_id and d.allergies_state is not null)"
                                 + " or (select count(*) from " + s
                                 + "child_guardians g where g.child_id = a.child_id and g.account_recipient) <> 1)",
                         Long.class))
@@ -322,7 +323,9 @@ class DevSeedIntegrationTest {
     @DisplayName("CHD-08: mọi hồ sơ trẻ trong dữ liệu dev đều có tuần thai khi sinh")
     void everyProfileHasGestationWeeks() {
         assertThat(jdbc.queryForObject(
-                        "select count(*) from " + SCHEMA + ".child_profiles where gestation_weeks is null", Long.class))
+                        "select count(*) from " + SCHEMA
+                                + ".children where premature is not null and gestation_weeks is null",
+                        Long.class))
                 .isZero();
     }
 

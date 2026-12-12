@@ -211,35 +211,35 @@ LEFT JOIN user_accounts u ON u.keycloak_user_id = v.keycloak_user_id
 WHERE NOT EXISTS (SELECT 1 FROM child_guardians g WHERE g.child_id = ch.id AND g.position = v.position::smallint);
 `);
 
-  out.push(`INSERT INTO child_profiles (child_id, id_number, premature, gestation_weeks, ethnicity, beneficiary, blood_type,
-                            address_province, address_ward, address_street)
-SELECT ch.id, v.id_number, v.premature, v.gestation_weeks::smallint, v.ethnicity, v.beneficiary, v.blood_type,
-       v.province, v.ward, v.street
+  // Hồ sơ hành chính, khai báo sức khỏe là cột của children (V280); chỉ ghi khi trẻ chưa có
+  out.push(`UPDATE children ch
+SET id_number = v.id_number, premature = v.premature, gestation_weeks = v.gestation_weeks::smallint,
+    ethnicity = v.ethnicity, beneficiary = v.beneficiary, payment_source = 'BHYT', blood_type = v.blood_type,
+    address_province = v.province, address_ward = v.ward, address_street = v.street
 FROM (VALUES
 ${rows(d.children, (c) => [c.code, c.profile.idNumber, c.profile.premature ? 'YES' : 'NO',
     c.profile.premature ? 35 : null, c.profile.ethnicity, c.profile.beneficiary, c.profile.bloodType,
     c.profile.province, c.profile.ward, c.profile.street])}
 ) AS v (code, id_number, premature, gestation_weeks, ethnicity, beneficiary, blood_type, province, ward, street)
-JOIN children ch ON ch.code = v.code
-ON CONFLICT (child_id) DO NOTHING;
+WHERE ch.code = v.code AND ch.premature IS NULL;
 `);
 
   // ---- Khai báo sức khỏe khi tiếp nhận ----
   const st = (v) => (v ? 'REPORTED' : 'NONE_REPORTED');
-  out.push(`INSERT INTO child_health_declarations (child_id, allergies_state, diet_state, diet_text, other_notes_state,
-                                       self_history_state, self_history_text, family_history_state, family_history_text,
-                                       tb_contact_state, tb_contact_date, declared_by, declared_at)
-SELECT ch.id, v.allergies_state, v.diet_state, v.diet_text, v.other_state, v.self_state, v.self_text, v.family_state,
-       v.family_text, v.tb_state, v.tb_date::date, ${VP_OF('camp.id')}, (ch.enrolled_on + time '08:30') AT TIME ZONE 'Asia/Ho_Chi_Minh'
+  out.push(`UPDATE children ch
+SET allergies_state = v.allergies_state, diet_state = v.diet_state, diet_text = v.diet_text,
+    other_notes_state = v.other_state, self_history_state = v.self_state, self_history_text = v.self_text,
+    family_history_state = v.family_state, family_history_text = v.family_text, tb_contact_state = v.tb_state,
+    tb_contact_date = v.tb_date::date, health_declared_by = ${VP_OF('camp.id')},
+    health_declared_at = (ch.enrolled_on + time '08:30') AT TIME ZONE 'Asia/Ho_Chi_Minh'
 FROM (VALUES
 ${rows(d.children, (c) => [c.code, c.campus, st(c.health.allergies.length), st(c.health.diet), c.health.diet,
     c.health.otherNotesState, st(c.health.selfHistory), c.health.selfHistory, st(c.health.familyHistory),
     c.health.familyHistory, st(c.health.tbContactDate), c.health.tbContactDate])}
 ) AS v (code, campus_code, allergies_state, diet_state, diet_text, other_state, self_state, self_text, family_state,
         family_text, tb_state, tb_date)
-JOIN children ch ON ch.code = v.code
 JOIN campuses camp ON camp.code = v.campus_code
-ON CONFLICT (child_id) DO NOTHING;
+WHERE ch.code = v.code AND ch.allergies_state IS NULL;
 
 INSERT INTO child_allergies (child_id, name)
 SELECT ch.id, v.name
@@ -250,22 +250,21 @@ JOIN children ch ON ch.code = v.code
 WHERE NOT EXISTS (SELECT 1 FROM child_allergies a WHERE a.child_id = ch.id AND a.name = v.name);
 
 INSERT INTO child_health_declaration_history (child_id, action, user_id, created_at)
-SELECT d.child_id, 'DECLARED', d.declared_by, d.declared_at
-FROM child_health_declarations d
-WHERE NOT EXISTS (SELECT 1 FROM child_health_declaration_history h WHERE h.child_id = d.child_id);
+SELECT d.id, 'DECLARED', d.health_declared_by, d.health_declared_at
+FROM children d
+WHERE d.allergies_state IS NOT NULL
+  AND NOT EXISTS (SELECT 1 FROM child_health_declaration_history h WHERE h.child_id = d.id);
 
 -- Lịch sử hồ sơ: nhập học (Phó hiệu trưởng cơ sở) và nghỉ học
 INSERT INTO child_history (child_id, action, user_id, note, created_at)
-SELECT ch.id, 'ENROLLED', d.declared_by, NULL, (ch.enrolled_on + time '08:00') AT TIME ZONE 'Asia/Ho_Chi_Minh'
+SELECT ch.id, 'ENROLLED', ch.health_declared_by, NULL, (ch.enrolled_on + time '08:00') AT TIME ZONE 'Asia/Ho_Chi_Minh'
 FROM children ch
-JOIN child_health_declarations d ON d.child_id = ch.id
-WHERE NOT EXISTS (SELECT 1 FROM child_history h WHERE h.child_id = ch.id AND h.action = 'ENROLLED');
+WHERE ch.allergies_state IS NOT NULL AND NOT EXISTS (SELECT 1 FROM child_history h WHERE h.child_id = ch.id AND h.action = 'ENROLLED');
 
 INSERT INTO child_history (child_id, action, user_id, note, created_at)
-SELECT ch.id, 'WITHDRAWN', d.declared_by, ch.left_reason, (ch.left_on + time '08:15') AT TIME ZONE 'Asia/Ho_Chi_Minh'
+SELECT ch.id, 'WITHDRAWN', ch.health_declared_by, ch.left_reason, (ch.left_on + time '08:15') AT TIME ZONE 'Asia/Ho_Chi_Minh'
 FROM children ch
-JOIN child_health_declarations d ON d.child_id = ch.id
-WHERE ch.status = 'LEFT'
+WHERE ch.allergies_state IS NOT NULL AND ch.status = 'LEFT'
   AND NOT EXISTS (SELECT 1 FROM child_history h WHERE h.child_id = ch.id AND h.action = 'WITHDRAWN');
 `);
   return out.join('\n');

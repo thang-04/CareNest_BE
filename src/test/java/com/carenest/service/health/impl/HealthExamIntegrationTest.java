@@ -203,10 +203,7 @@ class HealthExamIntegrationTest {
         assertThat(concluded.measurement().bmi()).isNotNull();
         assertThat(concluded.measurement().bmiStatus()).isNull();
         // Tiền sử ghi về khai báo (trẻ chưa có khai báo ⇒ tạo)
-        assertThat(jdbc.queryForObject(
-                        "SELECT self_history_state FROM child_health_declarations WHERE child_id = ?",
-                        String.class,
-                        child1))
+        assertThat(jdbc.queryForObject("SELECT self_history_state FROM children WHERE id = ?", String.class, child1))
                 .isEqualTo("NONE_REPORTED");
         assertThat(declarationActions(child1)).containsExactly("UPDATED_FROM_EXAM");
         assertThat(rowOf(campaign, child1).result()).isEqualTo(HealthCheckResult.RECORDED);
@@ -318,12 +315,13 @@ class HealthExamIntegrationTest {
             "HLT-10: phiếu không hỏi vấn đề mới hay đã biết ⇒ có vấn đề là cần theo dõi; phiếu cũ đã trả lời giữ mức")
     void healthIssueIsWatchedWithoutAskingIfKnown() {
         jdbc.update(
-                "INSERT INTO child_health_declarations (child_id, allergies_state, diet_state, other_notes_state, "
-                        + "self_history_state, self_history_text, family_history_state, tb_contact_state, declared_by) "
-                        + "VALUES (?, 'NONE_REPORTED', 'NONE_REPORTED', 'NONE_REPORTED', 'REPORTED', 'Hen suyễn (giả)', "
-                        + "'NONE_REPORTED', 'NONE_REPORTED', ?)",
-                child1,
-                principal.userId());
+                "UPDATE children SET allergies_state = 'NONE_REPORTED', diet_state = 'NONE_REPORTED',"
+                        + " other_notes_state = 'NONE_REPORTED', self_history_state = 'REPORTED',"
+                        + " self_history_text = 'Hen suyễn (giả)', family_history_state = 'NONE_REPORTED',"
+                        + " tb_contact_state = 'NONE_REPORTED', health_declared_by = ?,"
+                        + " health_declared_at = now() WHERE id = ?",
+                principal.userId(),
+                child1);
         long campaign = examCampaign(campusA);
         // Trẻ có tiền sử đã khai, phiếu vẫn lưu được mà không chọn mới hay đã biết; gửi kèm "KNOWN" cũng bị bỏ
         HealthExamForm asthma = withHistory(

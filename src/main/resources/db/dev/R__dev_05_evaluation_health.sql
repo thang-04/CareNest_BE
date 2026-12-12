@@ -734,9 +734,9 @@ SELECT x.*, pr.id_number, pr.premature, pr.gestation_weeks, pr.ethnicity, pr.ben
        (x.h / 7) % 100 < 22 AND g.id IS NOT NULL AS companion,
        FALSE AS self_new
 FROM d05_exam x
-LEFT JOIN child_profiles pr ON pr.child_id = x.child_id
+LEFT JOIN children pr ON pr.id = x.child_id AND pr.premature IS NOT NULL
 LEFT JOIN child_guardians g ON g.child_id = x.child_id AND g.position = 0
-LEFT JOIN child_health_declarations d ON d.child_id = x.child_id
+LEFT JOIN children d ON d.id = x.child_id AND d.allergies_state IS NOT NULL
 WHERE x.present AND x.teacher_id IS NOT NULL;
 
 UPDATE d05_exam_row r SET self_new = TRUE
@@ -900,7 +900,7 @@ SELECT r.child_id, m.measured_by AS user_id, m.concluded_at AS at, r.d, cd.self_
 FROM d05_exam_row r
 JOIN health_measurements m ON m.child_id = r.child_id AND m.campaign_id = r.campaign_id AND m.exam_status = 'CONCLUDED'
     AND m.exam -> 'history' ->> 'self' = 'YES'
-JOIN child_health_declarations cd ON cd.child_id = r.child_id AND cd.self_history_state = 'NONE_REPORTED'
+JOIN children cd ON cd.id = r.child_id AND cd.allergies_state IS NOT NULL AND cd.self_history_state = 'NONE_REPORTED'
 WHERE r.self_new
   AND NOT EXISTS (SELECT 1 FROM child_health_declaration_history h
                   WHERE h.child_id = r.child_id AND h.action = 'UPDATED_FROM_EXAM');
@@ -919,9 +919,9 @@ SELECT s.child_id, 'UPDATED_FROM_EXAM', s.user_id, 'Cập nhật từ phiếu kh
        s.at
 FROM d05_self s;
 
-UPDATE child_health_declarations cd SET self_history_state = 'REPORTED', self_history_text = 'Viêm phế quản năm 2025'
+UPDATE children cd SET self_history_state = 'REPORTED', self_history_text = 'Viêm phế quản năm 2025'
 FROM d05_self s
-WHERE cd.child_id = s.child_id;
+WHERE cd.id = s.child_id;
 
 -- ---------- 8. Kỳ cân đo đang diễn ra (HLT-01, HLT-09, HLT-18) ----------
 -- Mở từ thứ Hai gần nhất (12 ngày), khi đợt khám đầu năm đã đóng đủ lâu. Lớp đo cách ngày: Cơ sở 1 các lớp 1, 3, 5 đã

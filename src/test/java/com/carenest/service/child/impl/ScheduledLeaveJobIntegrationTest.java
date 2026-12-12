@@ -386,9 +386,9 @@ class ScheduledLeaveJobIntegrationTest {
                 + " VALUES ('SL000" + n + "', 'Trẻ giả " + n + "', '2022-03-01', 'MALE', 'ACTIVE', '2026-09-01')"
                 + " RETURNING id");
         jdbc.update(
-                "INSERT INTO child_profiles (child_id, premature, gestation_weeks, ethnicity, beneficiary,"
-                        + " payment_source, address_province, address_ward, address_street)"
-                        + " VALUES (?, 'NO', 39, 'Kinh', 'Không', 'BHYT', 'Hà Nội', 'Cầu Giấy', '1 Láng')",
+                "UPDATE children SET premature = 'NO', gestation_weeks = 39, ethnicity = 'Kinh',"
+                        + " beneficiary = 'Không', payment_source = 'BHYT', address_province = 'Hà Nội',"
+                        + " address_ward = 'Cầu Giấy', address_street = '1 Láng' WHERE id = ?",
                 child);
         jdbc.update(
                 "INSERT INTO enrollments (child_id, classroom_id, valid_from) VALUES (?, ?, '2026-09-01')",

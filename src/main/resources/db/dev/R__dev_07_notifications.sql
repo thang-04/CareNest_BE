@@ -110,17 +110,17 @@ SELECT r.user_id, 'CHILD_TB_CONTACT', 'Trẻ có tiền sử tiếp xúc với n
        'Phụ huynh khai ' || ch.full_name || ' có tiền sử tiếp xúc với người bệnh lao (gần nhất ngày '
            || to_char(d.tb_contact_date, 'DD/MM/YYYY') || '). Nhà trường trao đổi với phụ huynh về việc đưa trẻ đi khám sàng'
            || ' lọc; bác sĩ xem lại ở đợt khám tới.',
-       ch.id, NULL, d.declared_at, false
-FROM child_health_declarations d
-JOIN children ch ON ch.id = d.child_id
-JOIN enrollments e ON e.child_id = ch.id AND e.valid_from <= d.declared_at::date + 30
-    AND (e.valid_to IS NULL OR e.valid_to >= d.declared_at::date)
+       ch.id, NULL, d.health_declared_at, false
+FROM children d
+JOIN children ch ON ch.id = d.id
+JOIN enrollments e ON e.child_id = ch.id AND e.valid_from <= d.health_declared_at::date + 30
+    AND (e.valid_to IS NULL OR e.valid_to >= d.health_declared_at::date)
 JOIN classrooms cl ON cl.id = e.classroom_id
 CROSS JOIN LATERAL (
     SELECT a.user_id FROM staff_assignments a
     WHERE (a.staff_role = 'PRINCIPAL' OR (a.staff_role = 'VICE_PRINCIPAL' AND a.campus_id = cl.campus_id)
            OR (a.staff_role = 'TEACHER' AND a.classroom_id = cl.id))
-      AND a.valid_from <= d.declared_at::date + 30 AND (a.valid_to IS NULL OR a.valid_to >= d.declared_at::date)) r
+      AND a.valid_from <= d.health_declared_at::date + 30 AND (a.valid_to IS NULL OR a.valid_to >= d.health_declared_at::date)) r
 WHERE d.tb_contact_state = 'REPORTED';
 
 -- 5. Sổ báo ăn đã xác nhận mà có số mới ⇒ PHT điểm trường
