@@ -17,11 +17,14 @@ import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import org.hibernate.annotations.CreationTimestamp;
+import org.hibernate.annotations.DynamicUpdate;
 import org.hibernate.annotations.UpdateTimestamp;
 
 @Getter
 @Entity
 @Table(name = "children")
+// Hồ sơ, khai báo sức khỏe cùng dòng (V280): chỉ ghi cột đã đổi để giao dịch khác không ghi đè dữ liệu mới hơn
+@DynamicUpdate
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class Child {
 
