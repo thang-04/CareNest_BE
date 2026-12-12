@@ -95,11 +95,11 @@ FROM (VALUES
 WHERE ch.code = v.code AND ch.allergies_state IS NULL;
 
 -- Lịch sử khai báo và hồ sơ như trẻ khác: nhập học, riêng HS26314 có dòng nghỉ học
-INSERT INTO child_health_declaration_history (child_id, action, user_id, created_at)
-SELECT ch.id, 'DECLARED', ch.health_declared_by, ch.health_declared_at
+INSERT INTO child_history (child_id, category, action, user_id, created_at)
+SELECT ch.id, 'HEALTH_DECLARATION', 'DECLARED', ch.health_declared_by, ch.health_declared_at
 FROM children ch
 WHERE ch.allergies_state IS NOT NULL AND ch.code IN ('HS26311', 'HS26312', 'HS26313', 'HS26314', 'HS26301', 'HS26302')
-  AND NOT EXISTS (SELECT 1 FROM child_health_declaration_history h WHERE h.child_id = ch.id);
+  AND NOT EXISTS (SELECT 1 FROM child_history h WHERE h.child_id = ch.id AND h.category = 'HEALTH_DECLARATION');
 
 INSERT INTO child_history (child_id, action, user_id, note, created_at)
 SELECT ch.id, 'ENROLLED', ch.health_declared_by, NULL, (ch.enrolled_on + time '08:00') AT TIME ZONE 'Asia/Ho_Chi_Minh'

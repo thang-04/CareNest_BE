@@ -10,19 +10,23 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
+import java.util.StringJoiner;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.annotations.SQLRestriction;
 import org.hibernate.type.SqlTypes;
 
 /**
- * Lịch sử khai báo sức khỏe, chỉ thêm; {@code allergy_change}, {@code history_change} (JSONB trước/sau) ghi khi phần đó
- * đổi (sửa khai báo, phiếu khám); khai báo lần đầu khi tiếp nhận không có.
+ * Lịch sử khai báo sức khỏe, chỉ thêm; lưu chung bảng {@code child_history} với category HEALTH_DECLARATION (V281).
+ * {@code changes} = {@code {allergy, history}} (JSON trước/sau), mỗi khóa chỉ có khi phần đó đổi (sửa khai báo, phiếu
+ * khám); khai báo lần đầu khi tiếp nhận không có.
  */
 @Getter
 @Entity
-@Table(name = "child_health_declaration_history")
+@Table(name = "child_history")
+@SQLRestriction("category = 'HEALTH_DECLARATION'")
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class ChildHealthDeclarationHistory {
 
@@ -32,6 +36,9 @@ public class ChildHealthDeclarationHistory {
 
     @Column(name = "child_id", nullable = false, updatable = false)
     private Long childId;
+
+    @Column(nullable = false, updatable = false, length = 24)
+    private String category = "HEALTH_DECLARATION";
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, updatable = false, length = 30)
@@ -46,14 +53,9 @@ public class ChildHealthDeclarationHistory {
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
-    // JSON { from, to } khi dị ứng / tiền sử đổi (sửa khai báo, phiếu khám); null khi phần đó không đổi
     @JdbcTypeCode(SqlTypes.JSON)
-    @Column(name = "allergy_change", updatable = false, columnDefinition = "jsonb")
-    private String allergyChange;
-
-    @JdbcTypeCode(SqlTypes.JSON)
-    @Column(name = "history_change", updatable = false, columnDefinition = "jsonb")
-    private String historyChange;
+    @Column(updatable = false, columnDefinition = "jsonb")
+    private String changes;
 
     public static ChildHealthDeclarationHistory record(
             Long childId, HealthDeclarationAction action, Long userId, String note, Instant at) {
@@ -73,9 +75,23 @@ public class ChildHealthDeclarationHistory {
         entry.action = action;
         entry.userId = userId;
         entry.note = note;
-        entry.allergyChange = allergyChangeJson;
-        entry.historyChange = historyChangeJson;
+        entry.changes = changesOf(allergyChangeJson, historyChangeJson);
         entry.createdAt = at;
         return entry;
+    }
+
+    // Hai phần đổi là JSON hợp lệ do service tạo; ghép thành một object, bỏ khóa của phần không đổi.
+    private static String changesOf(String allergyChangeJson, String historyChangeJson) {
+        if (allergyChangeJson == null && historyChangeJson == null) {
+            return null;
+        }
+        StringJoiner json = new StringJoiner(",", "{", "}");
+        if (allergyChangeJson != null) {
+            json.add("\"allergy\":" + allergyChangeJson);
+        }
+        if (historyChangeJson != null) {
+            json.add("\"history\":" + historyChangeJson);
+        }
+        return json.toString();
     }
 }

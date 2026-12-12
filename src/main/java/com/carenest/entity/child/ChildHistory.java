@@ -14,6 +14,7 @@ import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.annotations.SQLRestriction;
 import org.hibernate.type.SqlTypes;
 
 /**
@@ -23,6 +24,8 @@ import org.hibernate.type.SqlTypes;
 @Getter
 @Entity
 @Table(name = "child_history")
+// Bảng chung với lịch sử khai báo sức khỏe (V281); entity này chỉ thấy dòng lịch sử hồ sơ
+@SQLRestriction("category = 'PROFILE'")
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class ChildHistory {
 
@@ -32,6 +35,9 @@ public class ChildHistory {
 
     @Column(name = "child_id", nullable = false, updatable = false)
     private Long childId;
+
+    @Column(nullable = false, updatable = false, length = 24)
+    private String category = "PROFILE";
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, updatable = false, length = 20)

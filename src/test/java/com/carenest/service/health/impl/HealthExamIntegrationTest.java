@@ -818,7 +818,7 @@ class HealthExamIntegrationTest {
 
     private List<String> declarationActions(long childId) {
         return jdbc.queryForList(
-                "SELECT action FROM child_health_declaration_history WHERE child_id = ? ORDER BY id",
+                "SELECT action FROM child_history WHERE child_id = ? AND category = 'HEALTH_DECLARATION' ORDER BY id",
                 String.class,
                 childId);
     }

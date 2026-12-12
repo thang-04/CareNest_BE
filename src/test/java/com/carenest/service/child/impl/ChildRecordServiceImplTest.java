@@ -1071,8 +1071,8 @@ class ChildRecordServiceImplTest {
                 ArgumentCaptor.forClass(com.carenest.entity.child.ChildHealthDeclarationHistory.class);
         verify(declarationHistoryRepository).save(history.capture());
         assertThat(history.getValue().getAction()).isEqualTo(com.carenest.utils.enums.HealthDeclarationAction.UPDATED);
-        assertThat(history.getValue().getAllergyChange()).contains("Tôm");
-        assertThat(history.getValue().getHistoryChange()).contains("2026-11-01");
+        assertThat(history.getValue().getChanges()).contains("\"allergy\":").contains("Tôm");
+        assertThat(history.getValue().getChanges()).contains("\"history\":").contains("2026-11-01");
     }
 
     @Test

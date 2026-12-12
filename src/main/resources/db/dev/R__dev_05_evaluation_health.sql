@@ -902,12 +902,12 @@ JOIN health_measurements m ON m.child_id = r.child_id AND m.campaign_id = r.camp
     AND m.exam -> 'history' ->> 'self' = 'YES'
 JOIN children cd ON cd.id = r.child_id AND cd.allergies_state IS NOT NULL AND cd.self_history_state = 'NONE_REPORTED'
 WHERE r.self_new
-  AND NOT EXISTS (SELECT 1 FROM child_health_declaration_history h
-                  WHERE h.child_id = r.child_id AND h.action = 'UPDATED_FROM_EXAM');
+  AND NOT EXISTS (SELECT 1 FROM child_history h
+                  WHERE h.child_id = r.child_id AND h.category = 'HEALTH_DECLARATION' AND h.action = 'UPDATED_FROM_EXAM');
 
-INSERT INTO child_health_declaration_history (child_id, action, user_id, note, allergy_change, history_change, created_at)
-SELECT s.child_id, 'UPDATED_FROM_EXAM', s.user_id, 'Cập nhật từ phiếu khám ngày ' || to_char(s.d, 'DD/MM/YYYY'), NULL,
-       jsonb_build_object(
+INSERT INTO child_history (child_id, category, action, user_id, note, changes, created_at)
+SELECT s.child_id, 'HEALTH_DECLARATION', 'UPDATED_FROM_EXAM', s.user_id, 'Cập nhật từ phiếu khám ngày ' || to_char(s.d, 'DD/MM/YYYY'),
+       jsonb_build_object('history', jsonb_build_object(
            'from', jsonb_build_object(
                'self', jsonb_build_object('state', s.self_history_state, 'text', s.self_history_text),
                'family', jsonb_build_object('state', s.family_history_state, 'text', s.family_history_text),
@@ -915,7 +915,7 @@ SELECT s.child_id, 'UPDATED_FROM_EXAM', s.user_id, 'Cập nhật từ phiếu kh
            'to', jsonb_build_object(
                'self', jsonb_build_object('state', 'REPORTED', 'text', 'Viêm phế quản năm 2025'),
                'family', jsonb_build_object('state', s.family_history_state, 'text', s.family_history_text),
-               'tbContact', jsonb_build_object('state', s.tb_contact_state, 'contactDate', s.tb_contact_date))),
+               'tbContact', jsonb_build_object('state', s.tb_contact_state, 'contactDate', s.tb_contact_date)))),
        s.at
 FROM d05_self s;
 

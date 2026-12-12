@@ -154,14 +154,17 @@ public class ChildRecordServiceImpl implements ChildRecordService {
                     .collect(Collectors.toMap(
                             ChildHistoryRepository.UserName::getUserId, ChildHistoryRepository.UserName::getFullName));
             List<HealthDeclarationResponse.DeclarationHistoryEntry> history = entries.stream()
-                    .map(h -> new HealthDeclarationResponse.DeclarationHistoryEntry(
-                            h.getAction(),
-                            h.getUserId(),
-                            names.get(h.getUserId()),
-                            h.getCreatedAt(),
-                            h.getNote(),
-                            read(h.getAllergyChange(), HealthDeclarationResponse.DeclarationAllergyChange.class),
-                            read(h.getHistoryChange(), HealthDeclarationResponse.DeclarationHistoryChange.class)))
+                    .map(h -> {
+                        DeclarationChanges changes = read(h.getChanges(), DeclarationChanges.class);
+                        return new HealthDeclarationResponse.DeclarationHistoryEntry(
+                                h.getAction(),
+                                h.getUserId(),
+                                names.get(h.getUserId()),
+                                h.getCreatedAt(),
+                                h.getNote(),
+                                changes == null ? null : changes.allergy(),
+                                changes == null ? null : changes.history());
+                    })
                     .toList();
             HealthDeclarationResponse response = new HealthDeclarationResponse(
                     childId,
@@ -343,6 +346,11 @@ public class ChildRecordServiceImpl implements ChildRecordService {
     private <T> T read(String json, Class<T> type) {
         return json == null ? null : objectMapper.readValue(json, type);
     }
+
+    // Cột changes của lịch sử khai báo (V281): phần dị ứng, phần tiền sử; khóa vắng khi phần đó không đổi
+    private record DeclarationChanges(
+            HealthDeclarationResponse.DeclarationAllergyChange allergy,
+            HealthDeclarationResponse.DeclarationHistoryChange history) {}
 
     @Override
     @Transactional

@@ -1772,11 +1772,11 @@ FROM (VALUES
 JOIN children ch ON ch.code = v.code
 WHERE NOT EXISTS (SELECT 1 FROM child_allergies a WHERE a.child_id = ch.id AND a.name = v.name);
 
-INSERT INTO child_health_declaration_history (child_id, action, user_id, created_at)
-SELECT d.id, 'DECLARED', d.health_declared_by, d.health_declared_at
+INSERT INTO child_history (child_id, category, action, user_id, created_at)
+SELECT d.id, 'HEALTH_DECLARATION', 'DECLARED', d.health_declared_by, d.health_declared_at
 FROM children d
 WHERE d.allergies_state IS NOT NULL
-  AND NOT EXISTS (SELECT 1 FROM child_health_declaration_history h WHERE h.child_id = d.id);
+  AND NOT EXISTS (SELECT 1 FROM child_history h WHERE h.child_id = d.id AND h.category = 'HEALTH_DECLARATION');
 
 -- Lịch sử hồ sơ: nhập học (Phó hiệu trưởng cơ sở) và nghỉ học
 INSERT INTO child_history (child_id, action, user_id, note, created_at)

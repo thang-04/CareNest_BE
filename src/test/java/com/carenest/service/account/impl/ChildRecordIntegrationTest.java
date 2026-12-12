@@ -719,7 +719,8 @@ class ChildRecordIntegrationTest {
                 none, none, new com.carenest.dto.child.TbContactInput("NONE_REPORTED", null));
         var notProvided = new com.carenest.dto.child.DeclarationAnswerInput("NOT_PROVIDED", null);
         var allergies = new com.carenest.dto.child.AllergiesInput("REPORTED", List.of("Sữa"));
-        String updated = "SELECT count(*) FROM child_history WHERE child_id = ? AND action = 'UPDATED'";
+        String updated =
+                "SELECT count(*) FROM child_history WHERE child_id = ? AND category = 'PROFILE' AND action = 'UPDATED'";
         recordService.saveDeclaration(
                 principal,
                 childA,
@@ -739,12 +740,12 @@ class ChildRecordIntegrationTest {
 
         assertThat(count(updated, childA)).isEqualTo(1);
         assertThat(jdbc.queryForObject(
-                        "SELECT note FROM child_history WHERE child_id = ? AND action = 'UPDATED'",
+                        "SELECT note FROM child_history WHERE child_id = ? AND category = 'PROFILE' AND action = 'UPDATED'",
                         String.class,
                         childA))
                 .isEqualTo("Ngừng ăn bán trú");
         String changes = jdbc.queryForObject(
-                "SELECT changes::text FROM child_history WHERE child_id = ? AND action = 'UPDATED'",
+                "SELECT changes::text FROM child_history WHERE child_id = ? AND category = 'PROFILE' AND action = 'UPDATED'",
                 String.class,
                 childA);
         assertThat(changes)
