@@ -899,7 +899,7 @@ class HealthCheckIntegrationTest {
         assertThat(edited.date()).isEqualTo(LocalDate.of(2026, 11, 10));
         entityManager.flush();
         assertThat(jdbc.queryForObject(
-                        "SELECT count(*) FROM health_measurement_edits WHERE measurement_id = ? AND user_id = ?",
+                        "SELECT count(*) FROM health_audit_events WHERE event_type = 'MEASUREMENT_EDIT' AND measurement_id = ? AND user_id = ?",
                         Long.class,
                         t.measurementId(),
                         teacherA.userId()))
