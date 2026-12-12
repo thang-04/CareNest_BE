@@ -76,12 +76,12 @@ UNION ALL SELECT 'cmc_confirmed_without_content', count(*) FROM class_monthly_co
 UNION ALL SELECT 'ticket_weekly_lt3_flags', count(*) FROM behaviour_tickets WHERE type='WEEKLY' AND (flag_count<3 OR period_end>=CURRENT_DATE)
 UNION ALL SELECT 'ticket_monthly_count_mismatch', count(*) FROM behaviour_tickets m WHERE m.type='MONTHLY' AND m.weekly_tickets <> (SELECT count(*) FROM behaviour_tickets w WHERE w.child_id=m.child_id AND w.type='WEEKLY' AND date_trunc('month',w.period_start)=m.period_start)
 UNION ALL SELECT 'ticket_issued_before_period_end', count(*) FROM behaviour_tickets WHERE (issued_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date <= period_end
-UNION ALL SELECT 'meas_outside_campaign', count(*) FROM health_measurements m JOIN health_check_campaigns c ON c.id=m.campaign_id WHERE m.date NOT BETWEEN c.start_date AND c.end_date OR m.date > CURRENT_DATE
-UNION ALL SELECT 'meas_class_mismatch', count(*) FROM health_measurements m WHERE NOT EXISTS (SELECT 1 FROM enrollments n WHERE n.child_id=m.child_id AND n.classroom_id=m.classroom_id AND n.valid_from<=m.date AND (n.valid_to IS NULL OR n.valid_to>=m.date))
-UNION ALL SELECT 'meas_on_absent_day', count(*) FROM health_measurements m JOIN children ch ON ch.id=m.child_id WHERE abs(hashtext(ch.code||':'||m.date::text)::bigint)%100 < 5
-UNION ALL SELECT 'absent_and_measured', count(*) FROM health_check_absences a JOIN health_measurements m ON m.child_id=a.child_id AND m.campaign_id=a.campaign_id
-UNION ALL SELECT 'absence_in_open_campaign', count(*) FROM health_check_absences a JOIN health_check_campaigns c ON c.id=a.campaign_id WHERE c.closed_at IS NULL
-UNION ALL SELECT 'exam_kind_mismatch', count(*) FROM health_measurements m JOIN health_check_campaigns c ON c.id=m.campaign_id WHERE (c.kind='EXAM') <> (m.exam IS NOT NULL)
+UNION ALL SELECT 'meas_outside_campaign', count(*) FROM health_measurements m JOIN health_check_campaigns c ON c.id=m.campaign_id WHERE NOT m.absent AND (m.date NOT BETWEEN c.start_date AND c.end_date OR m.date > CURRENT_DATE)
+UNION ALL SELECT 'meas_class_mismatch', count(*) FROM health_measurements m WHERE NOT m.absent AND NOT EXISTS (SELECT 1 FROM enrollments n WHERE n.child_id=m.child_id AND n.classroom_id=m.classroom_id AND n.valid_from<=m.date AND (n.valid_to IS NULL OR n.valid_to>=m.date))
+UNION ALL SELECT 'meas_on_absent_day', count(*) FROM health_measurements m JOIN children ch ON ch.id=m.child_id WHERE NOT m.absent AND abs(hashtext(ch.code||':'||m.date::text)::bigint)%100 < 5
+UNION ALL SELECT 'absent_and_measured', count(*) FROM health_measurements a JOIN health_measurements m ON m.child_id=a.child_id AND m.campaign_id=a.campaign_id AND NOT m.absent WHERE a.absent
+UNION ALL SELECT 'absence_in_open_campaign', count(*) FROM health_measurements a JOIN health_check_campaigns c ON c.id=a.campaign_id WHERE a.absent AND c.closed_at IS NULL
+UNION ALL SELECT 'exam_kind_mismatch', count(*) FROM health_measurements m JOIN health_check_campaigns c ON c.id=m.campaign_id WHERE NOT m.absent AND (c.kind='EXAM') <> (m.exam IS NOT NULL)
 UNION ALL SELECT 'concluded_exam_incomplete', count(*) FROM health_measurements WHERE exam_status='CONCLUDED' AND ((SELECT count(*) FROM jsonb_object_keys(exam->'clinical'))<>25 OR coalesce(exam->'conclusion'->>'doctorName','')='' OR exam->'nutrition'->'statuses'='[]'::jsonb)
 UNION ALL SELECT 'meas_head_in_measurement_round', count(*) FROM health_measurements WHERE exam IS NULL AND head_circumference_cm IS NOT NULL
 UNION ALL SELECT 'interp_bad_points', count(*) FROM health_interpretations i WHERE EXISTS (SELECT 1 FROM jsonb_array_elements_text(i.measurement_ids) x LEFT JOIN health_measurements m ON m.id=x::bigint AND m.child_id=i.child_id AND m.published_at IS NOT NULL WHERE m.id IS NULL)

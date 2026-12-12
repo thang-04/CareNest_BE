@@ -524,7 +524,9 @@ class HealthCheckIntegrationTest {
                 .filteredOn(h -> h.action() == HealthCheckAction.CLOSED)
                 .hasSize(1);
         assertThat(jdbc.queryForObject(
-                        "SELECT count(*) FROM health_check_absences WHERE campaign_id = ?", Long.class, expired.id()))
+                        "SELECT count(*) FROM health_measurements WHERE absent AND measured_by IS NULL AND campaign_id = ?",
+                        Long.class,
+                        expired.id()))
                 .isEqualTo(2L);
         assertThat(checks.createHealthCheck(vpA, request(kind, campusA, "2026-11-10", "2026-11-12"))
                         .status())

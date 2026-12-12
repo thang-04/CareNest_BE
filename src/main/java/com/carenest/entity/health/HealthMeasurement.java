@@ -17,6 +17,7 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.annotations.SQLRestriction;
 import org.hibernate.type.SqlTypes;
 
 /**
@@ -27,6 +28,8 @@ import org.hibernate.type.SqlTypes;
 @Getter
 @Entity
 @Table(name = "health_measurements")
+// Dòng trẻ vắng khi đóng đợt (absent, V283) thuộc {@link HealthCheckAbsence}; số đo, phiếu khám không thấy dòng đó
+@SQLRestriction("absent = false")
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class HealthMeasurement {
 

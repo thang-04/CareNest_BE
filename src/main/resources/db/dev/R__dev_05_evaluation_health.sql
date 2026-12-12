@@ -860,8 +860,10 @@ WHERE NOT EXISTS (SELECT 1 FROM health_measurements m WHERE m.child_id = j.child
 ON CONFLICT DO NOTHING;
 
 -- Đợt đã đóng: trẻ trong danh sách lớp chưa có kết quả là vắng (lớp lúc khám)
-INSERT INTO health_check_absences (campaign_id, child_id, classroom_id)
-SELECT x.campaign_id, x.child_id, x.classroom_id
+-- Vắng là dòng health_measurements có absent (V283): ngày đóng đợt, người đóng (tự đóng: null)
+INSERT INTO health_measurements (child_id, campaign_id, classroom_id, date, measured_by, absent, created_at, updated_at)
+SELECT x.child_id, x.campaign_id, x.classroom_id, (e.closed_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date, e.closed_by, true,
+       e.closed_at, e.closed_at
 FROM d05_exam x
 JOIN d05_exam_camp e ON e.campaign_id = x.campaign_id AND e.closed_at IS NOT NULL
 WHERE NOT EXISTS (SELECT 1 FROM health_measurements m WHERE m.child_id = x.child_id AND m.campaign_id = x.campaign_id)

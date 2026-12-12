@@ -398,7 +398,7 @@ public class HealthCheckServiceImpl implements HealthCheckService {
         // Đóng tay và tự động cùng chốt trẻ vắng; phiếu nháp giữ "Chưa kết luận" (trẻ đã chuyển lớp tính ở lớp mới).
         List<HealthCheckAbsence> absences = rows.stream()
                 .filter(r -> r.result() == HealthCheckResult.NOT_RECORDED)
-                .map(r -> HealthCheckAbsence.of(campaign.getId(), r.childId(), r.classId()))
+                .map(r -> HealthCheckAbsence.of(campaign.getId(), r.childId(), r.classId(), rules.today(), userId))
                 .toList();
         int notConcluded = (int) rows.stream()
                 .filter(r -> r.movedTo() == null && r.result() == HealthCheckResult.IN_PROGRESS)
