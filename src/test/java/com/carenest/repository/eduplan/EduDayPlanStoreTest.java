@@ -44,7 +44,8 @@ class EduDayPlanStoreTest {
     @Test
     @DisplayName("EDU-98: one bounded lookup preserves day IDs and attached resources on sparse weeks")
     void loadsWeekOnceAndMatchesDaysByDate() {
-        when(query("update edu_plan_documents set lock_version").executeUpdate()).thenReturn(1);
+        when(query("update edu_plan_documents set lock_version").executeUpdate())
+                .thenReturn(1);
         when(query("select w.id from edu_week_plans").getResultList()).thenReturn(List.of(8L));
         when(query("select id from edu_plan_documents").getResultList()).thenReturn(List.of(15L));
         Query days = query("select day_date, id from edu_day_plans");
@@ -55,8 +56,7 @@ class EduDayPlanStoreTest {
                         new Object[] {MONDAY.plusDays(2), 19L},
                         new Object[] {MONDAY.plusDays(3), 20L},
                         new Object[] {MONDAY, 17L}));
-        when(query("select 1 from edu_resource_attachments").getResultList())
-                .thenReturn(List.of(1), List.of());
+        when(query("select 1 from edu_resource_attachments").getResultList()).thenReturn(List.of(1), List.of());
         query("insert into edu_plan_documents");
         Query save = query("insert into edu_day_plans");
         Query delete = query("delete from edu_plan_documents");
