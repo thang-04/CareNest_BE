@@ -16,7 +16,7 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
-/** V282: lịch sử đợt khám và lịch sử sửa số đo gộp thành {@code health_audit_events}. Cần Docker. */
+/** V284: lịch sử đợt khám và lịch sử sửa số đo gộp thành {@code health_audit_events}. Cần Docker. */
 @Testcontainers(disabledWithoutDocker = true)
 class HealthAuditEventsMigrationTest {
 
@@ -26,12 +26,12 @@ class HealthAuditEventsMigrationTest {
     private JdbcTemplate jdbc;
 
     @Test
-    @DisplayName("HLT-13: V282 chép lịch sử đợt (kể cả tự đóng) và lịch sử sửa số đo rồi xoá 2 bảng cũ")
+    @DisplayName("HLT-13: V284 chép lịch sử đợt (kể cả tự đóng) và lịch sử sửa số đo rồi xoá 2 bảng cũ")
     void movesCampaignHistoryAndMeasurementEdits() {
         FluentConfiguration config = Flyway.configure()
                 .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
                 .locations("classpath:db/migration");
-        config.target("281").load().migrate();
+        config.target("283").load().migrate();
         jdbc = new JdbcTemplate(
                 new DriverManagerDataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword()));
         long user = id("INSERT INTO user_accounts (keycloak_user_id, username, full_name)"
@@ -70,7 +70,7 @@ class HealthAuditEventsMigrationTest {
                 measurement,
                 user);
 
-        config.target("282").load().migrate();
+        config.target("284").load().migrate();
 
         List<Map<String, Object>> rows = jdbc.queryForList(
                 "SELECT event_type, action, campaign_id, measurement_id, user_id, reason, changes::text AS changes"

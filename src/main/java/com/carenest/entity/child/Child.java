@@ -23,7 +23,7 @@ import org.hibernate.annotations.UpdateTimestamp;
 @Getter
 @Entity
 @Table(name = "children")
-// Hồ sơ, khai báo sức khỏe cùng dòng (V280): chỉ ghi cột đã đổi để giao dịch khác không ghi đè dữ liệu mới hơn
+// Hồ sơ, khai báo sức khỏe cùng dòng (V282): chỉ ghi cột đã đổi để giao dịch khác không ghi đè dữ liệu mới hơn
 @DynamicUpdate
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class Child {
@@ -122,7 +122,7 @@ public class Child {
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
 
-    // Hồ sơ hành chính, khai báo sức khỏe 1–1 lưu cùng dòng (V280); null khi chưa có
+    // Hồ sơ hành chính, khai báo sức khỏe 1–1 lưu cùng dòng (V282); null khi chưa có
     @Embedded
     private ChildProfile profile;
 

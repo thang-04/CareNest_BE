@@ -24,7 +24,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
 /**
- * Khai báo, hồ sơ hành chính là cột của children (V280): một giao dịch khác đang giữ bản Child cũ (job nghỉ học, đổi
+ * Khai báo, hồ sơ hành chính là cột của children (V282): một giao dịch khác đang giữ bản Child cũ (job nghỉ học, đổi
  * ảnh, báo ăn) chỉ ghi cột mình đổi, không ghi đè khai báo vừa lưu. Cần Docker.
  */
 @SpringBootTest

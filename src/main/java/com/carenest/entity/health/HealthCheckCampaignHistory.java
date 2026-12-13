@@ -19,7 +19,7 @@ import org.hibernate.annotations.SQLRestriction;
 @Getter
 @Entity
 @Table(name = "health_audit_events")
-// Bảng chung với lịch sử sửa số đo (V282); entity này chỉ thấy dòng của đợt khám, kỳ cân đo
+// Bảng chung với lịch sử sửa số đo (V284); entity này chỉ thấy dòng của đợt khám, kỳ cân đo
 @SQLRestriction("event_type = 'CAMPAIGN'")
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class HealthCheckCampaignHistory {

@@ -435,7 +435,7 @@ public class ChildIntakeServiceImpl implements ChildIntakeService {
                     p.addressStreet()));
 
             // CHD-06: dị ứng có hiệu lực ngay khi lưu (bếp, điểm danh đọc child_allergies); khai báo lưu cùng dòng trẻ
-            // (V280)
+            // (V282)
             HealthDeclarationDraft d = draft.declaration();
             child.declareHealth(ChildHealthDeclaration.declare(
                     d.allergiesState(),

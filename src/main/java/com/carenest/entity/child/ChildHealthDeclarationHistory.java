@@ -19,7 +19,7 @@ import org.hibernate.annotations.SQLRestriction;
 import org.hibernate.type.SqlTypes;
 
 /**
- * Lịch sử khai báo sức khỏe, chỉ thêm; lưu chung bảng {@code child_history} với category HEALTH_DECLARATION (V281).
+ * Lịch sử khai báo sức khỏe, chỉ thêm; lưu chung bảng {@code child_history} với category HEALTH_DECLARATION (V283).
  * {@code changes} = {@code {allergy, history}} (JSON trước/sau), mỗi khóa chỉ có khi phần đó đổi (sửa khai báo, phiếu
  * khám); khai báo lần đầu khi tiếp nhận không có.
  */

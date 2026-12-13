@@ -347,7 +347,7 @@ public class ChildRecordServiceImpl implements ChildRecordService {
         return json == null ? null : objectMapper.readValue(json, type);
     }
 
-    // Cột changes của lịch sử khai báo (V281): phần dị ứng, phần tiền sử; khóa vắng khi phần đó không đổi
+    // Cột changes của lịch sử khai báo (V283): phần dị ứng, phần tiền sử; khóa vắng khi phần đó không đổi
     private record DeclarationChanges(
             HealthDeclarationResponse.DeclarationAllergyChange allergy,
             HealthDeclarationResponse.DeclarationHistoryChange history) {}

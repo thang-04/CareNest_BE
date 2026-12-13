@@ -12,7 +12,7 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
-/** V284: bỏ sửa giờ trả trẻ (10/12/2026) nên bỏ bảng lịch sử sửa giờ; giờ trả đã lưu giữ nguyên. Cần Docker. */
+/** V286: bỏ sửa giờ trả trẻ (10/12/2026) nên bỏ bảng lịch sử sửa giờ; giờ trả đã lưu giữ nguyên. Cần Docker. */
 @Testcontainers(disabledWithoutDocker = true)
 class PickupTimeChangesDropMigrationTest {
 
@@ -20,18 +20,18 @@ class PickupTimeChangesDropMigrationTest {
     static PostgreSQLContainer postgres = new PostgreSQLContainer("pgvector/pgvector:pg17");
 
     @Test
-    @DisplayName("PCK-04: V284 xoá pickup_time_changes, pickup_records giữ nguyên")
+    @DisplayName("PCK-04: V286 xoá pickup_time_changes, pickup_records giữ nguyên")
     void dropsPickupTimeChanges() {
         FluentConfiguration config = Flyway.configure()
                 .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
                 .locations("classpath:db/migration");
-        config.target("283").load().migrate();
+        config.target("285").load().migrate();
         JdbcTemplate jdbc = new JdbcTemplate(
                 new DriverManagerDataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword()));
         assertThat(jdbc.queryForObject("SELECT to_regclass('pickup_time_changes') IS NOT NULL", Boolean.class))
                 .isTrue();
 
-        config.target("284").load().migrate();
+        config.target("286").load().migrate();
 
         assertThat(jdbc.queryForObject("SELECT to_regclass('pickup_time_changes') IS NULL", Boolean.class))
                 .isTrue();

@@ -15,7 +15,7 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
-/** V280: hồ sơ hành chính và khai báo sức khỏe (1–1 với trẻ) chuyển vào cột của {@code children}. Cần Docker. */
+/** V282: hồ sơ hành chính và khai báo sức khỏe (1–1 với trẻ) chuyển vào cột của {@code children}. Cần Docker. */
 @Testcontainers(disabledWithoutDocker = true)
 class ChildProfileMergeMigrationTest {
 
@@ -25,12 +25,12 @@ class ChildProfileMergeMigrationTest {
     private JdbcTemplate jdbc;
 
     @Test
-    @DisplayName("CHD-05, CHD-06: V280 chép hồ sơ và khai báo vào children rồi xoá 2 bảng cũ")
+    @DisplayName("CHD-05, CHD-06: V282 chép hồ sơ và khai báo vào children rồi xoá 2 bảng cũ")
     void movesProfileAndDeclarationIntoChildren() {
         FluentConfiguration config = Flyway.configure()
                 .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
                 .locations("classpath:db/migration");
-        config.target("279").load().migrate();
+        config.target("281").load().migrate();
         jdbc = new JdbcTemplate(
                 new DriverManagerDataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword()));
         long declarer = id("INSERT INTO user_accounts (keycloak_user_id, username, full_name)"
@@ -51,7 +51,7 @@ class ChildProfileMergeMigrationTest {
                 full,
                 declarer);
 
-        config.target("280").load().migrate();
+        config.target("282").load().migrate();
 
         Map<String, Object> moved = jdbc.queryForMap(
                 "SELECT id_number, premature, gestation_weeks, ethnicity, payment_source, address_street,"

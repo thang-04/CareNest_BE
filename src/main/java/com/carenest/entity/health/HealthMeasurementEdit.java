@@ -18,7 +18,7 @@ import org.hibernate.type.SqlTypes;
 @Getter
 @Entity
 @Table(name = "health_audit_events")
-// Bảng chung với lịch sử đợt khám (V282); entity này chỉ thấy dòng sửa số đo
+// Bảng chung với lịch sử đợt khám (V284); entity này chỉ thấy dòng sửa số đo
 @SQLRestriction("event_type = 'MEASUREMENT_EDIT'")
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class HealthMeasurementEdit {

@@ -24,7 +24,7 @@ import org.hibernate.type.SqlTypes;
 @Getter
 @Entity
 @Table(name = "child_history")
-// Bảng chung với lịch sử khai báo sức khỏe (V281); entity này chỉ thấy dòng lịch sử hồ sơ
+// Bảng chung với lịch sử khai báo sức khỏe (V283); entity này chỉ thấy dòng lịch sử hồ sơ
 @SQLRestriction("category = 'PROFILE'")
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class ChildHistory {

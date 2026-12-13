@@ -16,7 +16,7 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
-/** V281: lịch sử khai báo sức khỏe chuyển vào {@code child_history}, phân biệt bằng cột {@code category}. Cần Docker. */
+/** V283: lịch sử khai báo sức khỏe chuyển vào {@code child_history}, phân biệt bằng cột {@code category}. Cần Docker. */
 @Testcontainers(disabledWithoutDocker = true)
 class ChildHistoryMergeMigrationTest {
 
@@ -26,12 +26,12 @@ class ChildHistoryMergeMigrationTest {
     private JdbcTemplate jdbc;
 
     @Test
-    @DisplayName("CHD-06: V281 chép lịch sử khai báo vào child_history (category HEALTH_DECLARATION) rồi xoá bảng cũ")
+    @DisplayName("CHD-06: V283 chép lịch sử khai báo vào child_history (category HEALTH_DECLARATION) rồi xoá bảng cũ")
     void movesDeclarationHistoryIntoChildHistory() {
         FluentConfiguration config = Flyway.configure()
                 .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
                 .locations("classpath:db/migration");
-        config.target("280").load().migrate();
+        config.target("282").load().migrate();
         jdbc = new JdbcTemplate(
                 new DriverManagerDataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword()));
         long user = id("INSERT INTO user_accounts (keycloak_user_id, username, full_name)"
@@ -51,7 +51,7 @@ class ChildHistoryMergeMigrationTest {
                 child,
                 user);
 
-        config.target("281").load().migrate();
+        config.target("283").load().migrate();
 
         List<Map<String, Object>> rows = jdbc.queryForList(
                 "SELECT category, action, note, changes->'allergy'->'to'->>'state' AS allergy_to,"

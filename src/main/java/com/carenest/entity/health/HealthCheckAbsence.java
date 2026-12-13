@@ -14,7 +14,7 @@ import org.hibernate.annotations.SQLRestriction;
 
 /**
  * Trẻ chưa có kết quả khi đóng đợt/kỳ ("Vắng"), kèm lớp lúc đóng; mở lại thì xóa. Lưu là dòng {@code health_measurements}
- * có {@code absent = true}, không số đo (V283); ngày = ngày đóng, người = người đóng (tự đóng: null).
+ * có {@code absent = true}, không số đo (V285); ngày = ngày đóng, người = người đóng (tự đóng: null).
  */
 @Getter
 @Entity
