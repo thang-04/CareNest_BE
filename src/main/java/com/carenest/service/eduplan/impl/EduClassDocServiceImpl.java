@@ -1507,6 +1507,7 @@ public class EduClassDocServiceImpl implements EduClassDocService {
             if (EduClassDoc.WEEK.equals(kind)) EduDayTemplate.normalizeWeek(nextContent);
             if (EduClassDoc.DAY.equals(kind)) EduDayTemplate.validateDay(nextContent);
             if (EduClassDoc.THEME.equals(kind)) {
+                EduDayTemplate.validateThemeShape(nextContent);
                 normalizeThemeCards(previousContent, plan.getId(), themeId, false);
                 normalizeThemeCards(nextContent, plan.getId(), themeId, true);
             }
