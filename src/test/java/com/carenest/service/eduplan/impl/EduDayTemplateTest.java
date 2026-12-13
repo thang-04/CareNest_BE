@@ -12,6 +12,28 @@ import tools.jackson.databind.node.ObjectNode;
 class EduDayTemplateTest {
     private final ObjectMapper mapper = new ObjectMapper();
 
+    @Test
+    void supportsIncompleteDraftsAndLegacyWeeklyAims() {
+        EduDayTemplate.validateThemeShape(json("{\"rows\":null}"));
+        EduDayTemplate.normalizeWeek(json("{\"aims\":\"old\",\"picks\":{}}"));
+        EduDayTemplate.validateDay(json("{\"dayGoals\":[null,[],[\"1\"]]}"));
+        EduDayTemplate.validateDay(json("{}"));
+    }
+
+    @Test
+    void rejectsMalformedStructuresBeforePersistence() {
+        assertThatThrownBy(() -> EduDayTemplate.validateThemeShape(json("{\"activities\":{}}")))
+                .isInstanceOf(GlobalException.class);
+        assertThatThrownBy(() -> EduDayTemplate.validateThemeShape(json("{\"rows\":[]}")))
+                .isInstanceOf(GlobalException.class);
+        assertThatThrownBy(() -> EduDayTemplate.normalizeWeek(json("{\"aims\":[]}")))
+                .isInstanceOf(GlobalException.class);
+        assertThatThrownBy(() -> EduDayTemplate.normalizeWeek(json("{\"picks\":[]}")))
+                .isInstanceOf(GlobalException.class);
+        assertThatThrownBy(() -> EduDayTemplate.validateDay(json("{\"dayGoals\":[{}]}")))
+                .isInstanceOf(GlobalException.class);
+    }
+
     private ObjectNode json(String text) {
         return (ObjectNode) mapper.readTree(text);
     }

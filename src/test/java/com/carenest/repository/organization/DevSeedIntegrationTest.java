@@ -48,6 +48,8 @@ class DevSeedIntegrationTest {
             "notification_email_deliveries",
             // EduDomainBootstrap fills this table at application startup, outside Flyway.
             "edu_plan_defaults",
+            // Only changes or deletions of existing review events populate the archive.
+            "edu_plan_event_archive",
             // EduRagSeedLoader nạp kho RAG từ classpath lúc khởi động, ngoài Flyway.
             "edu_rag_chunks",
             "meal_photos",
@@ -131,6 +133,7 @@ class DevSeedIntegrationTest {
                 .toList();
 
         assertThat(empty).isEmpty();
+        assertThat(count("edu_plan_event_archive")).isZero();
         assertThat(count("announcement_attachments")).isZero();
         assertThat(count("notification_push_deliveries")).isZero();
         assertThat(count("notification_email_deliveries")).isZero();
