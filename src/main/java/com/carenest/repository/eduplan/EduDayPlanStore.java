@@ -153,14 +153,10 @@ final class EduDayPlanStore {
                 "select id from edu_plan_documents where doc_type = 'DOSSIER' and classroom_id = :classId"
                         + " and team_plan_id = :planId and theme_id = :themeId",
                 d);
+        Map<LocalDate, Long> existingDays = dayIdsForWeek(dossierId, d.getWeekStart());
         for (int i = 0; i <= 4; i++) {
             LocalDate day = d.getWeekStart().plusDays(i);
-            Long previous = dossierId == null
-                    ? null
-                    : (Long) first(em.createNativeQuery("select id from edu_day_plans where day_dossier_id = :dossier"
-                                    + " and day_date = :day")
-                            .setParameter("dossier", dossierId)
-                            .setParameter("day", day));
+            Long previous = existingDays.get(day);
             JsonNode dayPart = split.path("days").path(String.valueOf(i));
             boolean empty = dayPart.isMissingNode() || dayPart.isNull();
             if (i > 0 && empty && !hasAttachments(id, previous, day)) {
@@ -187,6 +183,20 @@ final class EduDayPlanStore {
         d.acceptStored(id, version, now);
         history.save(Map.of(id, d.getHistory()));
         d.markHistorySaved();
+    }
+
+    private Map<LocalDate, Long> dayIdsForWeek(Long dossierId, LocalDate monday) {
+        if (dossierId == null) return Map.of();
+        @SuppressWarnings("unchecked")
+        List<Object[]> rows = em.createNativeQuery("select day_date, id from edu_day_plans"
+                        + " where day_dossier_id = :dossier and day_date between :monday and :friday")
+                .setParameter("dossier", dossierId)
+                .setParameter("monday", monday)
+                .setParameter("friday", monday.plusDays(4))
+                .getResultList();
+        Map<LocalDate, Long> ids = new HashMap<>();
+        for (Object[] row : rows) ids.put(date(row[0]), num(row[1]));
+        return ids;
     }
 
     // D13: phần tuần của hồ sơ ngày là một dòng kế hoạch tuần riêng; người sửa chỉ đổi khi phần tuần đổi

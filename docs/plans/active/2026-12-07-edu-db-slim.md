@@ -8,9 +8,24 @@ modules: [education-plan, observation]
 rules: [EDU-56, EDU-66, EDU-68, EDU-71, EDU-78, EDU-121, EDU-54, EDU-55, EDU-91]
 risk: high
 created: 2026-12-07
-updated: 2026-12-07
+updated: 2026-12-13
 ---
 # Plan — Gọn DB kế hoạch giáo dục (G94-572 BE / G94-573 FE)
+
+## Bổ sung ngày 13/12/2026 — Tối ưu lưu giáo án ngày
+
+- Tiền duyệt nhóm 1, 2, 4, 5 ngày 13/12. EDU-98 (09/12) quy định mỗi ngày một dòng, API lưu theo tuần.
+- AC-1: Khi lưu tuần trong EduDayPlanStore.store, đọc ID của các ngày bằng một truy vấn theo hồ sơ và khoảng thứ Hai đến thứ Sáu. Giữ nguyên ID, khóa phiên bản và quy tắc giữ ngày có học liệu.
+- AC-2: Chặn trùng (day_dossier_id, day_date) kể cả khi week_plan_id trống. Dùng chỉ mục do UNIQUE tạo cho cả truy vấn tuần và EduResourceAttachmentStoringImpl.dayRow.
+- AC-3: Giữ idx_edu_breaks_owner, bỏ chỉ mục trùng trên team_plan_id. Không sửa migration cũ.
+- Một giai đoạn: V279, sửa repository, unit test và kiểm tra trên DB QA riêng. Đo EXPLAIN ANALYZE trước và sau trên cùng mẫu. Nếu có ngày trùng thì dừng migration, không tự xóa dữ liệu.
+- Hoàn tác sau triển khai bằng migration tiếp theo bỏ ràng buộc mới và tạo lại chỉ mục cũ nếu cần. Không thay đổi API.
+
+### Kiểm chứng 13/12/2026
+
+- AC-1: EduDayPlanStoreTest và EduDayWeekCodecTest đạt 5/5. Playwright đạt 3/3 bước chuẩn bị (ST-003-05, ST-004-02, ST-004-03) và 7/7 ca edu-day-plan-template. Lần đầu thiếu ST-003-05 nên còn một tuần chưa đặt tên, chạy lại đúng chuỗi đã đạt.
+- AC-2: QA chặn trùng ngày ngay cả khi week_plan_id trống. Trên bảng tạm 50.000 dòng (10.000 hồ sơ, mỗi hồ sơ 5 ngày), cùng truy vấn lấy 5 ngày giảm từ 417 xuống 7 lượt truy cập khối cục bộ sau khi có UNIQUE. Đây là phép đo SQL trên dữ liệu tổng hợp, chưa đo thời gian toàn bộ API.
+- AC-3: Flyway V279 đã chạy trên QA và DB dev local. Kiểm tra sau migration còn idx_edu_breaks_owner, không còn chỉ mục trùng. Số dòng và mã băm dữ liệu giáo án ngày cùng các kỳ nghỉ trên DB dev giữ nguyên.
 
 Trạng thái: **Tiền duyệt 07/12/2026** (bản vẽ `docs_DCMDUNGQUEN/ke_hoach_giao_duc_db_gop.drawio` tab 10, 11). Làn L.
 
