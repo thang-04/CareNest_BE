@@ -79,7 +79,7 @@ class ResourceLibraryServiceImplTest {
         when(goals.findAllById(any())).thenReturn(List.of());
         day = EduClassDoc.create("dd_1_2_2026-09-07", "day", 1L, 3L, 2L, LocalDate.of(2026, 9, 7), 7L);
         ReflectionTestUtils.setField(day, "id", 8L);
-        when(classDocRepository.findAllById(any())).thenReturn(List.of(day));
+        when(classDocRepository.findDayPlansByIds(Set.of(8L))).thenReturn(List.of(day));
         when(classrooms.findClassroomInfo(1L))
                 .thenReturn(Optional.of(
                         new ClassroomInfoResponse(1L, "Mầm 1", 1L, 2L, null, null, null, 4L, List.of(), null, null)));

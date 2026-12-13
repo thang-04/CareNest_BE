@@ -84,6 +84,11 @@ class EduClassDocLockingImpl implements EduClassDocLocking {
         return Optional.empty();
     }
 
+    @Override
+    public List<EduClassDoc> findDayPlansByIds(Collection<Long> ids) {
+        return ids.isEmpty() ? List.of() : daysWhere("id in (:ids)", Map.of("ids", ids));
+    }
+
     private List<EduClassDoc> daysWhere(String where, Map<String, Object> params) {
         return days().where(where, params);
     }

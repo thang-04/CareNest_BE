@@ -14,6 +14,9 @@ import java.util.Optional;
 public interface EduClassDocLocking {
     Optional<EduClassDoc> findForUpdateByDocKey(String docKey);
 
+    /** Giáo án ngày theo id đầu tuần mà học liệu tham chiếu, đọc theo lô không khóa. */
+    List<EduClassDoc> findDayPlansByIds(Collection<Long> ids);
+
     /** Lịch nhánh lớp + giáo án tuần (không phải entity): theo lớp, kế hoạch tổ (null = mọi kế hoạch). */
     List<EduClassDoc> nonEntityDocs(
             Collection<Long> classroomIds, Collection<Long> yearPlanIds, boolean branches, boolean days);
