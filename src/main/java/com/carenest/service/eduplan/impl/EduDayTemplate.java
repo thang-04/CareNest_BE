@@ -21,6 +21,12 @@ final class EduDayTemplate {
     private static final Set<String> PARTS = Set.of("aims", "prep", "rows");
     private static final Set<String> CORNER_TEXTS = Set.of("content", "aims", "prep", "steps");
 
+    static void validateThemeShape(ObjectNode content) {
+        if (content.hasNonNull("activities") && !content.path("activities").isArray())
+            throw invalid("hoạt động chủ đề");
+        if (content.hasNonNull("rows") && !content.path("rows").isObject()) throw invalid("dòng chủ đề");
+    }
+
     private EduDayTemplate() {}
 
     /**
@@ -28,6 +34,9 @@ final class EduDayTemplate {
      * ngoài trời/chiều; bảng góc cũ (nếu còn) chỉ được giữ nguyên, không còn sinh dòng Góc.
      */
     static void normalizeWeek(ObjectNode content) {
+        JsonNode aims = content.path("aims");
+        if (content.hasNonNull("aims") && !aims.isObject() && !aims.isString()) throw invalid("mục đích tuần");
+        if (content.hasNonNull("picks") && !content.path("picks").isObject()) throw invalid("hoạt động tuần");
         text(content.path("aims"), "knowledge", "mục đích tuần");
         text(content.path("aims"), "skills", "mục đích tuần");
         text(content.path("aims"), "attitude", "mục đích tuần");
@@ -47,6 +56,11 @@ final class EduDayTemplate {
 
     /** Giáo án ngày: chỉ 4 mục cố định, mỗi mục a/b + dòng tiến hành, phần đánh giá 3 ô; mọi ô trong giới hạn độ dài. */
     static void validateDay(ObjectNode content) {
+        if (content.hasNonNull("dayGoals")) {
+            JsonNode goals = content.path("dayGoals");
+            if (!goals.isArray()) throw invalid("mục tiêu ngày");
+            for (JsonNode group : goals) if (!group.isNull() && !group.isArray()) throw invalid("mục tiêu ngày");
+        }
         JsonNode days = content.path("days");
         if (days.isMissingNode() || days.isNull()) return;
         if (!days.isArray() || days.size() > 5) throw invalid("kế hoạch giáo dục ngày");

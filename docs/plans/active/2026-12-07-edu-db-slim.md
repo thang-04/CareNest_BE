@@ -12,6 +12,14 @@ updated: 2026-12-13
 ---
 # Plan — Gọn DB kế hoạch giáo dục (G94-572 BE / G94-573 FE)
 
+## Bước 3 ngày 13/12/2026 — Kiểm tra JSONB và lưu lịch sử duyệt
+
+- Tiền duyệt bước 3. EDU-16, EDU-79, EDU-98 áp dụng cho biểu mẫu và tách ngày. EDU-102, EDU-111, EDU-112 liên quan đến bản phát hành và bỏ bản nháp.
+- V280 kiểm tra kiểu các trường JSON của chủ đề, tuần, ngày, danh sách duyệt và bản in. Cho phép bản nháp thiếu trường và mục đích tuần dạng chuỗi cũ.
+- Mỗi lần sửa có thay đổi hoặc xóa một dòng edu_plan_events, kể cả khi xóa hồ sơ, PostgreSQL lưu dòng cũ vào edu_plan_event_archive trong cùng giao dịch. Tra theo document_id và event_id. Không gộp kho vào lịch sử đang hiển thị. Không phục hồi dữ liệu đã xóa trước V280.
+- Đã kiểm tra trên QA với 11 mẫu sai, bản nháp trống, mẫu cũ, cập nhật, xóa trực tiếp, xóa theo hồ sơ và rollback. Đạt 24 unit test và 7 Playwright trong edu-day-plan-template.spec.mjs. Trên dev local, số dòng và mã băm của cả 5 bảng giữ nguyên sau migration.
+- Nếu cần hoàn tác, dùng migration tiếp theo gỡ trigger, hàm và các CHECK mới. Giữ lại kho lịch sử.
+
 ## Bổ sung ngày 13/12/2026 — Tối ưu lưu giáo án ngày
 
 - Tiền duyệt nhóm 1, 2, 4, 5 ngày 13/12. EDU-98 (09/12) quy định mỗi ngày một dòng, API lưu theo tuần.
