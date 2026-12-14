@@ -16774,6 +16774,8 @@ components:
           type: boolean
         canConfigureDeadlines:
           type: boolean
+        canRenameDomains:
+          type: boolean
         domains:
           type: array
           items:

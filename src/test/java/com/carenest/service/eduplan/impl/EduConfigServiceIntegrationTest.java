@@ -160,6 +160,7 @@ class EduConfigServiceIntegrationTest {
                 () -> service.updateEduConfig(
                         vicePrincipal, new EduConfigRequest(Map.of(), List.of(), null, List.of())),
                 ApiCode.FORBIDDEN);
+        createPreparingSchoolYear();
         String physical = service.getEduConfig().domains().getFirst().name();
         EduConfigResponse.Signers echo = service.getEduConfig().signers();
         EduConfigRequest.Signers echoReq = new EduConfigRequest.Signers(echo.year(), echo.branch(), echo.week());
@@ -434,6 +435,7 @@ class EduConfigServiceIntegrationTest {
     @DisplayName(
             "T016: PUT /education-plans/config cũ chấp nhận signers echo đúng server projection và cập nhật field khác")
     void legacyConfigEndpointAcceptsSignersEcho() {
+        createPreparingSchoolYear();
         String physical = service.getEduConfig().domains().getFirst().name();
         EduConfigResponse current = service.getEduConfig();
         EduConfigRequest.Signers echoSigners = new EduConfigRequest.Signers(
@@ -455,6 +457,15 @@ class EduConfigServiceIntegrationTest {
     private static EduConfigRequest request(
             Map<String, String> labels, List<String> extras, List<String> chain, List<EduConfigRequest.WeekRow> rows) {
         return new EduConfigRequest(labels, extras, new EduConfigRequest.Signers(chain, chain, chain), rows);
+    }
+
+    private void createPreparingSchoolYear() {
+        // EDU-11: chỉ đổi tên lĩnh vực được khi có năm học đang chuẩn bị
+        jdbc.update(
+                "INSERT INTO school_years (name, start_date, end_date, prep_date) VALUES ('9003-9004', ?, ?, ?)",
+                java.sql.Date.valueOf(java.time.LocalDate.now(clock).plusDays(15)),
+                java.sql.Date.valueOf(java.time.LocalDate.now(clock).plusDays(300)),
+                java.sql.Date.valueOf(java.time.LocalDate.now(clock).minusDays(1)));
     }
 
     private static EduConfigRequest.WeekRow row(String key, String label, boolean canMerge, boolean allWeek) {

@@ -298,7 +298,7 @@ public class ResourceLibraryServiceImpl implements ResourceLibraryService {
     private Lock lockOf(Long itemId) {
         List<EduResourceAttachment> rows = attachments.findAllByItemIdOrderByIdAsc(itemId);
         Map<Long, EduClassDoc> docs = classDocRepository
-                .findAllById(
+                .findDayPlansByIds(
                         rows.stream().map(EduResourceAttachment::getDayPlanId).collect(Collectors.toSet()))
                 .stream()
                 .collect(Collectors.toMap(EduClassDoc::getId, Function.identity()));

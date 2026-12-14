@@ -4,6 +4,8 @@ import com.carenest.dto.eduplan.EduConfigResponse.WeekRow;
 import com.carenest.exception.GlobalException;
 import com.carenest.utils.ApiCode;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -12,6 +14,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.JsonNodeFactory;
@@ -93,6 +96,72 @@ final class EduActivityCards {
     }
 
     /** Thẻ gắn MT đã rời chủ đề (vẫn là MT của năm): bỏ MT đó và nội dung của nó, giữ thẻ (edge case "thẻ mất MT"). */
+    /**
+     * EDU-78: đổi tên thẻ ⇒ lượt xếp và dòng ô tuần lấy đúng từ tên cũ của thẻ đó nhận tên mới; chữ cô tự gõ giữ nguyên.
+     * Trả true khi bản tuần có đổi.
+     */
+    static boolean renameInWeek(ObjectNode week, JsonNode oldCards, JsonNode newCards) {
+        Map<String, JsonNode> before = cards(oldCards, null);
+        Map<String, JsonNode> after = cards(newCards, null);
+        boolean changed = false;
+        for (Map.Entry<String, JsonNode> cell : week.path("picks").properties()) {
+            int dot = cell.getKey().indexOf('.');
+            if (dot < 0) continue;
+            for (JsonNode pick : cell.getValue()) {
+                String id = pick.path("cardId").asString(pick.path("id").asString(""));
+                JsonNode was = before.get(id);
+                JsonNode now = after.get(id);
+                if (was == null || now == null) continue;
+                String from = body(was.path("name").asString(""));
+                String to = body(now.path("name").asString(""));
+                String text = pick.path("text").asString("");
+                if (from.isBlank() || from.equals(to) || !text.endsWith(from) || !(pick instanceof ObjectNode p))
+                    continue;
+                p.put("text", text.substring(0, text.length() - from.length()) + to);
+                Map<String, String> lines = new HashMap<>();
+                lines.put(from, to);
+                lines.put(text, p.path("text").asString(""));
+                // "Môn: đề tài" nằm ở hai ô nên dòng đề tài chỉ còn phần sau dấu ":"
+                if (from.contains(":") && to.contains(":")) lines.put(body(from), body(to));
+                if (p.has("line")) p.put("line", replaceLines(p.path("line").asString(""), lines));
+                renameCell(
+                        week.path("grid").path(cell.getKey().substring(0, dot)),
+                        cell.getKey().substring(dot + 1),
+                        lines);
+                changed = true;
+            }
+        }
+        return changed;
+    }
+
+    private static String body(String text) {
+        return text.substring(text.indexOf(':') + 1).strip();
+    }
+
+    private static void renameCell(JsonNode row, String day, Map<String, String> lines) {
+        if (!(row instanceof ObjectNode cells)) return;
+        if ("all".equals(day) || "extra".equals(day)) {
+            String field = "all".equals(day) ? "common" : "extra";
+            if (cells.has(field))
+                cells.put(field, replaceLines(cells.path(field).asString(""), lines));
+        } else if (cells.path("days") instanceof ArrayNode days) {
+            int i = Integer.parseInt(day);
+            if (days.path(i) instanceof ObjectNode lesson) {
+                for (String field : List.of("subject", "topic"))
+                    if (lesson.has(field))
+                        lesson.put(field, replaceLines(lesson.path(field).asString(""), lines));
+            } else if (days.has(i)) {
+                days.set(i, days.stringNode(replaceLines(days.path(i).asString(""), lines)));
+            }
+        }
+    }
+
+    private static String replaceLines(String value, Map<String, String> lines) {
+        return Arrays.stream(value.split("\n", -1))
+                .map(line -> lines.getOrDefault(line.strip(), line))
+                .collect(Collectors.joining("\n"));
+    }
+
     static void dropGoalsOutside(ArrayNode cards, Set<Long> themeGoalIds, Set<Long> planGoalIds) {
         for (JsonNode card : cards) {
             if (!(card instanceof ObjectNode c) || !(c.path("goalIds") instanceof ArrayNode ids)) continue;

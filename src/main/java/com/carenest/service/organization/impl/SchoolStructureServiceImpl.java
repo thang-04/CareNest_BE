@@ -45,6 +45,21 @@ public class SchoolStructureServiceImpl implements SchoolStructureService {
     private final Clock clock;
 
     @Override
+    public boolean hasPreparingSchoolYear(java.time.LocalDate today) {
+        String logPrefix = LOG_PREFIX + "|hasPreparingSchoolYear";
+        log.info("{}|START", logPrefix);
+        try {
+            boolean preparing = schoolYearRepository.findAllByOrderByStartDateDesc().stream()
+                    .anyMatch(y -> y.isPreparing(today));
+            log.info("{}|END", logPrefix);
+            return preparing;
+        } catch (RuntimeException ex) {
+            log.warn("{}|ERROR|type={}", logPrefix, ex.getClass().getSimpleName());
+            throw ex;
+        }
+    }
+
+    @Override
     public List<SchoolYearResponse> findSchoolYears() {
         String logPrefix = LOG_PREFIX + "|findSchoolYears";
         log.info("{}|START", logPrefix);

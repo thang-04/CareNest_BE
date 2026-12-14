@@ -223,6 +223,15 @@ public class EduTeamPlanServiceImpl implements EduTeamPlanService {
         var localThemes = themes.findAllByYearPlanIdOrderBySortOrderAsc(plan.getId()).stream()
                 .collect(Collectors.toMap(EduTheme::getId, Function.identity()));
         if (localThemes.isEmpty()) return List.of();
+        // EDU-65: bản thay thế giữ lineage của cả nội dung do tổ tự thêm.
+        // Chỉ nhận gốc thuộc tổ cùng năm và độ tuổi, vẫn chặn dòng nguồn đã bị xóa.
+        var missing = localContents.values().stream()
+                .map(EduGoalContent::getLineageId)
+                .filter(Objects::nonNull)
+                .filter(id -> !validContents.contains(id))
+                .collect(Collectors.toSet());
+        if (!missing.isEmpty())
+            validContents.addAll(contents.findTeamRoots(plan.getSchoolYearId(), plan.getAgeGroupId(), missing));
         return ticks.findAllByThemeIdIn(localThemes.keySet()).stream()
                 .filter(t -> {
                     var theme = localThemes.get(t.getThemeId());

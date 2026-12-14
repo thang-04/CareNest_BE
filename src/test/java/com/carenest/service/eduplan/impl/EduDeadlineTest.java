@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.carenest.dto.organization.SchoolYearDetailResponse;
 import com.carenest.exception.GlobalException;
+import com.carenest.utils.enums.EduClassDocStatus;
 import java.time.LocalDate;
 import org.junit.jupiter.api.Test;
 
@@ -47,6 +48,21 @@ class EduDeadlineTest {
         assertThat(state(HAN.plusDays(3), true, HAN.plusDays(1), null)).isEqualTo(EduDeadline.ISSUED);
         // đã ban hành rồi mở lại sửa phần tương lai sau hạn ⇒ quá hạn, cần mở hạn (analyze F1)
         assertThat(state(HAN.plusDays(3), false, HAN.minusDays(2), null)).isEqualTo(EduDeadline.OVERDUE);
+    }
+
+    @Test
+    void revisionsCanBeExtendedWithoutReopeningTheIssuedVersion() {
+        LocalDate firstRelease = HAN.minusDays(3);
+        var revision = EduDeadline.of(HAN, null, HAN, false, firstRelease);
+        assertThat(revision.canExtend(EduClassDocStatus.DRAFT, true)).isTrue();
+        assertThat(revision.canExtend(EduClassDocStatus.DRAFT, false)).isFalse();
+        assertThat(revision.canExtend(EduClassDocStatus.REVIEW, true)).isTrue();
+        assertThat(revision.canExtend(EduClassDocStatus.REVIEW, false)).isTrue();
+        assertThat(revision.canExtend(EduClassDocStatus.APPROVED, true)).isFalse();
+        var extended = EduDeadline.of(HAN, HAN.plusDays(2), HAN, false, firstRelease);
+        assertThat(extended.canExtend(EduClassDocStatus.DRAFT, true)).isFalse();
+        var expired = EduDeadline.of(HAN, HAN.plusDays(2), HAN.plusDays(2), false, firstRelease);
+        assertThat(expired.canExtend(EduClassDocStatus.DRAFT, true)).isTrue();
     }
 
     @Test
