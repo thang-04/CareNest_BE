@@ -1,4 +1,4 @@
--- Bộ dữ liệu dev (profile "dev"): đánh giá định kỳ (nhận xét tháng theo trẻ, nhận xét chung lớp), phiếu bé ngoan,
+-- Bộ dữ liệu dev (profile "dev"): đánh giá định kỳ (nhận xét tháng theo trẻ), phiếu bé ngoan,
 -- xếp loại lớp, mở lại ngày đánh giá; khám sức khỏe đầu năm, kỳ cân đo đang diễn ra, giải thích xu hướng tăng trưởng.
 -- đánh giá kiến thức kỹ năng theo hoạt động và đánh giá cuối chủ đề (theo giáo án đã ban hành của file 04); nhận xét tuần
 -- theo trẻ, mở lại nhận xét tuần và đánh giá cuối chủ đề.
@@ -304,65 +304,6 @@ CROSS JOIN LATERAL (
            ('CONFIRMED', e.actor, ev.confirmed_at, e.confirmed)
 ) v (action, user_id, at, wanted)
 WHERE v.wanted;
-
--- ---------- 2. Nhận xét chung cả lớp theo tháng (OBS-26) ----------
-CREATE TEMP TABLE d05_cmc AS
-SELECT c.classroom_id, c.name, c.campus_id, c.school_year_id, c.k, m.month_start, m.period_end, m.last_month, m.open_days,
-       count(DISTINCT a.child_id) AS children, count(DISTINCT a.d) AS days,
-       round(100.0 * count(*) FILTER (WHERE a.present) / count(*))::int AS rate,
-       (SELECT count(*) FROM d05_obs o WHERE o.classroom_id = c.classroom_id
-           AND o.date BETWEEN m.period_start AND m.period_end) AS assessed,
-       (SELECT count(*) FROM d05_obs o WHERE o.classroom_id = c.classroom_id AND o.flag
-           AND o.date BETWEEN m.period_start AND m.period_end) AS flags,
-       pg_temp.d05_h(c.name || ':nxl:' || m.month_start) AS h,
-       m.month_start = (SELECT min(month_start) FROM d05_month) AS first_month
-FROM d05_class c
-JOIN d05_month m ON TRUE
-JOIN d05_att a ON a.classroom_id = c.classroom_id AND a.d BETWEEN m.period_start AND m.period_end
-GROUP BY c.classroom_id, c.name, c.campus_id, c.school_year_id, c.k, m.month_start, m.period_start, m.period_end,
-         m.last_month, m.open_days;
-
-ALTER TABLE d05_cmc ADD COLUMN act_day date, ADD COLUMN actor bigint, ADD COLUMN state text;
-UPDATE d05_cmc SET act_day = CASE WHEN NOT last_month THEN period_end + 3 + (h % 4)::int
-                                  WHEN open_days >= 1 THEN period_end + 1 + (h % open_days)::int END;
-UPDATE d05_cmc SET actor = pg_temp.d05_teacher(classroom_id, act_day) WHERE act_day IS NOT NULL;
--- Tháng gần nhất: lớp thứ lẻ đã xác nhận, lớp thứ 2 đã lưu chưa xác nhận, các lớp chẵn khác còn bản nháp hệ thống
-UPDATE d05_cmc SET state = CASE WHEN actor IS NULL THEN 'DRAFT'
-                                WHEN NOT last_month OR (open_days >= 3 AND k % 2 = 1) THEN 'CONFIRMED'
-                                WHEN k = 2 THEN 'SAVED'
-                                ELSE 'DRAFT' END;
-
-INSERT INTO class_monthly_comments (classroom_id, campus_id, school_year_id, month, draft_content, content,
-                                    confirmed_by, confirmed_at, updated_by, updated_at)
-SELECT x.classroom_id, x.campus_id, x.school_year_id, x.month_start,
-       'Tháng ' || to_char(x.month_start, 'MM/YYYY') || ', ' || x.name || ' có ' || x.children || ' trẻ, học '
-           || x.days || ' ngày, tỷ lệ chuyên cần ' || x.rate || E'%.\nCô đánh giá hằng ngày ' || x.assessed
-           || ' lượt, các bé nhận ' || x.flags || E' cờ bé ngoan.\nCô bổ sung điểm nổi bật, việc cần cố gắng của lớp tháng tới.',
-       CASE WHEN x.state <> 'DRAFT' THEN
-           'Tháng ' || to_char(x.month_start, 'MM/YYYY') || ', lớp có ' || x.children || ' trẻ, tỷ lệ chuyên cần đạt '
-           || x.rate || '%. '
-           || CASE WHEN x.first_month
-                       THEN 'Đây là tháng đầu năm học, các bé đã dần quen nề nếp lớp, giờ đón trẻ chỉ còn vài bé khóc. '
-                   ELSE pg_temp.d05_pick(ARRAY[
-                       'Các bé ăn ngoan hơn, nhiều bé đã tự xúc ăn và ăn hết suất. ',
-                       'Lớp tham gia tích cực các hoạt động ngoài trời và trò chơi dân gian của trường. ',
-                       'Các bé mạnh dạn hơn trong giao tiếp, thích kể chuyện và đọc thơ cùng cô. '], x.h) END
-           || pg_temp.d05_pick(ARRAY[
-               'Một số bé còn chưa tập trung trong giờ hoạt động học, hay nói chuyện riêng. ',
-               'Vẫn còn vài bé đến lớp muộn sau giờ đón trẻ, cô đã trao đổi với phụ huynh. ',
-               'Nề nếp vệ sinh cá nhân sau giờ ăn của một số bé cần nhắc nhở thêm. '], x.h / 7)
-           || pg_temp.d05_pick(ARRAY[
-               'Tháng tới lớp tiếp tục rèn kỹ năng tự phục vụ và nề nếp giờ ăn, giờ ngủ.',
-               'Tháng tới cô tăng cường hoạt động góc và trò chơi dân gian để các bé giao lưu nhiều hơn.',
-               'Tháng tới lớp phối hợp với phụ huynh để các bé đến lớp đúng giờ.'], x.h / 11) END,
-       CASE WHEN x.state = 'CONFIRMED' THEN x.actor END,
-       CASE WHEN x.state = 'CONFIRMED' THEN pg_temp.d05_at(x.act_day, TIME '15:30') + (x.h % 60) * INTERVAL '1 minute' END,
-       CASE WHEN x.state <> 'DRAFT' THEN x.actor END,
-       CASE WHEN x.state <> 'DRAFT'
-                THEN pg_temp.d05_at(x.act_day, TIME '15:30') + (x.h % 60) * INTERVAL '1 minute'
-            ELSE LEAST(pg_temp.d05_at(x.period_end + 1, TIME '06:30'), now()) END
-FROM d05_cmc x
-ON CONFLICT ON CONSTRAINT uk_class_monthly_comments DO NOTHING;
 
 -- ---------- 3. Phiếu bé ngoan tuần / tháng (OBS-10) ----------
 -- Tuần: ≥3 cờ trong các ngày có mặt; GV phát thứ Hai tuần sau (tuần vừa kết thúc chưa phát ⇒ việc cần làm). Tháng: ≥3
@@ -1240,7 +1181,7 @@ WHERE u.user_id IS NOT NULL
 
 -- ---------- Dọn ----------
 DROP TABLE d05_lms, d05_year, d05_class, d05_days, d05_att, d05_teach, d05_vp, d05_principal, d05_obs, d05_month,
-    d05_eval_src, d05_eval, d05_eval_new, d05_cmc, d05_week, d05_week_stat, d05_rating, d05_unlock, d05_kid,
+    d05_eval_src, d05_eval, d05_eval_new, d05_week, d05_week_stat, d05_rating, d05_unlock, d05_kid,
     d05_exam_camp, d05_exam, d05_exam_row, d05_exam_json, d05_exam_edit, d05_self, d05_meas_camp, d05_meas,
     d05_meas_edit, d05_trend, d05_rows, d05_lesson_week, d05_activity, d05_dar, d05_theme, d05_theme_cell,
     d05_wc, d05_wc_new, d05_wc_unlock, d05_ev_unlock;

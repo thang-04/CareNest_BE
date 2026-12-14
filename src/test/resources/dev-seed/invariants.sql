@@ -72,7 +72,6 @@ UNION ALL SELECT 'eval_confirmer_not_teacher', count(*) FROM child_evaluations e
 UNION ALL SELECT 'eval_child_not_in_class', count(*) FROM child_evaluations e WHERE NOT EXISTS (SELECT 1 FROM enrollments n WHERE n.child_id=e.child_id AND n.classroom_id=e.classroom_id AND n.valid_from<=e.period_end AND (n.valid_to IS NULL OR n.valid_to>=e.period_start))
 UNION ALL SELECT 'eval_period_not_ended', count(*) FROM child_evaluations WHERE period_end >= CURRENT_DATE
 UNION ALL SELECT 'eval_events_bad_order', count(*) FROM child_evaluations e JOIN child_evaluation_events v ON v.evaluation_id=e.id AND v.action='CONFIRMED' WHERE v.at < e.draft_at OR v.at <> e.confirmed_at
-UNION ALL SELECT 'cmc_confirmed_without_content', count(*) FROM class_monthly_comments WHERE confirmed_by IS NOT NULL AND content IS NULL
 UNION ALL SELECT 'ticket_weekly_lt3_flags', count(*) FROM behaviour_tickets WHERE type='WEEKLY' AND (flag_count<3 OR period_end>=CURRENT_DATE)
 UNION ALL SELECT 'ticket_monthly_count_mismatch', count(*) FROM behaviour_tickets m WHERE m.type='MONTHLY' AND m.weekly_tickets <> (SELECT count(*) FROM behaviour_tickets w WHERE w.child_id=m.child_id AND w.type='WEEKLY' AND date_trunc('month',w.period_start)=m.period_start)
 UNION ALL SELECT 'ticket_issued_before_period_end', count(*) FROM behaviour_tickets WHERE (issued_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date <= period_end
