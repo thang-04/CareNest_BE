@@ -1390,7 +1390,7 @@ public class EduClassDocServiceImpl implements EduClassDocService {
                 if (root != null && root.getStatus() == EduClassDocStatus.REVIEW)
                     throw GlobalException.of(ApiCode.CLASS_DOC_LOCKED);
             }
-            if (EduClassDoc.BRANCH.equals(kind) && semesterInReview(classId, plan.getId()))
+            if (EduClassDoc.BRANCH.equals(kind) && semesterInReview(planDocs))
                 throw GlobalException.of(ApiCode.CLASS_DOC_LOCKED);
             if (EduClassDoc.WEEK.equals(kind) && (doc.has("days") || doc.has("dayGoals")))
                 throw GlobalException.of(
@@ -1575,7 +1575,7 @@ public class EduClassDocServiceImpl implements EduClassDocService {
             }
             EduClassDoc saved = branchDoc ? entity : classDocRepository.saveAndFlush(entity);
             if (branchDoc) branchStore.replace(entity, nextContent, currentUser.userId());
-            ensureRoots(classId, plan.getId(), year, currentUser.userId());
+            ensureRoots(classId, plan.getId(), year, currentUser.userId(), planDocs);
             if (branchDoc) saved = classDocRepository.reload(docKey).orElse(entity);
             ObjectNode response = toNode(currentUser, saved);
             log.info("{}|END", logPrefix);
@@ -1645,7 +1645,7 @@ public class EduClassDocServiceImpl implements EduClassDocService {
                 requireClassDocAuthor(currentUser, cls, kind);
                 if (doc.getStatus() != EduClassDocStatus.APPROVED) throw GlobalException.of(ApiCode.CLASS_DOC_LOCKED);
                 if (timeLocked(doc, info, today)) throw GlobalException.of(ApiCode.CLASS_DOC_TIME_LOCKED);
-                reopenRoot(doc.getDocKey(), cls.id(), doc.getYearPlanId(), year, currentUser);
+                reopenRoot(all, currentUser);
                 ObjectNode response = toNode(currentUser, doc);
                 log.info("{}|END", logPrefix);
                 return response;
@@ -1672,9 +1672,7 @@ public class EduClassDocServiceImpl implements EduClassDocService {
                     if (EduDeadline.OVERDUE.equals(info.deadline().state()))
                         throw GlobalException.of(ApiCode.CLASS_DOC_DEADLINE_PASSED);
                     requireCanSubmit(doc, planDocs, year);
-                    long unresolved = all.stream()
-                            .mapToLong(d -> unresolvedVersionFixes(d, today))
-                            .sum();
+                    long unresolved = unresolvedVersionFixes(all, today);
                     if (unresolved > 0) throw GlobalException.of(ApiCode.CLASS_DOC_VERSION_FIX_REQUIRED, unresolved);
                     round++;
                     approvals.clear();
@@ -1693,9 +1691,7 @@ public class EduClassDocServiceImpl implements EduClassDocService {
                 if (EduDeadline.OVERDUE.equals(info.deadline().state()))
                     throw GlobalException.of(ApiCode.CLASS_DOC_DEADLINE_PASSED);
                 requireCanSubmit(doc, planDocs, year);
-                long unresolved = all.stream()
-                        .mapToLong(d -> unresolvedVersionFixes(d, today))
-                        .sum();
+                long unresolved = unresolvedVersionFixes(all, today);
                 if (unresolved > 0) throw GlobalException.of(ApiCode.CLASS_DOC_VERSION_FIX_REQUIRED, unresolved);
                 round++;
                 approvals.clear();
@@ -1918,7 +1914,24 @@ public class EduClassDocServiceImpl implements EduClassDocService {
      * EDU-26 (research R5): số ô đỏ còn lại của bản chép. Tham chiếu MT/tuần không thuộc phiên bản của tài liệu, hoặc
      * MT/chủ đề đã đổi so với phiên bản nguồn mà chưa đánh dấu "Đã kiểm tra". Chủ đề đã kết thúc không tính.
      */
-    private long unresolvedVersionFixes(EduClassDoc doc, LocalDate today) {
+    private record PlanPair(Long source, Long target) {}
+
+    // One submission can contain many documents copied from the same earlier team plan.
+    long unresolvedVersionFixes(List<EduClassDoc> members, LocalDate today) {
+        Map<PlanPair, YearPlanChangesResponse> comparisons = new HashMap<>();
+        Map<Long, Map<Long, EduTheme>> themes = new HashMap<>();
+        long total = 0;
+        for (EduClassDoc doc : members) {
+            total += unresolvedVersionFixes(doc, today, comparisons, themes);
+        }
+        return total;
+    }
+
+    private long unresolvedVersionFixes(
+            EduClassDoc doc,
+            LocalDate today,
+            Map<PlanPair, YearPlanChangesResponse> comparisons,
+            Map<Long, Map<Long, EduTheme>> themesByPlan) {
         if (doc.getSourceDocId() == null) {
             return 0;
         }
@@ -1926,8 +1939,9 @@ public class EduClassDocServiceImpl implements EduClassDocService {
         if (source.isEmpty() || source.get().getYearPlanId().equals(doc.getYearPlanId())) {
             return 0;
         }
+        PlanPair pair = new PlanPair(source.get().getYearPlanId(), doc.getYearPlanId());
         YearPlanChangesResponse changes =
-                yearPlanService.compareVersions(source.get().getYearPlanId(), doc.getYearPlanId());
+                comparisons.computeIfAbsent(pair, p -> yearPlanService.compareVersions(p.source(), p.target()));
         Set<Long> goalIds = changes.goals().stream()
                 .map(YearPlanChangesResponse.Goal::id)
                 .filter(Objects::nonNull)
@@ -1940,9 +1954,10 @@ public class EduClassDocServiceImpl implements EduClassDocService {
                 .filter(t -> t.change() == YearPlanChangesResponse.Change.CHANGED)
                 .map(YearPlanChangesResponse.Theme::id)
                 .collect(Collectors.toSet());
-        Map<Long, EduTheme> themes =
-                themeRepository.findAllByYearPlanIdOrderBySortOrderAsc(doc.getYearPlanId()).stream()
-                        .collect(Collectors.toMap(EduTheme::getId, t -> t));
+        Map<Long, EduTheme> themes = themesByPlan.computeIfAbsent(
+                doc.getYearPlanId(),
+                id -> themeRepository.findAllByYearPlanIdOrderBySortOrderAsc(id).stream()
+                        .collect(Collectors.toMap(EduTheme::getId, t -> t)));
         ObjectNode content = readObject(doc.getContent());
         Set<String> checks = new HashSet<>();
         content.path("versionChecks").forEach(c -> checks.add(c.asString("")));
@@ -2846,13 +2861,12 @@ public class EduClassDocServiceImpl implements EduClassDocService {
             node.put("effectiveWeek", dossierWeekEffective(doc, node) ? "dossier" : "semester");
         node.put("status", doc.publicStatus().name());
         node.put("version", doc.getVersion() != null ? doc.getVersion() : 0L);
+        List<EduClassDoc> planDocs = context == null
+                ? classDocRepository.findAllByClassroomIdAndYearPlanId(doc.getClassroomId(), doc.getYearPlanId())
+                : planDocsOf(doc, context);
         EduClassDoc calendarDoc = EduClassDoc.BRANCH.equals(doc.getKind())
                 ? doc
-                : (context == null
-                                ? classDocRepository
-                                        .findAllByClassroomIdAndYearPlanId(doc.getClassroomId(), doc.getYearPlanId())
-                                        .stream()
-                                : context.docsByKey().values().stream())
+                : planDocs.stream()
                         .filter(d -> EduClassDoc.BRANCH.equals(d.getKind())
                                 && d.getClassroomId().equals(doc.getClassroomId())
                                 && d.getYearPlanId().equals(doc.getYearPlanId())
@@ -2897,9 +2911,6 @@ public class EduClassDocServiceImpl implements EduClassDocService {
         ClassroomInfoResponse cls = context == null
                 ? requireClass(doc.getClassroomId())
                 : context.classes().get(doc.getClassroomId());
-        List<EduClassDoc> planDocs = context == null
-                ? classDocRepository.findAllByClassroomIdAndYearPlanId(doc.getClassroomId(), doc.getYearPlanId())
-                : planDocsOf(doc, context);
         SchoolYearDetailResponse year =
                 context == null ? yearOf(cls) : context.years().get(doc.getClassroomId());
         String type = policyTypeOf(doc, planDocs, year);
@@ -3286,7 +3297,11 @@ public class EduClassDocServiceImpl implements EduClassDocService {
     }
 
     private boolean semesterInReview(Long classId, Long planId) {
-        return classDocRepository.findAllByClassroomIdAndYearPlanId(classId, planId).stream()
+        return semesterInReview(classDocRepository.findAllByClassroomIdAndYearPlanId(classId, planId));
+    }
+
+    private static boolean semesterInReview(List<EduClassDoc> docs) {
+        return docs.stream()
                 .anyMatch(d -> EduClassDoc.SEMESTER.equals(d.getKind()) && d.getStatus() == EduClassDocStatus.REVIEW);
     }
 
@@ -3636,10 +3651,10 @@ public class EduClassDocServiceImpl implements EduClassDocService {
     }
 
     /** Tạo gói học kỳ còn thiếu khi năm đã cấu hình học kỳ; hồ sơ chủ đề tạo khi gói học kỳ ban hành (EDU-98, 09/12/2026). */
-    private void ensureRoots(Long classId, Long planId, SchoolYearDetailResponse year, Long userId) {
-        Set<String> keys = classDocRepository.findAllByClassroomIdAndYearPlanId(classId, planId).stream()
-                .map(EduClassDoc::getDocKey)
-                .collect(Collectors.toSet());
+    private void ensureRoots(
+            Long classId, Long planId, SchoolYearDetailResponse year, Long userId, List<EduClassDoc> planDocs) {
+        // Saving a branch, theme, week or day does not add or remove semester roots.
+        Set<String> keys = planDocs.stream().map(EduClassDoc::getDocKey).collect(Collectors.toSet());
         List<EduClassDoc> created = new ArrayList<>();
         if (EduSemesters.configured(year))
             for (int no = 1; no <= 2; no++)
@@ -3725,15 +3740,8 @@ public class EduClassDocServiceImpl implements EduClassDocService {
     }
 
     /** EDU-64 + FR-002c: sửa phần tương lai của gói/hồ sơ đã ban hành ⇒ gốc và thành viên về Nháp, giữ bản ban hành. */
-    private void reopenRoot(
-            String rootKey, Long classId, Long planId, SchoolYearDetailResponse year, CurrentUser user) {
-        EduClassDoc root = classDocRepository.findForUpdateByDocKey(rootKey).orElse(null);
-        if (root == null) return;
-        if (root.getStatus() == EduClassDocStatus.REVIEW) throw GlobalException.of(ApiCode.CLASS_DOC_LOCKED);
-        List<EduClassDoc> docs = classDocRepository.findAllByClassroomIdAndYearPlanId(classId, planId);
-        List<EduClassDoc> all = new ArrayList<>();
-        all.add(root);
-        all.addAll(membersOf(root, docs, year));
+    // actOnClassDoc has locked the root and its members in ID order and checked APPROVED.
+    private void reopenRoot(List<EduClassDoc> all, CurrentUser user) {
         for (EduClassDoc member : all) {
             if (member.getStatus() != EduClassDocStatus.APPROVED) continue;
             ArrayNode history = readArray(member.getHistory());

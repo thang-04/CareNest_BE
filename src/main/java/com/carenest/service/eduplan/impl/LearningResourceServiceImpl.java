@@ -19,6 +19,7 @@ import java.io.IOException;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -208,7 +209,7 @@ public class LearningResourceServiceImpl implements LearningResourceService {
                 LearningResourceResponse again = replay(user, doc, binding, requestId);
                 if (again != null) return new UploadCommit(again, false);
                 validateBinding(doc, binding);
-                requireRoom(doc, binding.activityKey(), 1);
+                int position = requireRoom(doc, binding.activityKey(), 1);
                 TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
                     @Override
                     public void afterCompletion(int completionStatus) {
@@ -217,7 +218,7 @@ public class LearningResourceServiceImpl implements LearningResourceService {
                 });
                 cleanupRegistered[0] = true;
                 EduResourceItem item = library.createFileItem(user, ageGroupOf(doc), stored, name, title, requestId);
-                EduResourceAttachment saved = saveAttachment(user, doc, binding, item.getId());
+                EduResourceAttachment saved = saveAttachment(user, doc, binding, item.getId(), position);
                 library.tagAttachment(item.getId(), saved.getId(), schoolYearOf(doc), tags);
                 return new UploadCommit(response(doc, saved, item), true);
             });
@@ -266,10 +267,8 @@ public class LearningResourceServiceImpl implements LearningResourceService {
             EduClassDoc doc = classDocs.requireDayAccess(user, docKey, true);
             LearningResourceBinding binding = request.binding();
             validateBinding(doc, binding);
-            List<EduResourceItem> chosen = request.itemIds().stream()
-                    .distinct()
-                    .map(id -> library.requireOwned(user, id)) // FR-013: chỉ gắn học liệu trong kho của mình
-                    .toList();
+            List<Long> ids = request.itemIds().stream().distinct().toList();
+            List<EduResourceItem> chosen = ownedItems(user, ids);
             var result = attachAll(user, doc, binding, chosen, request.tags());
             log.info("{}|END", p);
             return result;
@@ -279,6 +278,15 @@ public class LearningResourceServiceImpl implements LearningResourceService {
         }
     }
 
+    private List<EduResourceItem> ownedItems(CurrentUser user, List<Long> ids) {
+        if (ids.size() == 1) return List.of(library.requireOwned(user, ids.getFirst()));
+        var owned = items.findAllById(ids).stream()
+                .filter(item -> item.getOwnerId().equals(user.userId()))
+                .collect(Collectors.toMap(EduResourceItem::getId, Function.identity()));
+        if (owned.size() != ids.size()) throw GlobalException.of(ApiCode.RESOURCE_ITEM_NOT_FOUND);
+        return ids.stream().map(owned::get).toList();
+    }
+
     /** EDU-82: mỗi học liệu một lần mỗi mục, tối đa 20 học liệu mỗi mục; gắn tính là sửa nội dung (EDU-64). */
     private List<LearningResourceResponse> attachAll(
             CurrentUser user,
@@ -286,13 +294,14 @@ public class LearningResourceServiceImpl implements LearningResourceService {
             LearningResourceBinding binding,
             List<EduResourceItem> chosen,
             ResourceTagsRequest tags) {
+        if (chosen.size() > 1) return attachBatch(user, doc, binding, chosen, tags);
         for (EduResourceItem item : chosen)
             if (attachments.existsByDayPlanIdAndActivityKeyAndItemId(doc.getId(), binding.activityKey(), item.getId()))
                 throw GlobalException.of(ApiCode.RESOURCE_ALREADY_ATTACHED);
-        requireRoom(doc, binding.activityKey(), chosen.size());
+        int position = requireRoom(doc, binding.activityKey(), chosen.size());
         List<LearningResourceResponse> out = chosen.stream()
                 .map(item -> {
-                    EduResourceAttachment saved = saveAttachment(user, doc, binding, item.getId());
+                    EduResourceAttachment saved = saveAttachment(user, doc, binding, item.getId(), position);
                     library.tagAttachment(item.getId(), saved.getId(), schoolYearOf(doc), tags);
                     return response(doc, saved, item);
                 })
@@ -300,12 +309,47 @@ public class LearningResourceServiceImpl implements LearningResourceService {
         return out;
     }
 
-    private EduResourceAttachment saveAttachment(
-            CurrentUser user, EduClassDoc doc, LearningResourceBinding binding, Long itemId) {
+    // requireDayAccess(write=true) holds the lesson lock throughout validation and insertion.
+    private List<LearningResourceResponse> attachBatch(
+            CurrentUser user,
+            EduClassDoc doc,
+            LearningResourceBinding binding,
+            List<EduResourceItem> chosen,
+            ResourceTagsRequest tags) {
+        var existing = attachments.findAllByDayPlanIdAndActivityKey(doc.getId(), binding.activityKey());
+        var linked = existing.stream().map(EduResourceAttachment::getItemId).collect(Collectors.toSet());
+        if (chosen.stream().anyMatch(item -> linked.contains(item.getId())))
+            throw GlobalException.of(ApiCode.RESOURCE_ALREADY_ATTACHED);
+        if (existing.size() + chosen.size() > MAX_PER_SECTION) throw GlobalException.of(ApiCode.RESOURCE_SECTION_FULL);
+        List<EduResourceAttachment> batch = new ArrayList<>();
+        for (EduResourceItem item : chosen) {
+            batch.add(EduResourceAttachment.of(
+                    doc.getId(),
+                    binding.activityKey(),
+                    binding.activityLabel(),
+                    item.getId(),
+                    existing.size() + batch.size(),
+                    user.userId(),
+                    clock.instant()));
+        }
+        List<EduResourceAttachment> saved;
         try {
-            // ponytail: số thứ tự = số dòng đang có; sau khi gỡ có thể trùng số, trùng thì id lớn hơn (gắn sau) đứng
-            // sau
-            int position = (int) attachments.countByDayPlanIdAndActivityKey(doc.getId(), binding.activityKey());
+            saved = attachments.saveAllAndFlush(batch);
+        } catch (DataIntegrityViolationException ex) {
+            throw GlobalException.withCause(ApiCode.RESOURCE_ALREADY_ATTACHED, ex);
+        }
+        library.tagAttachments(saved, schoolYearOf(doc), tags);
+        List<LearningResourceResponse> result = new ArrayList<>();
+        for (int i = 0; i < saved.size(); i++) {
+            var link = saved.get(i);
+            result.add(response(doc, link, chosen.get(i)));
+        }
+        return result;
+    }
+
+    private EduResourceAttachment saveAttachment(
+            CurrentUser user, EduClassDoc doc, LearningResourceBinding binding, Long itemId, int position) {
+        try {
             return attachments.saveAndFlush(EduResourceAttachment.of(
                     doc.getId(),
                     binding.activityKey(),
@@ -320,9 +364,10 @@ public class LearningResourceServiceImpl implements LearningResourceService {
         }
     }
 
-    private void requireRoom(EduClassDoc doc, String activityKey, int adding) {
-        if (attachments.countByDayPlanIdAndActivityKey(doc.getId(), activityKey) + adding > MAX_PER_SECTION)
-            throw GlobalException.of(ApiCode.RESOURCE_SECTION_FULL, MAX_PER_SECTION);
+    private int requireRoom(EduClassDoc doc, String activityKey, int adding) {
+        long count = attachments.countByDayPlanIdAndActivityKey(doc.getId(), activityKey);
+        if (count + adding > MAX_PER_SECTION) throw GlobalException.of(ApiCode.RESOURCE_SECTION_FULL);
+        return (int) count;
     }
 
     @Override

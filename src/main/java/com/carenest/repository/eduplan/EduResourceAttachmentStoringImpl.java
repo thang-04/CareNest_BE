@@ -5,6 +5,7 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 
 class EduResourceAttachmentStoringImpl implements EduResourceAttachmentStoring {
@@ -32,7 +33,15 @@ class EduResourceAttachmentStoringImpl implements EduResourceAttachmentStoring {
     @Override
     public <S extends EduResourceAttachment> List<S> saveAll(Iterable<S> attachments) {
         List<S> out = new ArrayList<>();
-        attachments.forEach(a -> out.add(save(a)));
+        record Activity(Long weekId, String key) {}
+        var rows = new HashMap<Activity, Long>();
+        for (S a : attachments) {
+            if (!a.placed()) {
+                Activity activity = new Activity(a.getDayPlanId(), a.getActivityKey());
+                a.placeOnDayRow(rows.computeIfAbsent(activity, k -> dayRow(k.weekId(), k.key())));
+            }
+            out.add(save(a));
+        }
         return out;
     }
 

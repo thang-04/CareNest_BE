@@ -388,4 +388,24 @@ class ResourceLibraryServiceImplTest {
                             assertThat(t.getAttachmentId()).isEqualTo(40L);
                         });
     }
+
+    @Test
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    void batchTagsReadGoalsOnceAndKeepEachAttachmentId() {
+        var a = EduResourceAttachment.of(8L, "2026-09-08#hoc", "Học", 5L, 0, 7L, Instant.now());
+        var b = EduResourceAttachment.of(8L, "2026-09-08#hoc", "Học", 6L, 1, 7L, Instant.now());
+        ReflectionTestUtils.setField(a, "id", 40L);
+        ReflectionTestUtils.setField(b, "id", 41L);
+        var goal = mock(EduPlanGoal.class);
+        when(goal.getId()).thenReturn(20L);
+        when(goals.findAllById(any())).thenReturn(List.of(goal));
+        service.tagAttachments(
+                List.of(a, b), 2L, new com.carenest.dto.eduplan.ResourceTagsRequest(3L, "Gia đình", List.of(20L)));
+        verify(goals).findAllById(List.of(20L));
+        var saved = ArgumentCaptor.forClass(List.class);
+        verify(tags).saveAll(saved.capture());
+        assertThat((List<EduResourceItemTag>) saved.getValue())
+                .extracting(EduResourceItemTag::getAttachmentId)
+                .containsExactly(40L, 40L, 41L, 41L);
+    }
 }
