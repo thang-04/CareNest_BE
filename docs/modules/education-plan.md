@@ -407,3 +407,7 @@ Lịch sử duyệt (EDU-73/99): dùng cùng thẻ đóng/mở với các phần
 - **V273–V274 (10/12/2026):** kế hoạch năm/tổ lưu duyệt ở `edu_plan_documents` (view `edu_year_plan_docs`, `edu_team_plan_docs`); lịch sử mọi hồ sơ ở `edu_plan_events`. Nghiệp vụ không đổi. Sơ đồ DB thật: tab 21 của `ke_hoach_giao_duc_db_gop.drawio`.
 
 - **V275–V278 (D27, D28, 11/12/2026):** bỏ hết view hồ sơ và hàm ghi qua view; entity Java (`EduClassDoc` SINGLE_TABLE, `EduYearPlan`/`EduTeamPlan` + `@SecondaryTable`, `EduClassDocRelease`, `EduResourceAttachment`) ghi thẳng `edu_plan_documents` + bảng riêng. Lịch nhánh lớp và giáo án tuần không phải entity: `EduClassDocLockingImpl` / `EduDayPlanStore` đọc ghi bằng SQL (giáo án tuần = dòng ngày + dòng tuần hồ sơ ngày, D13). Lịch sử hồ sơ lớp ghi gộp một lần trước commit (`EduClassDocHistory`). Nhãn hành động, màu, nhãn vai trò suy từ enum, không lưu DB. Nghiệp vụ không đổi.
+
+## Mở hạn bản điều chỉnh quá hạn (EDU-112 mục 3, Tiền chốt 14/12/2026)
+
+Hiệu trưởng được mở hạn cho phiên bản điều chỉnh chưa ban hành đã quá hạn của cả bốn loại (năm học, tổ, kế hoạch giáo dục chủ đề theo học kỳ, kế hoạch giáo dục ngày theo chủ đề), kể cả Nháp/Trả lại hoặc Chờ duyệt có bản cũ đã ban hành. Bản cũ giữ nguyên hiệu lực. Không mở lại chính bản đã ban hành. Giữ điều kiện về nguồn tổ hiện hành, năm học, lý do và hạn mới theo EDU-109. Khi đối chiếu 14/12, EduClassDocServiceImpl.reopenable và điều kiện mở hạn còn loại bản điều chỉnh Nháp đã có lần ban hành. Kiểm tra cả canExtend, danh sách quá hạn và tác vụ nhắc hạn khi triển khai.

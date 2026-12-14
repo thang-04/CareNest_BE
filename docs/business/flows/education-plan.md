@@ -217,3 +217,7 @@ Tiền 29/11/2026 — Trang Dự kiến chủ đề – chủ đề nhánh cho P
 Giáo viên xem hoạt động thứ Hai–thứ Sáu của lớp đang được phân công. App lấy hoạt động từ các ngày có kế hoạch tuần và giáo án ngày đã ban hành (EDU-19), gồm cả hoạt động gõ tay không gắn mục tiêu. Ngày chưa có hồ sơ đã ban hành hiển thị danh sách hoạt động rỗng.
 
 - **Chốt 10/12/2026, đang triển khai (EDU-14, EDU-98, EDU-111):** tổ ban hành chép sẵn chủ đề nhánh cho từng lớp; ghi chú theo nhánh; bản tuần sửa trong hồ sơ ngày lưu riêng; bản điều chỉnh không chép học liệu, đánh giá trẻ. Kế hoạch: `plans/2026-12-10-thiet-ke-lai-db-khgd.md` (ngoài repo).
+
+## Mở hạn bản điều chỉnh quá hạn (EDU-112 mục 3, Tiền chốt 14/12/2026)
+
+Hiệu trưởng được mở hạn cho phiên bản điều chỉnh chưa ban hành đã quá hạn của cả bốn loại (năm học, tổ, kế hoạch giáo dục chủ đề theo học kỳ, kế hoạch giáo dục ngày theo chủ đề), kể cả Nháp/Trả lại hoặc Chờ duyệt có bản cũ đã ban hành. Bản cũ giữ nguyên hiệu lực. Không mở lại chính bản đã ban hành. Giữ điều kiện về nguồn tổ hiện hành, năm học, lý do và hạn mới theo EDU-109. Sau khi mở hạn, hồ sơ giữ trạng thái hiện tại và đúng lượt xử lý.
