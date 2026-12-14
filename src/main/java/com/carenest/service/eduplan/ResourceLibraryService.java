@@ -3,6 +3,7 @@ package com.carenest.service.eduplan;
 import com.carenest.dto.common.FileUrlResponse;
 import com.carenest.dto.common.PageResponse;
 import com.carenest.dto.eduplan.*;
+import com.carenest.entity.eduplan.EduResourceAttachment;
 import com.carenest.entity.eduplan.EduResourceItem;
 import com.carenest.integration.storage.FileStorage;
 import com.carenest.security.CurrentUser;
@@ -35,6 +36,8 @@ public interface ResourceLibraryService {
 
     /** EDU-87: nhãn tự thêm của một dòng gắn (chủ đề của ngày + MT của mục), kèm năm học của lớp. */
     void tagAttachment(Long itemId, Long attachmentId, Long schoolYearId, ResourceTagsRequest tags);
+
+    void tagAttachments(List<EduResourceAttachment> links, Long schoolYearId, ResourceTagsRequest tags);
 
     /** Học liệu của chính người dùng (EDU-84); của người khác hoặc không có thì 7128. */
     EduResourceItem requireOwned(CurrentUser user, Long id);
