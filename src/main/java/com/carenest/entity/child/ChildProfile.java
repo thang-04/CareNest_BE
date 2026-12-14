@@ -11,7 +11,7 @@ import lombok.NoArgsConstructor;
 
 /**
  * Hành chính của trẻ, 1–1 (CHD-05; dữ liệu nhạy cảm, phiếu khám đọc từ đây). Nguồn chi trả luôn BHYT. Lưu ở cột của
- * {@code children} (V282); {@link Child#getProfile()} null = trẻ chưa có hồ sơ hành chính.
+ * {@code children} (V283); {@link Child#getProfile()} null = trẻ chưa có hồ sơ hành chính.
  */
 @Getter
 @Embeddable

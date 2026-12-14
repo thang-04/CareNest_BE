@@ -16,7 +16,7 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
-/** V285: trẻ vắng khám/cân đo thành dòng {@code health_measurements} có {@code absent = true}. Cần Docker. */
+/** V286: trẻ vắng khám/cân đo thành dòng {@code health_measurements} có {@code absent = true}. Cần Docker. */
 @Testcontainers(disabledWithoutDocker = true)
 class HealthAbsenceMergeMigrationTest {
 
@@ -26,12 +26,12 @@ class HealthAbsenceMergeMigrationTest {
     private JdbcTemplate jdbc;
 
     @Test
-    @DisplayName("HLT-13: V285 chép trẻ vắng thành dòng absent, không số đo, ngày = ngày đóng đợt, người = người đóng")
+    @DisplayName("HLT-13: V286 chép trẻ vắng thành dòng absent, không số đo, ngày = ngày đóng đợt, người = người đóng")
     void movesAbsencesIntoMeasurements() {
         FluentConfiguration config = Flyway.configure()
                 .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
                 .locations("classpath:db/migration");
-        config.target("284").load().migrate();
+        config.target("285").load().migrate();
         jdbc = new JdbcTemplate(
                 new DriverManagerDataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword()));
         long user = id("INSERT INTO user_accounts (keycloak_user_id, username, full_name)"
@@ -64,7 +64,7 @@ class HealthAbsenceMergeMigrationTest {
                 absentAuto,
                 classroom);
 
-        config.target("285").load().migrate();
+        config.target("286").load().migrate();
 
         assertThat(jdbc.queryForObject("SELECT count(*) FROM health_measurements WHERE NOT absent", Long.class))
                 .isEqualTo(1L);

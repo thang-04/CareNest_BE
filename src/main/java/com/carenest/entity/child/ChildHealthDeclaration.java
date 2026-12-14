@@ -12,8 +12,8 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 
 /**
- * Khai báo sức khỏe, 1–1 với trẻ (CHD-06, HLT-06). Mục "Có" phải có nội dung, mục khác thì không (CHECK V282); danh
- * sách dị ứng ở {@link ChildAllergy}. Lưu ở cột của {@code children} (V282); {@link Child#getDeclaration()} null = trẻ
+ * Khai báo sức khỏe, 1–1 với trẻ (CHD-06, HLT-06). Mục "Có" phải có nội dung, mục khác thì không (CHECK V283); danh
+ * sách dị ứng ở {@link ChildAllergy}. Lưu ở cột của {@code children} (V283); {@link Child#getDeclaration()} null = trẻ
  * chưa khai báo.
  */
 @Getter

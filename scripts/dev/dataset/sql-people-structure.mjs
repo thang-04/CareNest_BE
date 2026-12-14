@@ -211,7 +211,7 @@ LEFT JOIN user_accounts u ON u.keycloak_user_id = v.keycloak_user_id
 WHERE NOT EXISTS (SELECT 1 FROM child_guardians g WHERE g.child_id = ch.id AND g.position = v.position::smallint);
 `);
 
-  // Hồ sơ hành chính, khai báo sức khỏe là cột của children (V282); chỉ ghi khi trẻ chưa có
+  // Hồ sơ hành chính, khai báo sức khỏe là cột của children (V283); chỉ ghi khi trẻ chưa có
   out.push(`UPDATE children ch
 SET id_number = v.id_number, premature = v.premature, gestation_weeks = v.gestation_weeks::smallint,
     ethnicity = v.ethnicity, beneficiary = v.beneficiary, payment_source = 'BHYT', blood_type = v.blood_type,

@@ -272,8 +272,8 @@ Mục đích: hồ sơ gốc của trẻ. Migration: `V3__create_children.sql`, 
 | scheduled_leave_on, scheduled_leave_reason, scheduled_leave_by | DATE, VARCHAR(300), BIGINT FK user_accounts | có | Lịch nghỉ học chưa tới ngày (V189, user chốt 2026-11-25): trẻ vẫn `ACTIVE` tới ngày đó; job 00:05 (và lần chạy lúc khởi động) đổi trẻ sang `LEFT` rồi xóa cả ba cột; hủy lịch cũng xóa ba cột. Ba cột cùng null hoặc `on` và `reason` cùng có giá trị (`ck_children_scheduled_leave`); `LEFT` thì không còn lịch (`ck_children_scheduled_leave_not_left`); index một phần `idx_children_scheduled_leave_on` cho job | CHD-03, CHD-04 |
 | start_date | DATE | có | Ngày bắt đầu đi học chọn khi tiếp nhận / mở lại hồ sơ (năm sau = ngày bắt đầu đã đăng ký); khác `enrolled_on` (ngày tiếp nhận). null = chưa có ngày (hồ sơ cũ chưa vào lớp; comment cột ở V185 "null = hồ sơ cũ" giữ nguyên vì migration đã commit); trẻ Chờ xếp lớp chưa có ngày thì xếp lớp lần đầu ghi ngày vào lớp; thay lịch vào lớp đầu tiên chưa bắt đầu (trẻ chưa học ngày nào từ lần tiếp nhận / mở lại hồ sơ này) mà ngày trùng ngày lớp bị thay ⇒ theo ngày vào lớp mới; hủy lịch vào lớp giữ nguyên (user chốt 2026-11-25); V188 điền cho hồ sơ cũ | G94-180/CHD-14 |
 | photo_key, photo_content_type, photo_size_bytes, photo_updated_at | VARCHAR(255), VARCHAR(30), INTEGER, TIMESTAMPTZ | có (cùng có hoặc cùng null) | Ảnh chân dung tùy chọn khi tiếp nhận; private S3, JPG/PNG/WEBP ≤2 MiB; CHECK metadata hoàn chỉnh, V80. Ảnh ChildGuardian tách ảnh tài khoản và đọc theo id ổn định. | CHD-02, PCK-02 |
-| id_number, premature, gestation_weeks, ethnicity, beneficiary, payment_source, blood_type, address_province, address_ward, address_street | như `child_profiles` cũ | có | Hồ sơ hành chính 1–1 (V282, gộp `child_profiles`): `premature` null = chưa có hồ sơ; đã có thì đủ cột bắt buộc (`ck_children_profile_complete`); `payment_source` luôn `BHYT`; tuần thai 20–42, bắt buộc khi sinh non | CHD-05 |
-| allergies_state, diet_state, diet_text, other_notes_state, other_notes_text, self_history_state, self_history_text, family_history_state, family_history_text, tb_contact_state, tb_contact_date | như `child_health_declarations` cũ | có | Khai báo sức khỏe 1–1 (V282, gộp `child_health_declarations`): `allergies_state` null = chưa khai báo; đã khai thì đủ trạng thái (`ck_children_declaration_complete`); mục `REPORTED` phải có nội dung, mục khác thì không; danh sách dị ứng ở `child_allergies` | CHD-06, CHD-07, HLT-06 |
+| id_number, premature, gestation_weeks, ethnicity, beneficiary, payment_source, blood_type, address_province, address_ward, address_street | như `child_profiles` cũ | có | Hồ sơ hành chính 1–1 (V283, gộp `child_profiles`): `premature` null = chưa có hồ sơ; đã có thì đủ cột bắt buộc (`ck_children_profile_complete`); `payment_source` luôn `BHYT`; tuần thai 20–42, bắt buộc khi sinh non | CHD-05 |
+| allergies_state, diet_state, diet_text, other_notes_state, other_notes_text, self_history_state, self_history_text, family_history_state, family_history_text, tb_contact_state, tb_contact_date | như `child_health_declarations` cũ | có | Khai báo sức khỏe 1–1 (V283, gộp `child_health_declarations`): `allergies_state` null = chưa khai báo; đã khai thì đủ trạng thái (`ck_children_declaration_complete`); mục `REPORTED` phải có nội dung, mục khác thì không; danh sách dị ứng ở `child_allergies` | CHD-06, CHD-07, HLT-06 |
 | health_declared_by, health_declared_at | BIGINT FK user_accounts, TIMESTAMPTZ | có | Người, lúc lưu khai báo gần nhất | CHD-06 |
 | meal_registered | BOOLEAN | không | Cờ "Báo ăn": trẻ ăn ở trường, mặc định TRUE; FALSE ⇒ không khai dị ứng/chế độ ăn, không có suất ăn (dữ liệu đã có giữ nguyên). Migration V144 | CHD-13 |
 | created_at, updated_at | TIMESTAMPTZ | không | | — |
@@ -586,12 +586,12 @@ Mục đích: đợt khám sức khỏe (`EXAM`, bác sĩ khám, thường 1 l�
 | cancelled_at | TIMESTAMPTZ | có | Hủy (chỉ khi chưa có kết quả); không đồng thời đóng | — |
 Index: UNIQUE `uk_health_check_campaigns_campus_open` (`campus_id`) WHERE chưa đóng, chưa hủy — mỗi điểm trường một đợt/kỳ chưa đóng, tính chung hai loại; `(campus_id, start_date)`.
 
-## health_check_campaign_history — đã gộp vào `health_audit_events`, event_type `CAMPAIGN` (V284)
+## health_check_campaign_history — đã gộp vào `health_audit_events`, event_type `CAMPAIGN` (V285)
 
-## health_check_absences — đã gộp vào `health_measurements`, cột `absent` (V285)
+## health_check_absences — đã gộp vào `health_measurements`, cột `absent` (V286)
 
 ## health_measurements  (module: health, scope: CHILD)
-Mục đích: một lần đo của trẻ trong đợt/kỳ (HLT-13 lưu từng lần đo). Kỳ cân đo: số đo GV nhập; đợt khám: phiếu khám Phụ lục II (`exam`, HLT-08). Lưu/sửa là công bố cho phụ huynh (`published_at`, HLT-11); phiếu khám nháp chưa công bố, chưa tính là kết quả. Dữ liệu sức khỏe — không log. Migration: V64, V65, V187, V285 (dòng vắng).
+Mục đích: một lần đo của trẻ trong đợt/kỳ (HLT-13 lưu từng lần đo). Kỳ cân đo: số đo GV nhập; đợt khám: phiếu khám Phụ lục II (`exam`, HLT-08). Lưu/sửa là công bố cho phụ huynh (`published_at`, HLT-11); phiếu khám nháp chưa công bố, chưa tính là kết quả. Dữ liệu sức khỏe — không log. Migration: V64, V65, V187, V286 (dòng vắng).
 | Column | Type | Null | Ý nghĩa | Rule ID |
 | --- | --- | --- | --- | --- |
 | child_id | BIGINT FK children | không | | — |
@@ -607,14 +607,14 @@ Mục đích: một lần đo của trẻ trong đợt/kỳ (HLT-13 lưu từng 
 | exam | JSONB | có | Phiếu khám Phụ lục II đã chuẩn hóa: hành chính, tiền sử, sinh tồn, dinh dưỡng, phát triển, tiêm chủng, lâm sàng, kết luận (`HealthExamForm`); null với số đo của kỳ cân đo (V65) | HLT-08 |
 | exam_status | VARCHAR(20) | có | `DRAFT` / `CONCLUDED`; có khi và chỉ khi có `exam` (V65) | HLT-08, HLT-11 |
 | concluded_at | TIMESTAMPTZ | có | Lần kết luận đầu tiên; có khi và chỉ khi `CONCLUDED` (V65) | HLT-08 |
-| absent | BOOLEAN | không | Trẻ chưa có kết quả khi đóng đợt/kỳ ("Vắng"; V285 thay `health_check_absences`): không số đo, không phiếu, không công bố; `date` = ngày đóng (giờ Việt Nam), `classroom_id` = lớp lúc đóng; mở lại đợt thì xóa | HLT-13, HLT-17 |
+| absent | BOOLEAN | không | Trẻ chưa có kết quả khi đóng đợt/kỳ ("Vắng"; V286 thay `health_check_absences`): không số đo, không phiếu, không công bố; `date` = ngày đóng (giờ Việt Nam), `classroom_id` = lớp lúc đóng; mở lại đợt thì xóa | HLT-13, HLT-17 |
 | created_at, updated_at | TIMESTAMPTZ | không | | — |
-Index: `(campaign_id, classroom_id)`; UNIQUE có điều kiện `uk_health_measurements_child_date_round (child_id, date) WHERE exam_status IS NULL AND NOT absent` và `uk_health_measurements_child_date_exam (child_id, date) WHERE exam_status IS NOT NULL AND NOT absent` (V187, V285).
+Index: `(campaign_id, classroom_id)`; UNIQUE có điều kiện `uk_health_measurements_child_date_round (child_id, date) WHERE exam_status IS NULL AND NOT absent` và `uk_health_measurements_child_date_exam (child_id, date) WHERE exam_status IS NOT NULL AND NOT absent` (V187, V286).
 
-## health_measurement_edits — đã gộp vào `health_audit_events`, event_type `MEASUREMENT_EDIT` (V284)
+## health_measurement_edits — đã gộp vào `health_audit_events`, event_type `MEASUREMENT_EDIT` (V285)
 
 ## health_audit_events  (module: health, scope: CAMPUS/CHILD)
-Mục đích: lịch sử thao tác của đợt/kỳ và lịch sử sửa số đo, chỉ thêm (HLT-13, HLT-17). Migration: V284 (gộp `health_check_campaign_history`, `health_measurement_edits`).
+Mục đích: lịch sử thao tác của đợt/kỳ và lịch sử sửa số đo, chỉ thêm (HLT-13, HLT-17). Migration: V285 (gộp `health_check_campaign_history`, `health_measurement_edits`).
 | Column | Type | Null | Ý nghĩa | Rule ID |
 | --- | --- | --- | --- | --- |
 | id | BIGINT identity | không | Khóa chính | — |
@@ -723,7 +723,7 @@ Mục đích: lịch sử sổ báo ăn (chỉ thêm). Migration: V26.
 | delta_normal, delta_substitute | INTEGER | không | Chênh lệch số suất | — |
 | note | VARCHAR(200) | có | Lý do (bắt buộc khi điều chỉnh) | NUT-03 |
 | user_id, at | BIGINT FK user_accounts (có thể null: tự động), TIMESTAMPTZ | | | — |
-## child_profiles — đã gộp vào `children` (V282)
+## child_profiles — đã gộp vào `children` (V283)
 
 ## child_guardians  (module: child, scope: CHILD)
 Mục đích: phụ huynh trên hồ sơ trẻ, có trước khi có tài khoản (AUTH-20). Dòng có `user_id` = liên kết tài khoản phụ huynh–trẻ, là nguồn scope của phụ huynh (AUTH-04; bảng `guardian_child_links` cũ bị V122 gộp vào đây). Migration: V63, V81, V122.
@@ -745,21 +745,21 @@ Ràng buộc: UNIQUE (`child_id`, `position`), (`child_id`, `phone`), (`child_id
 `accountStatus` trả FE: `NOT_ACTIVATED` khi `user_id` NULL; có thì `user_accounts.status`.
 Index: `idx_child_guardians_phone`, `idx_child_guardians_citizen_id`, `idx_child_guardians_user_id` (kiểm một người một tài khoản trên mọi hồ sơ — AUTH-18).
 
-## child_health_declarations — đã gộp vào `children` (V282)
+## child_health_declarations — đã gộp vào `children` (V283)
 
 ## child_allergies  (module: child, scope: CHILD)
 Mục đích: dị ứng của khai báo sức khỏe, thứ tự theo `id`; bếp và điểm danh đọc bảng này. Migration: V63.
 | Column | Type | Null | Ý nghĩa | Rule ID |
 | --- | --- | --- | --- | --- |
 | id | BIGINT identity | không | Khóa chính | — |
-| child_id | BIGINT FK children (V282; trước đó FK `child_health_declarations`) | không | | CHD-06 |
+| child_id | BIGINT FK children (V283; trước đó FK `child_health_declarations`) | không | | CHD-06 |
 | name | VARCHAR(100) | không | Thực phẩm/chất gây dị ứng | CHD-06 |
 Index: `idx_child_allergies_child_id`.
 
-## child_health_declaration_history — đã gộp vào `child_history`, category `HEALTH_DECLARATION` (V283)
+## child_health_declaration_history — đã gộp vào `child_history`, category `HEALTH_DECLARATION` (V284)
 
 ## child_history  (module: child, scope: CHILD)
-Mục đích: lịch sử hồ sơ trẻ và lịch sử khai báo sức khỏe, chỉ thêm. Migration: V63, V189, V283 (gộp `child_health_declaration_history`).
+Mục đích: lịch sử hồ sơ trẻ và lịch sử khai báo sức khỏe, chỉ thêm. Migration: V63, V189, V284 (gộp `child_health_declaration_history`).
 | Column | Type | Null | Ý nghĩa | Rule ID |
 | --- | --- | --- | --- | --- |
 | id | BIGINT identity | không | Khóa chính | — |
