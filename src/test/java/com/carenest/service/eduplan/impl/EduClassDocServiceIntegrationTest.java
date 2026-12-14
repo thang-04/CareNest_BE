@@ -2000,10 +2000,10 @@ class EduClassDocServiceIntegrationTest {
                 .singleElement()
                 .satisfies(d -> {
                     assertThat(d.path("canExtend").asBoolean()).isTrue();
-                    assertThat(d.path("reviewDeadline").path("canReopen").asBoolean()).isTrue();
+                    assertThat(d.path("reviewDeadline").path("canReopen").asBoolean())
+                            .isTrue();
                 });
-        var result = service.actOnClassDoc(
-                principal, "semester", sp, extend("Sửa tiếp", "2026-10-30"), versionOf(sp));
+        var result = service.actOnClassDoc(principal, "semester", sp, extend("Sửa tiếp", "2026-10-30"), versionOf(sp));
         assertThat(result.path("status").asString()).isEqualTo("DRAFT");
         assertThat(result.path("everReleased").asBoolean()).isTrue();
         assertThat(result.path("extendedTo").asString()).isEqualTo("2026-10-30");
