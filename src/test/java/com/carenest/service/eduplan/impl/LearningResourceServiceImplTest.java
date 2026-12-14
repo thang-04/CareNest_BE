@@ -133,6 +133,50 @@ class LearningResourceServiceImplTest {
     }
 
     @Test
+    void batchChecksOnceAndKeepsSelectionOrder() {
+        String key = "2026-09-08#hoc";
+        when(items.findAllById(List.of(6L, 5L))).thenReturn(List.of(link(5L, 7L), link(6L, 7L)));
+        when(attachments.findAllByDayPlanIdAndActivityKey(8L, key))
+                .thenReturn(List.of(EduResourceAttachment.of(8L, key, "Học", 4L, 0, 7L, Instant.now())));
+        when(attachments.saveAllAndFlush(anyList())).thenAnswer(call -> {
+            List<EduResourceAttachment> batch = call.getArgument(0);
+            assertThat(batch).extracting(EduResourceAttachment::getSortOrder).containsExactly(1, 2);
+            return batch;
+        });
+        var saved = service.attach(teacher, KEY, new ResourceAttachRequest(List.of(6L, 5L, 6L), key, "Học", null));
+        assertThat(saved).extracting(r -> r.itemId()).containsExactly(6L, 5L);
+        verify(items).findAllById(anyList());
+        verify(attachments).findAllByDayPlanIdAndActivityKey(8L, key);
+        verify(attachments).saveAllAndFlush(anyList());
+        verify(attachments, never()).countByDayPlanIdAndActivityKey(any(), any());
+        verify(attachments, never()).saveAndFlush(any());
+        verify(library).tagAttachments(anyList(), any(), any());
+    }
+
+    @Test
+    void batchRejectsForeignDuplicateAndOverflowBeforeWriting() {
+        String key = "2026-09-08#hoc";
+        var request = new ResourceAttachRequest(List.of(5L, 6L), key, "Học", null);
+        when(items.findAllById(anyList())).thenReturn(List.of(link(5L, 7L), link(6L, 9L)));
+        assertThatThrownBy(() -> service.attach(teacher, KEY, request))
+                .extracting("apiCode")
+                .isEqualTo(ApiCode.RESOURCE_ITEM_NOT_FOUND);
+        when(items.findAllById(anyList())).thenReturn(List.of(link(5L, 7L), link(6L, 7L)));
+        when(attachments.findAllByDayPlanIdAndActivityKey(8L, key))
+                .thenReturn(List.of(EduResourceAttachment.of(8L, key, "Học", 6L, 0, 7L, Instant.now())));
+        assertThatThrownBy(() -> service.attach(teacher, KEY, request))
+                .extracting("apiCode")
+                .isEqualTo(ApiCode.RESOURCE_ALREADY_ATTACHED);
+        when(attachments.findAllByDayPlanIdAndActivityKey(8L, key))
+                .thenReturn(java.util.Collections.nCopies(
+                        19, EduResourceAttachment.of(8L, key, "Học", 4L, 0, 7L, Instant.now())));
+        assertThatThrownBy(() -> service.attach(teacher, KEY, request))
+                .extracting("apiCode")
+                .isEqualTo(ApiCode.RESOURCE_SECTION_FULL);
+        verify(attachments, never()).saveAllAndFlush(anyList());
+    }
+
+    @Test
     void attachCreatesOnlyReferenceToLibraryItem() {
         EduResourceItem item = link(5L, 7L);
         when(library.requireOwned(teacher, 5L)).thenReturn(item);
