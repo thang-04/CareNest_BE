@@ -18,6 +18,9 @@ public interface SchoolStructureService {
 
     List<SchoolYearResponse> findSchoolYears();
 
+    /** Có năm học đang trong thời gian chuẩn bị (CFG-YR-05). */
+    boolean hasPreparingSchoolYear(java.time.LocalDate today);
+
     Optional<SchoolYearResponse> findSchoolYear(Long schoolYearId);
 
     List<AgeGroupResponse> findAgeGroups();

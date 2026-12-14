@@ -2,7 +2,7 @@
 
 ## Tên lĩnh vực và lịch lấy từ kế hoạch có sẵn (14/12/2026)
 
-- EDU-11 — **Tiền chốt 14/12/2026.** Màn xem và bản in của hồ sơ đã ban hành phải dùng tên lĩnh vực tại thời điểm ban hành của từng phiên bản. Đổi tên trong cấu hình sau đó không được đổi tên trên các bản đã ban hành.
+- EDU-11 — **Tiền chốt 14/12/2026.** Màn xem và bản in của hồ sơ đã ban hành phải dùng tên lĩnh vực tại thời điểm ban hành của từng phiên bản. Đổi tên trong cấu hình sau đó không được đổi tên trên các bản đã ban hành. **Bổ sung (Tiền 14/12/2026, CF-05).** Tên hiển thị của lĩnh vực chỉ đổi được trong thời gian chuẩn bị năm học (có năm học chưa mở và đã tới ngày mở chuẩn bị, CFG-YR-05). Ngoài thời gian đó BE từ chối (7413), kể cả khôi phục mặc định. Hồ sơ đã ban hành vẫn giữ tên tại thời điểm ban hành.
 - EDU-43 — **Tiền chốt 14/12/2026.** Khi lấy chủ đề hoặc đợt nghỉ khác năm từ kế hoạch có sẵn, giữ ngày gốc. Đánh dấu ngày lệch và gợi ý dời lịch để người dùng chọn áp dụng hoặc tự sửa. Với chủ đề, gợi ý theo tuần từ thứ Hai đến thứ Sáu. Không tự đổi ngày khi lấy dữ liệu.
 - EDU-46 — **Tiền chốt 14/12/2026.** Khi nhập file Word khác năm, giữ ngày gốc của chủ đề và đợt nghỉ. Chỉ dời theo chênh lệch năm khi người dùng áp dụng gợi ý, không tự căn thứ.
 

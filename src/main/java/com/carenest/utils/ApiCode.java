@@ -1063,6 +1063,7 @@ public enum ApiCode {
     AI_DRAFT_PENDING(7411, HttpStatus.CONFLICT, "Còn {0} ngày có phần AI gợi ý chưa Giữ / Bỏ"),
     // EDU-97: REVIEW quá hạn phải được Hiệu trưởng mở lại trước khi xử lý tiếp.
     EDU_REVIEW_DEADLINE_PASSED(7412, HttpStatus.CONFLICT, "Đã quá hạn duyệt, cần Hiệu trưởng mở lại hạn"),
+    EDU_DOMAIN_RENAME_LOCKED(7413, HttpStatus.CONFLICT, "Chỉ đổi tên lĩnh vực được trong thời gian chuẩn bị năm học"),
     THEME_EVALUATION_NO_GOALS(7414, HttpStatus.CONFLICT, "Chủ đề chưa có mục tiêu, chưa xác nhận được"),
     // EDU-118: giáo án ngày mới cần kế hoạch giáo dục chủ đề của học kỳ đã ban hành
     DAY_PLAN_SEMESTER_NOT_RELEASED(

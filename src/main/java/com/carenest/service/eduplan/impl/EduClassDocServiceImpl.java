@@ -1566,6 +1566,8 @@ public class EduClassDocServiceImpl implements EduClassDocService {
             // Lịch nhánh không có dòng riêng: chỉ ghi nhánh vào edu_branches
             boolean branchDoc = EduClassDoc.BRANCH.equals(kind);
             if (!branchDoc) entity.changeContent(objectMapper.writeValueAsString(nextContent), currentUser.userId());
+            if (EduClassDoc.THEME.equals(kind))
+                renameWeekCards(planDocs, themeId, previousContent, nextContent, today, currentUser.userId());
             if (root != null) {
                 root.touchDossier(clock.instant());
                 // EDU-21: người soạn cuối của gói/hồ sơ = người lưu thành viên gần nhất
@@ -2684,6 +2686,8 @@ public class EduClassDocServiceImpl implements EduClassDocService {
                 }
             }
         }
+        // EDU-11: bản ban hành giữ tên lĩnh vực đã chốt
+        if (snapshot.has("domainLabels")) node.set("domainLabels", snapshot.get("domainLabels"));
         node.put("status", EduClassDocStatus.APPROVED.name());
         if (node.has("containerStatus")) node.put("containerStatus", EduClassDocStatus.APPROVED.name());
         // dossierVersion là token khóa lạc quan của X-Dossier-Version (so với root.version), không phải số phiên bản
@@ -3870,6 +3874,20 @@ public class EduClassDocServiceImpl implements EduClassDocService {
                     ApiCode.EDUCATION_CALENDAR_INVALID,
                     "tuần của nhánh đã ghi kết quả hoạt động, không xóa nhánh được");
         classDocRepository.deleteAll(drop);
+    }
+
+    // EDU-78: đổi tên thẻ thì bản tuần còn sửa được lấy tên mới; bản đã ban hành và tuần đã qua giữ nguyên
+    private void renameWeekCards(
+            List<EduClassDoc> planDocs, Long themeId, JsonNode before, JsonNode after, LocalDate today, Long userId) {
+        for (EduClassDoc week : planDocs) {
+            if (!EduClassDoc.WEEK.equals(week.getKind())
+                    || !themeId.equals(week.getThemeId())
+                    || !week.getStatus().editable()
+                    || week.getWeekStart().plusDays(4).isBefore(today)) continue;
+            ObjectNode content = readObject(week.getContent());
+            if (EduActivityCards.renameInWeek(content, before.path("activities"), after.path("activities")))
+                week.changeContent(objectMapper.writeValueAsString(content), userId);
+        }
     }
 
     /** EDU-76/109: hạn gửi không khóa lưu Nháp; bản đã ban hành phải tạo phiên bản trước khi sửa. */
