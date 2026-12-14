@@ -433,9 +433,7 @@ class HealthGrowthReportIntegrationTest {
                 "INSERT INTO health_measurements (child_id, campaign_id, classroom_id, date, height_cm, weight_kg, note, "
                         + "measured_by, published_at, exam, exam_status, concluded_at, created_at, "
                         + "updated_at) VALUES (?, ?, ?, ?, ?, ?, '', ?, "
-                        + (concluded
-                                ? "now(), '{}'::jsonb, 'CONCLUDED', now()"
-                                : "NULL, '{}'::jsonb, 'DRAFT', NULL")
+                        + (concluded ? "now(), '{}'::jsonb, 'CONCLUDED', now()" : "NULL, '{}'::jsonb, 'DRAFT', NULL")
                         + ", now(), now())",
                 child,
                 campaign,

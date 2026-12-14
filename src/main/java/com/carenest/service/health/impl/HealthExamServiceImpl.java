@@ -215,8 +215,7 @@ public class HealthExamServiceImpl implements HealthExamService {
                 // HLT-09: phiếu ở lại lớp lúc khám, GV lớp mới lưu tiếp không chuyển phiếu sang lớp mới
                 m = HealthMeasurement.newExam(childId, campaignId, target.cls().id(), currentUser.userId(), now);
             }
-            m.saveExam(
-                    date, height, weight, head, records.writeExam(exam), request.conclude(), now);
+            m.saveExam(date, height, weight, head, records.writeExam(exam), request.conclude(), now);
             if (isNew) {
                 measurementRepository.save(m);
             }

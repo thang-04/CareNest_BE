@@ -68,7 +68,6 @@ public class HealthMeasurement {
     @Column(name = "published_at")
     private Instant publishedAt;
 
-
     /** Nội dung phiếu khám (JSON {@code HealthExamForm} đã chuẩn hóa); null với số đo của kỳ cân đo. */
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(columnDefinition = "jsonb")
