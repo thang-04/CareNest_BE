@@ -64,7 +64,22 @@ class HealthAbsenceMergeMigrationTest {
                 absentAuto,
                 classroom);
 
+        // Một trẻ vừa có số đo vừa nằm trong danh sách vắng của cùng đợt.
+        jdbc.update(
+                "INSERT INTO health_check_absences (campaign_id, child_id, classroom_id) VALUES (?, ?, ?)",
+                manual,
+                measured,
+                classroom);
+
         config.target("286").load().migrate();
+
+        assertThat(jdbc.queryForObject(
+                        "SELECT NOT absent AND height_cm = 95 AND weight_kg = 14 AND published_at IS NOT NULL"
+                                + " FROM health_measurements WHERE child_id = ? AND campaign_id = ?",
+                        Boolean.class,
+                        measured,
+                        manual))
+                .isTrue();
 
         assertThat(jdbc.queryForObject("SELECT count(*) FROM health_measurements WHERE NOT absent", Long.class))
                 .isEqualTo(1L);
