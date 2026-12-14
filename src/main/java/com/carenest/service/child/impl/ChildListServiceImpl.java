@@ -12,7 +12,6 @@ import com.carenest.entity.child.Child;
 import com.carenest.entity.child.ChildAllergy;
 import com.carenest.exception.GlobalException;
 import com.carenest.repository.child.ChildAllergyRepository;
-import com.carenest.repository.child.ChildHealthDeclarationRepository;
 import com.carenest.repository.child.ChildRepository;
 import com.carenest.security.CurrentUser;
 import com.carenest.security.authorization.CampusAccessPolicy;
@@ -65,7 +64,6 @@ public class ChildListServiceImpl implements ChildListService {
 
     private final ChildRepository childRepository;
     private final ChildAllergyRepository allergyRepository;
-    private final ChildHealthDeclarationRepository declarationRepository;
     private final GuardianViews guardianViews;
     private final GuardianChildLinkService guardianChildLinkService;
     private final ClassroomService classroomService;
@@ -257,7 +255,7 @@ public class ChildListServiceImpl implements ChildListService {
         Map<Long, List<String>> allergies = allergyRepository.findAllByChildIdInOrderByIdAsc(childIds).stream()
                 .collect(Collectors.groupingBy(
                         ChildAllergy::getChildId, Collectors.mapping(ChildAllergy::getName, Collectors.toList())));
-        Set<Long> declared = new HashSet<>(declarationRepository.findDeclaredChildIds(childIds));
+        Set<Long> declared = new HashSet<>(childRepository.findDeclaredChildIds(childIds));
         Map<Long, List<ChildGuardianResponse>> guardians = guardianViews.of(childIds);
         Map<Long, Long> accountCounts = guardianChildLinkService.countGuardiansByChildIds(childIds);
         Map<Long, Boolean> editableCampuses = new HashMap<>();

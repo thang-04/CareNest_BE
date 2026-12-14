@@ -11,12 +11,15 @@ import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.annotations.SQLRestriction;
 import org.hibernate.type.SqlTypes;
 
 /** Một lần sửa số đo (HLT-13): ai sửa, lúc nào, lý do, các ô đổi (JSON {@code [{field, from, to}]}); chỉ thêm. */
 @Getter
 @Entity
-@Table(name = "health_measurement_edits")
+@Table(name = "health_audit_events")
+// Bảng chung với lịch sử đợt khám (V285); entity này chỉ thấy dòng sửa số đo
+@SQLRestriction("event_type = 'MEASUREMENT_EDIT'")
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class HealthMeasurementEdit {
 
@@ -24,8 +27,14 @@ public class HealthMeasurementEdit {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    @Column(name = "event_type", nullable = false, updatable = false, length = 24)
+    private String eventType = "MEASUREMENT_EDIT";
+
     @Column(name = "measurement_id", nullable = false)
     private Long measurementId;
+
+    @Column(nullable = false, updatable = false, length = 24)
+    private String action = "EDIT";
 
     @Column(name = "user_id", nullable = false)
     private Long userId;

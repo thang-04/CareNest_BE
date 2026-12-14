@@ -535,12 +535,12 @@ class ParentMenuIntegrationTest {
     private void allergies(long childId, String... names) {
         CurrentUser declarer = user("khai-" + childId, Set.of(CareNestRole.PARENT));
         jdbc.update(
-                "INSERT INTO child_health_declarations (child_id, allergies_state, diet_state, other_notes_state,"
-                        + " self_history_state, family_history_state, tb_contact_state, declared_by)"
-                        + " VALUES (?, 'REPORTED', 'NONE_REPORTED', 'NONE_REPORTED', 'NONE_REPORTED',"
-                        + " 'NONE_REPORTED', 'NONE_REPORTED', ?)",
-                childId,
-                declarer.userId());
+                "UPDATE children SET allergies_state = 'REPORTED', diet_state = 'NONE_REPORTED',"
+                        + " other_notes_state = 'NONE_REPORTED', self_history_state = 'NONE_REPORTED',"
+                        + " family_history_state = 'NONE_REPORTED', tb_contact_state = 'NONE_REPORTED',"
+                        + " health_declared_by = ?, health_declared_at = now() WHERE id = ?",
+                declarer.userId(),
+                childId);
         for (String name : names) {
             jdbc.update("INSERT INTO child_allergies (child_id, name) VALUES (?, ?)", childId, name);
         }

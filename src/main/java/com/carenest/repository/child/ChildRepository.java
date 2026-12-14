@@ -114,4 +114,8 @@ public interface ChildRepository extends JpaRepository<Child, Long> {
 
         Long getClassroomId();
     }
+
+    /** Trẻ đã có khai báo sức khỏe trong các trẻ cho trước (danh sách trẻ, {@code hasDeclaration}). */
+    @Query("select c.id from Child c where c.id in :childIds and c.declaration.allergiesState is not null")
+    List<Long> findDeclaredChildIds(@Param("childIds") Collection<Long> childIds);
 }

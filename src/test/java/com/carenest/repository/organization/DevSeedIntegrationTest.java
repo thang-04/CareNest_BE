@@ -83,8 +83,6 @@ class DevSeedIntegrationTest {
             // Hiệu ứng của đơn nghỉ ghi lúc chạy khi đơn áp vào điểm danh (V201); đơn seed không có dòng nên hủy theo
             // cách cũ (revertLegacy)
             "leave_attendance_effects",
-            // Lịch sử sửa giờ trả trẻ chỉ ghi khi GV sửa lúc chạy (V207)
-            "pickup_time_changes",
             // Bản đánh giá đã thay chỉ ghi khi GV xác nhận lại (V210)
             "evaluation_revisions");
 
@@ -311,9 +309,10 @@ class DevSeedIntegrationTest {
         assertThat(jdbc.queryForObject(
                         "select count(*) from " + s
                                 + "planned_admissions a where a.status in ('PENDING', 'PLACED') and ("
-                                + "not exists (select 1 from " + s + "child_profiles p where p.child_id = a.child_id)"
+                                + "not exists (select 1 from " + s
+                                + "children p where p.id = a.child_id and p.premature is not null)"
                                 + " or not exists (select 1 from " + s
-                                + "child_health_declarations d where d.child_id = a.child_id)"
+                                + "children d where d.id = a.child_id and d.allergies_state is not null)"
                                 + " or (select count(*) from " + s
                                 + "child_guardians g where g.child_id = a.child_id and g.account_recipient) <> 1)",
                         Long.class))
@@ -325,7 +324,9 @@ class DevSeedIntegrationTest {
     @DisplayName("CHD-08: mọi hồ sơ trẻ trong dữ liệu dev đều có tuần thai khi sinh")
     void everyProfileHasGestationWeeks() {
         assertThat(jdbc.queryForObject(
-                        "select count(*) from " + SCHEMA + ".child_profiles where gestation_weeks is null", Long.class))
+                        "select count(*) from " + SCHEMA
+                                + ".children where premature is not null and gestation_weeks is null",
+                        Long.class))
                 .isZero();
     }
 

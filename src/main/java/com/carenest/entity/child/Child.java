@@ -3,6 +3,7 @@ package com.carenest.entity.child;
 import com.carenest.utils.enums.ChildStatus;
 import com.carenest.utils.enums.Gender;
 import jakarta.persistence.Column;
+import jakarta.persistence.Embedded;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
@@ -16,11 +17,14 @@ import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import org.hibernate.annotations.CreationTimestamp;
+import org.hibernate.annotations.DynamicUpdate;
 import org.hibernate.annotations.UpdateTimestamp;
 
 @Getter
 @Entity
 @Table(name = "children")
+// Hồ sơ, khai báo sức khỏe cùng dòng (V283): chỉ ghi cột đã đổi để giao dịch khác không ghi đè dữ liệu mới hơn
+@DynamicUpdate
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class Child {
 
@@ -117,6 +121,21 @@ public class Child {
     @UpdateTimestamp
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
+
+    // Hồ sơ hành chính, khai báo sức khỏe 1–1 lưu cùng dòng (V283); null khi chưa có
+    @Embedded
+    private ChildProfile profile;
+
+    @Embedded
+    private ChildHealthDeclaration declaration;
+
+    public void updateProfile(ChildProfile profile) {
+        this.profile = profile;
+    }
+
+    public void declareHealth(ChildHealthDeclaration declaration) {
+        this.declaration = declaration;
+    }
 
     /**
      * Trẻ vừa tiếp nhận: có lớp ⇒ Đang học (điểm trường theo lớp); chưa có lớp ⇒ Chờ xếp lớp ở điểm trường tiếp nhận

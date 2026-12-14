@@ -226,14 +226,15 @@ class ChildEnrollmentMigrationIntegrationTest {
         long declarer = account("kc-d1", "declarer.d1");
 
         assertThatThrownBy(() -> db.update(
-                        "INSERT INTO child_profiles (child_id, premature, ethnicity, beneficiary, "
-                                + "address_province, address_ward, address_street) VALUES (?, 'YES', 'Kinh', 'Không', 'P', 'W', 'S')",
+                        "UPDATE children SET premature = 'YES', ethnicity = 'Kinh', beneficiary = 'Không',"
+                                + " address_province = 'P', address_ward = 'W', address_street = 'S',"
+                                + " payment_source = 'BHYT' WHERE id = ?",
                         child))
                 .isInstanceOf(DataIntegrityViolationException.class);
         assertThatCode(() -> db.update(
-                        "INSERT INTO child_profiles (child_id, premature, gestation_weeks, ethnicity, "
-                                + "beneficiary, address_province, address_ward, address_street) "
-                                + "VALUES (?, 'YES', 34, 'Kinh', 'Không', 'P', 'W', 'S')",
+                        "UPDATE children SET premature = 'YES', gestation_weeks = 34, ethnicity = 'Kinh',"
+                                + " beneficiary = 'Không', address_province = 'P', address_ward = 'W', address_street = 'S',"
+                                + " payment_source = 'BHYT' WHERE id = ?",
                         child))
                 .doesNotThrowAnyException();
         assertThatThrownBy(() -> declaration(child, declarer, "REPORTED", null, "NONE_REPORTED", null))
@@ -373,15 +374,16 @@ class ChildEnrollmentMigrationIntegrationTest {
     private static int declaration(
             long childId, long declaredBy, String dietState, String dietText, String tbState, String tbDate) {
         return db.update(
-                "INSERT INTO child_health_declarations (child_id, allergies_state, diet_state, diet_text, other_notes_state, "
-                        + "self_history_state, family_history_state, tb_contact_state, tb_contact_date, declared_by) "
-                        + "VALUES (?, 'NONE_REPORTED', ?, ?, 'NOT_PROVIDED', 'NONE_REPORTED', 'NONE_REPORTED', ?, ?::date, ?)",
-                childId,
+                "UPDATE children SET allergies_state = 'NONE_REPORTED', diet_state = ?, diet_text = ?,"
+                        + " other_notes_state = 'NOT_PROVIDED', self_history_state = 'NONE_REPORTED',"
+                        + " family_history_state = 'NONE_REPORTED', tb_contact_state = ?, tb_contact_date = ?::date,"
+                        + " health_declared_by = ?, health_declared_at = now() WHERE id = ?",
                 dietState,
                 dietText,
                 tbState,
                 tbDate,
-                declaredBy);
+                declaredBy,
+                childId);
     }
 
     private static long id(JdbcTemplate jdbc, String sql, Object... args) {
