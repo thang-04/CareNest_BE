@@ -13,6 +13,7 @@ import java.time.Instant;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.SQLRestriction;
 
 /**
  * Mở lại đánh giá cuối chủ đề / học kỳ / cuối năm đã khóa của một lớp – kỳ tới hạn validUntil (HT, PHT điểm trường).
@@ -21,6 +22,8 @@ import lombok.NoArgsConstructor;
 @Getter
 @Entity
 @Table(name = "evaluation_unlocks")
+// Bảng dùng chung với mở lại ngày (DAY) và tuần (WEEK); entity này chỉ thấy chủ đề, học kỳ, cuối năm
+@SQLRestriction("kind IN ('THEME', 'SEMESTER', 'YEAR')")
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class EvaluationUnlock {
 

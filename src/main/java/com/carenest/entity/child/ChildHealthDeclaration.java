@@ -2,11 +2,9 @@ package com.carenest.entity.child;
 
 import com.carenest.utils.enums.DeclarationState;
 import jakarta.persistence.Column;
-import jakarta.persistence.Entity;
+import jakarta.persistence.Embeddable;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
-import jakarta.persistence.Id;
-import jakarta.persistence.Table;
 import java.time.Instant;
 import java.time.LocalDate;
 import lombok.AccessLevel;
@@ -14,69 +12,64 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 
 /**
- * Khai báo sức khỏe, 1–1 với trẻ (CHD-06, HLT-06). Mục "Có" phải có nội dung, mục khác thì không (CHECK V10); danh
- * sách dị ứng ở {@link ChildAllergy}.
+ * Khai báo sức khỏe, 1–1 với trẻ (CHD-06, HLT-06). Mục "Có" phải có nội dung, mục khác thì không (CHECK V283); danh
+ * sách dị ứng ở {@link ChildAllergy}. Lưu ở cột của {@code children} (V283); {@link Child#getDeclaration()} null = trẻ
+ * chưa khai báo.
  */
 @Getter
-@Entity
-@Table(name = "child_health_declarations")
+@Embeddable
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class ChildHealthDeclaration {
 
-    @Id
-    @Column(name = "child_id")
-    private Long childId;
-
     @Enumerated(EnumType.STRING)
-    @Column(name = "allergies_state", nullable = false, length = 20)
+    @Column(name = "allergies_state", length = 20)
     private DeclarationState allergiesState;
 
     @Enumerated(EnumType.STRING)
-    @Column(name = "diet_state", nullable = false, length = 20)
+    @Column(name = "diet_state", length = 20)
     private DeclarationState dietState;
 
     @Column(name = "diet_text", length = 500)
     private String dietText;
 
     @Enumerated(EnumType.STRING)
-    @Column(name = "other_notes_state", nullable = false, length = 20)
+    @Column(name = "other_notes_state", length = 20)
     private DeclarationState otherNotesState;
 
     @Column(name = "other_notes_text", length = 500)
     private String otherNotesText;
 
     @Enumerated(EnumType.STRING)
-    @Column(name = "self_history_state", nullable = false, length = 20)
+    @Column(name = "self_history_state", length = 20)
     private DeclarationState selfHistoryState;
 
     @Column(name = "self_history_text", length = 300)
     private String selfHistoryText;
 
     @Enumerated(EnumType.STRING)
-    @Column(name = "family_history_state", nullable = false, length = 20)
+    @Column(name = "family_history_state", length = 20)
     private DeclarationState familyHistoryState;
 
     @Column(name = "family_history_text", length = 300)
     private String familyHistoryText;
 
     @Enumerated(EnumType.STRING)
-    @Column(name = "tb_contact_state", nullable = false, length = 20)
+    @Column(name = "tb_contact_state", length = 20)
     private DeclarationState tbContactState;
 
     @Column(name = "tb_contact_date")
     private LocalDate tbContactDate;
 
-    @Column(name = "declared_by", nullable = false)
+    @Column(name = "health_declared_by")
     private Long declaredBy;
 
-    @Column(name = "declared_at", nullable = false)
+    @Column(name = "health_declared_at")
     private Instant declaredAt;
 
     /** Nội dung từng mục; text = null khi không phải "Có" (service đã chuẩn hóa). */
     public record Answer(DeclarationState state, String text) {}
 
     public static ChildHealthDeclaration declare(
-            Long childId,
             DeclarationState allergiesState,
             Answer diet,
             Answer otherNotes,
@@ -87,7 +80,6 @@ public class ChildHealthDeclaration {
             Long declaredBy,
             Instant declaredAt) {
         ChildHealthDeclaration declaration = new ChildHealthDeclaration();
-        declaration.childId = childId;
         declaration.allergiesState = allergiesState;
         declaration.dietState = diet.state();
         declaration.dietText = diet.text();

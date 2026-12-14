@@ -398,7 +398,7 @@ public class SchoolYearServiceImpl implements SchoolYearService {
                 // Lớp đóng cùng năm học
                 classroomRepository.closeAllBySchoolYearId(current.getId());
                 schoolYearRepository.flush();
-                takeSnapshot(current.getId());
+                freezeYear(current.getId());
             });
             schoolYear.activate(currentUser.userId(), now);
             schoolYearRepository.flush();
@@ -439,7 +439,7 @@ public class SchoolYearServiceImpl implements SchoolYearService {
             schoolYear.close(currentUser.userId(), clock.instant());
             classroomRepository.closeAllBySchoolYearId(schoolYearId);
             schoolYearRepository.flush();
-            takeSnapshot(schoolYearId);
+            freezeYear(schoolYearId);
             SchoolYearDetailResponse response = toDetail(schoolYear);
             log.info("{}|END", logPrefix);
             return response;
@@ -561,14 +561,9 @@ public class SchoolYearServiceImpl implements SchoolYearService {
         }
     }
 
-    // CFG-YR-02: chụp phòng / điểm trường / nhóm tuổi lúc năm kết thúc; xem năm cũ đọc bản chụp này
-    private void takeSnapshot(Long schoolYearId) {
-        schoolYearRepository.deleteRoomSnapshot(schoolYearId);
-        schoolYearRepository.deleteCampusSnapshot(schoolYearId);
-        schoolYearRepository.deleteAgeGroupSnapshot(schoolYearId);
-        schoolYearRepository.snapshotRooms(schoolYearId);
-        schoolYearRepository.snapshotCampuses(schoolYearId);
-        schoolYearRepository.snapshotAgeGroups(schoolYearId);
+    // CFG-YR-02: năm kết thúc giữ nguyên danh sách theo năm (đã chỉ đọc); chốt thêm mã, thứ tự nhóm tuổi
+    private void freezeYear(Long schoolYearId) {
+        schoolYearRepository.freezeAgeGroupOrder(schoolYearId);
     }
 
     // AUTH-01: cấu hình toàn trường cần role Hiệu trưởng VÀ phân công Hiệu trưởng còn hiệu lực

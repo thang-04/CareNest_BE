@@ -1,5 +1,11 @@
 # Flow — Kế hoạch giáo dục và giáo án
 
+## Tên lĩnh vực và lịch lấy từ kế hoạch có sẵn (14/12/2026)
+
+- EDU-11 — **Tiền chốt 14/12/2026.** Màn xem và bản in của hồ sơ đã ban hành phải dùng tên lĩnh vực tại thời điểm ban hành của từng phiên bản. Đổi tên trong cấu hình sau đó không được đổi tên trên các bản đã ban hành. **Bổ sung (Tiền 14/12/2026, CF-05).** Tên hiển thị của lĩnh vực chỉ đổi được trong thời gian chuẩn bị năm học (có năm học chưa mở và đã tới ngày mở chuẩn bị, CFG-YR-05). Ngoài thời gian đó BE từ chối (HTTP 409, mã 7421), kể cả khôi phục mặc định. Hồ sơ đã ban hành vẫn giữ tên tại thời điểm ban hành.
+- EDU-43 — **Tiền chốt 14/12/2026.** Khi lấy chủ đề hoặc đợt nghỉ khác năm từ kế hoạch có sẵn, giữ ngày gốc. Đánh dấu ngày lệch và gợi ý dời lịch để người dùng chọn áp dụng hoặc tự sửa. Với chủ đề, gợi ý theo tuần từ thứ Hai đến thứ Sáu. Không tự đổi ngày khi lấy dữ liệu.
+- EDU-46 — **Tiền chốt 14/12/2026.** Khi nhập file Word khác năm, giữ ngày gốc của chủ đề và đợt nghỉ. Chỉ dời theo chênh lệch năm khi người dùng áp dụng gợi ý, không tự căn thứ.
+
 > **Tiền chốt 23/11/2026 (EDU-107):** Các trang Kế hoạch giáo dục dùng chung bộ chọn năm trên Web và lọc dữ liệu theo ID năm học, gồm cả Kho học liệu. Cấu hình kế hoạch và Nguồn chương trình của Bộ dùng dữ liệu chung. Các thao tác chủ động lấy nguồn năm khác áp dụng điều kiện đã chốt của từng nghiệp vụ.
 
 > **Quyết định mới user 10/11/2026 — EDU-72:** Bỏ thao tác lập kế hoạch tổ lần đầu. Khi kế hoạch năm được ban hành, hệ thống tự tạo một TEAM DRAFT cùng năm học/nhóm tuổi, gắn phiên bản năm đã ban hành mới nhất và giao tổ trưởng duy nhất đang phụ trách tuổi đó soạn. User làm rõ “chỉ có một tổ trưởng của một nhóm tuổi, gửi cho người đó soạn”. Quyết định này thay phần “không tự lập tổ/giữ nút lập tổ/chọn nguồn thủ công” ở EDU-62 và tài liệu09/11; các quy tắc giữ nội dung đang soạn, rà soát và giữ tổ ban hành cũ làm nguồn lớp vẫn áp dụng. Đây là chỉ đạo user, không suy là xác nhận mới từ giáo viên trường.
@@ -203,9 +209,15 @@ Tiền 29/11/2026 — Trang Dự kiến chủ đề – chủ đề nhánh cho P
 5. Gói học kỳ đã duyệt bất biến: tên, lịch, ghi chú nhánh giữ như lúc ban hành; thay đổi chỉ đi xuống trang Kế hoạch giáo dục ngày.
 6. Xóa nhánh ⇒ tuần biến mất khỏi trang Kế hoạch giáo dục ngày; kế hoạch tuần, giáo án ngày đang soạn (Nháp) của tuần đó bị xóa; bản đã ban hành giữ nguyên. Thêm lại nhánh vào tuần còn bản đã ban hành ⇒ hiện lại bản đó.
 7. Thêm nhánh ⇒ tuần mới hiện ở trang Kế hoạch giáo dục ngày với biểu mẫu kế hoạch tuần rỗng để tạo.
-8. Ghi chú tuần nhập ở trang Dự kiến hiện chỉ đọc ("Ghi chú tuần: …") ở tuần đó trên trang Kế hoạch giáo dục ngày; không vào bản in.
+8. Ghi chú tuần nhập ở trang Dự kiến hiện chỉ đọc ("Ghi chú tuần: …") ở tuần đó trên trang Kế hoạch giáo dục ngày; không vào bản in. **Từ V268 (10/12/2026): ghi chú theo chủ đề nhánh thay vì theo tuần (EDU-111 (9)), trường `branches[].note`.**
 9. Mọi người xem được lớp (HT, PHT, Tổ trưởng, GV) đọc lịch nhánh hiện tại trên trang Dự kiến ở mọi trạng thái.
 
 ## Hoạt động dạy học trên app giáo viên (EDU-117 — Tiền 29/11/2026)
 
 Giáo viên xem hoạt động thứ Hai–thứ Sáu của lớp đang được phân công. App lấy hoạt động từ các ngày có kế hoạch tuần và giáo án ngày đã ban hành (EDU-19), gồm cả hoạt động gõ tay không gắn mục tiêu. Ngày chưa có hồ sơ đã ban hành hiển thị danh sách hoạt động rỗng.
+
+- **Chốt 10/12/2026, đang triển khai (EDU-14, EDU-98, EDU-111):** tổ ban hành chép sẵn chủ đề nhánh cho từng lớp; ghi chú theo nhánh; bản tuần sửa trong hồ sơ ngày lưu riêng; bản điều chỉnh không chép học liệu, đánh giá trẻ. Kế hoạch: `plans/2026-12-10-thiet-ke-lai-db-khgd.md` (ngoài repo).
+
+## Mở hạn bản điều chỉnh quá hạn (EDU-112 mục 3, Tiền chốt 14/12/2026)
+
+Hiệu trưởng được mở hạn cho phiên bản điều chỉnh chưa ban hành đã quá hạn của cả bốn loại (năm học, tổ, kế hoạch giáo dục chủ đề theo học kỳ, kế hoạch giáo dục ngày theo chủ đề), kể cả Nháp/Trả lại hoặc Chờ duyệt có bản cũ đã ban hành. Bản cũ giữ nguyên hiệu lực. Không mở lại chính bản đã ban hành. Giữ điều kiện về nguồn tổ hiện hành, năm học, lý do và hạn mới theo EDU-109. Sau khi mở hạn, hồ sơ giữ trạng thái hiện tại và đúng lượt xử lý.

@@ -48,6 +48,8 @@ class DevSeedIntegrationTest {
             "notification_email_deliveries",
             // EduDomainBootstrap fills this table at application startup, outside Flyway.
             "edu_plan_defaults",
+            // Only changes or deletions of existing review events populate the archive.
+            "edu_plan_event_archive",
             // EduRagSeedLoader nạp kho RAG từ classpath lúc khởi động, ngoài Flyway.
             "edu_rag_chunks",
             "meal_photos",
@@ -59,20 +61,17 @@ class DevSeedIntegrationTest {
             // Không seed kế hoạch giáo dục (năm học, tổ, hồ sơ lớp, đánh giá theo chủ đề): Tiền chốt
             // 08/12/2026 xóa để test lại theo nghiệp vụ chuẩn (R__dev_04_education.sql)
             "daily_activity_results",
-            "edu_branch_calendars",
             "edu_breaks",
-            "edu_class_doc_releases",
             "edu_content_theme_ticks",
-            "edu_day_dossiers",
             "edu_day_plans",
             "edu_goal_contents",
-            "edu_plan_branch_templates",
+            "edu_branches",
+            "edu_plan_documents",
             "edu_plan_events",
             "edu_plan_expected_results",
             "edu_plan_goals",
             "edu_plan_sub_domains",
             "edu_resource_item_tags",
-            "edu_semester_packages",
             "edu_team_plans",
             "edu_team_review_items",
             "edu_theme_plans",
@@ -84,8 +83,6 @@ class DevSeedIntegrationTest {
             // Hiệu ứng của đơn nghỉ ghi lúc chạy khi đơn áp vào điểm danh (V201); đơn seed không có dòng nên hủy theo
             // cách cũ (revertLegacy)
             "leave_attendance_effects",
-            // Lịch sử sửa giờ trả trẻ chỉ ghi khi GV sửa lúc chạy (V207)
-            "pickup_time_changes",
             // Bản đánh giá đã thay chỉ ghi khi GV xác nhận lại (V210)
             "evaluation_revisions");
 
@@ -136,6 +133,7 @@ class DevSeedIntegrationTest {
                 .toList();
 
         assertThat(empty).isEmpty();
+        assertThat(count("edu_plan_event_archive")).isZero();
         assertThat(count("announcement_attachments")).isZero();
         assertThat(count("notification_push_deliveries")).isZero();
         assertThat(count("notification_email_deliveries")).isZero();
@@ -311,9 +309,10 @@ class DevSeedIntegrationTest {
         assertThat(jdbc.queryForObject(
                         "select count(*) from " + s
                                 + "planned_admissions a where a.status in ('PENDING', 'PLACED') and ("
-                                + "not exists (select 1 from " + s + "child_profiles p where p.child_id = a.child_id)"
+                                + "not exists (select 1 from " + s
+                                + "children p where p.id = a.child_id and p.premature is not null)"
                                 + " or not exists (select 1 from " + s
-                                + "child_health_declarations d where d.child_id = a.child_id)"
+                                + "children d where d.id = a.child_id and d.allergies_state is not null)"
                                 + " or (select count(*) from " + s
                                 + "child_guardians g where g.child_id = a.child_id and g.account_recipient) <> 1)",
                         Long.class))
@@ -325,7 +324,9 @@ class DevSeedIntegrationTest {
     @DisplayName("CHD-08: mọi hồ sơ trẻ trong dữ liệu dev đều có tuần thai khi sinh")
     void everyProfileHasGestationWeeks() {
         assertThat(jdbc.queryForObject(
-                        "select count(*) from " + SCHEMA + ".child_profiles where gestation_weeks is null", Long.class))
+                        "select count(*) from " + SCHEMA
+                                + ".children where premature is not null and gestation_weeks is null",
+                        Long.class))
                 .isZero();
     }
 

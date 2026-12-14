@@ -110,4 +110,32 @@ class EduActivityCardsTest {
         assertThat(cards.get(0).path("goalIds")).hasSize(1);
         assertThat(cards.get(0).path("contentRefs")).hasSize(1);
     }
+
+    @Test
+    void renamedCardUpdatesLinkedLinesOnly() {
+        ObjectNode week = json("{'picks':{'hoc.0':[{'cardId':'c1','text':'Hoạt động học: Âm nhạc: Hát'}],"
+                + "'goc.all':[{'cardId':'c2','text':'Góc: Xây dựng','line':'Xây dựng'}]},"
+                + "'grid':{'hoc':{'days':[{'subject':'Âm nhạc','topic':'Hát\\nHát theo cô'}]},"
+                + "'goc':{'allWeek':true,'common':'Xây dựng'}}}");
+        JsonNode before = mapper.readTree(
+                "[{\"id\":\"c1\",\"name\":\"Âm nhạc: Hát\"}," + "{\"id\":\"c2\",\"name\":\"Xây dựng\"}]");
+        JsonNode after = mapper.readTree(
+                "[{\"id\":\"c1\",\"name\":\"Âm nhạc: Múa\"}," + "{\"id\":\"c2\",\"name\":\"Lắp ghép\"}]");
+
+        assertThat(EduActivityCards.renameInWeek(week, before, after)).isTrue();
+
+        assertThat(week.path("picks").path("hoc.0").get(0).path("text").asString(""))
+                .isEqualTo("Hoạt động học: Âm nhạc: Múa");
+        assertThat(week.path("grid")
+                        .path("hoc")
+                        .path("days")
+                        .get(0)
+                        .path("topic")
+                        .asString(""))
+                .isEqualTo("Múa\nHát theo cô");
+        assertThat(week.path("grid").path("goc").path("common").asString("")).isEqualTo("Lắp ghép");
+        assertThat(week.path("picks").path("goc.all").get(0).path("line").asString(""))
+                .isEqualTo("Lắp ghép");
+        assertThat(EduActivityCards.renameInWeek(week, after, after)).isFalse();
+    }
 }

@@ -2,7 +2,6 @@ package com.carenest.dto.eduplan;
 
 import java.time.LocalDate;
 import java.util.List;
-import java.util.Map;
 
 public record ClassCalendarPreviewRequest(
         Long classId,
@@ -25,5 +24,5 @@ public record ClassCalendarPreviewRequest(
             String name,
             LocalDate startDate,
             LocalDate endDate,
-            Map<String, String> weekNotes) {}
+            String note) {}
 }

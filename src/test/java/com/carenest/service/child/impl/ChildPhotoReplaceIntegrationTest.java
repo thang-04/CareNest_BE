@@ -92,7 +92,7 @@ class ChildPhotoReplaceIntegrationTest {
         assertThat(jdbc.queryForObject("SELECT photo_key FROM child_guardians WHERE id=?", String.class, guardianId))
                 .isEqualTo("new-photo");
         assertThat(jdbc.queryForObject(
-                        "SELECT changes->0->>'label' FROM child_history WHERE child_id=? AND action='UPDATED'",
+                        "SELECT changes->0->>'label' FROM child_history WHERE child_id=? AND category='PROFILE' AND action='UPDATED'",
                         String.class,
                         childId))
                 .isEqualTo("Đổi ảnh phụ huynh 1");

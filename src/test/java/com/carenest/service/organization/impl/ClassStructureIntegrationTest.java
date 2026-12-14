@@ -212,9 +212,9 @@ class ClassStructureIntegrationTest {
     void deleteAgeGroupNamesYearAndLeader() {
         // Nhóm tự tạo còn lại từ dữ liệu cũ
         long customId = insertId("INSERT INTO age_groups (code, name, short_name, sort_order, age_from_months,"
-                + " age_to_months, meal_sessions, max_class_size, nutrition_note, standard_group, regulation_ref,"
+                + " age_to_months, meal_sessions, max_class_size, nutrition_note, standard_group,"
                 + " created_at, updated_at) VALUES ('ag-it', 'Nhà trẻ nhỏ', 'NT nhỏ', 90, 0, 3, 'LUNCH', 15, '',"
-                + " FALSE, '', now(), now()) RETURNING id");
+                + " FALSE, now(), now()) RETURNING id");
         long leaderId = insertId("INSERT INTO user_accounts (keycloak_user_id, username, full_name) "
                 + "VALUES ('kc-leader', 'leader.it', 'Cô Tổ Trưởng') RETURNING id");
         jdbc.update(

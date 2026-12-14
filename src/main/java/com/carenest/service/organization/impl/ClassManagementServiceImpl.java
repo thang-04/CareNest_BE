@@ -101,8 +101,10 @@ public class ClassManagementServiceImpl implements ClassManagementService {
             LocalDate leaderFrom = schoolConfigAccess.today().isAfter(year.getStartDate())
                     ? schoolConfigAccess.today()
                     : year.getStartDate();
-            List<SchoolStructureResponse.TeamLeader> teamLeaders =
-                    staffAssignmentRepository
+            // Tổ trưởng các khối như GET /team-leader-assignments: chỉ HT, PHT xem (GV/Tổ trưởng nhận rỗng)
+            List<SchoolStructureResponse.TeamLeader> teamLeaders = !schoolConfigAccess.canViewSchool(currentUser)
+                    ? List.of()
+                    : staffAssignmentRepository
                             .findCurrentTeamLeaders(year.getId(), year.getEndDate(), leaderFrom)
                             .stream()
                             .map(a -> {

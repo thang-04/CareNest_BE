@@ -51,6 +51,17 @@ class YearPlanDomainVariantTest {
 
     @Test
     @DisplayName("EDU-46: CSV giữ so lĩnh vực rút gọn và cảnh báo tên lạ")
+    void csvWithoutThemeColumnPreservesContentWithoutTicks() {
+        var table = new GoalFileGrid.Table(List.of(
+                row("Lĩnh vực", "Loại dòng", "Mục tiêu", "Nội dung"),
+                row("Thẩm mĩ", "Mục tiêu", "1. Câu mục tiêu", "Nội dung thẩm mĩ")));
+        var preview = GoalFileTable.interpret(List.of(table), DOMAINS);
+
+        assertThat(preview.domains().getFirst().rows().getFirst().contents())
+                .containsExactly(new Content("Nội dung thẩm mĩ", List.of()));
+    }
+
+    @Test
     void csvPartialNamesRemainSupportedAndUnknownNamesStillWarn() {
         var table = new GoalFileGrid.Table(List.of(
                 row("Lĩnh vực", "Loại dòng", "Mục tiêu", "Nội dung", "Chủ đề"),

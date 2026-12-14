@@ -38,9 +38,7 @@ import com.carenest.repository.child.ChildAllergyRepository;
 import com.carenest.repository.child.ChildCodeSequenceRepository;
 import com.carenest.repository.child.ChildGuardianRepository;
 import com.carenest.repository.child.ChildHealthDeclarationHistoryRepository;
-import com.carenest.repository.child.ChildHealthDeclarationRepository;
 import com.carenest.repository.child.ChildHistoryRepository;
-import com.carenest.repository.child.ChildProfileRepository;
 import com.carenest.repository.child.ChildRepository;
 import com.carenest.repository.child.ClassPlacementRepository;
 import com.carenest.repository.child.EnrollmentRepository;
@@ -99,9 +97,7 @@ public class ChildIntakeServiceImpl implements ChildIntakeService {
     private static final Set<String> NO_MATCH = Set.of("-");
 
     private final ChildRepository childRepository;
-    private final ChildProfileRepository childProfileRepository;
     private final ChildGuardianRepository childGuardianRepository;
-    private final ChildHealthDeclarationRepository declarationRepository;
     private final ChildAllergyRepository allergyRepository;
     private final ChildHealthDeclarationHistoryRepository declarationHistoryRepository;
     private final ChildHistoryRepository childHistoryRepository;
@@ -427,8 +423,7 @@ public class ChildIntakeServiceImpl implements ChildIntakeService {
             Long childId = child.getId();
 
             ChildProfileDraft p = draft.profile();
-            childProfileRepository.save(ChildProfile.create(
-                    childId,
+            child.updateProfile(ChildProfile.create(
                     p.idNumber(),
                     p.premature(),
                     p.gestationWeeks(),
@@ -439,11 +434,10 @@ public class ChildIntakeServiceImpl implements ChildIntakeService {
                     p.addressWard(),
                     p.addressStreet()));
 
-            // CHD-06: dị ứng có hiệu lực ngay khi lưu (bếp, điểm danh đọc child_allergies); khai báo ghi trước dị ứng
-            // (FK)
+            // CHD-06: dị ứng có hiệu lực ngay khi lưu (bếp, điểm danh đọc child_allergies); khai báo lưu cùng dòng trẻ
+            // (V283)
             HealthDeclarationDraft d = draft.declaration();
-            declarationRepository.saveAndFlush(ChildHealthDeclaration.declare(
-                    childId,
+            child.declareHealth(ChildHealthDeclaration.declare(
                     d.allergiesState(),
                     answer(d.diet()),
                     answer(d.otherNotes()),
@@ -453,6 +447,7 @@ public class ChildIntakeServiceImpl implements ChildIntakeService {
                     d.tbContactDate(),
                     actor.userId(),
                     now));
+            childRepository.saveAndFlush(child);
             allergyRepository.saveAll(d.allergies().stream()
                     .map(name -> ChildAllergy.of(childId, name))
                     .toList());
@@ -546,10 +541,8 @@ public class ChildIntakeServiceImpl implements ChildIntakeService {
                             upcoming.getValidFrom());
             Long campusId = classroom != null ? classroom.campusId() : campusWithoutClass(child);
 
-            ChildProfileDetailResponse profile = childProfileRepository
-                    .findById(childId)
-                    .map(ChildIntakeServiceImpl::toProfileResponse)
-                    .orElse(null);
+            ChildProfileDetailResponse profile =
+                    child.getProfile() == null ? null : toProfileResponse(child.getProfile());
             List<String> allergies = allergyRepository.findAllByChildIdOrderByIdAsc(childId).stream()
                     .map(ChildAllergy::getName)
                     .toList();
@@ -570,7 +563,7 @@ public class ChildIntakeServiceImpl implements ChildIntakeService {
                     child.getLeftReason(),
                     child.getReadmittedOn(),
                     allergies,
-                    declarationRepository.existsById(childId),
+                    child.getDeclaration() != null,
                     child.isMealRegistered(),
                     profile,
                     guardiansOf(childId),
@@ -1200,8 +1193,9 @@ public class ChildIntakeServiceImpl implements ChildIntakeService {
         String logPrefix = LOG_PREFIX + "|findMedicalHistory|childId=" + childId;
         log.info("{}|START", logPrefix);
         try {
-            Optional<ChildMedicalHistory> history = declarationRepository
+            Optional<ChildMedicalHistory> history = childRepository
                     .findById(childId)
+                    .map(Child::getDeclaration)
                     .map(d -> new ChildMedicalHistory(
                             d.getSelfHistoryState(),
                             d.getSelfHistoryText(),
@@ -1233,7 +1227,9 @@ public class ChildIntakeServiceImpl implements ChildIntakeService {
             ChildHealthDeclaration.Answer self = new ChildHealthDeclaration.Answer(history.self(), history.selfText());
             ChildHealthDeclaration.Answer family =
                     new ChildHealthDeclaration.Answer(history.family(), history.familyText());
-            Optional<ChildHealthDeclaration> existing = declarationRepository.findById(childId);
+            Child child =
+                    childRepository.findById(childId).orElseThrow(() -> GlobalException.of(ApiCode.CHILD_NOT_FOUND));
+            Optional<ChildHealthDeclaration> existing = Optional.ofNullable(child.getDeclaration());
             HealthDeclarationResponse.DeclarationMedicalHistory before =
                     existing.map(ChildIntakeServiceImpl::medicalHistoryView).orElse(null);
             LocalDate beforeTbDate =
@@ -1244,8 +1240,7 @@ public class ChildIntakeServiceImpl implements ChildIntakeService {
                 // Trẻ chưa có khai báo: các mục ngoài tiền sử là "chưa cung cấp"
                 ChildHealthDeclaration.Answer notProvided =
                         new ChildHealthDeclaration.Answer(DeclarationState.NOT_PROVIDED, null);
-                declarationRepository.save(ChildHealthDeclaration.declare(
-                        childId,
+                child.declareHealth(ChildHealthDeclaration.declare(
                         DeclarationState.NOT_PROVIDED,
                         notProvided,
                         notProvided,
@@ -1271,9 +1266,6 @@ public class ChildIntakeServiceImpl implements ChildIntakeService {
                     && beforeTbDate != null
                     && history.tbContactDate() != null
                     && !beforeTbDate.equals(history.tbContactDate())) {
-                Child child = childRepository
-                        .findById(childId)
-                        .orElseThrow(() -> GlobalException.of(ApiCode.CHILD_NOT_FOUND));
                 tbContactNotifier.contactDateChanged(
                         childId,
                         child.getFullName(),

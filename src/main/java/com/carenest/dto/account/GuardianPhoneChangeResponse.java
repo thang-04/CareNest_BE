@@ -3,6 +3,7 @@ package com.carenest.dto.account;
 import com.carenest.utils.enums.PhoneChangeStatus;
 import com.carenest.utils.enums.SmsStatus;
 import java.time.Instant;
+import java.util.List;
 
 /**
  * Yêu cầu đổi SĐT phụ huynh (G94-180/AUTH-21). {@code canDecide} = người xem duyệt/từ chối được (có quyền ở điểm trường
@@ -29,7 +30,8 @@ public record GuardianPhoneChangeResponse(
         Instant decidedAt,
         String decisionNote,
         SmsStatus smsStatus,
-        boolean canDecide) {
+        boolean canDecide,
+        List<String> affectedChildNames) {
     @Override
     public String toString() {
         return "GuardianPhoneChangeResponse[id=" + id + ", status=" + status + "]";

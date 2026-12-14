@@ -46,7 +46,7 @@ final class GoalFileGrid {
     record Table(List<List<Cell>> rows) {
         Cell at(int row, int col) {
             List<Cell> r = rows.get(row);
-            return col < r.size() && r.get(col) != null ? r.get(col) : Cell.EMPTY;
+            return col >= 0 && col < r.size() && r.get(col) != null ? r.get(col) : Cell.EMPTY;
         }
 
         int width() {

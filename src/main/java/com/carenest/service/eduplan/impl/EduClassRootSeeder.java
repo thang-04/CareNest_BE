@@ -1,9 +1,12 @@
 package com.carenest.service.eduplan.impl;
 
 import com.carenest.dto.organization.SchoolYearDetailResponse;
+import com.carenest.entity.eduplan.EduClassBranch;
 import com.carenest.entity.eduplan.EduClassDoc;
 import com.carenest.entity.eduplan.EduPlan;
+import com.carenest.repository.eduplan.EduClassBranchRepository;
 import com.carenest.repository.eduplan.EduClassDocRepository;
+import com.carenest.repository.eduplan.EduPlanBranchTemplateRepository;
 import com.carenest.repository.eduplan.EduPlanRepository;
 import com.carenest.service.organization.ClassroomService;
 import com.carenest.service.organization.SchoolYearService;
@@ -19,6 +22,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.UUID;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -30,6 +34,7 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * BE:EDU-98: kế hoạch tổ ban hành ⇒ tạo sẵn gói học kỳ 1, 2 (Kế hoạch giáo dục chủ đề) cho mọi lớp của nhóm tuổi.
  * Hồ sơ chủ đề (Kế hoạch giáo dục ngày) không tạo sẵn: tạo khi gói học kỳ ban hành (Tiền 09/12/2026).
+ * BE:EDU-14 (Tiền 10/12/2026): đồng thời chép chủ đề nhánh của tổ cho từng lớp.
  */
 @Slf4j
 @Component
@@ -38,6 +43,8 @@ public class EduClassRootSeeder {
     private static final String LOG_PREFIX = "[EduClassRootSeeder]";
 
     private final EduClassDocRepository classDocRepository;
+    private final EduClassBranchRepository classBranchRepository;
+    private final EduPlanBranchTemplateRepository templateRepository;
     private final EduPlanRepository planRepository;
     private final ClassroomService classroomService;
     private final SchoolYearService schoolYearService;
@@ -69,7 +76,9 @@ public class EduClassRootSeeder {
             List<EduClassDoc> created = new ArrayList<>();
             for (Long classId : classIds) {
                 Long homeroom = homerooms.get(classId);
-                if (homeroom != null) created.addAll(missingRoots(classId, plan, year, homeroom));
+                if (homeroom == null) continue;
+                copyTeamBranches(classId, plan, homeroom);
+                created.addAll(missingRoots(classId, plan, year, homeroom));
             }
             if (!created.isEmpty()) classDocRepository.saveAllAndFlush(created);
             log.info("{}|END|created={}", prefix, created.size());
@@ -105,6 +114,31 @@ public class EduClassRootSeeder {
             // Không chặn khởi động: lần ban hành sau hoặc lần lưu tài liệu lớp vẫn tạo hồ sơ còn thiếu
             log.warn("{}|ERROR|type={}", prefix, ex.getClass().getSimpleName(), ex);
         }
+    }
+
+    /** Chỉ chép cho lớp chưa có gì trên kế hoạch này, để không lấy lại nhánh giáo viên đã xóa. */
+    void copyTeamBranches(Long classId, EduPlan plan, Long userId) {
+        if (!classDocRepository
+                .findAllByClassroomIdAndYearPlanId(classId, plan.getId())
+                .isEmpty()) return;
+        int order = 0;
+        List<EduClassBranch> copies = new ArrayList<>();
+        for (var t : templateRepository.findAllByYearPlanIdOrderBySortOrderAsc(plan.getId())) {
+            if (t.getStartDate() == null || t.getEndDate() == null) continue;
+            EduClassBranch copy = EduClassBranch.create(
+                    plan,
+                    classId,
+                    UUID.randomUUID(),
+                    t.getThemeId(),
+                    t.getId(),
+                    t.getName(),
+                    t.getStartDate(),
+                    t.getEndDate(),
+                    order++);
+            copy.stamp(userId, 1);
+            copies.add(copy);
+        }
+        if (!copies.isEmpty()) classBranchRepository.saveAllAndFlush(copies);
     }
 
     /** EDU-98 (Tiền 09/12/2026): chỉ tạo sẵn gói học kỳ; hồ sơ chủ đề tạo khi gói học kỳ ban hành. */

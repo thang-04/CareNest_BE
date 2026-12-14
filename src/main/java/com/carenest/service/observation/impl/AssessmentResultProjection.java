@@ -24,7 +24,6 @@ final class AssessmentResultProjection {
         Set<Long> ids = new HashSet<>();
         results.forEach(r -> {
             ids.addAll(r.getGoalsMet());
-            ids.addAll(r.getGoalsEffort());
             ids.addAll(r.getGoalsNotMet());
         });
         lessons.values()
@@ -53,7 +52,8 @@ final class AssessmentResultProjection {
                             r.getActivityKey(),
                             r.getParticipation(),
                             mapGoals(r.getGoalsMet(), lineages, offered),
-                            mapGoals(r.getGoalsEffort(), lineages, offered),
+                            // "Cần cố gắng" đã bỏ (OBS-15): giữ trường trong dữ liệu trả về, luôn rỗng
+                            List.of(),
                             mapGoals(r.getGoalsNotMet(), lineages, offered),
                             Objects.requireNonNullElse(r.getUpdatedAt(), r.getRecordedAt())));
         });

@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.carenest.dto.organization.ClassTeachersRequest;
 import com.carenest.dto.organization.ClassTeachersResponse;
 import com.carenest.dto.organization.NewStaffAssignment;
+import com.carenest.dto.organization.SchoolStructureResponse;
 import com.carenest.dto.organization.StaffAssignmentResponse;
 import com.carenest.dto.organization.TeacherAssignmentResponse;
 import com.carenest.dto.organization.TeacherCandidateResponse;
@@ -543,6 +544,30 @@ class TeacherAssignmentIntegrationTest {
                 .containsExactly(org.assertj.core.groups.Tuple.tuple(ageGroup4, teacher1));
         assertThat(staffAssignmentService.findActiveTeamLeaderAgeGroupIds(teacher1, TODAY))
                 .containsExactly(ageGroup4);
+    }
+
+    @Test
+    void schoolStructureListsTeamLeadersOnlyForPrincipalAndVicePrincipal() {
+        service.assignTeamLeader(principal, new TeamLeaderRequest(year, ageGroup3, teacher1));
+        service.assignTeamLeader(principal, new TeamLeaderRequest(year, ageGroup4, teacher2));
+        CurrentUser leader = new CurrentUser(
+                teacher1, "kc-teacher1", "teacher1", "T1", null, Set.of(CareNestRole.TEACHER), Set.of());
+
+        var leaderView = classManagementService.getSchoolStructure(leader, year, null);
+        // Tổ trưởng = GV: chỉ lớp mình dạy, không thấy tổ trưởng các khối (như /team-leader-assignments)
+        assertThat(leaderView.teamLeaders()).isEmpty();
+        assertThat(leaderView.classes()).extracting(c -> c.id()).containsExactly(classA1);
+        assertThat(leaderView.ageGroups()).isNotEmpty();
+
+        assertThat(classManagementService
+                        .getSchoolStructure(principal, year, null)
+                        .teamLeaders())
+                .extracting(SchoolStructureResponse.TeamLeader::userId)
+                .containsExactlyInAnyOrder(teacher1, teacher2);
+        assertThat(classManagementService
+                        .getSchoolStructure(vicePrincipalOf("vpA", "CS-A"), year, null)
+                        .teamLeaders())
+                .hasSize(2);
     }
 
     @Test

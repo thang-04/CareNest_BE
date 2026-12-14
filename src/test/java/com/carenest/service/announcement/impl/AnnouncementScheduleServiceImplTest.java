@@ -26,7 +26,9 @@ import com.carenest.service.notification.NotificationService;
 import com.carenest.service.organization.SchoolYearService;
 import com.carenest.utils.ApiCode;
 import com.carenest.utils.enums.AnnouncementScopeType;
+import com.carenest.utils.enums.AnnouncementStatus;
 import com.carenest.utils.enums.CareNestRole;
+import com.carenest.utils.enums.NotificationType;
 import com.carenest.utils.enums.RecipientRole;
 import com.carenest.utils.enums.ScheduleFrequency;
 import java.time.Clock;
@@ -34,11 +36,13 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.ZoneId;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.test.util.ReflectionTestUtils;
 
 /** Lịch gửi lặp (PAR-10): ngày nghỉ bỏ lần đó và chuyển lần kế tiếp; chỉ HT. */
@@ -115,6 +119,29 @@ class AnnouncementScheduleServiceImplTest {
         assertThat(service.runDue(4L)).isTrue();
 
         verify(notifications).notifyAnnouncement(eq(9L), eq(Set.of(500L)), eq("Học phí"), anyString());
+        assertThat(schedule.getNextRunAt()).isEqualTo(Instant.parse("2026-11-23T00:00:00Z"));
+    }
+
+    @Test
+    void schoolDayWithNoRecipientsRecordsFailedAnnouncementAndNotifiesCreator() {
+        given(schoolYears.isSchoolDay(LocalDate.of(2026, 11, 16))).willReturn(true);
+        given(resolver.resolve(any(), any(), any())).willReturn(Map.of(RecipientRole.PARENT, Set.of()));
+        ArgumentCaptor<SchoolAnnouncement> saved = ArgumentCaptor.forClass(SchoolAnnouncement.class);
+
+        assertThat(service.runDue(4L)).isTrue();
+
+        verify(announcements).save(saved.capture());
+        assertThat(saved.getValue().getStatus()).isEqualTo(AnnouncementStatus.FAILED);
+        assertThat(saved.getValue().getScheduleId()).isEqualTo(4L);
+        verify(notifications, never()).notifyAnnouncement(anyLong(), anyCollection(), anyString(), anyString());
+        verify(notifications)
+                .notifyUsers(
+                        eq(List.of(1L)),
+                        eq(NotificationType.SCHOOL_ANNOUNCEMENT_NOT_SENT),
+                        anyString(),
+                        anyString(),
+                        eq("/announcements/9"),
+                        eq(false));
         assertThat(schedule.getNextRunAt()).isEqualTo(Instant.parse("2026-11-23T00:00:00Z"));
     }
 

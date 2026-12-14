@@ -2,13 +2,14 @@ package com.carenest.service.eduplan.impl;
 
 import com.carenest.exception.GlobalException;
 import com.carenest.utils.ApiCode;
+import com.carenest.utils.enums.EduClassDocStatus;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
 
 /**
  * Hạn kế hoạch giáo dục chủ đề / kế hoạch giáo dục ngày (spec 003, data-model "Hạn"): tính khi đọc, không lưu.
- * Hạn = ngày bắt đầu học kỳ / chủ đề; mở hạn (HT/PHT) thay bằng hạn mới.
+ * Hạn = ngày bắt đầu học kỳ / chủ đề; Hiệu trưởng mở hạn thay bằng hạn mới.
  */
 final class EduDeadline {
     static final String NORMAL = "NORMAL";
@@ -24,6 +25,12 @@ final class EduDeadline {
         /** EDU-109: không còn ngày thêm; hạn hiệu lực = hạn HT mở gần nhất, không có thì hạn gốc. */
         LocalDate effective() {
             return extendedTo != null ? extendedTo : deadline;
+        }
+
+        /** EDU-112(3): xét phiên bản hiện tại. Bản tổ cũ chỉ còn được xử lý hồ sơ chờ duyệt. */
+        boolean canExtend(EduClassDocStatus status, boolean currentTeamPlan) {
+            return OVERDUE.equals(state)
+                    && (status == EduClassDocStatus.REVIEW || (status == EduClassDocStatus.DRAFT && currentTeamPlan));
         }
     }
 

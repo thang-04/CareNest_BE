@@ -98,7 +98,8 @@ class EduWorkflowServiceIntegrationTest {
                 "INSERT INTO staff_assignments(user_id,staff_role,age_group_id,valid_from) VALUES (?,'AGE_GROUP_TEAM_LEADER',?,'2020-01-01')",
                 weekAuthorId,
                 ageId);
-        jdbc.update("UPDATE edu_theme_plans SET status='REVIEW' WHERE id=?", themeDoc.getId());
+        jdbc.update(
+                "UPDATE edu_plan_documents SET status='REVIEW' WHERE doc_type = 'THEME' AND id=?", themeDoc.getId());
         entityManager.refresh(themeDoc);
         var evaluation = workflowService
                 .evaluateClassDocs(java.util.List.of(themeDoc), LocalDate.now())
@@ -137,7 +138,8 @@ class EduWorkflowServiceIntegrationTest {
                 legacyDraft("WF-P2", yearId, ageId, "Kế hoạch năm thử V", "Mô tả", ownerId, "TL", Instant.now());
         yearPlanRepository.saveAndFlush(yearPlan);
 
-        EduClassDoc doc = EduClassDoc.create("doc-v-01", "branch", classroom, yearPlan.getId(), null, null, ownerId);
+        // D28: lịch nhánh không còn là hồ sơ lưu được ⇒ kiểm phiên bản trên gói học kỳ
+        EduClassDoc doc = EduClassDoc.createSemester(classroom, yearPlan.getId(), 1, ownerId);
         classDocRepository.saveAndFlush(doc);
 
         assertThatCode(() -> workflowService.validateClassDocVersion(doc, 0L, null))
@@ -414,6 +416,7 @@ class EduWorkflowServiceIntegrationTest {
                     .put("themeId", themes.get(i))
                     .put("startDate", LocalDate.of(2026, 9, 7).plusWeeks(i).toString())
                     .put("endDate", LocalDate.of(2026, 9, 11).plusWeeks(i).toString());
+        doc.put("schemaVersion", 2);
         doc.set("orderedThemeIds", mapper.valueToTree(themes.reversed()));
         String branchKey = "bp_" + fixture.classId() + "_" + fixture.planId();
         var branch = classDocRepository.findByDocKey(branchKey).orElseThrow();
@@ -427,7 +430,9 @@ class EduWorkflowServiceIntegrationTest {
                         classDocs.saveClassDoc(fixture.teacher(), "branch", branchKey, doc, branch.getVersion(), null))
                 .isInstanceOf(GlobalException.class)
                 .hasFieldOrPropertyWithValue("apiCode", ApiCode.EDUCATION_CALENDAR_INVALID);
-        assertThat(branch.getContent()).contains("Nhánh");
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM edu_branches WHERE classroom_id = ?", Integer.class, fixture.classId()))
+                .isPositive();
     }
 
     @Test
@@ -442,8 +447,11 @@ class EduWorkflowServiceIntegrationTest {
         long year = jdbc.queryForObject(
                 "INSERT INTO school_years(name,start_date,end_date) VALUES ('PUB-2097-2098','2026-09-01','2027-05-31') RETURNING id",
                 Long.class);
-        long age =
-                jdbc.queryForObject("SELECT age_group_id FROM edu_team_plans WHERE id=?", Long.class, fixture.planId());
+        long age = jdbc.queryForObject(
+                "SELECT age_group_id FROM " + com.carenest.support.ClassDocTables.TEAM_PLANS
+                        + " edu_team_plan_docs WHERE id=?",
+                Long.class,
+                fixture.planId());
         long domain = jdbc.queryForObject("SELECT id FROM edu_domains ORDER BY sort_order LIMIT 1", Long.class);
         var themes = java.util.stream.IntStream.range(0, 9)
                 .mapToObj(i -> new com.carenest.dto.eduplan.YearPlanRequest.Theme(
@@ -531,8 +539,11 @@ class EduWorkflowServiceIntegrationTest {
         long year = jdbc.queryForObject(
                 "INSERT INTO school_years(name,start_date,end_date) VALUES ('AUTO-2098-2099','2026-09-01','2027-05-31') RETURNING id",
                 Long.class);
-        long age =
-                jdbc.queryForObject("SELECT age_group_id FROM edu_team_plans WHERE id=?", Long.class, fixture.planId());
+        long age = jdbc.queryForObject(
+                "SELECT age_group_id FROM " + com.carenest.support.ClassDocTables.TEAM_PLANS
+                        + " edu_team_plan_docs WHERE id=?",
+                Long.class,
+                fixture.planId());
         long domain = jdbc.queryForObject("SELECT id FROM edu_domains ORDER BY sort_order LIMIT 1", Long.class);
         var themes = java.util.stream.IntStream.range(0, 9)
                 .mapToObj(i -> new com.carenest.dto.eduplan.YearPlanRequest.Theme(
@@ -622,9 +633,7 @@ class EduWorkflowServiceIntegrationTest {
                 "SELECT min(id) FROM " + com.carenest.support.ClassDocTables.ALL + " d WHERE team_plan_id=?",
                 Long.class,
                 fixture.planId());
-        String table = com.carenest.support.ClassDocTables.ofKind(jdbc.queryForObject(
-                "SELECT kind FROM " + com.carenest.support.ClassDocTables.ALL + " d WHERE id=?", String.class, id));
-        jdbc.update("UPDATE " + table + " SET status='APPROVED', print_snapshot=NULL WHERE id=?", id);
+        jdbc.update("UPDATE edu_plan_documents SET status='APPROVED', print_snapshot=NULL WHERE id=?", id);
         Long updatedBy = jdbc.queryForObject(
                 "SELECT updated_by FROM " + com.carenest.support.ClassDocTables.ALL + " d WHERE id=?", Long.class, id);
         entityManager.clear();
@@ -657,7 +666,10 @@ class EduWorkflowServiceIntegrationTest {
     void teamCannotBeDeletedOrHiddenInAnyRoleOrStatus(
             com.carenest.utils.enums.CareNestRole role, com.carenest.utils.enums.EduPlanStatus status) {
         var fixture = classFixture(true, true);
-        jdbc.update("UPDATE edu_team_plans SET status=? WHERE id=?", status.name(), fixture.planId());
+        jdbc.update(
+                "UPDATE edu_plan_documents SET status=? WHERE doc_type = 'TEAM' AND id=?",
+                status.name(),
+                fixture.planId());
         entityManager.clear();
         var user =
                 new com.carenest.security.CurrentUser(fixture.teacher().userId(), "wf", "wf", "wf", "", Set.of(role));
@@ -667,13 +679,16 @@ class EduWorkflowServiceIntegrationTest {
                         new com.carenest.dto.eduplan.YearPlanEditRequest(null, 0L, java.util.UUID.randomUUID())))
                 .isInstanceOf(GlobalException.class);
         assertThat(jdbc.queryForObject(
-                        "SELECT disabled FROM edu_team_plans WHERE id=?", Boolean.class, fixture.planId()))
+                        "SELECT disabled FROM " + com.carenest.support.ClassDocTables.TEAM_PLANS
+                                + " edu_team_plan_docs WHERE id=?",
+                        Boolean.class,
+                        fixture.planId()))
                 .isFalse();
         assertThat(jdbc.queryForObject(
                         "SELECT count(*) FROM " + com.carenest.support.ClassDocTables.ALL + " d WHERE team_plan_id=?",
                         Long.class,
                         fixture.planId()))
-                .isEqualTo(5L);
+                .isEqualTo(4L); // V269: lịch nhánh là view, không còn là hồ sơ lớp
         assertThat(jdbc.queryForObject(
                         "SELECT count(*) FROM edu_themes WHERE team_plan_id=?", Long.class, fixture.planId()))
                 .isEqualTo(2L);
@@ -738,7 +753,9 @@ class EduWorkflowServiceIntegrationTest {
         var result =
                 classDocs.saveClassDoc(fixture.teacher(), "theme", root.getDocKey(), body, root.getVersion(), null);
         assertThat(result.path("status").asString()).isEqualTo("DRAFT");
-        assertThat(root.getHistory()).contains("revise_future", "previousPrintSnapshot", "proof");
+        // V275: lịch sử không còn chép bản chụp cũ; bằng chứng ban hành giữ ở dòng RELEASE (hủy bản sửa khôi phục từ
+        // đó)
+        assertThat(root.getHistory()).contains("revise_future");
         entityManager.flush();
         entityManager.refresh(other);
         assertThat(other.getStatus()).isEqualTo(com.carenest.utils.enums.EduClassDocStatus.APPROVED);
@@ -793,9 +810,13 @@ class EduWorkflowServiceIntegrationTest {
         var branch = classDocRepository
                 .findByDocKey("bp_" + fixture.classId() + "_" + fixture.planId())
                 .orElseThrow();
-        branch.changeContent(
-                "{\"names\":{\"" + start + "\":\"Nhánh mới\"}}",
-                fixture.teacher().userId());
+        com.carenest.support.BranchFixtures.replace(
+                jdbc,
+                branch.getClassroomId(),
+                fixture.planId(),
+                new java.util.LinkedHashMap<>(
+                        java.util.Map.of(start.toString(), "Nhánh mới", "2026-09-14", "Nhánh 2")));
+        branch.touchDossier(clock.instant());
         entityManager.flush();
         classDocs.actOnClassDoc(
                 fixture.teacher(),
@@ -867,16 +888,25 @@ class EduWorkflowServiceIntegrationTest {
         var branch = classDocRepository
                 .findByDocKey("bp_" + fixture.classId() + "_" + fixture.planId())
                 .orElseThrow();
-        var content = mapper.createObjectNode();
-        content.putObject("names")
-                .put(start.toString(), "Nhánh cũ")
-                .put(start.plusWeeks(1).toString(), "Giữ nguyên");
-        branch.changeContent(
-                mapper.writeValueAsString(content), fixture.teacher().userId());
-        entityManager.flush();
-        long oldVersion = branch.getVersion();
+        com.carenest.support.BranchFixtures.replace(
+                jdbc,
+                branch.getClassroomId(),
+                fixture.planId(),
+                java.util.Map.of(
+                        start.toString(), "Nhánh cũ", start.plusWeeks(1).toString(), "Giữ nguyên"));
+        // V269: lịch nhánh là view; phiên bản = lock_version lớn nhất của các nhánh lớp
+        long oldVersion = jdbc.queryForObject(
+                "SELECT version FROM " + com.carenest.support.ClassDocTables.BRANCH_CALENDARS
+                        + " edu_branch_calendars WHERE doc_key = ?",
+                Long.class,
+                branch.getDocKey());
         long otherVersion = other.getVersion();
-        ((tools.jackson.databind.node.ObjectNode) content.path("names")).put(start.toString(), "Nhánh mới");
+        var content = com.carenest.support.BranchFixtures.payload(
+                jdbc,
+                mapper,
+                fixture.planId(),
+                java.util.Map.of(
+                        start.toString(), "Nhánh mới", start.plusWeeks(1).toString(), "Giữ nguyên"));
         content.put("classId", fixture.classId()).put("yearPlanId", fixture.planId());
         classDocs.saveClassDoc(fixture.teacher(), "branch", branch.getDocKey(), content, oldVersion, null);
         entityManager.flush();
@@ -908,12 +938,8 @@ class EduWorkflowServiceIntegrationTest {
                 fixture.classId(), fixture.planId(), 1, fixture.teacher().userId());
         semester.publish(fixture.vp().userId(), "[]", 1L, "{}", "{\"proof\":true}", clock.instant());
         classDocRepository.saveAndFlush(semester);
-        jdbc.update(
-                "INSERT INTO edu_class_doc_releases(semester_package_id,dossier_version,print_snapshot,approved_by,released_at)"
-                        + " VALUES (?,?,'{\"members\":[]}'::jsonb,?,now())",
-                semester.getId(),
-                semester.getVersion(),
-                fixture.vp().userId());
+        com.carenest.support.ClassDocTables.insertRelease(
+                jdbc, semester.getId(), 1, "{\"members\":[]}", fixture.vp().userId());
         return semester;
     }
 
@@ -970,10 +996,12 @@ class EduWorkflowServiceIntegrationTest {
                     LocalDate.of(2026, 9, 11).plusWeeks(i));
             if (i == 0) theme = id;
         }
-        var branch = EduClassDoc.create(
-                "bp_" + cls + "_" + plan.getId(), "branch", cls, plan.getId(), null, null, teacher.userId());
-        branch.changeContent("{\"names\":{\"2026-09-07\":\"Nhánh 1\",\"2026-09-14\":\"Nhánh 2\"}}", teacher.userId());
-        classDocRepository.saveAndFlush(branch);
+        // D28: lịch nhánh lớp suy ra từ nhánh của lớp, không lưu như hồ sơ
+        com.carenest.support.BranchFixtures.replace(
+                jdbc,
+                cls,
+                plan.getId(),
+                new java.util.LinkedHashMap<>(java.util.Map.of("2026-09-07", "Nhánh 1", "2026-09-14", "Nhánh 2")));
         String key = "tp_" + cls + "_" + theme;
         classDocRepository.saveAndFlush(
                 EduClassDoc.create(key, "theme", cls, plan.getId(), theme, null, teacher.userId()));
@@ -1015,7 +1043,7 @@ class EduWorkflowServiceIntegrationTest {
                 "ACTIVE");
     }
 
-    private static com.carenest.entity.eduplan.EduPlan legacyDraft(
+    private com.carenest.entity.eduplan.EduPlan legacyDraft(
             String code,
             Long yearId,
             Long ageId,
@@ -1026,7 +1054,10 @@ class EduWorkflowServiceIntegrationTest {
             java.time.Instant now) {
         var plan =
                 com.carenest.entity.eduplan.EduPlan.createDraft(code, yearId, ageId, title, description, ownerId, now);
-        plan.initializePlanSource(com.carenest.utils.enums.EduPlanLevel.TEAM, null, true);
+        plan.initializePlanSource(
+                com.carenest.utils.enums.EduPlanLevel.TEAM,
+                com.carenest.support.YearPlanSource.published(jdbc, yearId, ageId, ownerId),
+                false);
         return plan;
     }
 
