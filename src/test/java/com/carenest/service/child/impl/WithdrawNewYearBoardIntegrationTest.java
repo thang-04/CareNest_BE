@@ -140,6 +140,12 @@ class WithdrawNewYearBoardIntegrationTest {
         teacher(teacher1, newClass, true);
         teacher(teacher2, newClass, false);
         jdbc.update(
+                "INSERT INTO staff_assignments (user_id, staff_role, age_group_id, school_year_id, valid_from, valid_to)"
+                        + " VALUES (?, 'AGE_GROUP_TEAM_LEADER', ?, ?, '2027-08-05', '2028-05-31')",
+                teacher1,
+                ag4,
+                newYear);
+        jdbc.update(
                 "INSERT INTO attendance_cutoffs (school_year_id, cutoff_time, effective_from) VALUES (?, '08:30',"
                         + " '2027-09-05')",
                 newYear);

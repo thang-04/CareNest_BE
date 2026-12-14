@@ -75,17 +75,6 @@ Mục đích: đợt nghỉ (lễ, Tết…) của năm học; các ngày trong 
 | start_date / end_date | DATE | không | Từ ngày – đến ngày (CHECK end ≥ start); trong năm học, ≤ 31 ngày, không chồng đợt (service) | SCH-05 |
 | name | VARCHAR(100) | không | Tên đợt nghỉ | SCH-05 |
 
-## class_monthly_comments  (module: learning-observation, scope: CLASS)
-Mục đích: nhận xét chung cả lớp theo tháng. Migration: V72. **Đã bỏ tính năng 14/11/2026 (OBS-26):** bảng giữ dữ liệu cũ, không còn entity / API; xóa bảng bằng migration riêng nếu team chốt.
-| Column | Type | Null | Ý nghĩa | Rule ID |
-| --- | --- | --- | --- | --- |
-| classroom_id / campus_id / school_year_id | BIGINT FK | không | Lớp; UNIQUE `(classroom_id, month)` | OBS-26 |
-| month | DATE | không | Ngày 1 của tháng | OBS-26 |
-| draft_content | TEXT | có | Nháp hệ thống viết từ số liệu tháng | OBS-26 |
-| content | VARCHAR(3000) | có | Nội dung GV lưu / xác nhận | OBS-26 |
-| confirmed_by / confirmed_at | BIGINT, TIMESTAMPTZ | có | Người, lúc xác nhận; có thì không sửa | OBS-26 |
-| updated_by / updated_at / version | BIGINT, TIMESTAMPTZ, BIGINT | có / không | Lần lưu gần nhất, khóa lạc quan | OBS-26 |
-
 ## weekly_comments  (module: learning-observation, scope: CHILD)
 Mục đích: nhận xét tuần theo trẻ gửi phụ huynh. Migration: V129.
 | Column | Type | Null | Ý nghĩa | Rule ID |

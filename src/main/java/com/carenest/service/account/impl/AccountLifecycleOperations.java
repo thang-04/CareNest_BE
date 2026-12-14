@@ -23,7 +23,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Thao tác vòng đời tài khoản dùng chung cho nhân sự và phụ huynh: ghi cả Keycloak lẫn PostgreSQL nhưng không có
- * transaction chung ⇒ bù trừ (ADR-0011). Không giữ transaction DB trong lúc gọi HTTP.
+ * transaction chung ⇒ bù trừ (ADR-0011). Đổi số đăng nhập giữ khóa duyệt trong lúc cập nhật danh tính để tuần tự hóa các quyết định.
  */
 @Slf4j
 @Component
@@ -270,27 +270,34 @@ class AccountLifecycleOperations {
      * tạm vừa đặt không hoàn được: duyệt lại sẽ cấp mật khẩu khác). Cuối cùng hủy mọi phiên của tên đăng nhập cũ.
      */
     <T> T changeUsername(
-            String logPrefix, UserAccount account, String newUsername, String temporaryPassword, Supplier<T> persist) {
+            String logPrefix,
+            UserAccount account,
+            String newUsername,
+            String temporaryPassword,
+            Runnable lockAndCheck,
+            Supplier<T> persist) {
         String keycloakUserId = account.getKeycloakUserId();
-        try {
-            identityProviderClient.updateUsername(keycloakUserId, newUsername);
-        } catch (IdentityProviderException ex) {
-            if (ex.getReason() == IdentityProviderErrorReason.REJECTED) {
-                // KC 26 trả 400 read-only khi realm tắt "Edit username" (đã thử 2026-11-10)
-                log.error("{}|userId={}|usernameChangeRejected|checkRealmEditUsername", logPrefix, account.getId());
-                throw GlobalException.withCause(ApiCode.USERNAME_CHANGE_NOT_ALLOWED, ex);
-            }
-            throw toGlobalException(ex);
-        }
+        var renamed = new java.util.concurrent.atomic.AtomicBoolean();
         T result;
         try {
-            identityProviderClient.resetTemporaryPassword(keycloakUserId, temporaryPassword);
-            result = transactionTemplate.execute(status -> persist.get());
+            result = transactionTemplate.execute(status -> {
+                // Serialize competing approvals before altering credentials in Keycloak.
+                lockAndCheck.run();
+                try {
+                    identityProviderClient.updateUsername(keycloakUserId, newUsername);
+                } catch (IdentityProviderException ex) {
+                    if (ex.getReason() == IdentityProviderErrorReason.REJECTED) {
+                        throw GlobalException.withCause(ApiCode.USERNAME_CHANGE_NOT_ALLOWED, ex);
+                    }
+                    throw ex;
+                }
+                renamed.set(true);
+                identityProviderClient.resetTemporaryPassword(keycloakUserId, temporaryPassword);
+                return persist.get();
+            });
         } catch (RuntimeException ex) {
-            restoreUsernameQuietly(logPrefix, account);
-            if (ex instanceof IdentityProviderException idpEx) {
-                throw toGlobalException(idpEx);
-            }
+            if (renamed.get()) restoreUsernameQuietly(logPrefix, account);
+            if (ex instanceof IdentityProviderException idpEx) throw toGlobalException(idpEx);
             throw ex;
         }
         authState.revokeAccountAuth(account.getId());
