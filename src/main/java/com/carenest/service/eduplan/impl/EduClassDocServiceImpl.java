@@ -1820,7 +1820,7 @@ public class EduClassDocServiceImpl implements EduClassDocService {
             for (EduClassDoc root : classDocRepository.findAllByKindInAndStatusIn(
                     List.of(EduClassDoc.SEMESTER, EduClassDoc.DOSSIER),
                     List.of(EduClassDocStatus.DRAFT, EduClassDocStatus.REVIEW))) {
-                if (isSuperseded(root.getYearPlanId())) continue;
+                if (root.getStatus() != EduClassDocStatus.REVIEW && isSuperseded(root.getYearPlanId())) continue;
                 var cls = classes.computeIfAbsent(root.getClassroomId(), classroomService::findClassroomInfo);
                 if (cls.isEmpty()) continue;
                 List<EduClassDoc> docs = planDocs.computeIfAbsent(
@@ -1828,7 +1828,7 @@ public class EduClassDocServiceImpl implements EduClassDocService {
                         k -> classDocRepository.findAllByClassroomIdAndYearPlanId(
                                 root.getClassroomId(), root.getYearPlanId()));
                 RootInfo info = rootInfo(root, docs, yearOf(cls.get()), openedOn(root.getClassroomId()), today);
-                if (EduDeadline.OVERDUE.equals(info.deadline().state()) && !info.everReleased()) {
+                if (EduDeadline.OVERDUE.equals(info.deadline().state())) {
                     overdue.add(labelOf(root, cls.get()));
                     continue;
                 }
@@ -3037,10 +3037,12 @@ public class EduClassDocServiceImpl implements EduClassDocService {
                             : reviewDeadline.reopenUntil().toString());
             reviewDeadlineNode.put("locked", reviewDeadline.locked());
             reviewDeadlineNode.put("isCurrentReviewer", reviewable);
-            reviewDeadlineNode.put(
-                    "canReopen", yearOpen && accessPolicy.isPrincipal(currentUser) && reopenable(doc, info));
+            boolean canExtend = yearOpen
+                    && accessPolicy.isPrincipal(currentUser)
+                    && info.deadline().canExtend(doc.getStatus(), activeVersion);
+            reviewDeadlineNode.put("canReopen", canExtend);
             reviewDeadlineNode.put("reason", reviewDeadlineReasonOf(doc));
-            node.put("canExtend", yearOpen && accessPolicy.isPrincipal(currentUser) && reopenable(doc, info));
+            node.put("canExtend", canExtend);
             if (accessPolicy.isPrincipal(currentUser) && info.extensionBefore() != null) {
                 node.put("extensionBefore", info.extensionBefore().toString());
             }
@@ -3432,10 +3434,11 @@ public class EduClassDocServiceImpl implements EduClassDocService {
         return reviewDeadlineOf(info).locked();
     }
 
-    /** EDU-109 (9): HT mở hạn khi quá hạn: Chờ duyệt, hoặc Nháp/Trả lại chưa từng ban hành (spec 005 khóa cứng). */
-    private static boolean reopenable(EduClassDoc root, RootInfo info) {
-        return EduDeadline.OVERDUE.equals(info.deadline().state())
-                && (root.getStatus() == EduClassDocStatus.REVIEW || !info.everReleased());
+    private void requireExtendable(EduClassDoc root, RootInfo info) {
+        if (root.getStatus() == EduClassDocStatus.APPROVED)
+            throw GlobalException.of(ApiCode.INVALID_VALUE, "tài liệu đã ban hành không mở khóa");
+        if (!info.deadline().canExtend(root.getStatus(), !isSuperseded(root.getYearPlanId())))
+            throw GlobalException.of(ApiCode.INVALID_VALUE, "chỉ mở hạn khi đã quá hạn");
     }
 
     private String reviewDeadlineReasonOf(EduClassDoc root) {
@@ -3460,7 +3463,7 @@ public class EduClassDocServiceImpl implements EduClassDocService {
         if (note.isBlank()) throw GlobalException.of(ApiCode.INVALID_VALUE, "lý do hoặc hạn mở lại");
         EduDeadline.requireExtensionDate(deadline, today, info.extensionBefore());
         // EDU-109 (9): giữ action cũ cho tương thích; cùng điều kiện và cùng tác dụng (lùi hạn chung) với extend
-        if (!reopenable(root, info)) throw GlobalException.of(ApiCode.INVALID_VALUE, "chỉ mở hạn khi đã quá hạn");
+        requireExtendable(root, info);
         for (EduClassDoc member : members) {
             ArrayNode history = readArray(member.getHistory());
             ObjectNode event = history.addObject();
@@ -3995,11 +3998,7 @@ public class EduClassDocServiceImpl implements EduClassDocService {
         if (!accessPolicy.isPrincipal(user)) throw GlobalException.of(ApiCode.NOT_YOUR_REVIEW_STEP, ACTION_EXTEND);
         if (note.isBlank()) throw GlobalException.of(ApiCode.REQUIRED_FIELD_MISSING, "lý do mở hạn");
         EduDeadline.requireExtensionDate(deadline, today, info.extensionBefore());
-        // Spec 005 khóa cứng: đã từng ban hành (kể cả đang Nháp điều chỉnh) thì không mở hạn
-        if (root.getStatus() == EduClassDocStatus.APPROVED
-                || (info.everReleased() && root.getStatus() != EduClassDocStatus.REVIEW))
-            throw GlobalException.of(ApiCode.INVALID_VALUE, "tài liệu đã ban hành không mở khóa");
-        if (!reopenable(root, info)) throw GlobalException.of(ApiCode.INVALID_VALUE, "chỉ mở hạn khi đã quá hạn");
+        requireExtendable(root, info);
         ArrayNode history = readArray(root.getHistory());
         ObjectNode event = history.addObject();
         event.put("action", ACTION_EXTEND);

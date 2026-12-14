@@ -1975,8 +1975,8 @@ class EduClassDocServiceIntegrationTest {
     }
 
     @Test
-    @DisplayName("Spec 005 khóa cứng: bản đã từng ban hành đang điều chỉnh qua hạn thì Hiệu trưởng không mở hạn")
-    void revisedReleasedPackageCannotBeExtendedAfterStart() {
+    @DisplayName("EDU-112(3): Hiệu trưởng mở hạn bản điều chỉnh quá hạn, bản ban hành cũ vẫn hiệu lực")
+    void revisedReleasedPackageCanBeExtendedAfterStart() {
         semesterOneEndsAfterToday();
         String key = "bp_" + classId + "_" + plan.id();
         service.saveClassDoc(
@@ -1995,16 +1995,19 @@ class EduClassDocServiceIntegrationTest {
                         + " JOIN edu_plan_documents d ON d.id = e.document_id WHERE d.code = ?)",
                 sp);
         entityManager.clear();
-        assertThat(service.getClassDocs(principal, schoolYear).semesterPackages())
+        assertThat(service.getOverdueClassDocs(principal, schoolYear).semesterPackages())
                 .filteredOn(d -> d.path("id").asString().equals(sp))
                 .singleElement()
-                .satisfies(d -> assertThat(d.path("canExtend").asBoolean()).isFalse());
-        assertThatThrownBy(() -> service.actOnClassDoc(
-                        principal, "semester", sp, extend("Sửa tiếp", "2026-10-30"), versionOf(sp)))
-                .isInstanceOfSatisfying(GlobalException.class, ex -> {
-                    assertThat(ex.getApiCode()).isEqualTo(ApiCode.INVALID_VALUE);
-                    assertThat(ex.getMessage()).contains("đã ban hành");
+                .satisfies(d -> {
+                    assertThat(d.path("canExtend").asBoolean()).isTrue();
+                    assertThat(d.path("reviewDeadline").path("canReopen").asBoolean()).isTrue();
                 });
+        var result = service.actOnClassDoc(
+                principal, "semester", sp, extend("Sửa tiếp", "2026-10-30"), versionOf(sp));
+        assertThat(result.path("status").asString()).isEqualTo("DRAFT");
+        assertThat(result.path("everReleased").asBoolean()).isTrue();
+        assertThat(result.path("extendedTo").asString()).isEqualTo("2026-10-30");
+        assertThat(result.path("canExtend").asBoolean()).isFalse();
     }
 
     @Test
