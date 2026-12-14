@@ -392,13 +392,12 @@ class ChildRecordIntegrationTest {
                 + principalId + ") RETURNING id");
         jdbc.update(
                 "INSERT INTO health_measurements (child_id, campaign_id, classroom_id, date, height_cm, weight_kg,"
-                        + " note, measured_by, published_at, published_by, created_at, updated_at) VALUES (?, ?, ?, ?,"
-                        + " 98.5, 15.2, '', ?, now(), ?, now(), now())",
+                        + " note, measured_by, published_at, created_at, updated_at) VALUES (?, ?, ?, ?,"
+                        + " 98.5, 15.2, '', ?, now(), now(), now())",
                 childA,
                 campaign,
                 classA,
                 TODAY,
-                teacher,
                 teacher);
         jdbc.update(
                 "INSERT INTO health_measurements (child_id, campaign_id, classroom_id, date, note, measured_by, exam,"

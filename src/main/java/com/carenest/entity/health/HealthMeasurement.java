@@ -68,8 +68,6 @@ public class HealthMeasurement {
     @Column(name = "published_at")
     private Instant publishedAt;
 
-    @Column(name = "published_by")
-    private Long publishedBy;
 
     /** Nội dung phiếu khám (JSON {@code HealthExamForm} đã chuẩn hóa); null với số đo của kỳ cân đo. */
     @JdbcTypeCode(SqlTypes.JSON)
@@ -111,7 +109,6 @@ public class HealthMeasurement {
         this.note = note;
         this.measuredBy = measuredBy;
         this.publishedAt = createdAt;
-        this.publishedBy = measuredBy;
         this.createdAt = createdAt;
         this.updatedAt = createdAt;
     }
@@ -159,7 +156,6 @@ public class HealthMeasurement {
             BigDecimal headCircumferenceCm,
             String exam,
             boolean conclude,
-            Long userId,
             Instant at) {
         this.date = date;
         this.heightCm = heightCm;
@@ -173,7 +169,6 @@ public class HealthMeasurement {
                 this.concludedAt = at;
             }
             this.publishedAt = at;
-            this.publishedBy = userId;
         }
     }
 

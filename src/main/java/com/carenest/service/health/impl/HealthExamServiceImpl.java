@@ -216,7 +216,7 @@ public class HealthExamServiceImpl implements HealthExamService {
                 m = HealthMeasurement.newExam(childId, campaignId, target.cls().id(), currentUser.userId(), now);
             }
             m.saveExam(
-                    date, height, weight, head, records.writeExam(exam), request.conclude(), currentUser.userId(), now);
+                    date, height, weight, head, records.writeExam(exam), request.conclude(), now);
             if (isNew) {
                 measurementRepository.save(m);
             }

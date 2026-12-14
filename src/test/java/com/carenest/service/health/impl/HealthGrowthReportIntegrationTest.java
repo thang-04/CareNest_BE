@@ -416,15 +416,14 @@ class HealthGrowthReportIntegrationTest {
     private void measure(long child, long campaign, long classroom, String date, String height, String weight) {
         jdbc.update(
                 "INSERT INTO health_measurements (child_id, campaign_id, classroom_id, date, height_cm, weight_kg, note, "
-                        + "measured_by, published_at, published_by, created_at, updated_at) "
-                        + "VALUES (?, ?, ?, ?, ?, ?, '', ?, now(), ?, now(), now())",
+                        + "measured_by, published_at, created_at, updated_at) "
+                        + "VALUES (?, ?, ?, ?, ?, ?, '', ?, now(), now(), now())",
                 child,
                 campaign,
                 classroom,
                 LocalDate.parse(date),
                 new BigDecimal(height),
                 new BigDecimal(weight),
-                teacher.userId(),
                 teacher.userId());
     }
 
@@ -432,11 +431,11 @@ class HealthGrowthReportIntegrationTest {
             long child, long campaign, long classroom, String date, String height, String weight, boolean concluded) {
         jdbc.update(
                 "INSERT INTO health_measurements (child_id, campaign_id, classroom_id, date, height_cm, weight_kg, note, "
-                        + "measured_by, published_at, published_by, exam, exam_status, concluded_at, created_at, "
+                        + "measured_by, published_at, exam, exam_status, concluded_at, created_at, "
                         + "updated_at) VALUES (?, ?, ?, ?, ?, ?, '', ?, "
                         + (concluded
-                                ? "now(), ?, '{}'::jsonb, 'CONCLUDED', now()"
-                                : "NULL, ?, '{}'::jsonb, 'DRAFT', NULL")
+                                ? "now(), '{}'::jsonb, 'CONCLUDED', now()"
+                                : "NULL, '{}'::jsonb, 'DRAFT', NULL")
                         + ", now(), now())",
                 child,
                 campaign,
@@ -444,7 +443,6 @@ class HealthGrowthReportIntegrationTest {
                 LocalDate.parse(date),
                 new BigDecimal(height),
                 new BigDecimal(weight),
-                teacher.userId(),
                 teacher.userId());
     }
 

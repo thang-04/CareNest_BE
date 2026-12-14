@@ -524,8 +524,8 @@ class HealthRecordIntegrationTest {
     private long measure(long campaign, String date, String height, String weight) {
         return jdbc.queryForObject(
                 "INSERT INTO health_measurements (child_id, campaign_id, classroom_id, date, height_cm, weight_kg, note,"
-                        + " measured_by, published_at, published_by, created_at, updated_at)"
-                        + " VALUES (?, ?, ?, ?, ?, ?, '', ?, now(), ?, now(), now()) RETURNING id",
+                        + " measured_by, published_at, created_at, updated_at)"
+                        + " VALUES (?, ?, ?, ?, ?, ?, '', ?, now(), now(), now()) RETURNING id",
                 Long.class,
                 child,
                 campaign,
@@ -533,7 +533,6 @@ class HealthRecordIntegrationTest {
                 LocalDate.parse(date),
                 new BigDecimal(height),
                 new BigDecimal(weight),
-                teacherId,
                 teacherId);
     }
 
@@ -541,8 +540,8 @@ class HealthRecordIntegrationTest {
     private long examResult(long campaign, String date, String height, String weight) {
         return jdbc.queryForObject(
                 "INSERT INTO health_measurements (child_id, campaign_id, classroom_id, date, height_cm, weight_kg, note,"
-                        + " measured_by, published_at, published_by, exam, exam_status, concluded_at, created_at,"
-                        + " updated_at) VALUES (?, ?, ?, ?, ?, ?, '', ?, now(), ?, '{}'::jsonb, 'CONCLUDED', now(),"
+                        + " measured_by, published_at, exam, exam_status, concluded_at, created_at,"
+                        + " updated_at) VALUES (?, ?, ?, ?, ?, ?, '', ?, now(), '{}'::jsonb, 'CONCLUDED', now(),"
                         + " now(), now()) RETURNING id",
                 Long.class,
                 child,
@@ -551,7 +550,6 @@ class HealthRecordIntegrationTest {
                 LocalDate.parse(date),
                 new BigDecimal(height),
                 new BigDecimal(weight),
-                teacherId,
                 teacherId);
     }
 
