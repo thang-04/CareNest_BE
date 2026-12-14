@@ -160,6 +160,12 @@ class EduConfigServiceIntegrationTest {
                 () -> service.updateEduConfig(
                         vicePrincipal, new EduConfigRequest(Map.of(), List.of(), null, List.of())),
                 ApiCode.FORBIDDEN);
+        // EDU-11: chỉ đổi tên lĩnh vực được khi có năm học đang chuẩn bị
+        jdbc.update(
+                "INSERT INTO school_years (name, start_date, end_date, prep_date) VALUES ('9003-9004', ?, ?, ?)",
+                java.sql.Date.valueOf(java.time.LocalDate.now(clock).plusDays(15)),
+                java.sql.Date.valueOf(java.time.LocalDate.now(clock).plusDays(300)),
+                java.sql.Date.valueOf(java.time.LocalDate.now(clock).minusDays(1)));
         String physical = service.getEduConfig().domains().getFirst().name();
         EduConfigResponse.Signers echo = service.getEduConfig().signers();
         EduConfigRequest.Signers echoReq = new EduConfigRequest.Signers(echo.year(), echo.branch(), echo.week());
