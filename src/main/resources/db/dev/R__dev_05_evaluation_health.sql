@@ -790,10 +790,10 @@ FROM d05_exam_row r
 JOIN campuses ca ON ca.id = r.campus_id;
 
 INSERT INTO health_measurements (child_id, campaign_id, classroom_id, date, height_cm, weight_kg, head_circumference_cm,
-                                 note, measured_by, published_at, published_by, created_at, updated_at, exam,
+                                 note, measured_by, published_at, created_at, updated_at, exam,
                                  exam_status, concluded_at)
 SELECT j.child_id, j.campaign_id, j.classroom_id, j.d, j.height, j.weight, j.head, '', j.teacher_id,
-       CASE WHEN NOT j.draft THEN j.concluded_at END, CASE WHEN NOT j.draft THEN j.teacher_id END,
+       CASE WHEN NOT j.draft THEN j.concluded_at END,
        j.created_at, CASE WHEN j.draft THEN j.created_at + INTERVAL '25 minutes' ELSE j.concluded_at END,
        j.exam, CASE WHEN j.draft THEN 'DRAFT' ELSE 'CONCLUDED' END, CASE WHEN NOT j.draft THEN j.concluded_at END
 FROM d05_exam_json j
@@ -921,7 +921,7 @@ WHERE (sd.d < CURRENT_DATE OR (sd.d = CURRENT_DATE AND mc.campus_code = 'CS-A'))
 
 -- Vài trẻ sụt cân nhẹ so với lần khám đầu năm (ốm trong tháng), để có cảnh báo xu hướng
 INSERT INTO health_measurements (child_id, campaign_id, classroom_id, date, height_cm, weight_kg, note, measured_by,
-                                 published_at, published_by, created_at, updated_at)
+                                 published_at, created_at, updated_at)
 SELECT m.child_id, m.campaign_id, m.classroom_id, m.d,
        round(pg_temp.d05_who('H', m.sex, m.age_f, m.zh) + ((m.h % 3) - 1) / 10.0, 1),
        CASE WHEN pg_temp.d05_h(m.code || ':sut') % 100 < 4 AND ex.weight_kg IS NOT NULL
@@ -929,7 +929,7 @@ SELECT m.child_id, m.campaign_id, m.classroom_id, m.d,
             ELSE round(pg_temp.d05_who('W', m.sex, m.age_f, m.zw) + (((m.h / 3) % 3) - 1) / 10.0, 1) END,
        CASE WHEN m.h % 100 < 3 THEN 'Cân sau bữa ăn sáng.' WHEN m.h % 100 < 5 THEN 'Bé vừa khỏi ốm, ăn kém mấy hôm trước.'
             ELSE '' END,
-       m.teacher_id, ts.at, m.teacher_id, ts.at, ts.at
+       m.teacher_id, ts.at, ts.at, ts.at
 FROM d05_meas m
 CROSS JOIN LATERAL (SELECT LEAST(pg_temp.d05_at(m.d, TIME '07:45') + (m.h % 90) * INTERVAL '1 minute',
                                  now() - INTERVAL '10 minutes') AS at) ts
