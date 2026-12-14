@@ -124,7 +124,7 @@ Lưu ý quan trọng:
 | `/assessment/daily/skills` | Đánh giá theo mục tiêu | GV, TT (`ASSESSMENT_RECORD`) | `PUT .../daily-assessment/skills` | `daily_activity_results`, `edu_class_docs` (day APPROVED) | giáo án ngày T APPROVED có hoạt động gắn MT; không có ⇒ khóa | lưu |
 | `/assessment/day-unlocks` | Mở lại ngày đánh giá | HT, PHT (`ASSESSMENT_UNLOCK`) | `GET/POST /assessment/day-unlocks`, `/{id}/revoke` | `assessment_day_unlocks` | 1 còn hiệu lực, 1 đã thu hồi | mở, thu hồi |
 | `/assessment/overview` | Tổng quan đánh giá lớp | HT, PHT, TT | `GET /assessment/overview?period=DAY|WEEK|MONTH&date=T`, `/overview/classes/{id}` | `daily_observations`, `daily_activity_results`, `class_daily_comments`, `pickup_records` | T (và tuần/tháng) đánh giá một phần lớp ⇒ tỷ lệ hoàn thành khác nhau | xem chi tiết lớp |
-| `/assessment/quality-report` | Chất lượng tháng | mọi vai trò có VIEW | `GET /assessment/quality-report`, `/program-completion`, `/class-monthly-comments` | `attendance_records`, `behaviour_tickets`, `daily_health_entries`, `class_monthly_comments`, `child_evaluations` | tháng 10/2026 trọn tháng + tháng 11 đến T; 1 lớp có nhận xét tháng CONFIRMED, 1 lớp AWAITING_REVIEW | xác nhận nhận xét tháng |
+| `/assessment/quality-report` | Chất lượng tháng | mọi vai trò có VIEW | `GET /assessment/quality-report`, `/program-completion` | `attendance_records`, `behaviour_tickets`, `daily_health_entries`, `child_evaluations` | tháng 10/2026 trọn tháng + tháng 11 đến T | xem |
 | `/assessment/class-ratings` | Xếp loại nhóm lớp | HT sửa; PHT (lớp điểm trường); GV xem | `GET/PUT /assessment/class-ratings?period` | `class_ratings` | chỉ mở sau kỳ ⇒ năm ACTIVE rỗng; năm CLOSED có SEMESTER_1/2/YEAR | lưu |
 | `/assessment/themes` | Đánh giá cuối chủ đề | mọi vai trò có VIEW | `GET /assessment/theme-evaluations/classes|themes`, `GET/PUT`, `POST /confirm` | `theme_evaluations` + `edu_themes` (KH năm APPROVED) | chủ đề đã kết thúc (end < T): 1 confirmed, 1 nháp/chưa mở; chủ đề đang chạy | lưu, xác nhận |
 | `/assessment/children` (`/:childId`, `/progress`) | Hồ sơ / Tiến độ phát triển | mọi vai trò có VIEW | `GET /assessment/children`, `/children/{id}/development`, `/assessment/evaluations?periodType=MONTH`, `/evaluations/{id}`; confirm, content, redraft | `child_evaluations`, `child_evaluation_events`, `daily_observations`, `health_measurements`, `theme_evaluations` | tháng 9, 10/2026 đã kết thúc ⇒ BE tự tạo nháp AWAITING_REVIEW khi mở; dataset nên có sẵn một phần CONFIRMED | xác nhận, sửa, nháp lại (AI) |
@@ -253,7 +253,6 @@ Hiện trạng: toàn bộ dữ liệu giả (lưu ý 5). Cột "Endpoint khi n�
 | `daily_activity_results` | các ngày có giáo án APPROVED | đánh giá theo MT, tổng quan |
 | `assessment_day_unlocks` | 1 hiệu lực, 1 thu hồi | mở lại đánh giá |
 | `child_evaluations` (+events) | MONTH tháng 9–10: CONFIRMED + AWAITING_REVIEW; năm CLOSED: SEMESTER, YEAR CONFIRMED | hồ sơ phát triển, PH |
-| `class_monthly_comments` | tháng 10: CONFIRMED (1 lớp) / chưa xác nhận | chất lượng tháng |
 | `theme_evaluations` | chủ đề đã kết thúc: confirmed + nháp | đánh giá cuối chủ đề |
 | `behaviour_tickets` | WEEKLY tuần trước, MONTHLY tháng trước | phiếu bé ngoan, PH |
 | `class_ratings`, `semester_assessments`, `reward_lists/items/events` | chỉ năm CLOSED (reward: DRAFT/PENDING_VP/PENDING_PRINCIPAL/APPROVED/RETURNED) | màn cuối kỳ |
