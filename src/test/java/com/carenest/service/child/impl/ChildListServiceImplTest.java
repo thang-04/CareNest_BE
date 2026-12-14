@@ -21,7 +21,6 @@ import com.carenest.dto.organization.ClassroomInfoResponse;
 import com.carenest.entity.child.Child;
 import com.carenest.exception.GlobalException;
 import com.carenest.repository.child.ChildAllergyRepository;
-import com.carenest.repository.child.ChildHealthDeclarationRepository;
 import com.carenest.repository.child.ChildRepository;
 import com.carenest.security.CurrentUser;
 import com.carenest.security.TestPermissions;
@@ -62,7 +61,6 @@ class ChildListServiceImplTest {
 
     private final ChildRepository childRepository = mock(ChildRepository.class);
     private final ChildAllergyRepository allergyRepository = mock(ChildAllergyRepository.class);
-    private final ChildHealthDeclarationRepository declarationRepository = mock(ChildHealthDeclarationRepository.class);
     private final GuardianViews guardianViews = mock(GuardianViews.class);
     private final GuardianChildLinkService linkService = mock(GuardianChildLinkService.class);
     private final ClassroomService classroomService = mock(ClassroomService.class);
@@ -73,7 +71,6 @@ class ChildListServiceImplTest {
     private final ChildListServiceImpl service = new ChildListServiceImpl(
             childRepository,
             allergyRepository,
-            declarationRepository,
             guardianViews,
             linkService,
             classroomService,
@@ -165,7 +162,7 @@ class ChildListServiceImplTest {
                         25,
                         ClassroomStatus.ACTIVE)));
         given(guardianViews.of(List.of(201L))).willReturn(Map.of());
-        given(declarationRepository.findDeclaredChildIds(List.of(201L))).willReturn(List.of());
+        given(childRepository.findDeclaredChildIds(List.of(201L))).willReturn(List.of());
         given(linkService.countGuardiansByChildIds(List.of(201L))).willReturn(Map.of());
 
         PageResponse<ChildListItemResponse> page =
@@ -251,7 +248,7 @@ class ChildListServiceImplTest {
                                 null,
                                 5L,
                                 true))));
-        given(declarationRepository.findDeclaredChildIds(List.of(102L))).willReturn(List.of(102L));
+        given(childRepository.findDeclaredChildIds(List.of(102L))).willReturn(List.of(102L));
         given(linkService.countGuardiansByChildIds(List.of(102L))).willReturn(Map.of(102L, 1L));
 
         PageResponse<ChildListItemResponse> page =

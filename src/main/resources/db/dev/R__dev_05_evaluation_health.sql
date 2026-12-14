@@ -624,15 +624,15 @@ SELECT x.id AS campaign_id, x.campus_id, x.start_date, x.end_date, x.created_by,
 FROM health_check_campaigns x
 WHERE x.kind = 'EXAM' AND x.name = 'Khám sức khỏe đầu năm học 2026-2027';
 
-INSERT INTO health_check_campaign_history (campaign_id, action, user_id, reason, created_at)
-SELECT e.campaign_id, 'CREATED', e.created_by, NULL, e.created_at
+INSERT INTO health_audit_events (event_type, campaign_id, action, user_id, reason, created_at)
+SELECT 'CAMPAIGN', e.campaign_id, 'CREATED', e.created_by, NULL, e.created_at
 FROM d05_exam_camp e
-WHERE NOT EXISTS (SELECT 1 FROM health_check_campaign_history h WHERE h.campaign_id = e.campaign_id AND h.action = 'CREATED')
+WHERE NOT EXISTS (SELECT 1 FROM health_audit_events h WHERE h.event_type = 'CAMPAIGN' AND h.campaign_id = e.campaign_id AND h.action = 'CREATED')
 UNION ALL
-SELECT e.campaign_id, 'CLOSED', NULL, 'Hệ thống tự đóng khi qua ngày kết thúc khám', e.closed_at
+SELECT 'CAMPAIGN', e.campaign_id, 'CLOSED', NULL, 'Hệ thống tự đóng khi qua ngày kết thúc khám', e.closed_at
 FROM d05_exam_camp e
 WHERE e.closed_at IS NOT NULL AND e.closed_by IS NULL
-  AND NOT EXISTS (SELECT 1 FROM health_check_campaign_history h WHERE h.campaign_id = e.campaign_id AND h.action = 'CLOSED');
+  AND NOT EXISTS (SELECT 1 FROM health_audit_events h WHERE h.event_type = 'CAMPAIGN' AND h.campaign_id = e.campaign_id AND h.action = 'CLOSED');
 
 -- Trẻ của lớp vào ngày khám; lớp thứ k của điểm trường khám ngày thứ k của đợt
 CREATE TEMP TABLE d05_exam AS
@@ -675,9 +675,9 @@ SELECT x.*, pr.id_number, pr.premature, pr.gestation_weeks, pr.ethnicity, pr.ben
        (x.h / 7) % 100 < 22 AND g.id IS NOT NULL AS companion,
        FALSE AS self_new
 FROM d05_exam x
-LEFT JOIN child_profiles pr ON pr.child_id = x.child_id
+LEFT JOIN children pr ON pr.id = x.child_id AND pr.premature IS NOT NULL
 LEFT JOIN child_guardians g ON g.child_id = x.child_id AND g.position = 0
-LEFT JOIN child_health_declarations d ON d.child_id = x.child_id
+LEFT JOIN children d ON d.id = x.child_id AND d.allergies_state IS NOT NULL
 WHERE x.present AND x.teacher_id IS NOT NULL;
 
 UPDATE d05_exam_row r SET self_new = TRUE
@@ -790,10 +790,10 @@ FROM d05_exam_row r
 JOIN campuses ca ON ca.id = r.campus_id;
 
 INSERT INTO health_measurements (child_id, campaign_id, classroom_id, date, height_cm, weight_kg, head_circumference_cm,
-                                 note, measured_by, published_at, published_by, created_at, updated_at, exam,
+                                 note, measured_by, published_at, created_at, updated_at, exam,
                                  exam_status, concluded_at)
 SELECT j.child_id, j.campaign_id, j.classroom_id, j.d, j.height, j.weight, j.head, '', j.teacher_id,
-       CASE WHEN NOT j.draft THEN j.concluded_at END, CASE WHEN NOT j.draft THEN j.teacher_id END,
+       CASE WHEN NOT j.draft THEN j.concluded_at END,
        j.created_at, CASE WHEN j.draft THEN j.created_at + INTERVAL '25 minutes' ELSE j.concluded_at END,
        j.exam, CASE WHEN j.draft THEN 'DRAFT' ELSE 'CONCLUDED' END, CASE WHEN NOT j.draft THEN j.concluded_at END
 FROM d05_exam_json j
@@ -801,8 +801,10 @@ WHERE NOT EXISTS (SELECT 1 FROM health_measurements m WHERE m.child_id = j.child
 ON CONFLICT DO NOTHING;
 
 -- Đợt đã đóng: trẻ trong danh sách lớp chưa có kết quả là vắng (lớp lúc khám)
-INSERT INTO health_check_absences (campaign_id, child_id, classroom_id)
-SELECT x.campaign_id, x.child_id, x.classroom_id
+-- Vắng là dòng health_measurements có absent (V286): ngày đóng đợt, người đóng (tự đóng: null)
+INSERT INTO health_measurements (child_id, campaign_id, classroom_id, date, measured_by, absent, created_at, updated_at)
+SELECT x.child_id, x.campaign_id, x.classroom_id, (e.closed_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date, e.closed_by, true,
+       e.closed_at, e.closed_at
 FROM d05_exam x
 JOIN d05_exam_camp e ON e.campaign_id = x.campaign_id AND e.closed_at IS NOT NULL
 WHERE NOT EXISTS (SELECT 1 FROM health_measurements m WHERE m.child_id = x.child_id AND m.campaign_id = x.campaign_id)
@@ -816,23 +818,23 @@ SELECT DISTINCT ON (j.campaign_id) j.campaign_id, m.id AS measurement_id, j.teac
 FROM d05_exam_json j
 JOIN health_measurements m ON m.child_id = j.child_id AND m.campaign_id = j.campaign_id AND m.exam_status = 'CONCLUDED'
 WHERE NOT j.draft
-  AND NOT EXISTS (SELECT 1 FROM health_measurement_edits ed JOIN health_measurements hm ON hm.id = ed.measurement_id
+  AND NOT EXISTS (SELECT 1 FROM health_audit_events ed JOIN health_measurements hm ON hm.id = ed.measurement_id
                   WHERE hm.campaign_id = j.campaign_id)
 ORDER BY j.campaign_id, pg_temp.d05_h(j.child_id || ':sua'), j.child_id;
 
-INSERT INTO health_measurement_edits (measurement_id, user_id, reason, changes, created_at)
-SELECT x.measurement_id, x.teacher_id, 'Cân lại vì lần đầu bé mặc áo khoác dày.',
+INSERT INTO health_audit_events (event_type, measurement_id, action, user_id, reason, changes, created_at)
+SELECT 'MEASUREMENT_EDIT', x.measurement_id, 'EDIT', x.teacher_id, 'Cân lại vì lần đầu bé mặc áo khoác dày.',
        jsonb_build_array(jsonb_build_object('field', 'weightKg', 'label', 'Cân nặng (kg)',
                                             'from', replace(x.old_weight::text, '.', ','),
                                             'to', replace(x.weight_kg::text, '.', ','))),
        x.at
 FROM d05_exam_edit x
-WHERE NOT EXISTS (SELECT 1 FROM health_measurement_edits e WHERE e.measurement_id = x.measurement_id);
+WHERE NOT EXISTS (SELECT 1 FROM health_audit_events e WHERE e.measurement_id = x.measurement_id);
 
 UPDATE health_measurements m SET published_at = x.at, updated_at = x.at
 FROM d05_exam_edit x
 WHERE m.id = x.measurement_id AND m.updated_at < x.at
-  AND EXISTS (SELECT 1 FROM health_measurement_edits e WHERE e.measurement_id = x.measurement_id AND e.created_at = x.at);
+  AND EXISTS (SELECT 1 FROM health_audit_events e WHERE e.measurement_id = x.measurement_id AND e.created_at = x.at);
 
 -- Kết luận ghi tiền sử ngược về khai báo sức khỏe (HLT-06, HLT-08): chỉ khi khai báo còn như lúc tiếp nhận
 CREATE TEMP TABLE d05_self AS
@@ -841,14 +843,14 @@ SELECT r.child_id, m.measured_by AS user_id, m.concluded_at AS at, r.d, cd.self_
 FROM d05_exam_row r
 JOIN health_measurements m ON m.child_id = r.child_id AND m.campaign_id = r.campaign_id AND m.exam_status = 'CONCLUDED'
     AND m.exam -> 'history' ->> 'self' = 'YES'
-JOIN child_health_declarations cd ON cd.child_id = r.child_id AND cd.self_history_state = 'NONE_REPORTED'
+JOIN children cd ON cd.id = r.child_id AND cd.allergies_state IS NOT NULL AND cd.self_history_state = 'NONE_REPORTED'
 WHERE r.self_new
-  AND NOT EXISTS (SELECT 1 FROM child_health_declaration_history h
-                  WHERE h.child_id = r.child_id AND h.action = 'UPDATED_FROM_EXAM');
+  AND NOT EXISTS (SELECT 1 FROM child_history h
+                  WHERE h.child_id = r.child_id AND h.category = 'HEALTH_DECLARATION' AND h.action = 'UPDATED_FROM_EXAM');
 
-INSERT INTO child_health_declaration_history (child_id, action, user_id, note, allergy_change, history_change, created_at)
-SELECT s.child_id, 'UPDATED_FROM_EXAM', s.user_id, 'Cập nhật từ phiếu khám ngày ' || to_char(s.d, 'DD/MM/YYYY'), NULL,
-       jsonb_build_object(
+INSERT INTO child_history (child_id, category, action, user_id, note, changes, created_at)
+SELECT s.child_id, 'HEALTH_DECLARATION', 'UPDATED_FROM_EXAM', s.user_id, 'Cập nhật từ phiếu khám ngày ' || to_char(s.d, 'DD/MM/YYYY'),
+       jsonb_build_object('history', jsonb_build_object(
            'from', jsonb_build_object(
                'self', jsonb_build_object('state', s.self_history_state, 'text', s.self_history_text),
                'family', jsonb_build_object('state', s.family_history_state, 'text', s.family_history_text),
@@ -856,13 +858,13 @@ SELECT s.child_id, 'UPDATED_FROM_EXAM', s.user_id, 'Cập nhật từ phiếu kh
            'to', jsonb_build_object(
                'self', jsonb_build_object('state', 'REPORTED', 'text', 'Viêm phế quản năm 2025'),
                'family', jsonb_build_object('state', s.family_history_state, 'text', s.family_history_text),
-               'tbContact', jsonb_build_object('state', s.tb_contact_state, 'contactDate', s.tb_contact_date))),
+               'tbContact', jsonb_build_object('state', s.tb_contact_state, 'contactDate', s.tb_contact_date)))),
        s.at
 FROM d05_self s;
 
-UPDATE child_health_declarations cd SET self_history_state = 'REPORTED', self_history_text = 'Viêm phế quản năm 2025'
+UPDATE children cd SET self_history_state = 'REPORTED', self_history_text = 'Viêm phế quản năm 2025'
 FROM d05_self s
-WHERE cd.child_id = s.child_id;
+WHERE cd.id = s.child_id;
 
 -- ---------- 8. Kỳ cân đo đang diễn ra (HLT-01, HLT-09, HLT-18) ----------
 -- Mở từ thứ Hai gần nhất (12 ngày), khi đợt khám đầu năm đã đóng đủ lâu. Lớp đo cách ngày: Cơ sở 1 các lớp 1, 3, 5 đã
@@ -891,10 +893,10 @@ FROM health_check_campaigns x
 JOIN campuses ca ON ca.id = x.campus_id
 WHERE x.kind = 'MEASUREMENT' AND x.name LIKE 'Cân đo định kỳ tháng %' AND x.closed_at IS NULL AND x.cancelled_at IS NULL;
 
-INSERT INTO health_check_campaign_history (campaign_id, action, user_id, reason, created_at)
-SELECT m.campaign_id, 'CREATED', m.created_by, NULL, m.created_at
+INSERT INTO health_audit_events (event_type, campaign_id, action, user_id, reason, created_at)
+SELECT 'CAMPAIGN', m.campaign_id, 'CREATED', m.created_by, NULL, m.created_at
 FROM d05_meas_camp m
-WHERE NOT EXISTS (SELECT 1 FROM health_check_campaign_history h WHERE h.campaign_id = m.campaign_id AND h.action = 'CREATED');
+WHERE NOT EXISTS (SELECT 1 FROM health_audit_events h WHERE h.event_type = 'CAMPAIGN' AND h.campaign_id = m.campaign_id AND h.action = 'CREATED');
 
 CREATE TEMP TABLE d05_meas AS
 SELECT mc.campaign_id, mc.campus_id, c.classroom_id, sd.d, k.child_id, k.code, k.sex, k.zh, k.zw,
@@ -919,7 +921,7 @@ WHERE (sd.d < CURRENT_DATE OR (sd.d = CURRENT_DATE AND mc.campus_code = 'CS-A'))
 
 -- Vài trẻ sụt cân nhẹ so với lần khám đầu năm (ốm trong tháng), để có cảnh báo xu hướng
 INSERT INTO health_measurements (child_id, campaign_id, classroom_id, date, height_cm, weight_kg, note, measured_by,
-                                 published_at, published_by, created_at, updated_at)
+                                 published_at, created_at, updated_at)
 SELECT m.child_id, m.campaign_id, m.classroom_id, m.d,
        round(pg_temp.d05_who('H', m.sex, m.age_f, m.zh) + ((m.h % 3) - 1) / 10.0, 1),
        CASE WHEN pg_temp.d05_h(m.code || ':sut') % 100 < 4 AND ex.weight_kg IS NOT NULL
@@ -927,7 +929,7 @@ SELECT m.child_id, m.campaign_id, m.classroom_id, m.d,
             ELSE round(pg_temp.d05_who('W', m.sex, m.age_f, m.zw) + (((m.h / 3) % 3) - 1) / 10.0, 1) END,
        CASE WHEN m.h % 100 < 3 THEN 'Cân sau bữa ăn sáng.' WHEN m.h % 100 < 5 THEN 'Bé vừa khỏi ốm, ăn kém mấy hôm trước.'
             ELSE '' END,
-       m.teacher_id, ts.at, m.teacher_id, ts.at, ts.at
+       m.teacher_id, ts.at, ts.at, ts.at
 FROM d05_meas m
 CROSS JOIN LATERAL (SELECT LEAST(pg_temp.d05_at(m.d, TIME '07:45') + (m.h % 90) * INTERVAL '1 minute',
                                  now() - INTERVAL '10 minutes') AS at) ts
@@ -946,22 +948,22 @@ SELECT DISTINCT ON (mc.campaign_id) m.id AS measurement_id, m.measured_by AS use
 FROM d05_meas_camp mc
 JOIN health_measurements m ON m.campaign_id = mc.campaign_id AND m.date < CURRENT_DATE
 WHERE mc.campus_code = 'CS-A'
-  AND NOT EXISTS (SELECT 1 FROM health_measurement_edits ed JOIN health_measurements hm ON hm.id = ed.measurement_id
+  AND NOT EXISTS (SELECT 1 FROM health_audit_events ed JOIN health_measurements hm ON hm.id = ed.measurement_id
                   WHERE hm.campaign_id = mc.campaign_id)
 ORDER BY mc.campaign_id, pg_temp.d05_h(m.child_id || ':suacao'), m.id;
 
-INSERT INTO health_measurement_edits (measurement_id, user_id, reason, changes, created_at)
-SELECT x.measurement_id, x.user_id, 'Nhập nhầm chiều cao, đã đo lại cho bé.',
+INSERT INTO health_audit_events (event_type, measurement_id, action, user_id, reason, changes, created_at)
+SELECT 'MEASUREMENT_EDIT', x.measurement_id, 'EDIT', x.user_id, 'Nhập nhầm chiều cao, đã đo lại cho bé.',
        jsonb_build_array(jsonb_build_object('field', 'heightCm', 'label', 'Chiều cao (cm)',
                                             'from', x.old_height::text, 'to', x.height_cm::text)),
        x.at
 FROM d05_meas_edit x
-WHERE NOT EXISTS (SELECT 1 FROM health_measurement_edits e WHERE e.measurement_id = x.measurement_id);
+WHERE NOT EXISTS (SELECT 1 FROM health_audit_events e WHERE e.measurement_id = x.measurement_id);
 
 UPDATE health_measurements m SET published_at = x.at, updated_at = x.at
 FROM d05_meas_edit x
 WHERE m.id = x.measurement_id AND m.updated_at < x.at
-  AND EXISTS (SELECT 1 FROM health_measurement_edits e WHERE e.measurement_id = x.measurement_id AND e.created_at = x.at);
+  AND EXISTS (SELECT 1 FROM health_audit_events e WHERE e.measurement_id = x.measurement_id AND e.created_at = x.at);
 
 -- ---------- 9. Giải thích xu hướng tăng trưởng (HLT-02..05) ----------
 -- Trẻ có đúng 2 kết quả đã công bố (phiếu khám đầu năm + số đo kỳ này, đo trước hôm nay). Mỗi điểm trường: 2 trẻ bình

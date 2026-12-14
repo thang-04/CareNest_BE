@@ -61,10 +61,10 @@ JOIN children ch ON ch.code = v.code
 LEFT JOIN user_accounts u ON u.keycloak_user_id = v.keycloak_user_id
 WHERE NOT EXISTS (SELECT 1 FROM child_guardians g WHERE g.child_id = ch.id AND g.position = v.position::smallint);
 
-INSERT INTO child_profiles (child_id, id_number, premature, gestation_weeks, ethnicity, beneficiary, blood_type,
-                            address_province, address_ward, address_street)
-SELECT ch.id, v.id_number, v.premature, v.gestation_weeks::smallint, v.ethnicity, v.beneficiary, v.blood_type,
-       v.province, v.ward, v.street
+UPDATE children ch
+SET id_number = v.id_number, premature = v.premature, gestation_weeks = v.gestation_weeks::smallint,
+    ethnicity = v.ethnicity, beneficiary = v.beneficiary, payment_source = 'BHYT', blood_type = v.blood_type,
+    address_province = v.province, address_ward = v.ward, address_street = v.street
 FROM (VALUES
     ('HS26311', '030224591837', 'NO', NULL, 'Kinh', 'Không', 'A', 'Thành phố Hải Phòng', 'Xã Thượng Hồng', 'Số 14, Thôn Ngọc Lâm'),
     ('HS26312', '030325160473', 'NO', NULL, 'Kinh', 'Không', 'B', 'Thành phố Hải Phòng', 'Xã Đường An', 'Số 52, Thôn Bùi Xá'),
@@ -73,16 +73,16 @@ FROM (VALUES
     ('HS26301', '030224283690', 'NO', NULL, 'Kinh', 'Không', 'A', 'Thành phố Hải Phòng', 'Xã Đường An', 'Số 33, Thôn Bùi Xá'),
     ('HS26302', '030223748206', 'NO', NULL, 'Kinh', 'Không', 'O', 'Thành phố Hải Phòng', 'Xã Thượng Hồng', 'Số 88, Thôn Ngọc Lâm')
 ) AS v (code, id_number, premature, gestation_weeks, ethnicity, beneficiary, blood_type, province, ward, street)
-JOIN children ch ON ch.code = v.code
-ON CONFLICT (child_id) DO NOTHING;
+WHERE ch.code = v.code AND ch.premature IS NULL;
 
 -- Khai báo sức khỏe; trẻ không báo ăn (HS26313) để dị ứng, chế độ ăn là "chưa cung cấp" (CHD-13)
-INSERT INTO child_health_declarations (child_id, allergies_state, diet_state, diet_text, other_notes_state,
-                                       self_history_state, self_history_text, family_history_state, family_history_text,
-                                       tb_contact_state, tb_contact_date, declared_by, declared_at)
-SELECT ch.id, v.allergies_state, v.diet_state, v.diet_text, v.other_state, v.self_state, v.self_text, v.family_state,
-       v.family_text, v.tb_state, v.tb_date::date, (SELECT a.user_id FROM staff_assignments a WHERE a.staff_role = 'VICE_PRINCIPAL'
-        AND a.campus_id = ch.intake_campus_id ORDER BY a.id LIMIT 1), (ch.enrolled_on + time '08:30') AT TIME ZONE 'Asia/Ho_Chi_Minh'
+UPDATE children ch
+SET allergies_state = v.allergies_state, diet_state = v.diet_state, diet_text = v.diet_text,
+    other_notes_state = v.other_state, self_history_state = v.self_state, self_history_text = v.self_text,
+    family_history_state = v.family_state, family_history_text = v.family_text, tb_contact_state = v.tb_state,
+    tb_contact_date = v.tb_date::date, health_declared_by = (SELECT a.user_id FROM staff_assignments a
+        WHERE a.staff_role = 'VICE_PRINCIPAL' AND a.campus_id = ch.intake_campus_id ORDER BY a.id LIMIT 1),
+    health_declared_at = (ch.enrolled_on + time '08:30') AT TIME ZONE 'Asia/Ho_Chi_Minh'
 FROM (VALUES
     ('HS26311', 'NONE_REPORTED', 'NONE_REPORTED', NULL, 'NONE_REPORTED', 'NONE_REPORTED', NULL, 'NONE_REPORTED', NULL, 'NONE_REPORTED', NULL),
     ('HS26312', 'NONE_REPORTED', 'NONE_REPORTED', NULL, 'NONE_REPORTED', 'NONE_REPORTED', NULL, 'NONE_REPORTED', NULL, 'NONE_REPORTED', NULL),
@@ -92,27 +92,23 @@ FROM (VALUES
     ('HS26302', 'NONE_REPORTED', 'NONE_REPORTED', NULL, 'NONE_REPORTED', 'NONE_REPORTED', NULL, 'NONE_REPORTED', NULL, 'NONE_REPORTED', NULL)
 ) AS v (code, allergies_state, diet_state, diet_text, other_state, self_state, self_text, family_state,
         family_text, tb_state, tb_date)
-JOIN children ch ON ch.code = v.code
-ON CONFLICT (child_id) DO NOTHING;
+WHERE ch.code = v.code AND ch.allergies_state IS NULL;
 
 -- Lịch sử khai báo và hồ sơ như trẻ khác: nhập học, riêng HS26314 có dòng nghỉ học
-INSERT INTO child_health_declaration_history (child_id, action, user_id, created_at)
-SELECT d.child_id, 'DECLARED', d.declared_by, d.declared_at
-FROM child_health_declarations d
-JOIN children ch ON ch.id = d.child_id
-WHERE ch.code IN ('HS26311', 'HS26312', 'HS26313', 'HS26314', 'HS26301', 'HS26302')
-  AND NOT EXISTS (SELECT 1 FROM child_health_declaration_history h WHERE h.child_id = d.child_id);
+INSERT INTO child_history (child_id, category, action, user_id, created_at)
+SELECT ch.id, 'HEALTH_DECLARATION', 'DECLARED', ch.health_declared_by, ch.health_declared_at
+FROM children ch
+WHERE ch.allergies_state IS NOT NULL AND ch.code IN ('HS26311', 'HS26312', 'HS26313', 'HS26314', 'HS26301', 'HS26302')
+  AND NOT EXISTS (SELECT 1 FROM child_history h WHERE h.child_id = ch.id AND h.category = 'HEALTH_DECLARATION');
 
 INSERT INTO child_history (child_id, action, user_id, note, created_at)
-SELECT ch.id, 'ENROLLED', d.declared_by, NULL, (ch.enrolled_on + time '08:00') AT TIME ZONE 'Asia/Ho_Chi_Minh'
+SELECT ch.id, 'ENROLLED', ch.health_declared_by, NULL, (ch.enrolled_on + time '08:00') AT TIME ZONE 'Asia/Ho_Chi_Minh'
 FROM children ch
-JOIN child_health_declarations d ON d.child_id = ch.id
-WHERE ch.code IN ('HS26311', 'HS26312', 'HS26313', 'HS26314', 'HS26301', 'HS26302')
+WHERE ch.allergies_state IS NOT NULL AND ch.code IN ('HS26311', 'HS26312', 'HS26313', 'HS26314', 'HS26301', 'HS26302')
   AND NOT EXISTS (SELECT 1 FROM child_history h WHERE h.child_id = ch.id AND h.action = 'ENROLLED');
 
 INSERT INTO child_history (child_id, action, user_id, note, created_at)
-SELECT ch.id, 'WITHDRAWN', d.declared_by, ch.left_reason, (ch.left_on + time '08:15') AT TIME ZONE 'Asia/Ho_Chi_Minh'
+SELECT ch.id, 'WITHDRAWN', ch.health_declared_by, ch.left_reason, (ch.left_on + time '08:15') AT TIME ZONE 'Asia/Ho_Chi_Minh'
 FROM children ch
-JOIN child_health_declarations d ON d.child_id = ch.id
-WHERE ch.code = 'HS26314' AND ch.status = 'LEFT'
+WHERE ch.allergies_state IS NOT NULL AND ch.code = 'HS26314' AND ch.status = 'LEFT'
   AND NOT EXISTS (SELECT 1 FROM child_history h WHERE h.child_id = ch.id AND h.action = 'WITHDRAWN');

@@ -5,7 +5,7 @@ import java.util.Collection;
 import java.util.List;
 import org.springframework.data.jpa.repository.JpaRepository;
 
-public interface HealthCheckAbsenceRepository extends JpaRepository<HealthCheckAbsence, HealthCheckAbsence.Key> {
+public interface HealthCheckAbsenceRepository extends JpaRepository<HealthCheckAbsence, Long> {
 
     List<HealthCheckAbsence> findByCampaignIdIn(Collection<Long> campaignIds);
 
