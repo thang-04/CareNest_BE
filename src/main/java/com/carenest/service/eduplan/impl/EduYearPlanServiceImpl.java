@@ -2142,13 +2142,20 @@ public class EduYearPlanServiceImpl implements EduYearPlanService {
 
         // UI luôn hiện đủ các lĩnh vực đang dùng; lĩnh vực đã tắt vẫn hiện nếu kế hoạch
         // còn dòng của nó
+        // EDU-11: an empty frozen map means every label was the original domain name.
+        String snapshot = plan.getPrintSnapshot();
+        var labels = plan.publicStatus() == EduPlanStatus.APPROVED && snapshot != null && !snapshot.isBlank()
+                ? objectMapper.readTree(snapshot).path("domainLabels")
+                : null;
         List<YearPlanDetailResponse.Domain> domains = domainRepository.findAll().stream()
                 .filter(d -> d.isActive() || rowsByDomain.containsKey(d.getId()))
                 .sorted(Comparator.comparing(EduDomain::getSortOrder))
                 .map(d -> new YearPlanDetailResponse.Domain(
                         d.getId(),
                         d.getName(),
-                        d.getDisplayLabel() == null ? d.getName() : d.getDisplayLabel(),
+                        labels != null && labels.isObject()
+                                ? labels.path(d.getName()).asString(d.getName())
+                                : Objects.requireNonNullElse(d.getDisplayLabel(), d.getName()),
                         rowsByDomain.getOrDefault(d.getId(), List.of()).stream()
                                 .map(r -> mapper.toRow(
                                         r,
