@@ -792,9 +792,10 @@ public class YearTransitionServiceImpl implements YearTransitionService {
         long leaderMissing = groupsWithClasses.stream()
                 .filter(g -> !setup.ageGroupsWithTeamLeader().contains(g))
                 .count();
+        // Cần chốt 13/12/2026: nhóm tuổi có lớp phải có tổ trưởng mới kích hoạt được
         steps.add(step(
                 "teamLeaders",
-                false,
+                true,
                 !groupsWithClasses.isEmpty() && leaderMissing == 0,
                 groupsWithClasses.isEmpty()
                         ? "Chưa có lớp"
