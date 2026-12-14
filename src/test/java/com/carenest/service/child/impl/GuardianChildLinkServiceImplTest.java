@@ -3,10 +3,13 @@ package com.carenest.service.child.impl;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
+import com.carenest.dto.child.GuardianFamilyRow;
 import com.carenest.dto.child.GuardianLinkResponse;
 import com.carenest.entity.child.ChildGuardian;
 import com.carenest.exception.GlobalException;
@@ -22,6 +25,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -42,6 +46,36 @@ class GuardianChildLinkServiceImplTest {
     @BeforeEach
     void setUp() {
         service = new GuardianChildLinkServiceImpl(childGuardianRepository);
+    }
+
+    @Test
+    @DisplayName("AUTH-21: khóa theo thứ tự id trẻ, bỏ trẻ vừa bị gỡ liên kết trước khi khóa được")
+    void lockFamilyRowsSkipsChildUnlinkedMeanwhile() {
+        ChildGuardian linked = mock(ChildGuardian.class);
+        given(linked.getUserId()).willReturn(PARENT_ID);
+        given(linked.getChildId()).willReturn(CHILD_ID);
+        ChildGuardian unlinked = mock(ChildGuardian.class);
+        given(childGuardianRepository.findLinkedChildIds(PARENT_ID)).willReturn(List.of(SIBLING_ID, CHILD_ID));
+        given(childGuardianRepository.lockByChildId(CHILD_ID)).willReturn(List.of(linked));
+        given(childGuardianRepository.lockByChildId(SIBLING_ID)).willReturn(List.of(unlinked));
+
+        assertThat(service.lockFamilyRows(PARENT_ID))
+                .extracting(GuardianFamilyRow::childId)
+                .containsExactly(CHILD_ID);
+        InOrder order = inOrder(childGuardianRepository);
+        order.verify(childGuardianRepository).lockByChildId(CHILD_ID);
+        order.verify(childGuardianRepository).lockByChildId(SIBLING_ID);
+    }
+
+    @Test
+    @DisplayName("AUTH-21: đổi SĐT đúng các dòng phụ huynh được chọn")
+    void changeGuardianPhonesUpdatesSelectedRows() {
+        ChildGuardian row = mock(ChildGuardian.class);
+        given(childGuardianRepository.findAllById(List.of(7L))).willReturn(List.of(row));
+
+        service.changeGuardianPhones(List.of(7L), "0987654321");
+
+        verify(row).changePhone("0987654321");
     }
 
     @Nested

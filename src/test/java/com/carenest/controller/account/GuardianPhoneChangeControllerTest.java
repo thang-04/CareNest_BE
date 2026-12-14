@@ -39,7 +39,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
-@WebMvcTest(GuardianPhoneChangeController.class)
+@WebMvcTest({GuardianPhoneChangeController.class, ParentPhoneChangeController.class})
 @Import({WebMvcConfig.class, SecurityConfig.class, RestAuthenticationEntryPoint.class, RestAccessDeniedHandler.class})
 class GuardianPhoneChangeControllerTest {
 
@@ -136,7 +136,25 @@ class GuardianPhoneChangeControllerTest {
                 Instant.parse("2026-11-10T04:00:00Z"),
                 null,
                 SmsStatus.SENT,
-                false);
+                false,
+                List.of("Bé An"));
+    }
+
+    @Test
+    void parentCanSubmitForReviewButCannotApprove() throws Exception {
+        var parent = authenticate(CareNestRole.PARENT);
+        given(guardianPhoneChangeService.requestFromParent(eq(parent), any())).willReturn(response());
+        mockMvc.perform(post("/api/parent/phone-change-requests")
+                        .with(token(CareNestRole.PARENT))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"childId":1,"guardianId":31,"newPhone":"0987654321","reason":"Đổi số liên hệ","expectedLoginNumber":true,"expectedPhone":"0912345678","expectedGuardianIds":[31]}
+                                """))
+                .andExpect(status().isCreated());
+        mockMvc.perform(post("/api/parent-accounts/phone-change-requests/70/approve")
+                        .with(token(CareNestRole.PARENT)))
+                .andExpect(status().isForbidden());
+        verify(guardianPhoneChangeService, org.mockito.Mockito.never()).approve(any(), any());
     }
 
     private CurrentUser authenticate(CareNestRole role) {
