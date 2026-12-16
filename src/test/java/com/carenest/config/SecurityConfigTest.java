@@ -4,6 +4,7 @@ import static org.hamcrest.Matchers.containsString;
 import static org.mockito.BDDMockito.given;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -36,6 +37,18 @@ import org.springframework.test.web.servlet.MockMvc;
 @WebMvcTest(SecurityTestController.class)
 @Import({WebMvcConfig.class, SecurityConfig.class, RestAuthenticationEntryPoint.class, RestAccessDeniedHandler.class})
 class SecurityConfigTest {
+
+    @Test
+    @DisplayName("AUTH-21: only the four mobile recovery POST routes are public")
+    void mobileRecoveryPaths() throws Exception {
+        String base = "/api/mobile/auth/password/";
+        for (String action : List.of("forgot", "resend", "verify", "reset")) {
+            mockMvc.perform(post(base + action)).andExpect(status().isNotFound());
+            mockMvc.perform(get(base + action)).andExpect(status().isUnauthorized());
+        }
+        mockMvc.perform(post(base + "unknown")).andExpect(status().isUnauthorized());
+        mockMvc.perform(post("/api/internal/auth/parent-password-recovery")).andExpect(status().isUnauthorized());
+    }
 
     private static final String TEACHER_ENDPOINT = "/api/security-test/teacher";
     private static final String AUTHENTICATED_ENDPOINT = "/api/security-test/authenticated";
