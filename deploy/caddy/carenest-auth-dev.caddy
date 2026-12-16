@@ -1,4 +1,4 @@
-# VPS: /data/thangnd/CAPSTONE/caddy/carenest-auth-dev.caddy, CI job deploy-dev đồng bộ khi push nhánh dev.
+# VPS: /root/CAPSTONE/caddy/carenest-auth-dev.caddy, CI job deploy-dev đồng bộ khi push nhánh dev.
 # Keycloak của môi trường dev (compose.dev.yaml); cùng quy tắc chặn admin như site production.
 auth-dev.carenest.edu.vn {
 	encode gzip

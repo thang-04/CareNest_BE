@@ -1,4 +1,4 @@
-# VPS (k8selchat): CI chép file này + docker/ vào /data/thangnd/CAPSTONE/CareNest_BE rồi chạy
+# VPS: CI chép file này + docker/ vào /root/CAPSTONE/CareNest_BE rồi chạy
 # `docker compose -f compose.vps.yaml up -d --no-build`; secret ở .env đặt tay (mẫu deploy/vps.env.example).
 # VPS không tạo được network bridge ⇒ mọi service chạy mạng host, chỉ bind 127.0.0.1 (docs/system/DEPLOYMENT.md).
 name: carenest-be
