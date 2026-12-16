@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-app_dir=/data/thangnd/CAPSTONE/CareNest_BE-dev
+app_dir=/root/CAPSTONE/CareNest_BE-dev
 sync_dir="$app_dir/.incoming/pwa-client-sync"
 test -f "$sync_dir/bootstrap.mjs"
 test -f "$sync_dir/pwa-client.mjs"

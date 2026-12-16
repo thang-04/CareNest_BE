@@ -8,7 +8,7 @@ Dùng khi deploy lỗi hoặc site không vào được. CI deploy qua `deploy/r
 
 | | Production (`main`) | Dev (`dev`) |
 | --- | --- | --- |
-| Thư mục BE | `/data/thangnd/CAPSTONE/CareNest_BE` | `/data/thangnd/CAPSTONE/CareNest_BE-dev` |
+| Thư mục BE | `/root/CAPSTONE/CareNest_BE` | `/root/CAPSTONE/CareNest_BE-dev` |
 | File compose BE | `compose.vps.yaml` | `compose.dev.yaml` |
 | Container api | `carenest-be-api-1` | `carenest-be-dev-api-1` |
 | Container Keycloak | `carenest-be-keycloak-1` | `carenest-be-dev-keycloak-1` |
@@ -17,12 +17,12 @@ Dùng khi deploy lỗi hoặc site không vào được. CI deploy qua `deploy/r
 | Health Keycloak | `127.0.0.1:18321/health/ready` | `127.0.0.1:18323/health/ready` |
 | FE | `carenest-web`, cổng 18300 | `carenest-web-dev`, cổng 18301 |
 
-Đăng nhập: `ssh -p <VPS_PORT> thangnd@<VPS_HOST>`.
+Đăng nhập: `ssh -p <VPS_PORT> root@<VPS_HOST>`.
 
 Mọi lệnh `docker compose -f compose.vps.yaml …` cần 2 biến image, thiếu là compose từ chối chạy. Sau deploy thành công, tag đang chạy nằm trong `.deploy.env` (`set -a; . ./.deploy.env; set +a`). Hoặc lấy từ container đang có (kể cả container đang crash):
 
 ```bash
-cd /data/thangnd/CAPSTONE/CareNest_BE
+cd /root/CAPSTONE/CareNest_BE
 export API_IMAGE=$(docker inspect -f '{{.Config.Image}}' carenest-be-api-1)
 export KEYCLOAK_IMAGE=$(docker inspect -f '{{.Config.Image}}' carenest-be-keycloak-1)
 echo "$API_IMAGE $KEYCLOAK_IMAGE"
@@ -85,7 +85,7 @@ docker compose -f compose.vps.yaml up -d --no-build api
 **Điều kiện:** giữa hai bản không có migration Flyway mới. Có migration mới thì bản cũ có thể không chạy được trên schema mới ⇒ xem mục 5.
 
 ```bash
-cd /data/thangnd/CAPSTONE/CareNest_BE
+cd /root/CAPSTONE/CareNest_BE
 # 1. Bản đang lỗi và các bản còn trên máy (bản mới nhất ở trên cùng)
 docker ps -a --filter name=carenest-be --format '{{.Names}}\t{{.Image}}'
 docker images thangnd04/carenest-be --format '{{.CreatedAt}}\t{{.Tag}}' | sort -r
@@ -116,10 +116,10 @@ Dev: `-d carenest_dev`. User `carenest` là giá trị mặc định của `POST
 ### 5.2 Backup tay (chạy trước mọi thao tác rủi ro)
 
 ```bash
-mkdir -p /data/thangnd/CAPSTONE/backups
+mkdir -p /root/CAPSTONE/backups
 docker exec carenest-be-postgres-1 pg_dump -U carenest -Fc carenest \
-  > /data/thangnd/CAPSTONE/backups/carenest-$(date +%Y%m%d-%H%M).dump
-ls -lh /data/thangnd/CAPSTONE/backups | tail -3
+  > /root/CAPSTONE/backups/carenest-$(date +%Y%m%d-%H%M).dump
+ls -lh /root/CAPSTONE/backups | tail -3
 ```
 Dev: thay `carenest` cuối lệnh bằng `carenest_dev`. Keycloak: DB `keycloak` (dev: `keycloak_dev`). File dump chứa dữ liệu trẻ và tài khoản: không chép ra khỏi VPS, `chmod 600`.
 
@@ -131,14 +131,14 @@ Dev: thay `carenest` cuối lệnh bằng `carenest_dev`. Keycloak: DB `keycloak
    - **Sửa tiến (ưu tiên):** sửa migration/seed lỗi bằng commit mới, merge, CI deploy lại. Trong lúc chờ, site ngừng.
    - **Có file dump trước deploy:** khôi phục theo 5.4 rồi quay về image cũ theo mục 4.
    - **Chỉ dev, chấp nhận mất dữ liệu dev:** reset DB dev theo `docs/system/DEPLOYMENT.md` mục "Reset DB dev".
-4. CI tạo dump trước mỗi deploy đổi tag: `/data/thangnd/CAPSTONE/backups/<production|dev>/<env>-app-<thời-điểm>.dump` (và `-kc-` khi Keycloak đổi). Rollback tự động khôi phục từ file này; nó fail thì dùng 5.4 với file đó. File `-failed-` là trạng thái DB ngay trước khi khôi phục.
+4. CI tạo dump trước mỗi deploy đổi tag: `/root/CAPSTONE/backups/<production|dev>/<env>-app-<thời-điểm>.dump` (và `-kc-` khi Keycloak đổi). Rollback tự động khôi phục từ file này; nó fail thì dùng 5.4 với file đó. File `-failed-` là trạng thái DB ngay trước khi khôi phục.
 
 ### 5.4 Khôi phục từ file dump
 
 Mất mọi dữ liệu ghi sau thời điểm dump. Backup trạng thái hiện tại theo 5.2 trước khi làm.
 
 ```bash
-F=/data/thangnd/CAPSTONE/backups/<file>.dump
+F=/root/CAPSTONE/backups/<file>.dump
 docker stop carenest-be-api-1                      # dev: carenest-be-dev-api-1
 
 # Production
@@ -167,7 +167,7 @@ Giá trị thật chỉ nằm trong `.env` trên VPS (đặt tay, `chmod 600`). 
 
 **Đổi giá trị (rotate)** — không build lại image, chỉ tạo lại service bị ảnh hưởng:
 ```bash
-cd /data/thangnd/CAPSTONE/CareNest_BE && nano .env        # sửa giá trị
+cd /root/CAPSTONE/CareNest_BE && nano .env        # sửa giá trị
 # đặt API_IMAGE, KEYCLOAK_IMAGE theo mục 0
 docker compose -f compose.vps.yaml up -d --no-build        # chỉ service có biến thay đổi bị tạo lại
 ```
