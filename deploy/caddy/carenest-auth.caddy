@@ -1,4 +1,4 @@
-# VPS: /data/thangnd/CAPSTONE/caddy/carenest-auth.caddy, import từ /etc/caddy/Caddyfile (cùng thư mục với site FE).
+# VPS: /root/CAPSTONE/caddy/carenest-auth.caddy, import từ /etc/caddy/Caddyfile (cùng thư mục với site FE).
 # Keycloak cho Mobile (PKCE) và issuer của token; Web đăng nhập qua /api/auth của BE, không gọi thẳng site này.
 auth.carenest.edu.vn {
 	encode gzip

@@ -258,8 +258,8 @@ jobs:
     runs-on: ubuntu-latest
     environment: production
     env:
-      APP_DIR: /data/thangnd/CAPSTONE/CareNest_BE
-      CADDY_DIR: /data/thangnd/CAPSTONE/caddy
+      APP_DIR: /root/CAPSTONE/CareNest_BE
+      CADDY_DIR: /root/CAPSTONE/caddy
       AUTH_DISCOVERY_URL: https://auth.carenest.edu.vn/realms/carenest/.well-known/openid-configuration
       VPS_HOST: ${{ secrets.VPS_HOST }}
       VPS_PORT: ${{ secrets.VPS_PORT }}
@@ -362,8 +362,8 @@ jobs:
     runs-on: ubuntu-latest
     environment: dev
     env:
-      APP_DIR: /data/thangnd/CAPSTONE/CareNest_BE-dev
-      CADDY_DIR: /data/thangnd/CAPSTONE/caddy
+      APP_DIR: /root/CAPSTONE/CareNest_BE-dev
+      CADDY_DIR: /root/CAPSTONE/caddy
       SITE_FILE: carenest-auth-dev.caddy
       AUTH_DISCOVERY_URL: https://auth-dev.carenest.edu.vn/realms/carenest/.well-known/openid-configuration
       CARENEST_PWA_ORIGIN: https://app-dev.carenest.edu.vn

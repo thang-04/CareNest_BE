@@ -13,7 +13,7 @@ MODE=${1:-deploy}
 : "${MANAGED_PATHS:?danh sách file/thư mục CI chép vào, cách nhau bởi dấu cách}"
 : "${API_HEALTH_URL:?}"
 : "${KC_HEALTH_URL:?}"
-BACKUP_DIR=${BACKUP_ROOT:-/data/thangnd/CAPSTONE/backups}/$DEPLOY_ENV
+BACKUP_DIR=${BACKUP_ROOT:-/root/CAPSTONE/backups}/$DEPLOY_ENV
 KEEP=5
 STATE_DIR=.rollback
 STATE_FILE=$STATE_DIR/state.env
