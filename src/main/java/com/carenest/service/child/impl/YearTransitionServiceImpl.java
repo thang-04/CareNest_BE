@@ -712,7 +712,7 @@ public class YearTransitionServiceImpl implements YearTransitionService {
                 && !child.getScheduledLeaveOn().isAfter(setup.year().startDate());
     }
 
-    private record CalendarCheck(Integer teachingWeeks, List<String> warnings) {}
+    private record CalendarCheck(Integer teachingWeeks, List<String> warnings, boolean semestersSet) {}
 
     private CalendarCheck calendarCheckOf(CurrentUser currentUser, Long schoolYearId) {
         SchoolYearDetailResponse year = schoolYearService.getSchoolYear(currentUser, schoolYearId);
@@ -729,7 +729,11 @@ public class YearTransitionServiceImpl implements YearTransitionService {
                         year.semester2End(),
                         year.startDate(),
                         year.endDate(),
-                        breaks));
+                        breaks),
+                year.semester1Start() != null
+                        && year.semester1End() != null
+                        && year.semester2Start() != null
+                        && year.semester2End() != null);
     }
 
     private YearReadinessResponse buildReadiness(YearSetupResponse setup, Board board, CalendarCheck calendar) {
@@ -854,7 +858,14 @@ public class YearTransitionServiceImpl implements YearTransitionService {
                 true,
                 placed == toPlace && misfits.isEmpty(),
                 misfits.isEmpty() ? placementDetail : placementDetail + " · " + String.join(" · ", misfits)));
-        steps.add(step("cutoff", true, setup.cutoffSet(), setup.cutoffSet() ? "Đã cài đặt" : "Chưa cài đặt"));
+        // Cần chốt 17/12/2026: phải có giờ chốt và đủ 4 ngày học kỳ mới kích hoạt được. Gộp một bước vì cùng màn
+        // cấu hình thời gian, và FE tra link theo key của bước
+        String timeDetail = Stream.of(
+                        setup.cutoffSet() ? null : "Chưa cài giờ chốt",
+                        calendar.semestersSet() ? null : "Chưa đặt ngày học kỳ")
+                .filter(Objects::nonNull)
+                .collect(Collectors.joining(" · "));
+        steps.add(step("cutoff", true, timeDetail.isEmpty(), timeDetail.isEmpty() ? "Đã cài đặt" : timeDetail));
         LocalDate openFrom = setup.year().startDate().minusDays(ACTIVATION_LEAD_DAYS);
         List<String> blockers = new ArrayList<>(steps.stream()
                 .filter(s -> s.required() && !s.ok())
@@ -1039,7 +1050,7 @@ public class YearTransitionServiceImpl implements YearTransitionService {
             "teamLeaders", "Tổ trưởng nhóm tuổi",
             "teachers", "Giáo viên lớp",
             "placement", "Xếp lớp trẻ năm mới",
-            "cutoff", "Giờ chốt điểm danh");
+            "cutoff", "Giờ chốt & học kỳ");
 
     // Năm được kích hoạt luôn là năm PLANNED sớm nhất (CFG-YR-03) nên lấy ngày mở chuẩn bị của năm đó
     private LocalDate prepDateOf(YearSetupResponse setup) {

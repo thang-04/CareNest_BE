@@ -109,8 +109,9 @@ class YearTransitionIntegrationTest {
         long ag4 = jdbc.queryForObject("SELECT id FROM age_groups WHERE code = 'ag-4'", Long.class);
         oldYear = insertId("INSERT INTO school_years (name, start_date, end_date, status) "
                 + "VALUES ('2026-2027', '2026-09-01', '2027-05-31', 'ACTIVE') RETURNING id");
-        newYear = insertId("INSERT INTO school_years (name, start_date, end_date) "
-                + "VALUES ('2027-2028', '2027-09-05', '2028-05-31') RETURNING id");
+        newYear = insertId("INSERT INTO school_years (name, start_date, end_date, semester1_start, semester1_end, "
+                + "semester2_start, semester2_end) VALUES ('2027-2028', '2027-09-05', '2028-05-31', '2027-09-05', "
+                + "'2028-01-14', '2028-01-17', '2028-05-31') RETURNING id");
         long room1 = room(campus, "P.1");
         long room2 = room(campus, "P.2");
         long room3 = room(campus, "P.3");
@@ -244,6 +245,26 @@ class YearTransitionIntegrationTest {
 
         assertThat(blocked.canActivate()).isFalse();
         assertThat(blocked.blockers()).anyMatch(b -> b.startsWith("Tổ trưởng nhóm tuổi"));
+        assertThatThrownBy(() -> service.activateSchoolYear(principal, newYear, "2027-2028"))
+                .isInstanceOf(GlobalException.class)
+                .extracting(ex -> ((GlobalException) ex).getApiCode())
+                .isEqualTo(ApiCode.SCHOOL_YEAR_NOT_READY);
+    }
+
+    @Test
+    void activationBlockedUntilSemesterDatesAreSet() {
+        service.autoPlace(principal, newYear, new AutoPlaceRequest(null, null));
+        assertThat(service.getReadiness(principal, newYear).canActivate()).isTrue();
+
+        jdbc.update(
+                "UPDATE school_years SET semester1_start = NULL, semester1_end = NULL, "
+                        + "semester2_start = NULL, semester2_end = NULL WHERE id = ?",
+                newYear);
+        entityManager.clear();
+        YearReadinessResponse blocked = service.getReadiness(principal, newYear);
+
+        assertThat(blocked.canActivate()).isFalse();
+        assertThat(blocked.blockers()).containsExactly("Giờ chốt & học kỳ: Chưa đặt ngày học kỳ");
         assertThatThrownBy(() -> service.activateSchoolYear(principal, newYear, "2027-2028"))
                 .isInstanceOf(GlobalException.class)
                 .extracting(ex -> ((GlobalException) ex).getApiCode())
