@@ -21798,6 +21798,11 @@ components:
           format: int64
         username:
           type: string
+        workCampusId:
+          type: integer
+          format: int64
+        workCampusName:
+          type: string
     MyAnnouncementResponse:
       type: object
       properties:

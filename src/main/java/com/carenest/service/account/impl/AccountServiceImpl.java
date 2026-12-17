@@ -81,6 +81,17 @@ public class AccountServiceImpl implements AccountService {
             UserAccount stored =
                     userAccountRepository.findById(currentUser.userId()).orElse(null);
             boolean photoUploaded = stored != null && stored.hasPhoto();
+            // AUTH-15: GV có cơ sở công tác riêng, kể cả khi chưa được phân công lớp (hồ sơ hiện điểm trường này)
+            Long workCampusId = currentUser.hasRole(CareNestRole.TEACHER)
+                    ? staffAssignmentService
+                            .findTeacherWorkCampusId(currentUser.userId())
+                            .orElse(null)
+                    : null;
+            String workCampusName = workCampusId == null
+                    ? null
+                    : schoolStructureService
+                            .findCampusNames(Set.of(workCampusId))
+                            .get(workCampusId);
             MyAccountResponse account = new MyAccountResponse(
                     currentUser.userId(),
                     currentUser.username(),
@@ -98,7 +109,9 @@ public class AccountServiceImpl implements AccountService {
                     stored == null ? null : stored.getPasswordChangedAt(),
                     stored == null ? null : stored.getDateOfBirth(),
                     stored == null ? null : stored.getGender(),
-                    stored == null ? null : stored.getAddress());
+                    stored == null ? null : stored.getAddress(),
+                    workCampusId,
+                    workCampusName);
             log.info("{}|END", logPrefix);
             return account;
         } catch (RuntimeException ex) {
