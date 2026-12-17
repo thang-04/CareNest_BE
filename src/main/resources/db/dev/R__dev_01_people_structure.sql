@@ -384,9 +384,7 @@ INSERT INTO permission_grants (user_id, permission_code, effect, scope, reason, 
 SELECT u.id, v.permission_code, v.effect, v.scope, v.reason, gb.id
 FROM (VALUES
     ('00000000-0000-4000-b000-000000000018', 'CHILD_PROFILE_EDIT', 'GRANT', 'CAMPUS', 'Hỗ trợ Phó hiệu trưởng cập nhật hồ sơ trẻ Cơ sở 2 đầu năm học', '00000000-0000-4000-a000-000000000002'),
-    ('00000000-0000-4000-b000-000000000015', 'ASSESSMENT_CONFIRM', 'REVOKE', NULL, 'Giáo viên tập sự, giáo viên chủ nhiệm xác nhận đánh giá thay', '00000000-0000-4000-a000-000000000002'),
-    ('00000000-0000-4000-a000-000000000003', 'NUTRITION_MANAGE', 'GRANT', 'CAMPUS', 'Phó hiệu trưởng phụ trách dinh dưỡng quản lý danh mục bán trú toàn trường', '00000000-0000-4000-a000-000000000002'),
-    ('00000000-0000-4000-a000-000000000003', 'MENU_MANAGE', 'GRANT', 'CAMPUS', 'Phó hiệu trưởng phụ trách dinh dưỡng lập và công bố thực đơn chung hai cơ sở', '00000000-0000-4000-a000-000000000002')
+    ('00000000-0000-4000-b000-000000000015', 'ASSESSMENT_CONFIRM', 'REVOKE', NULL, 'Giáo viên tập sự, giáo viên chủ nhiệm xác nhận đánh giá thay', '00000000-0000-4000-a000-000000000002')
 ) AS v (keycloak_user_id, permission_code, effect, scope, reason, granted_by)
 JOIN user_accounts u ON u.keycloak_user_id = v.keycloak_user_id
 JOIN user_accounts gb ON gb.keycloak_user_id = v.granted_by
@@ -406,6 +404,23 @@ WHERE p.user_id = u.id
   AND ((u.keycloak_user_id = '00000000-0000-4000-a000-000000000003'
         AND p.permission_code IN ('STOCK_MANAGE', 'FOOD_SAFETY_APPROVE', 'MEAL_COUNT_CONFIRM'))
     OR (u.keycloak_user_id = '00000000-0000-4000-b000-000000000001' AND p.permission_code = 'MEAL_COUNT_CONFIRM'));
+
+-- PHT không được cấp sẵn việc nào: Hiệu trưởng tự giao ở màn Phân công PHT. Gỡ 2 dòng seed cũ ghi tên HT (và lịch sử giả
+-- của chúng); chỉ khớp đúng lý do seed để không xóa việc HT đã giao thật trên dev
+DELETE FROM audit_events l
+USING user_accounts u
+WHERE l.entity_type = 'PERMISSION' AND l.entity_id = u.id
+  AND u.keycloak_user_id = '00000000-0000-4000-a000-000000000003'
+  AND (l.action, l.reason) IN (
+      ('NUTRITION_MANAGE', 'Phó hiệu trưởng phụ trách dinh dưỡng quản lý danh mục bán trú toàn trường'),
+      ('MENU_MANAGE', 'Phó hiệu trưởng phụ trách dinh dưỡng lập và công bố thực đơn chung hai cơ sở'));
+DELETE FROM permission_grants p
+USING user_accounts u
+WHERE p.user_id = u.id
+  AND u.keycloak_user_id = '00000000-0000-4000-a000-000000000003'
+  AND (p.permission_code, p.reason) IN (
+      ('NUTRITION_MANAGE', 'Phó hiệu trưởng phụ trách dinh dưỡng quản lý danh mục bán trú toàn trường'),
+      ('MENU_MANAGE', 'Phó hiệu trưởng phụ trách dinh dưỡng lập và công bố thực đơn chung hai cơ sở'));
 
 -- AUTH-20: chỉ mã sửa theo mảng mới có phạm vi cả trường; sửa dòng seed cũ đã ghi SCHOOL cho mã khác
 UPDATE permission_grants SET scope = 'CAMPUS'
