@@ -115,6 +115,7 @@ public class EduConfigServiceImpl implements EduConfigService {
 
             List<EduConfigResponse.WeekRow> weekRows = normalizeWeekRows(request.weekRows());
             List<EduDomain> domains = saveDomains(request.extraDomains());
+            guardRename(domains, request.domainLabels());
             applyLabels(domains, request.domainLabels());
 
             settings.update(
@@ -172,7 +173,8 @@ public class EduConfigServiceImpl implements EduConfigService {
                                 .map(AgeGroupResponse::id)
                                 .toList(),
                 canConfigure,
-                objectMapper.readTree(defaults == null ? "{}" : defaults));
+                objectMapper.readTree(defaults == null ? "{}" : defaults),
+                schoolStructureService.hasPreparingSchoolYear(LocalDate.now(clock)));
     }
 
     // EDU-21: họ tên in dưới chỗ ký; Tổ trưởng của từng nhóm tuổi theo năm học (hôm nay nếu thuộc năm đó, không thì đầu
@@ -265,15 +267,34 @@ public class EduConfigServiceImpl implements EduConfigService {
         return domainRepository.findAllByOrderBySortOrderAsc();
     }
 
+    /** EDU-11: chỉ đổi tên khi đang chuẩn bị năm học; hồ sơ đã ban hành giữ tên cũ trong bản chụp. */
+    private void guardRename(List<EduDomain> domains, Map<String, String> labels) {
+        boolean renamed = domains.stream()
+                .anyMatch(d -> labels.containsKey(d.getName())
+                        && !Objects.equals(cleanLabel(d.getName(), labels.get(d.getName())), d.getDisplayLabel()));
+        if (!renamed) return;
+        if (!schoolStructureService.hasPreparingSchoolYear(LocalDate.now(clock))) {
+            throw GlobalException.of(ApiCode.EDU_DOMAIN_RENAME_LOCKED);
+        }
+        String current = objectMapper.writeValueAsString(domains.stream()
+                .filter(d -> d.getDisplayLabel() != null)
+                .collect(Collectors.toMap(EduDomain::getName, EduDomain::getDisplayLabel)));
+        settingsRepository.freezeDomainLabels(current);
+        settingsRepository.freezeReleaseMemberDomainLabels(current);
+    }
+
     // Tên hiển thị để trống hoặc trùng tên gốc thì dùng lại tên gốc
+    private static String cleanLabel(String name, String label) {
+        String clean = label == null ? "" : label.trim();
+        return clean.isEmpty() || clean.equals(name) ? null : clean;
+    }
+
     private static void applyLabels(List<EduDomain> domains, Map<String, String> labels) {
         for (EduDomain domain : domains) {
             if (!labels.containsKey(domain.getName())) {
                 continue;
             }
-            String label = labels.get(domain.getName());
-            String clean = label == null ? "" : label.trim();
-            domain.rename(clean.isEmpty() || clean.equals(domain.getName()) ? null : clean);
+            domain.rename(cleanLabel(domain.getName(), labels.get(domain.getName())));
         }
     }
 }

@@ -161,6 +161,8 @@ class YearTransitionIntegrationTest {
             teacher(teacher1, classId, true);
             teacher(teacher2, classId, false);
         }
+        teamLeader(teacher1, ag3);
+        teamLeader(teacher2, ag4);
         jdbc.update(
                 "INSERT INTO attendance_cutoffs (school_year_id, cutoff_time, effective_from) VALUES (?, '08:30', '2027-09-05')",
                 newYear);
@@ -231,6 +233,23 @@ class YearTransitionIntegrationTest {
         assertThat(blocked.detail()).isEqualTo("1 lớp chưa có giáo viên");
     }
 
+    @Test
+    void teamLeaderStepBlocksAgeGroupWithClassButNoLeader() {
+        service.autoPlace(principal, newYear, new AutoPlaceRequest(null, null));
+        assertThat(service.getReadiness(principal, newYear).canActivate()).isTrue();
+
+        jdbc.update("DELETE FROM staff_assignments WHERE staff_role = 'AGE_GROUP_TEAM_LEADER'");
+        entityManager.clear();
+        YearReadinessResponse blocked = service.getReadiness(principal, newYear);
+
+        assertThat(blocked.canActivate()).isFalse();
+        assertThat(blocked.blockers()).anyMatch(b -> b.startsWith("Tổ trưởng nhóm tuổi"));
+        assertThatThrownBy(() -> service.activateSchoolYear(principal, newYear, "2027-2028"))
+                .isInstanceOf(GlobalException.class)
+                .extracting(ex -> ((GlobalException) ex).getApiCode())
+                .isEqualTo(ApiCode.SCHOOL_YEAR_NOT_READY);
+    }
+
     private static YearReadinessResponse.Step teacherStep(YearReadinessResponse readiness) {
         return readiness.steps().stream()
                 .filter(s -> s.key().equals("teachers"))
@@ -274,6 +293,8 @@ class YearTransitionIntegrationTest {
         // Tổ trưởng nhóm tuổi 4 năm mới (không dạy lớp nào): thấy mọi lớp nhóm tuổi đó, chỉ xem
         long leaderId = user("leader");
         long ag4 = jdbc.queryForObject("SELECT id FROM age_groups WHERE code = 'ag-4'", Long.class);
+        jdbc.update(
+                "DELETE FROM staff_assignments WHERE staff_role = 'AGE_GROUP_TEAM_LEADER' AND age_group_id = ?", ag4);
         jdbc.update(
                 "INSERT INTO staff_assignments (user_id, staff_role, age_group_id, school_year_id, valid_from, valid_to)"
                         + " VALUES (?, 'AGE_GROUP_TEAM_LEADER', ?, ?, '2027-08-05', '2028-05-31')",
@@ -843,6 +864,15 @@ class YearTransitionIntegrationTest {
                 userId,
                 classroomId,
                 homeroom);
+    }
+
+    private void teamLeader(long userId, long ageGroupId) {
+        jdbc.update(
+                "INSERT INTO staff_assignments (user_id, staff_role, age_group_id, school_year_id, valid_from, valid_to)"
+                        + " VALUES (?, 'AGE_GROUP_TEAM_LEADER', ?, ?, '2027-08-05', '2028-05-31')",
+                userId,
+                ageGroupId,
+                newYear);
     }
 
     private static void expectError(ThrowingCallable call, ApiCode apiCode) {

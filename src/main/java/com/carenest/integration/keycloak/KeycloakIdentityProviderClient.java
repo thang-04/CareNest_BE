@@ -370,14 +370,32 @@ public class KeycloakIdentityProviderClient implements IdentityProviderClient {
                 // Token admin bị thu hồi/secret đổi: bỏ cache để lần gọi sau lấy token mới
                 clearAdminToken();
             }
+            IdentityProviderErrorReason reason = reasonOf(ex.getStatusCode().value());
             throw new IdentityProviderException(
-                    reasonOf(ex.getStatusCode().value()), "Keycloak " + operation + " failed", ex);
+                    reason,
+                    reason == IdentityProviderErrorReason.REJECTED
+                            ? rejectedFieldOf(ex.getResponseBodyAsString())
+                            : null,
+                    "Keycloak " + operation + " failed",
+                    ex);
         } catch (RestClientException ex) {
             log.warn(
                     "[{}]|keycloakUnreachable|type={}", operation, ex.getClass().getSimpleName());
             throw new IdentityProviderException(
                     IdentityProviderErrorReason.UNAVAILABLE, "Keycloak " + operation + " failed", ex);
         }
+    }
+
+    // Keycloak 400 ghi lý do trong body (errorMessage/field): policy mật khẩu hoặc validator họ tên (firstName)
+    static IdentityProviderException.RejectedField rejectedFieldOf(String body) {
+        String text = body == null ? "" : body.toLowerCase(java.util.Locale.ROOT);
+        if (text.contains("password")) {
+            return IdentityProviderException.RejectedField.PASSWORD;
+        }
+        if (text.contains("firstname") || text.contains("person-name") || text.contains("name")) {
+            return IdentityProviderException.RejectedField.NAME;
+        }
+        return null;
     }
 
     private static IdentityProviderErrorReason reasonOf(int status) {

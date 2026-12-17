@@ -24,13 +24,11 @@ import com.carenest.dto.organization.ClassroomInfoResponse;
 import com.carenest.entity.child.Child;
 import com.carenest.entity.child.ChildGuardian;
 import com.carenest.entity.child.ChildHistory;
-import com.carenest.entity.child.ChildProfile;
 import com.carenest.entity.child.ClassPlacement;
 import com.carenest.entity.child.Enrollment;
 import com.carenest.exception.GlobalException;
 import com.carenest.repository.child.ChildGuardianRepository;
 import com.carenest.repository.child.ChildHistoryRepository;
-import com.carenest.repository.child.ChildProfileRepository;
 import com.carenest.repository.child.ChildRepository;
 import com.carenest.repository.child.ClassPlacementRepository;
 import com.carenest.repository.child.EnrollmentRepository;
@@ -88,7 +86,6 @@ class ChildRecordServiceImplTest {
             "Trẻ đã có điểm danh, sức khỏe hoặc đánh giá trong hôm nay. Thực hiện nghỉ học từ ngày học tiếp theo.";
 
     private final ChildRepository childRepository = mock(ChildRepository.class);
-    private final ChildProfileRepository profileRepository = mock(ChildProfileRepository.class);
     private final ChildGuardianRepository guardianRepository = mock(ChildGuardianRepository.class);
     private final ChildHistoryRepository historyRepository = mock(ChildHistoryRepository.class);
     private final EnrollmentRepository enrollmentRepository = mock(EnrollmentRepository.class);
@@ -101,8 +98,6 @@ class ChildRecordServiceImplTest {
     private final ChildAccessPolicy childAccessPolicy = mock(ChildAccessPolicy.class);
     private final NotificationService notificationService = mock(NotificationService.class);
     private final ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
-    private final com.carenest.repository.child.ChildHealthDeclarationRepository declarationRepository =
-            mock(com.carenest.repository.child.ChildHealthDeclarationRepository.class);
     private final com.carenest.repository.child.ChildAllergyRepository allergyRepository =
             mock(com.carenest.repository.child.ChildAllergyRepository.class);
     private final com.carenest.repository.child.ChildHealthDeclarationHistoryRepository declarationHistoryRepository =
@@ -125,7 +120,6 @@ class ChildRecordServiceImplTest {
     private final ChildLeaveDataCheck leaveDataCheck = mock(ChildLeaveDataCheck.class);
     private final ChildRecordServiceImpl service = new ChildRecordServiceImpl(
             childRepository,
-            profileRepository,
             guardianRepository,
             historyRepository,
             enrollmentRepository,
@@ -139,7 +133,6 @@ class ChildRecordServiceImplTest {
             events,
             JsonMapper.builder().build(),
             CLOCK,
-            declarationRepository,
             allergyRepository,
             declarationHistoryRepository,
             tbNotifier,
@@ -192,7 +185,7 @@ class ChildRecordServiceImplTest {
             "CHD-10: chuyển lớp ⇒ lớp cũ kết thúc hôm qua, lớp mới từ hôm nay, ghi lịch sử kèm lý do, báo GV lớp mới")
     void transferEndsOldClassAndStartsNewOne() {
         ClassroomInfoResponse target = classroom(11L, "Lớp Chồi 2");
-        given(declarationRepository.existsById(CHILD_ID)).willReturn(true);
+        child.declareHealth(declaration(com.carenest.utils.enums.DeclarationState.NONE_REPORTED, null));
         given(classroomService.findClassroomInfo(11L)).willReturn(Optional.of(target));
 
         service.place(PRINCIPAL, CHILD_ID, new com.carenest.dto.child.PlaceChildRequest(11L, " Đổi theo độ tuổi "));
@@ -218,7 +211,7 @@ class ChildRecordServiceImplTest {
     @DisplayName("Chuyển lớp trong ngày đã có điểm danh bị chặn để không tách dữ liệu khỏi lớp")
     void transferIsRejectedAfterDailyDataExists() {
         ClassroomInfoResponse target = classroom(11L, "Lớp Chồi 2");
-        given(declarationRepository.existsById(CHILD_ID)).willReturn(true);
+        child.declareHealth(declaration(com.carenest.utils.enums.DeclarationState.NONE_REPORTED, null));
         given(classroomService.findClassroomInfo(11L)).willReturn(Optional.of(target));
         given(attendanceRecordRepository.findByChildIdInAndDate(List.of(CHILD_ID), TODAY))
                 .willReturn(List.of(mock(com.carenest.entity.attendance.AttendanceRecord.class)));
@@ -237,7 +230,7 @@ class ChildRecordServiceImplTest {
     @Test
     @DisplayName("CHD-03: không chuyển lớp vào ngày nghỉ để enrollment không bắt đầu ngoài ngày học")
     void transferIsRejectedOnNonSchoolDay() {
-        given(declarationRepository.existsById(CHILD_ID)).willReturn(true);
+        child.declareHealth(declaration(com.carenest.utils.enums.DeclarationState.NONE_REPORTED, null));
         given(classroomService.findClassroomInfo(11L)).willReturn(Optional.of(classroom(11L, "Lớp Chồi 2")));
         given(schoolYearService.isSchoolDay(TODAY)).willReturn(false);
 
@@ -262,7 +255,7 @@ class ChildRecordServiceImplTest {
         ClassroomInfoResponse target = classroom(11L, "Lớp Chồi 2");
         given(childRepository.findById(2L)).willReturn(Optional.of(pending));
         given(enrollmentRepository.findActiveByChildIdIn(List.of(2L), TODAY)).willReturn(List.of());
-        given(declarationRepository.existsById(2L)).willReturn(true);
+        pending.declareHealth(declaration(com.carenest.utils.enums.DeclarationState.NONE_REPORTED, null));
         given(classroomService.findClassroomInfo(11L)).willReturn(Optional.of(target));
 
         service.place(PRINCIPAL, 2L, new com.carenest.dto.child.PlaceChildRequest(11L, null));
@@ -281,7 +274,7 @@ class ChildRecordServiceImplTest {
         expectFields(new com.carenest.dto.child.PlaceChildRequest(null, " "), "classId", "reason");
         expectFields(new com.carenest.dto.child.PlaceChildRequest(CLASS_ID, "x"), "classId");
 
-        given(declarationRepository.existsById(CHILD_ID)).willReturn(false);
+        child.declareHealth(null);
         assertThatThrownBy(() ->
                         service.place(PRINCIPAL, CHILD_ID, new com.carenest.dto.child.PlaceChildRequest(11L, "x")))
                 .isInstanceOfSatisfying(
@@ -292,7 +285,7 @@ class ChildRecordServiceImplTest {
                                         .isEqualTo(
                                                 "Trẻ chưa có khai báo ăn và sức khỏe. Khai báo trước khi xếp lớp.")));
 
-        given(declarationRepository.existsById(CHILD_ID)).willReturn(true);
+        child.declareHealth(declaration(com.carenest.utils.enums.DeclarationState.NONE_REPORTED, null));
         given(classroomService.findClassroomInfo(11L)).willReturn(Optional.of(classroom(11L, "Lớp Chồi 2")));
         given(placementRules.classProblem(any(), any(), any(), any()))
                 .willReturn("Lớp Chồi 2 đã đủ 25 trẻ. Chọn lớp khác.");
@@ -782,7 +775,7 @@ class ChildRecordServiceImplTest {
     void transferFromLeaveDateOnIsRejected() {
         LocalDate leaveOn = TODAY.plusDays(7);
         child.scheduleLeave(leaveOn, "Chuyển nhà", 5L);
-        given(declarationRepository.existsById(CHILD_ID)).willReturn(true);
+        child.declareHealth(declaration(com.carenest.utils.enums.DeclarationState.NONE_REPORTED, null));
         ClassroomInfoResponse target = classroom(11L, "Lớp Chồi 2");
         given(classroomService.findClassroomInfo(11L)).willReturn(Optional.of(target));
         given(schoolYearService.isSchoolDay(any())).willReturn(true);
@@ -942,7 +935,6 @@ class ChildRecordServiceImplTest {
         ChildGuardian linked = guardian(31L, 0, "001234567890", "0912345678", null);
         given(guardianRepository.findAllByChildIdOrderByPositionAsc(CHILD_ID)).willReturn(List.of(linked));
         given(guardianRepository.lockByChildId(CHILD_ID)).willReturn(List.of(linked));
-        given(profileRepository.findById(CHILD_ID)).willReturn(Optional.empty());
         ChildEditDraft draft = service.prepareEdit(
                 PRINCIPAL, CHILD_ID, request("2022-03-01", List.of(guardianInput(31L, "001234567899", "0912345678"))));
 
@@ -957,7 +949,7 @@ class ChildRecordServiceImplTest {
                 .contains("***890")
                 .contains("***899")
                 .doesNotContain("001234567899");
-        verify(profileRepository).save(any(ChildProfile.class));
+        assertThat(child.getProfile()).isNotNull();
     }
 
     @Test
@@ -973,8 +965,7 @@ class ChildRecordServiceImplTest {
     @Test
     @DisplayName("CHD-06: sửa khai báo khi đã có khai báo mà thiếu lý do ⇒ lỗi ô không tiền tố declaration.")
     void saveDeclarationRequiresReasonAndUsesUnprefixedFields() {
-        given(declarationRepository.findById(CHILD_ID))
-                .willReturn(Optional.of(declaration(com.carenest.utils.enums.DeclarationState.NONE_REPORTED, null)));
+        child.declareHealth(declaration(com.carenest.utils.enums.DeclarationState.NONE_REPORTED, null));
         var request = new com.carenest.dto.child.HealthDeclarationRequest(
                 declarationInput("REPORTED", List.of(), "NONE_REPORTED", null), " ");
 
@@ -998,8 +989,7 @@ class ChildRecordServiceImplTest {
                 java.util.Set.of(CareNestRole.TEACHER),
                 java.util.Set.of(com.carenest.utils.enums.Permission.CHILD_PROFILE_EDIT));
         given(childAccessPolicy.canViewChild(teacher, CHILD_ID)).willReturn(true);
-        given(declarationRepository.findById(CHILD_ID))
-                .willReturn(Optional.of(declaration(com.carenest.utils.enums.DeclarationState.NONE_REPORTED, null)));
+        child.declareHealth(declaration(com.carenest.utils.enums.DeclarationState.NONE_REPORTED, null));
         var request = new com.carenest.dto.child.HealthDeclarationRequest(
                 declarationInput("REPORTED", List.of(), "NONE_REPORTED", null), " ");
 
@@ -1032,7 +1022,7 @@ class ChildRecordServiceImplTest {
                 .isInstanceOfSatisfying(
                         GlobalException.class,
                         ex -> assertThat(ex.getApiCode()).isEqualTo(ApiCode.CHILD_ACCESS_DENIED));
-        verify(declarationRepository, never()).save(any());
+        assertThat(child.getDeclaration()).isNull();
     }
 
     @Test
@@ -1061,15 +1051,14 @@ class ChildRecordServiceImplTest {
                 .isInstanceOfSatisfying(
                         GlobalException.class,
                         ex -> assertThat(ex.getApiCode()).isEqualTo(ApiCode.CHILD_ACCESS_DENIED));
-        verify(declarationRepository, never()).save(any());
+        assertThat(child.getDeclaration()).isNull();
     }
 
     @Test
     @DisplayName(
             "G94-180/CHD-07: chuyển sang Có tiếp xúc lao ⇒ báo; dị ứng thay danh sách, lịch sử UPDATED kèm thay đổi")
     void saveDeclarationNotifiesTbContactAndReplacesAllergies() {
-        given(declarationRepository.findById(CHILD_ID))
-                .willReturn(Optional.of(declaration(com.carenest.utils.enums.DeclarationState.NONE_REPORTED, null)));
+        child.declareHealth(declaration(com.carenest.utils.enums.DeclarationState.NONE_REPORTED, null));
         var request = new com.carenest.dto.child.HealthDeclarationRequest(
                 declarationInput("REPORTED", List.of("Tôm"), "REPORTED", "2026-11-01"), "Phụ huynh bổ sung");
 
@@ -1082,16 +1071,14 @@ class ChildRecordServiceImplTest {
                 ArgumentCaptor.forClass(com.carenest.entity.child.ChildHealthDeclarationHistory.class);
         verify(declarationHistoryRepository).save(history.capture());
         assertThat(history.getValue().getAction()).isEqualTo(com.carenest.utils.enums.HealthDeclarationAction.UPDATED);
-        assertThat(history.getValue().getAllergyChange()).contains("Tôm");
-        assertThat(history.getValue().getHistoryChange()).contains("2026-11-01");
+        assertThat(history.getValue().getChanges()).contains("\"allergy\":").contains("Tôm");
+        assertThat(history.getValue().getChanges()).contains("\"history\":").contains("2026-11-01");
     }
 
     @Test
     @DisplayName("G94-180/CHD-07: đã Có tiếp xúc, đổi ngày ⇒ báo đổi ngày (không báo tiếp xúc mới)")
     void saveDeclarationNotifiesTbDateChange() {
-        given(declarationRepository.findById(CHILD_ID))
-                .willReturn(Optional.of(
-                        declaration(com.carenest.utils.enums.DeclarationState.REPORTED, LocalDate.of(2026, 10, 1))));
+        child.declareHealth(declaration(com.carenest.utils.enums.DeclarationState.REPORTED, LocalDate.of(2026, 10, 1)));
         var request = new com.carenest.dto.child.HealthDeclarationRequest(
                 declarationInput("NONE_REPORTED", List.of(), "REPORTED", "2026-11-01"), "Sửa ngày");
 
@@ -1116,7 +1103,6 @@ class ChildRecordServiceImplTest {
         var none = new com.carenest.entity.child.ChildHealthDeclaration.Answer(
                 com.carenest.utils.enums.DeclarationState.NONE_REPORTED, null);
         var existing = com.carenest.entity.child.ChildHealthDeclaration.declare(
-                CHILD_ID,
                 reported,
                 new com.carenest.entity.child.ChildHealthDeclaration.Answer(reported, "Ăn chay"),
                 new com.carenest.entity.child.ChildHealthDeclaration.Answer(
@@ -1127,7 +1113,7 @@ class ChildRecordServiceImplTest {
                 null,
                 9L,
                 Instant.parse("2026-09-01T03:00:00Z"));
-        given(declarationRepository.findById(CHILD_ID)).willReturn(Optional.of(existing));
+        child.declareHealth(existing);
         given(allergyRepository.findAllByChildIdOrderByIdAsc(CHILD_ID))
                 .willReturn(List.of(com.carenest.entity.child.ChildAllergy.of(CHILD_ID, "Sữa")));
         var noneInput = new com.carenest.dto.child.DeclarationAnswerInput("NONE_REPORTED", null);
@@ -1158,7 +1144,6 @@ class ChildRecordServiceImplTest {
         var notProvided = new com.carenest.entity.child.ChildHealthDeclaration.Answer(
                 com.carenest.utils.enums.DeclarationState.NOT_PROVIDED, null);
         return com.carenest.entity.child.ChildHealthDeclaration.declare(
-                CHILD_ID,
                 com.carenest.utils.enums.DeclarationState.NONE_REPORTED,
                 none,
                 notProvided,

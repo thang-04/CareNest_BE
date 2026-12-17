@@ -22,7 +22,6 @@ class EduLastAuthorTest {
         doc.updateWorkflowState(EduClassDocStatus.APPROVED, 1, "[]", "[]", 1L, null, null, NOW, 99L);
 
         assertThat(doc.getLastAuthorId()).isEqualTo(11L);
-        assertThat(doc.getUpdatedBy()).isEqualTo(99L);
         assertThat(doc.lastAuthorOrCreator()).isEqualTo(11L);
     }
 

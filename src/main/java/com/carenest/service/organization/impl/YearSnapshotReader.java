@@ -18,7 +18,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 /**
- * CFG-YR-02: đọc bản chụp lúc năm học kết thúc. Năm còn mở (hoặc không chọn năm) ⇒ Optional.empty / null,
+ * CFG-YR-02: đọc danh sách riêng của năm học đã kết thúc (bảng school_year_*_members, chỉ đọc sau khi đóng năm). Năm còn mở (hoặc không chọn năm) ⇒ Optional.empty / null,
  * nơi gọi dùng dữ liệu hiện tại.
  */
 @Component

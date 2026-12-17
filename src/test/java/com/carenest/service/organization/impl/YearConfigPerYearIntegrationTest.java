@@ -243,8 +243,8 @@ class YearConfigPerYearIntegrationTest {
     @DisplayName("Nhóm tự đặt cũ đã có trẻ ở năm đang hoạt động: không đổi độ tuổi, vẫn đổi được sĩ số")
     void customGroupWithChildrenKeepsAgeRange() {
         long custom = insertId("INSERT INTO age_groups (code, name, short_name, sort_order, age_from_months,"
-                + " age_to_months, meal_sessions, max_class_size, nutrition_note, standard_group, regulation_ref,"
-                + " created_at, updated_at) VALUES ('ag-it', 'Nhóm cũ', 'Cũ', 90, 60, 70, 'LUNCH', 20, '', FALSE, '',"
+                + " age_to_months, meal_sessions, max_class_size, nutrition_note, standard_group,"
+                + " created_at, updated_at) VALUES ('ag-it', 'Nhóm cũ', 'Cũ', 90, 60, 70, 'LUNCH', 20, '', FALSE,"
                 + " now(), now()) RETURNING id");
         jdbc.update(
                 "DELETE FROM school_year_age_group_members WHERE school_year_id = ? AND age_group_id IN"

@@ -19,6 +19,9 @@ class EduGoalHierarchyMigrationTest {
     @Container
     static PostgreSQLContainer postgres = new PostgreSQLContainer("pgvector/pgvector:pg17");
 
+    // Dữ liệu trước khi tách kế hoạch năm/tổ thành kế hoạch tổ không có nguồn; V273 bỏ kiểu này (EDU-91, D17)
+    private static final String BEFORE_V273 = "272";
+
     private JdbcTemplate jdbc;
     private String schema;
     private long plan;
@@ -79,7 +82,7 @@ class EduGoalHierarchyMigrationTest {
     @Test
     @DisplayName("EDU-09/25: nâng cấp ba bảng giữ ID, lineage, nội dung và cấp cha tùy chọn")
     void migratesHierarchyWithoutInventingParents() {
-        flyway("latest").migrate();
+        flyway(BEFORE_V273).migrate();
         assertThat(id("SELECT count(*) FROM edu_plan_sub_domains")).isEqualTo(2);
         assertThat(id("SELECT count(*) FROM edu_plan_expected_results")).isEqualTo(3);
         assertThat(id("SELECT count(*) FROM edu_plan_goals")).isEqualTo(6);
@@ -117,7 +120,7 @@ class EduGoalHierarchyMigrationTest {
     @DisplayName("EDU-09: dữ liệu thứ tự mơ hồ làm migration rollback, không mất bảng cũ")
     void rejectsAmbiguousOrderBeforeDroppingOldTable() {
         jdbc.update("UPDATE edu_goal_rows SET sort_order=0 WHERE id=102");
-        assertThatThrownBy(() -> flyway("latest").migrate()).hasMessageContaining("ambiguous");
+        assertThatThrownBy(() -> flyway(BEFORE_V273).migrate()).hasMessageContaining("ambiguous");
         assertThat(id("SELECT count(*) FROM edu_goal_rows")).isEqualTo(11);
     }
 
@@ -125,14 +128,14 @@ class EduGoalHierarchyMigrationTest {
     @DisplayName("EDU-09: nội dung trỏ tiêu đề làm migration rollback, không âm thầm xóa")
     void rejectsContentAttachedToHeading() {
         jdbc.update("UPDATE edu_goal_contents SET goal_row_id=102");
-        assertThatThrownBy(() -> flyway("latest").migrate()).hasMessageContaining("heading");
+        assertThatThrownBy(() -> flyway(BEFORE_V273).migrate()).hasMessageContaining("heading");
         assertThat(id("SELECT count(*) FROM edu_goal_rows")).isEqualTo(11);
     }
 
     @Test
     @DisplayName("EDU-09: FK cha chặn plan/sub khác; ID mới dùng chung sequence")
     void enforcesParentOwnershipAndSharedIdentity() {
-        flyway("latest").migrate();
+        flyway(BEFORE_V273).migrate();
         // V97 tách bảng: kế hoạch cũ (cấp tổ) nằm ở edu_team_plans, bảng con dùng team_plan_id
         long owner = id("SELECT created_by FROM edu_team_plans WHERE id=?", plan);
         long year = id("SELECT school_year_id FROM edu_team_plans WHERE id=?", plan);
@@ -203,7 +206,7 @@ class EduGoalHierarchyMigrationTest {
                 v2,
                 domain);
         jdbc.execute("SELECT setval(pg_get_serial_sequence('edu_goal_rows','id'),500,true)");
-        flyway("latest").migrate();
+        flyway(BEFORE_V273).migrate();
         assertThat(id("SELECT expected_result_id FROM edu_plan_goals WHERE id=202"))
                 .isEqualTo(201);
         assertThat(jdbc.queryForObject("SELECT sub_domain_id FROM edu_plan_goals WHERE id=202", Long.class))

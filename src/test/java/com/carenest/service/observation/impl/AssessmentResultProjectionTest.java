@@ -28,9 +28,9 @@ class AssessmentResultProjectionTest {
         LocalDate second = first.plusDays(1);
         Instant at = Instant.parse("2026-10-29T01:00:00Z");
         DailyActivityResult oldDay = DailyActivityResult.start(1L, 10L, 100L, first, "hoc", 3L, at);
-        oldDay.record(20L, Participation.TICH_CUC, List.of(1L), List.of(), List.of());
+        oldDay.record(20L, Participation.TICH_CUC, List.of(1L), List.of());
         DailyActivityResult newDay = DailyActivityResult.start(1L, 10L, 100L, second, "hoc", 3L, at);
-        newDay.record(20L, Participation.TICH_CUC, List.of(1L), List.of(), List.of(2L));
+        newDay.record(20L, Participation.TICH_CUC, List.of(1L), List.of(2L));
         ApprovedDayLessonResponse oldLesson = new ApprovedDayLessonResponse(
                 20L,
                 first,

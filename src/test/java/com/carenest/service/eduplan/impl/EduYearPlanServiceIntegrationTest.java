@@ -118,7 +118,11 @@ class EduYearPlanServiceIntegrationTest {
         var replacement = createYearPlanInConfiguredYear(
                 vicePrincipal, request, new YearPlanEditRequest(null, 0L, UUID.randomUUID()));
         assertThat(replacement.id()).isNotEqualTo(first.id());
-        assertThat(jdbc.queryForObject("SELECT disabled FROM edu_year_plans WHERE id=?", Boolean.class, first.id()))
+        assertThat(jdbc.queryForObject(
+                        "SELECT disabled FROM " + com.carenest.support.ClassDocTables.YEAR_PLANS
+                                + " edu_year_plan_docs WHERE id=?",
+                        Boolean.class,
+                        first.id()))
                 .isTrue();
     }
 
@@ -279,7 +283,8 @@ class EduYearPlanServiceIntegrationTest {
 
     private Long createApprovedAnnualPlan(long ageGroupId) {
         List<Long> existing = jdbc.query(
-                "SELECT id FROM edu_year_plans WHERE school_year_id = ? AND age_group_id = ? AND status = 'APPROVED'",
+                "SELECT id FROM " + com.carenest.support.ClassDocTables.YEAR_PLANS
+                        + " edu_year_plan_docs WHERE school_year_id = ? AND age_group_id = ? AND status = 'APPROVED'",
                 (rs, rowNum) -> rs.getLong(1),
                 schoolYear,
                 ageGroupId);
@@ -467,13 +472,15 @@ class EduYearPlanServiceIntegrationTest {
     @Test
     @DisplayName("EDU-09: đổi thứ tự hoặc xóa chủ đề, đợt nghỉ thì lưu theo thứ tự gửi lên, giữ id và dấu tích")
     void reordersThemesAndBreaksKeepingIdsAndTicks() {
-        YearPlanDetailResponse created = teamDraft(ageGroup3, leader3);
-        jdbc.update(
-                "UPDATE edu_team_plans SET legacy_team_without_source = true, curriculum_source_plan_id = NULL WHERE id = ?",
-                created.id());
+        // EDU-55/63: chỉ PHT sắp xếp chủ đề lớn, trên kế hoạch năm học; tổ không biên soạn lại nội dung kế thừa
+        // (EDU-91)
+        YearPlanDetailResponse created = createYearPlanInConfiguredYear(
+                vicePrincipal,
+                yearRequest(schoolYear, ageGroup3, "Kế hoạch MGB", "", List.of(), List.of(), List.of()),
+                new YearPlanEditRequest(null, 0L, UUID.randomUUID()));
         entityManager.clear();
 
-        YearPlanRequest initReq = new YearPlanRequest(
+        YearPlanRequest initReq = yearRequest(
                 schoolYear,
                 ageGroup3,
                 "Kế hoạch MGB",
@@ -486,7 +493,8 @@ class EduYearPlanServiceIntegrationTest {
                 List.of(
                         new YearPlanRequest.Break(null, "Tết", null, null),
                         new YearPlanRequest.Break(null, "Ôn tập", null, null)));
-        created = updateYearPlanBeforeThemes(leader3, created.id(), initReq, edit(leader3, created.id(), true));
+        created = updateYearPlanBeforeThemes(
+                vicePrincipal, created.id(), initReq, edit(vicePrincipal, created.id(), true));
         List<Long> themeIds =
                 created.themes().stream().map(YearPlanDetailResponse.Theme::id).toList();
         List<Long> breakIds =
@@ -498,9 +506,9 @@ class EduYearPlanServiceIntegrationTest {
         // id cũ
         String family = String.valueOf(themeIds.get(2));
         YearPlanDetailResponse reordered = updateYearPlanBeforeThemes(
-                leader3,
+                vicePrincipal,
                 created.id(),
-                new YearPlanRequest(
+                yearRequest(
                         null,
                         null,
                         "Kế hoạch MGB",
@@ -513,7 +521,7 @@ class EduYearPlanServiceIntegrationTest {
                         List.of(
                                 new YearPlanRequest.Break(breakIds.get(1), "Ôn tập", null, null),
                                 new YearPlanRequest.Break(breakIds.get(0), "Tết", null, null))),
-                edit(leader3, created.id(), true));
+                edit(vicePrincipal, created.id(), true));
 
         assertThat(reordered.themes())
                 .extracting(YearPlanDetailResponse.Theme::id)
@@ -521,19 +529,13 @@ class EduYearPlanServiceIntegrationTest {
         assertThat(reordered.breaks())
                 .extracting(YearPlanDetailResponse.Break::label)
                 .containsExactly("Ôn tập", "Tết");
-        assertThat(domain(reordered, domainPhysical)
-                        .rows()
-                        .get(0)
-                        .contents()
-                        .get(0)
-                        .themeIds())
-                .containsExactly(themeIds.get(2));
+        // EDU-55: kế hoạch năm học không tích nội dung vào chủ đề (tích ở kế hoạch tổ)
 
         // Xóa chủ đề giữa: chủ đề sau dồn lên, vẫn giữ id
         YearPlanDetailResponse removed = updateYearPlanBeforeThemes(
-                leader3,
+                vicePrincipal,
                 created.id(),
-                new YearPlanRequest(
+                yearRequest(
                         null,
                         null,
                         "Kế hoạch MGB",
@@ -543,12 +545,12 @@ class EduYearPlanServiceIntegrationTest {
                                 namedTheme(family, themeIds.get(2), "Gia đình", "GĐ"),
                                 namedTheme(String.valueOf(themeIds.get(1)), themeIds.get(1), "Bản thân", "BT")),
                         List.of()),
-                edit(leader3, created.id(), true));
+                edit(vicePrincipal, created.id(), true));
 
         assertThat(removed.themes())
                 .extracting(YearPlanDetailResponse.Theme::id)
                 .containsExactly(themeIds.get(2), themeIds.get(1));
-        assertThat(service.getYearPlan(leader3, created.id()).themes())
+        assertThat(service.getYearPlan(vicePrincipal, created.id()).themes())
                 .extracting(YearPlanDetailResponse.Theme::name)
                 .containsExactly("Gia đình", "Bản thân");
     }
@@ -1099,9 +1101,7 @@ class EduYearPlanServiceIntegrationTest {
         assertThat(jdbc.queryForObject("SELECT expected_result_id FROM edu_plan_goals WHERE id=?", Long.class, goal1))
                 .isEqualTo(groupA2);
         assertThat(jdbc.queryForObject(
-                        "SELECT count(*) FROM edu_plan_sub_domains WHERE school_year_plan_id=?",
-                        Long.class,
-                        created.id()))
+                        "SELECT count(*) FROM edu_plan_sub_domains WHERE year_plan_id=?", Long.class, created.id()))
                 .isEqualTo(1L);
         assertThat(domain(updated, domainPhysical).rows().get(2).contents())
                 .singleElement()
@@ -1271,7 +1271,8 @@ class EduYearPlanServiceIntegrationTest {
     private YearPlanDetailResponse teamDraft(long ageGroupId, CurrentUser leader) {
         createApprovedAnnualPlan(ageGroupId);
         Long teamId = jdbc.queryForObject(
-                "SELECT id FROM edu_team_plans WHERE school_year_id = ? AND age_group_id = ? ORDER BY version_no LIMIT 1",
+                "SELECT id FROM " + com.carenest.support.ClassDocTables.TEAM_PLANS
+                        + " edu_team_plan_docs WHERE school_year_id = ? AND age_group_id = ? ORDER BY version_no LIMIT 1",
                 Long.class,
                 schoolYear,
                 ageGroupId);
@@ -1332,6 +1333,27 @@ class EduYearPlanServiceIntegrationTest {
                 domains,
                 withMinimumThemes(themes),
                 List.of(),
+                com.carenest.utils.enums.EduPlanLevel.SCHOOL_YEAR,
+                null,
+                List.of());
+    }
+
+    private static YearPlanRequest yearRequest(
+            Long yearId,
+            Long ageId,
+            String title,
+            String description,
+            List<YearPlanRequest.Domain> domains,
+            List<YearPlanRequest.Theme> themes,
+            List<YearPlanRequest.Break> breaks) {
+        return new YearPlanRequest(
+                yearId,
+                ageId,
+                title,
+                description,
+                domains,
+                themes,
+                breaks,
                 com.carenest.utils.enums.EduPlanLevel.SCHOOL_YEAR,
                 null,
                 List.of());
@@ -1635,25 +1657,39 @@ class EduYearPlanServiceIntegrationTest {
                 new YearPlanEditRequest(session(vicePrincipal), 0L, UUID.randomUUID()));
         service.submitYearPlan(vicePrincipal, annual.id(), "Gửi duyệt năm", edit(vicePrincipal, annual.id(), true));
         entityManager.flush();
-        long priorAnnual = insertId(
-                "INSERT INTO edu_year_plans (code, school_year_id, age_group_id, title, status, created_by) "
-                        + "VALUES ('KHN-PRIOR', ?, ?, 'Kế hoạch năm trước', 'REVIEW', ?) RETURNING id",
+        long priorAnnual = com.carenest.support.ClassDocTables.insertYearPlan(
+                jdbc,
+                null,
+                "KHN-PRIOR",
                 priorYear,
                 ageGroup4,
-                vicePrincipal.userId());
-        long priorSource = insertId(
-                "INSERT INTO edu_year_plans (code, school_year_id, age_group_id, title, status, created_by) "
-                        + "VALUES ('KHN-PRIOR-SOURCE', ?, ?, 'Nguồn đã ban hành', 'APPROVED', ?) RETURNING id",
+                "Kế hoạch năm trước",
+                "REVIEW",
+                vicePrincipal.userId(),
+                1,
+                null);
+        long priorSource = com.carenest.support.ClassDocTables.insertYearPlan(
+                jdbc,
+                null,
+                "KHN-PRIOR-SOURCE",
                 priorYear,
                 ageGroup3,
-                vicePrincipal.userId());
-        long priorTeam = insertId(
-                "INSERT INTO edu_team_plans "
-                        + "(code, school_year_id, age_group_id, title, status, created_by, curriculum_source_plan_id) "
-                        + "VALUES ('KHT-PRIOR', ?, ?, 'Kế hoạch tổ năm trước', 'REVIEW', ?, ?) RETURNING id",
+                "Nguồn đã ban hành",
+                "APPROVED",
+                vicePrincipal.userId(),
+                1,
+                null);
+        long priorTeam = com.carenest.support.ClassDocTables.insertTeamPlan(
+                jdbc,
+                null,
+                "KHT-PRIOR",
                 priorYear,
                 ageGroup3,
+                "Kế hoạch tổ năm trước",
+                "REVIEW",
                 leader3.userId(),
+                1,
+                null,
                 priorSource);
         entityManager.clear();
 

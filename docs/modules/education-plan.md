@@ -1,5 +1,11 @@
 # Module — education-plan
 
+## Tên lĩnh vực và lịch lấy từ kế hoạch có sẵn (14/12/2026)
+
+- EDU-11 — **Tiền chốt 14/12/2026.** Màn xem và bản in của hồ sơ đã ban hành phải dùng tên lĩnh vực tại thời điểm ban hành của từng phiên bản. Đổi tên trong cấu hình sau đó không được đổi tên trên các bản đã ban hành. **Bổ sung (Tiền 14/12/2026, CF-05).** Tên hiển thị của lĩnh vực chỉ đổi được trong thời gian chuẩn bị năm học (có năm học chưa mở và đã tới ngày mở chuẩn bị, CFG-YR-05). Ngoài thời gian đó BE từ chối (HTTP 409, mã 7421), kể cả khôi phục mặc định. Hồ sơ đã ban hành vẫn giữ tên tại thời điểm ban hành.
+- EDU-43 — **Tiền chốt 14/12/2026.** Khi lấy chủ đề hoặc đợt nghỉ khác năm từ kế hoạch có sẵn, giữ ngày gốc. Đánh dấu ngày lệch và gợi ý dời lịch để người dùng chọn áp dụng hoặc tự sửa. Với chủ đề, gợi ý theo tuần từ thứ Hai đến thứ Sáu. Không tự đổi ngày khi lấy dữ liệu.
+- EDU-46 — **Tiền chốt 14/12/2026.** Khi nhập file Word khác năm, giữ ngày gốc của chủ đề và đợt nghỉ. Chỉ dời theo chênh lệch năm khi người dùng áp dụng gợi ý, không tự căn thứ.
+
 > **Tiền chốt 23/11/2026 (EDU-107):** Các trang Kế hoạch giáo dục dùng chung bộ chọn năm trên Web và lọc dữ liệu theo ID năm học, gồm cả Kho học liệu. Cấu hình kế hoạch và Nguồn chương trình của Bộ dùng dữ liệu chung. Các thao tác chủ động lấy nguồn năm khác áp dụng điều kiện đã chốt của từng nghiệp vụ.
 
 > **Quyết định mới user 10/11/2026 — EDU-72:** Bỏ thao tác lập kế hoạch tổ lần đầu. Khi kế hoạch năm được ban hành, hệ thống tự tạo một TEAM DRAFT cùng năm học/nhóm tuổi, gắn phiên bản năm đã ban hành mới nhất và giao tổ trưởng duy nhất đang phụ trách tuổi đó soạn. User làm rõ “chỉ có một tổ trưởng của một nhóm tuổi, gửi cho người đó soạn”. Quyết định này thay phần “không tự lập tổ/giữ nút lập tổ/chọn nguồn thủ công” ở EDU-62 và tài liệu09/11; các quy tắc giữ nội dung đang soạn, rà soát và giữ tổ ban hành cũ làm nguồn lớp vẫn áp dụng. Đây là chỉ đạo user, không suy là xác nhận mới từ giáo viên trường.
@@ -217,13 +223,14 @@ Feature013 delivery08/11/2026 (EDU-60): đã có scope annual theo policy/status
 - Xem lịch nhánh (EDU-111 (5)): `publishedOrFrame` trả tài liệu `branch` hiện tại (chỉ xem, `publishedMetadata`) cho mọi người xem được lớp; FE `PublishedBranches` đọc `branchPlans` thay vì ghép từ gói đã ban hành.
 - Trang Dự kiến lấy `GET /education-plans/class-docs?view=BRANCH` theo năm, kèm `classId` nếu đang mở lớp. API trả danh sách lớp theo EDU-111 (5), mã nhóm tuổi cố định của Tổ trưởng trong `fixedBranchAgeGroups` và lịch của lớp đang mở.
 - EDU-109: khi mở hạn, BE trả mốc kết thúc độc quyền qua `timeLock.extensionBefore` (năm/tổ) hoặc `extensionBefore` (gói học kỳ/hồ sơ chủ đề). Các đường mở hạn cũ và mới đều kiểm tra mốc này.
-- Ghi chú tuần (EDU-111 (9)): `branches[].weekNotes` của lịch nhánh, FE hiện chỉ đọc ở `WeekPlanPage` (không vào bản in).
+- Ghi chú tuần (EDU-111 (9)): `branches[].weekNotes` của lịch nhánh, FE hiện chỉ đọc ở `WeekPlanPage` (không vào bản in). **Từ V268 (10/12/2026): ghi chú theo chủ đề nhánh thay vì theo tuần (EDU-111 (9)), trường `branches[].note`.**
 - Kế hoạch tổ: bỏ chặn 7213 khi Tổ trưởng xóa nhánh kế thừa (`EduYearPlanServiceImpl` lưu `branchTemplates`); mẫu nhánh của kế hoạch năm học không đổi.
 - Kiểm chứng: JUnit `EduBranchRangeIntegrationTest.classBranchEditFollowsSemesterAndDossierStatus`; FE `school-year-team.test.mjs` (removeBranch); e2e `system/edu-approval-visibility-ui.spec.mjs` ST-002-06.
 
 ## Mốc duyệt theo thời gian dạy (spec 003 — 10/11/2026, EDU-74)
 
 - **V256 (FEAT-185, 09/12/2026):** `edu_class_docs` tách thành 6 bảng (`edu_branch_calendars`, `edu_semester_packages`, `edu_theme_plans`, `edu_day_dossiers`, `edu_week_plans`, `edu_day_plans`); `kind` còn ở API/Java, không còn là cột. Java giữ lớp cha `EduClassDoc` (TABLE_PER_CLASS); truy vấn qua lớp cha là UNION nên không `@Lock` được — khóa dòng dùng `EduClassDocLocking` (đọc rồi `refresh(PESSIMISTIC_WRITE)` từng dòng theo id). SQL tay trong test dùng `support/ClassDocTables`.
+- **V267 (10/12/2026):** JSON lịch nhánh lớp tách thành `edu_branches` (gộp mẫu + nhánh lớp, phân biệt `calendar_id`) và `edu_branch_week_notes`; `edu_branch_calendars.content` = `{}`; API giữ nguyên JSON; trigger đọc lịch JSON bị bỏ, ngày chủ đề lớp lấy từ `edu_themes`. Kế hoạch: `docs/plans/active/2026-12-10-branch-calendar-tables.md`.
 - **V257 (EDU-98, EDU-118, 09/12/2026).** PostgreSQL tính lại `edu_theme_plans.semester_package_id` khi tạo kế hoạch chủ đề, tạo gói hoặc đổi lịch lớp, ngày bắt đầu chủ đề, ngày học kỳ. Entity không ánh xạ cột này. Việc xếp lại học kỳ giữ nguyên revision của kế hoạch chủ đề. Năm chưa cấu hình học kỳ hoặc chủ đề ngoài kỳ thì cột này là NULL.
 - Khi ban hành học kỳ, BE tạo hồ sơ còn thiếu cho những kế hoạch chủ đề trong gói. Năm khóa ngoại ghép kiểm lúc commit. Fixture tạo tuần hoặc hồ sơ cần có kế hoạch chủ đề. Giáo án ngày cần cả ba bản ghi cha trong cùng lớp, kế hoạch tổ, chủ đề và đúng tuần.
 - **V258 (EDU-22, EDU-79, EDU-98).** Dòng thứ Hai giữ ID tuần cũ và phần chung, kể cả khi giáo viên chưa soạn thứ Hai. Khi tính tiến độ cần xét nội dung của ngày. `EduDayPlan` đọc và ghi qua view `edu_day_plan_weeks`. PostgreSQL tách/gộp JSON, đồng bộ phần tuần và trạng thái khi ghi. Ngày chỉ có học liệu vẫn giữ dòng để bảo toàn FK. `EduResourceAttachment` dùng view `edu_week_resource_attachments` để API nhận khóa tuần, còn bảng lưu FK của ngày trong activity_key.
@@ -388,3 +395,19 @@ Lịch sử duyệt (EDU-73/99): dùng cùng thẻ đóng/mở với các phần
 **Tiền 28/11/2026:** danh sách Kế hoạch giáo dục chủ đề và Kế hoạch giáo dục ngày bỏ cột Thao tác (nút Chỉnh sửa/Xem), bấm dòng để mở như kế hoạch tổ. Trang chi tiết chủ đề, tuần và giáo án ngày mở ở chế độ xem; đầu trang có nút **Chỉnh sửa** (chưa có tài liệu: **Soạn**), bấm một lần là sửa được mọi tab của phần đó (chủ đề gồm các tuần; ngày gồm các tuần/ngày) cho tới khi Hủy hoặc về danh sách; **Hủy** về chế độ xem, còn thay đổi chưa lưu thì hỏi. Thay phần "luôn ở chế độ sửa" (13/11) và cột Thao tác (14/11) ở hai danh sách này.
 
 - EDU-116 (28–29/11/2026): xóa phiên bản điều chỉnh. Năm/tổ: `DELETE /education-plans/goals/{id}` với `versionNo > 1` chỉ cho người có sự kiện `CREATE_VERSION` của chính bản đó, khi Nháp/Trả lại (xóa mềm; V212 cho tạo lại số phiên bản bản tổ). Bản tổ hệ thống tự mở hoặc đã nhận nguồn năm thay thế không xóa được. `permissions.canDelete` và API dùng cùng điều kiện. Chủ đề/ngày: action `discard_revision` trên gói/hồ sơ gốc, người mở `revise` lần cuối, khi gốc Nháp/Trả lại: nội dung tài liệu con về bản chụp ban hành gần nhất, trạng thái Đã ban hành, tài liệu lập mới trong lúc điều chỉnh bị xóa; cờ `canDiscardRevision`. Không hoàn tác lịch chủ đề nhánh và học liệu đính kèm.
+
+- **Chốt 10/12/2026, đang triển khai (EDU-14, EDU-98, EDU-111):** tổ ban hành chép sẵn chủ đề nhánh cho từng lớp; ghi chú theo nhánh; bản tuần sửa trong hồ sơ ngày lưu riêng; bản điều chỉnh không chép học liệu, đánh giá trẻ. Kế hoạch: `plans/2026-12-10-thiet-ke-lai-db-khgd.md` (ngoài repo).
+
+- **V269 (10/12/2026):** nhánh của lớp lưu thẳng `edu_branches.classroom_id`; `edu_branch_calendars` thành view chỉ đọc (không trạng thái, phiên bản riêng; khóa vẫn theo gói học kỳ/hồ sơ ngày); tổ ban hành thì `EduClassRootSeeder` chép nhánh cho lớp chưa có gì.
+
+- **V270 (10/12/2026):** trạng thái và duyệt của hồ sơ lớp nằm ở `edu_plan_documents`; bảng `edu_semester_packages`, `edu_day_dossiers` bỏ, thay bằng view cùng tên; kế hoạch chủ đề/tuần ứng dụng đọc ghi qua `edu_theme_plan_docs`, `edu_week_plan_docs`. Nghiệp vụ không đổi.
+
+- **V271–V272 (10/12/2026):** V271 chép lại nhánh của tổ cho lớp bị trống sau V269. V272 bỏ bảng `edu_class_doc_releases`: bản ban hành là dòng RELEASE trong `edu_plan_documents`, đọc ghi qua view cùng tên. Nghiệp vụ không đổi.
+
+- **V273–V274 (10/12/2026):** kế hoạch năm/tổ lưu duyệt ở `edu_plan_documents` (view `edu_year_plan_docs`, `edu_team_plan_docs`); lịch sử mọi hồ sơ ở `edu_plan_events`. Nghiệp vụ không đổi. Sơ đồ DB thật: tab 21 của `ke_hoach_giao_duc_db_gop.drawio`.
+
+- **V275–V278 (D27, D28, 11/12/2026):** bỏ hết view hồ sơ và hàm ghi qua view; entity Java (`EduClassDoc` SINGLE_TABLE, `EduYearPlan`/`EduTeamPlan` + `@SecondaryTable`, `EduClassDocRelease`, `EduResourceAttachment`) ghi thẳng `edu_plan_documents` + bảng riêng. Lịch nhánh lớp và giáo án tuần không phải entity: `EduClassDocLockingImpl` / `EduDayPlanStore` đọc ghi bằng SQL (giáo án tuần = dòng ngày + dòng tuần hồ sơ ngày, D13). Lịch sử hồ sơ lớp ghi gộp một lần trước commit (`EduClassDocHistory`). Nhãn hành động, màu, nhãn vai trò suy từ enum, không lưu DB. Nghiệp vụ không đổi.
+
+## Mở hạn bản điều chỉnh quá hạn (EDU-112 mục 3, Tiền chốt 14/12/2026)
+
+Hiệu trưởng được mở hạn cho phiên bản điều chỉnh chưa ban hành đã quá hạn của cả bốn loại (năm học, tổ, kế hoạch giáo dục chủ đề theo học kỳ, kế hoạch giáo dục ngày theo chủ đề), kể cả Nháp/Trả lại hoặc Chờ duyệt có bản cũ đã ban hành. Bản cũ giữ nguyên hiệu lực. Không mở lại chính bản đã ban hành. Giữ điều kiện về nguồn tổ hiện hành, năm học, lý do và hạn mới theo EDU-109. EduDeadline.Info.canExtend xét trạng thái hiện tại và nguồn tổ cho cả canExtend, reviewDeadline.canReopen và hai thao tác mở hạn của hồ sơ lớp. Bảng và thông báo quá hạn bao gồm bản điều chỉnh dù đã có lần ban hành. Nguồn tổ cũ chỉ giữ hồ sơ Chờ duyệt.

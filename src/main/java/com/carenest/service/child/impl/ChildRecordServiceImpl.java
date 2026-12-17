@@ -36,10 +36,8 @@ import com.carenest.exception.GlobalException;
 import com.carenest.repository.child.ChildAllergyRepository;
 import com.carenest.repository.child.ChildGuardianRepository;
 import com.carenest.repository.child.ChildHealthDeclarationHistoryRepository;
-import com.carenest.repository.child.ChildHealthDeclarationRepository;
 import com.carenest.repository.child.ChildHistoryRepository;
 import com.carenest.repository.child.ChildPlacementRepository;
-import com.carenest.repository.child.ChildProfileRepository;
 import com.carenest.repository.child.ChildRepository;
 import com.carenest.repository.child.ClassPlacementRepository;
 import com.carenest.repository.child.EnrollmentRepository;
@@ -109,7 +107,6 @@ public class ChildRecordServiceImpl implements ChildRecordService {
             "Trẻ đã có điểm danh, sức khỏe hoặc đánh giá trong hôm nay. Thực hiện nghỉ học từ ngày học tiếp theo.";
 
     private final ChildRepository childRepository;
-    private final ChildProfileRepository childProfileRepository;
     private final ChildGuardianRepository childGuardianRepository;
     private final ChildHistoryRepository childHistoryRepository;
     private final EnrollmentRepository enrollmentRepository;
@@ -123,7 +120,6 @@ public class ChildRecordServiceImpl implements ChildRecordService {
     private final ApplicationEventPublisher eventPublisher;
     private final ObjectMapper objectMapper;
     private final Clock clock;
-    private final ChildHealthDeclarationRepository declarationRepository;
     private final ChildAllergyRepository allergyRepository;
     private final ChildHealthDeclarationHistoryRepository declarationHistoryRepository;
     private final TbContactNotifier tbContactNotifier;
@@ -142,7 +138,8 @@ public class ChildRecordServiceImpl implements ChildRecordService {
         String logPrefix = LOG_PREFIX + "|findDeclaration|childId=" + childId;
         log.info("{}|START", logPrefix);
         try {
-            Optional<ChildHealthDeclaration> found = declarationRepository.findById(childId);
+            Optional<ChildHealthDeclaration> found =
+                    childRepository.findById(childId).map(Child::getDeclaration);
             if (found.isEmpty()) {
                 log.info("{}|found=false|END", logPrefix);
                 return null;
@@ -157,14 +154,17 @@ public class ChildRecordServiceImpl implements ChildRecordService {
                     .collect(Collectors.toMap(
                             ChildHistoryRepository.UserName::getUserId, ChildHistoryRepository.UserName::getFullName));
             List<HealthDeclarationResponse.DeclarationHistoryEntry> history = entries.stream()
-                    .map(h -> new HealthDeclarationResponse.DeclarationHistoryEntry(
-                            h.getAction(),
-                            h.getUserId(),
-                            names.get(h.getUserId()),
-                            h.getCreatedAt(),
-                            h.getNote(),
-                            read(h.getAllergyChange(), HealthDeclarationResponse.DeclarationAllergyChange.class),
-                            read(h.getHistoryChange(), HealthDeclarationResponse.DeclarationHistoryChange.class)))
+                    .map(h -> {
+                        DeclarationChanges changes = read(h.getChanges(), DeclarationChanges.class);
+                        return new HealthDeclarationResponse.DeclarationHistoryEntry(
+                                h.getAction(),
+                                h.getUserId(),
+                                names.get(h.getUserId()),
+                                h.getCreatedAt(),
+                                h.getNote(),
+                                changes == null ? null : changes.allergy(),
+                                changes == null ? null : changes.history());
+                    })
                     .toList();
             HealthDeclarationResponse response = new HealthDeclarationResponse(
                     childId,
@@ -239,8 +239,7 @@ public class ChildRecordServiceImpl implements ChildRecordService {
                                 actor.userId(),
                                 now);
             } else {
-                declarationRepository.save(ChildHealthDeclaration.declare(
-                        childId,
+                child.declareHealth(ChildHealthDeclaration.declare(
                         allergiesState,
                         diet,
                         otherNotes,
@@ -348,6 +347,11 @@ public class ChildRecordServiceImpl implements ChildRecordService {
         return json == null ? null : objectMapper.readValue(json, type);
     }
 
+    // Cột changes của lịch sử khai báo (V284): phần dị ứng, phần tiền sử; khóa vắng khi phần đó không đổi
+    private record DeclarationChanges(
+            HealthDeclarationResponse.DeclarationAllergyChange allergy,
+            HealthDeclarationResponse.DeclarationHistoryChange history) {}
+
     @Override
     @Transactional
     public ChildViewResponse place(CurrentUser actor, Long childId, PlaceChildRequest request) {
@@ -391,7 +395,7 @@ public class ChildRecordServiceImpl implements ChildRecordService {
                 errors.put("classId", "Chọn lớp cho trẻ");
             } else if (classId.equals(fromClassroomId)) {
                 errors.put("classId", "Trẻ đang học lớp này. Chọn lớp khác.");
-            } else if (!declarationRepository.existsById(childId)) {
+            } else if (child.getDeclaration() == null) {
                 // CHD-06: trẻ có khai báo sức khỏe trước khi vào lớp (bếp, điểm danh dùng dị ứng)
                 errors.put("classId", "Trẻ chưa có khai báo ăn và sức khỏe. Khai báo trước khi xếp lớp.");
             } else {
@@ -1219,10 +1223,9 @@ public class ChildRecordServiceImpl implements ChildRecordService {
             childRepository.save(child);
 
             ChildProfileDraft p = draft.profile();
-            Optional<ChildProfile> current = childProfileRepository.findById(childId);
+            Optional<ChildProfile> current = Optional.ofNullable(child.getProfile());
             current.ifPresent(old -> profileChanges(changes, old, p));
             ChildProfile profile = current.orElseGet(() -> ChildProfile.create(
-                    childId,
                     p.idNumber(),
                     p.premature(),
                     p.gestationWeeks(),
@@ -1242,7 +1245,7 @@ public class ChildRecordServiceImpl implements ChildRecordService {
                     p.addressProvince(),
                     p.addressWard(),
                     p.addressStreet());
-            childProfileRepository.save(profile);
+            child.updateProfile(profile);
 
             int removed = applyGuardians(childId, draft.guardians(), changes);
 
@@ -1596,7 +1599,7 @@ public class ChildRecordServiceImpl implements ChildRecordService {
         Map<String, String> errors = new LinkedHashMap<>();
         HealthDeclarationDraft d = EnrollmentFormValidator.validateDeclarationOnly(
                 request == null ? null : request.declaration(), child.getDateOfBirth(), today, errors);
-        Optional<ChildHealthDeclaration> existing = declarationRepository.findById(childId);
+        Optional<ChildHealthDeclaration> existing = Optional.ofNullable(child.getDeclaration());
         String reason = request == null || request.reason() == null
                 ? ""
                 : request.reason().strip();

@@ -32,8 +32,7 @@ public enum ApiCode {
     GATEWAY_TIMEOUT(HttpStatus.GATEWAY_TIMEOUT, "Upstream timeout"),
 
     // ========== 10xx XÁC THỰC ==========
-    INVALID_CREDENTIALS(
-            1001, HttpStatus.UNAUTHORIZED, "Email hoặc mật khẩu không đúng (Số điện thoại hoặc mật khẩu không đúng)"),
+    INVALID_CREDENTIALS(1001, HttpStatus.UNAUTHORIZED, "Tên đăng nhập hoặc mật khẩu không đúng"),
     UNAUTHENTICATED(1002, HttpStatus.UNAUTHORIZED, "Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại"),
     WEB_SESSION_INVALID(1003, HttpStatus.UNAUTHORIZED, "Phiên đăng nhập không hợp lệ hoặc đã hết hạn"),
     AUTH_REQUEST_NOT_FOUND(1004, HttpStatus.NOT_FOUND, "Yêu cầu đăng nhập không tồn tại hoặc đã hết hạn"),
@@ -76,6 +75,12 @@ public enum ApiCode {
     ACCOUNT_EXISTS(1107, HttpStatus.CONFLICT, "Tài khoản đã tồn tại"),
     CANNOT_CHANGE_OWN_STATUS(1108, HttpStatus.BAD_REQUEST, "Không tự khóa/mở tài khoản của chính mình"),
     IDENTITY_DATA_REJECTED(1109, HttpStatus.BAD_REQUEST, "Thông tin tài khoản bị từ chối, kiểm tra mật khẩu và họ tên"),
+    IDENTITY_NAME_REJECTED(
+            1150,
+            HttpStatus.BAD_REQUEST,
+            "Họ tên có ký tự không được phép, bỏ các ký tự như [ ] ( ) < > & / \\ | ! ? # $ % * ; = ^ ~"),
+    IDENTITY_PASSWORD_REJECTED(
+            1151, HttpStatus.BAD_REQUEST, "Mật khẩu chưa đạt yêu cầu: tối thiểu 8 ký tự và không trùng tên đăng nhập"),
     IDENTITY_SYNC_FAILED(
             1110,
             HttpStatus.SERVICE_UNAVAILABLE,
@@ -748,6 +753,7 @@ public enum ApiCode {
     FRESH_FORECAST_NOT_DRAFT(6204, HttpStatus.CONFLICT, "Bản dự trù đã chốt, không sửa hoặc xóa được"),
     FRESH_FORECAST_NOT_CONFIRMED(
             6205, HttpStatus.CONFLICT, "Bản dự trù chưa chốt, chốt bản dự trù trước khi kiểm nhận"),
+    SUPPLIER_NAME_DUPLICATED(6206, HttpStatus.CONFLICT, "Đã có nhà cung cấp cùng tên: {0}"),
     FOOD_PRICE_DATE_PAST(6096, HttpStatus.BAD_REQUEST, "Ngày bắt đầu hợp đồng phải từ hôm nay trở đi"),
     FOOD_PRICE_REASON_REQUIRED(
             6099, HttpStatus.BAD_REQUEST, "Nhà cung cấp đang trong hạn hợp đồng: cần ghi lý do đổi giá (số phụ lục)"),
@@ -1062,6 +1068,7 @@ public enum ApiCode {
     AI_DRAFT_PENDING(7411, HttpStatus.CONFLICT, "Còn {0} ngày có phần AI gợi ý chưa Giữ / Bỏ"),
     // EDU-97: REVIEW quá hạn phải được Hiệu trưởng mở lại trước khi xử lý tiếp.
     EDU_REVIEW_DEADLINE_PASSED(7412, HttpStatus.CONFLICT, "Đã quá hạn duyệt, cần Hiệu trưởng mở lại hạn"),
+    EDU_DOMAIN_RENAME_LOCKED(7421, HttpStatus.CONFLICT, "Chỉ đổi tên lĩnh vực được trong thời gian chuẩn bị năm học"),
     THEME_EVALUATION_NO_GOALS(7414, HttpStatus.CONFLICT, "Chủ đề chưa có mục tiêu, chưa xác nhận được"),
     // EDU-118: giáo án ngày mới cần kế hoạch giáo dục chủ đề của học kỳ đã ban hành
     DAY_PLAN_SEMESTER_NOT_RELEASED(

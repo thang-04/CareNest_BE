@@ -1,8 +1,8 @@
 # Deployment — VPS demo (Docker Hub + Caddy + GitHub Actions)
 
-Môi trường: 1 VPS demo `k8selchat` dùng chung với site khác, dữ liệu seed dev (plan `docs/plans/active/2026-10-30-vps-docker-deploy.md`). Web (FE) deploy riêng: `FE:docs/integration/DEPLOYMENT.md`.
+Môi trường: 1 VPS demo riêng (Ubuntu 24.04, từ 16/12/2026; trước đó `k8selchat` dùng chung), CI SSH bằng `root`, mọi thứ ở `/root/CAPSTONE`, dữ liệu seed dev (plan `docs/plans/active/2026-10-30-vps-docker-deploy.md`). Web (FE) deploy riêng: `FE:docs/integration/DEPLOYMENT.md`.
 
-Luồng: push `main` (merge PR từ `release/*`; PR vào `main` chỉ verify, push chỉ sửa tài liệu không chạy) ⇒ `.github/workflows/deploy.yml` chạy verify ⇒ build + push 2 image vào repo **private** Docker Hub `thangnd04/carenest-be` (tag theo nội dung `api-<hash>`, `keycloak-<hash>`; tag đã có trên Docker Hub ⇒ bỏ verify/build phần đó, compose không recreate service không đổi) ⇒ chép `compose.vps.yaml` + file mount lên `/data/thangnd/CAPSTONE/CareNest_BE` ⇒ VPS `docker pull` rồi `docker compose -f compose.vps.yaml up -d --no-build` ⇒ chờ health ⇒ đồng bộ site Caddy ⇒ kiểm issuer qua HTTPS.
+Luồng: push `main` (merge PR từ `release/*`; PR vào `main` chỉ verify, push chỉ sửa tài liệu không chạy) ⇒ `.github/workflows/deploy.yml` chạy verify ⇒ build + push 2 image vào repo **private** Docker Hub `thangnd04/carenest-be` (tag theo nội dung `api-<hash>`, `keycloak-<hash>`; tag đã có trên Docker Hub ⇒ bỏ verify/build phần đó, compose không recreate service không đổi) ⇒ chép `compose.vps.yaml` + file mount lên `/root/CAPSTONE/CareNest_BE` ⇒ VPS `docker pull` rồi `docker compose -f compose.vps.yaml up -d --no-build` ⇒ chờ health ⇒ đồng bộ site Caddy ⇒ kiểm issuer qua HTTPS.
 
 ```
 Trình duyệt ─HTTPS─▶ Caddy host (giữ 80/443 của server)
@@ -44,37 +44,38 @@ Kiểm sau mỗi deploy: `sudo ss -ltnp | grep -E ':(183[1-4][0-9]|7800|9000)\b'
 
 1. **DNS:** bản ghi A `auth.carenest.edu.vn` trỏ IP VPS; `dig +short auth.carenest.edu.vn` đúng IP trước deploy đầu.
 2. **Docker Hub:** tạo repo `thangnd04/carenest-be` **Private trước lần push đầu** (push tạo repo theo visibility mặc định, có thể public ⇒ lộ jar). Tạo 2 Personal access token: Read & Write (GitHub) và Read-only (VPS).
-3. **GitHub repo CareNest_BE** › Settings › Environments: tạo `production` (Deployment branches: No restriction hoặc cho phép `main`). Repository secrets (Settings › Secrets and variables › Actions › Repository secrets): `DOCKERHUB_TOKEN` (Read & Write) — **bắt buộc ở cấp repo** vì job `plan`/`api`/`keycloak` không chạy trong environment; `VPS_HOST`, `VPS_PORT`, `VPS_USER` (`thangnd`), `VPS_SSH_KEY` (dùng chung key CI của FE được) đặt cấp repo hoặc trong `production` đều được (chỉ job `deploy` dùng).
-4. **VPS, user `thangnd`:**
+3. **GitHub repo CareNest_BE** › Settings › Environments: tạo `production` (Deployment branches: No restriction hoặc cho phép `main`). Repository secrets (Settings › Secrets and variables › Actions › Repository secrets): `DOCKERHUB_TOKEN` (Read & Write) — **bắt buộc ở cấp repo** vì job `plan`/`api`/`keycloak` không chạy trong environment; `VPS_HOST`, `VPS_PORT`, `VPS_USER` (`root`), `VPS_SSH_KEY` (dùng chung key CI của FE được) đặt cấp repo hoặc trong `production` đều được (chỉ job `deploy` dùng).
+4. **VPS (root):** cài Docker Engine + compose plugin (repo `download.docker.com`), Caddy (repo `dl.cloudsmith.io/public/caddy/stable`), `rsync acl`; `ufw` chỉ mở OpenSSH, 80, 443; SSH `PermitRootLogin prohibit-password`, public key CI trong `/root/.ssh/authorized_keys`. Rồi:
    ```bash
    docker login -u thangnd04          # dán token Read-only
-   mkdir -p /data/thangnd/CAPSTONE/CareNest_BE && cd $_
+   mkdir -p /root/CAPSTONE/{caddy,backups,CareNest_BE,CareNest_BE-dev} && cd /root/CAPSTONE/CareNest_BE
    nano .env                           # theo deploy/vps.env.example, secret sinh bằng: openssl rand -base64 32
    chmod 600 .env
+   setfacl -m u:caddy:x /root          # Caddy đọc /root/CAPSTONE/caddy
    ```
-   Caddyfile đã `import /data/thangnd/CAPSTONE/caddy/*.caddy` và sudoers reload Caddy đã có từ lúc cài FE.
+   Caddyfile chỉ cần `import /root/CAPSTONE/caddy/*.caddy` (chi tiết `FE:docs/integration/DEPLOYMENT.md`); CI chạy bằng root nên không cần sudoers.
 5. **Deploy đầu:** merge PR vào `main` (hoặc Actions › Deploy VPS › Run workflow trên `main`; nút chỉ hiện khi workflow đã có trên nhánh mặc định). Lần đầu Keycloak tạo DB, import realm + user của bộ dữ liệu dev từ `docker/keycloak/vps/carenest-users-0.json` với mật khẩu `KEYCLOAK_DEV_USER_PASSWORD` (≥ 8 ký tự theo chính sách realm; không phải mật khẩu local). Keycloak chỉ import khi realm chưa có: đổi file user ⇒ dựng lại theo mục "Dựng lại bộ dữ liệu dev" — đổi `.env` không tự áp lại.
-6. **Bật gateway auth** (ADR-0013, quyết định demo trong plan): từ máy dev mở tunnel `ssh -L 18320:127.0.0.1:18320 thangnd@<VPS>`, đặt `KEYCLOAK_URL=http://localhost:18320`, `KEYCLOAK_REALM=carenest`, `KC_BOOTSTRAP_ADMIN_USERNAME`, `KC_BOOTSTRAP_ADMIN_PASSWORD` trong shell rồi `node docker/keycloak/auth/bootstrap.mjs` (preview, chỉ đọc) ⇒ duyệt ⇒ chạy lại với `--apply --enable`. Sau đó trên VPS sửa `.env` `CARENEST_AUTH_ENABLED=true` và `docker compose -f compose.vps.yaml up -d --no-build api` (cần `API_IMAGE`, xem Rollback).
+6. **Bật gateway auth** (ADR-0013, quyết định demo trong plan): từ máy dev mở tunnel `ssh -L 18320:127.0.0.1:18320 root@<VPS>`, đặt `KEYCLOAK_URL=http://localhost:18320`, `KEYCLOAK_REALM=carenest`, `KC_BOOTSTRAP_ADMIN_USERNAME`, `KC_BOOTSTRAP_ADMIN_PASSWORD` trong shell rồi `node docker/keycloak/auth/bootstrap.mjs` (preview, chỉ đọc) ⇒ duyệt ⇒ chạy lại với `--apply --enable`. Sau đó trên VPS sửa `.env` `CARENEST_AUTH_ENABLED=true` và `docker compose -f compose.vps.yaml up -d --no-build api` (cần `API_IMAGE`, xem Rollback).
 7. **FE:** Caddy `/api/*` ⇒ `127.0.0.1:18310`; build với `VITE_AUTH_MODE=gateway`, `VITE_USE_MOCK=false` (repo FE).
 
 **Đổi domain web** (16/11/2026: `web` ⇒ `thuonghong.carenest.edu.vn`): sửa cùng lúc `compose.vps.yaml` (`CARENEST_WEB_ORIGIN`, `CARENEST_AUTH_WEB_ORIGIN`, `CARENEST_CORS_ALLOWED_ORIGINS`) và FE (`deploy/caddy/carenest-web.caddy`, `SITE_URL` trong `deploy.yml`); sửa tay trên VPS sẽ bị deploy `main` sau ghi đè. Realm đã có thì `--import-realm` bỏ qua ⇒ client web trong realm `carenest` vẫn giữ origin cũ: thêm domain mới vào Valid redirect URIs, Post logout redirect URIs, Web origins ở Admin Console. Bucket S3 có CORS theo origin ⇒ thêm domain mới.
 
 ## Quản trị qua SSH tunnel
 
-- Keycloak admin console: `ssh -L 18320:127.0.0.1:18320 thangnd@<VPS>` ⇒ `http://localhost:18320/admin/` (`KC_HOSTNAME_ADMIN`).
-- Mailpit (hộp thư thử, chỉ nhận email khi realm trỏ SMTP về `127.0.0.1:18340`; mặc định email đi Resend, mục Email): `ssh -L 18341:127.0.0.1:18341 thangnd@<VPS>` ⇒ `http://localhost:18341`.
-- Postgres: `ssh -L 18330:127.0.0.1:18330 thangnd@<VPS>`.
+- Keycloak admin console: `ssh -L 18320:127.0.0.1:18320 root@<VPS>` ⇒ `http://localhost:18320/admin/` (`KC_HOSTNAME_ADMIN`).
+- Mailpit (hộp thư thử, chỉ nhận email khi realm trỏ SMTP về `127.0.0.1:18340`; mặc định email đi Resend, mục Email): `ssh -L 18341:127.0.0.1:18341 root@<VPS>` ⇒ `http://localhost:18341`.
+- Postgres: `ssh -L 18330:127.0.0.1:18330 root@<VPS>`.
 
 ## Kiểm tra sau deploy
 
 - Actions: job `verify`, `deploy` xanh; bước smoke thấy issuer `https://auth.carenest.edu.vn/realms/carenest`.
 - `curl -I https://auth.carenest.edu.vn/admin/` ⇒ 404.
 - Sau bước FE: `curl -s https://thuonghong.carenest.edu.vn/api/auth/csrf` ⇒ 200 từ CareNest.
-- Lỗi: `cd /data/thangnd/CAPSTONE/CareNest_BE && docker compose -f compose.vps.yaml logs --tail 100 api keycloak`.
+- Lỗi: `cd /root/CAPSTONE/CareNest_BE && docker compose -f compose.vps.yaml logs --tail 100 api keycloak`.
 
 ## Rollback
 
-**Tự động (`deploy/remote-deploy.sh`):** trước khi áp bản mới, script kiểm `.env` có đủ key của file mẫu, `docker compose config` đạt, chép file cũ vào `.rollback/`. Tag api hoặc Keycloak đổi thì dừng api, `pg_dump -Fc` DB ứng dụng (thêm DB Keycloak khi tag Keycloak đổi) vào `/data/thangnd/CAPSTONE/backups/<production|dev>/`, kiểm file đọc được, ghi `max(installed_rank)` của Flyway. Health không đạt trong 3 phút, hoặc smoke HTTPS fail ⇒ trả file cũ, nếu Flyway đã đổi thì khôi phục DB ứng dụng từ dump (trước đó dump trạng thái lỗi thành `*-failed-*.dump`), chạy lại image cũ. Job luôn đỏ; log ghi `ROLLED BACK` hoặc `ROLLBACK FAILED`. DB Keycloak **không** tự khôi phục (runbook 5.4). Giữ 5 dump mỗi loại; image liền trước được giữ trên VPS; tag đang chạy ghi ở `.deploy.env`. Script chỉ khôi phục DB đúng môi trường (dev chỉ `carenest_dev`, `keycloak_dev`).
+**Tự động (`deploy/remote-deploy.sh`):** trước khi áp bản mới, script kiểm `.env` có đủ key của file mẫu, `docker compose config` đạt, chép file cũ vào `.rollback/`. Tag api hoặc Keycloak đổi thì dừng api, `pg_dump -Fc` DB ứng dụng (thêm DB Keycloak khi tag Keycloak đổi) vào `/root/CAPSTONE/backups/<production|dev>/`, kiểm file đọc được, ghi `max(installed_rank)` của Flyway. Health không đạt trong 3 phút, hoặc smoke HTTPS fail ⇒ trả file cũ, nếu Flyway đã đổi thì khôi phục DB ứng dụng từ dump (trước đó dump trạng thái lỗi thành `*-failed-*.dump`), chạy lại image cũ. Job luôn đỏ; log ghi `ROLLED BACK` hoặc `ROLLBACK FAILED`. DB Keycloak **không** tự khôi phục (runbook 5.4). Giữ 5 dump mỗi loại; image liền trước được giữ trên VPS; tag đang chạy ghi ở `.deploy.env`. Script chỉ khôi phục DB đúng môi trường (dev chỉ `carenest_dev`, `keycloak_dev`).
 
 Rollback chỉ có hiệu lực khi `.env` đủ key: key thêm vào `deploy/*.env.example` mà thiếu trên VPS làm deploy dừng ở bước kiểm trước, bản cũ vẫn chạy.
 
@@ -91,7 +92,7 @@ echo "api-$(tag src pom.xml .mvn mvnw Dockerfile docs/api/openapi.yaml) keycloak
 Chỉ rollback khi giữa 2 bản **không có migration Flyway** (bản cũ không chạy được trên schema mới; lỗi migration ⇒ sửa bằng migration mới):
 
 ```bash
-cd /data/thangnd/CAPSTONE/CareNest_BE
+cd /root/CAPSTONE/CareNest_BE
 export API_IMAGE=thangnd04/carenest-be:api-<hash-cũ> KEYCLOAK_IMAGE=thangnd04/carenest-be:keycloak-<hash-cũ>
 docker pull "$API_IMAGE" && docker pull "$KEYCLOAK_IMAGE"
 docker compose -f compose.vps.yaml up -d --no-build
@@ -116,7 +117,7 @@ auth-dev.carenest.edu.vn  ───────────▶ 127.0.0.1:18322  
 dùng chung production:  Postgres 18330 (DB + role carenest_dev, keycloak_dev) · Mailpit 18340
 ```
 
-- `compose.dev.yaml` (project `carenest-be-dev`) chỉ có `keycloak` + `api`; thư mục VPS `/data/thangnd/CAPSTONE/CareNest_BE-dev`, `.env` theo `deploy/dev.env.example` với secret riêng.
+- `compose.dev.yaml` (project `carenest-be-dev`) chỉ có `keycloak` + `api`; thư mục VPS `/root/CAPSTONE/CareNest_BE-dev`, `.env` theo `deploy/dev.env.example` với secret riêng.
 - S3, SMS (textbee), email BE, AI: `compose.dev.yaml` truyền `CARENEST_EDUCATION_MEDIA_BUCKET`, `AWS_*`, `CARENEST_SMS_PROVIDER`, `TEXTBEE_*`, `CARENEST_EMAIL_*`, `AI_ENABLED` + `AI_GEMINI_*`/`AI_GROQ_*`/`AI_EMBEDDING_*` từ `.env` dev; trống ⇒ S3 báo 8010, SMS/email giả, AI tắt (tên cũ `CARENEST_AI_*` không còn được đọc). Đổi `.env` xong chạy lại `docker compose -f compose.dev.yaml up -d --no-build api` (kèm `API_IMAGE`, `KEYCLOAK_IMAGE` đang chạy).
 - Keycloak riêng vì seed `db/dev` gắn cứng ID user Keycloak (`user_accounts.keycloak_user_id`) mà ID user phải duy nhất trên cả instance ⇒ realm thứ hai cùng Keycloak không import được user của bộ dữ liệu dev.
 - Postgres là của stack production: production dừng thì dev cũng dừng; `deploy-dev` báo lỗi rõ khi không thấy container Postgres.
@@ -145,7 +146,7 @@ Dev cho nhiều người test dùng chung tài khoản: `.env` dev đặt `CAREN
 bash -c '
 set -euo pipefail
 PG=$(docker ps -qf name=carenest-be-postgres | head -1); SU=$(docker exec "$PG" printenv POSTGRES_USER); TS=$(date +%Y%m%d-%H%M%S)
-B=/data/thangnd/CAPSTONE/backups/dev; mkdir -p $B
+B=/root/CAPSTONE/backups/dev; mkdir -p $B
 docker exec "$PG" pg_dump -U "$SU" -Fc carenest_dev > $B/carenest_dev-before-dataset-$TS.dump
 docker exec "$PG" pg_dump -U "$SU" -Fc keycloak_dev > $B/keycloak_dev-before-dataset-$TS.dump
 docker ps --format "{{.Names}}" | grep -E "^carenest-be-dev-(api|keycloak)" | xargs -r docker stop
@@ -161,11 +162,11 @@ echo XONG
 
 ```bash
 # Máy dev (PowerShell/Git Bash, trong repo BE):
-scp docker/keycloak/auth/bootstrap.mjs thangnd@<VPS>:/tmp/carenest-bootstrap.mjs
+scp docker/keycloak/auth/bootstrap.mjs root@<VPS>:/tmp/carenest-bootstrap.mjs
 # Trên VPS:
 bash -c '
 set -euo pipefail
-cd /data/thangnd/CAPSTONE/CareNest_BE-dev; set -a; . ./.env; set +a
+cd /root/CAPSTONE/CareNest_BE-dev; set -a; . ./.env; set +a
 docker run --rm --network host -v /tmp/carenest-bootstrap.mjs:/app/bootstrap.mjs:ro \
   -e KEYCLOAK_URL=http://127.0.0.1:18322 -e KEYCLOAK_REALM=carenest \
   -e KC_BOOTSTRAP_ADMIN_USERNAME -e KC_BOOTSTRAP_ADMIN_PASSWORD -e KEYCLOAK_AUTH_GATEWAY_CLIENT_SECRET \
@@ -176,7 +177,7 @@ rm -f /tmp/carenest-bootstrap.mjs
 
 5. Kiểm: kết quả bootstrap có `"applied": true`; `https://auth-dev.carenest.edu.vn/realms/carenest/.well-known/openid-configuration` 200; đăng nhập web `principal` / mật khẩu ở bước 1 ra đúng họ tên trong `docs/TAI_KHOAN_DEV.md` (vd. `teacher2` = Phạm Thị Thanh — sai người là dấu hiệu DB còn trộn seed cũ, làm lại bước 2–3). `kitchen` bị web chặn 403 là đúng (bếp chỉ dùng App).
 
-Production: cùng quy trình với `carenest`/`keycloak`, `compose.vps.yaml`, thư mục `/data/thangnd/CAPSTONE/CareNest_BE`, chủ DB `carenest`/`keycloak` — xóa toàn bộ dữ liệu prod, phải được duyệt riêng.
+Production: cùng quy trình với `carenest`/`keycloak`, `compose.vps.yaml`, thư mục `/root/CAPSTONE/CareNest_BE`, chủ DB `carenest`/`keycloak` — xóa toàn bộ dữ liệu prod, phải được duyệt riêng.
 
 ## SMS — cổng giả và textbee
 

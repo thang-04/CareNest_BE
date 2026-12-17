@@ -1,13 +1,36 @@
 -- Kiểm nhất quán bộ dữ liệu dev: mỗi dòng (tên kiểm, số vi phạm), kỳ vọng 0. DevSeedIntegrationTest chạy với search_path = schema thử.
 -- Ngày học = thứ 2–6 từ 03/09/2026 tới hôm qua, trừ school_holidays.
--- V256: tài liệu lớp ở 6 bảng; gộp lại dưới tên cũ để giữ nguyên các kiểm bên dưới
+-- V256/V270: tài liệu lớp đọc qua view; gộp lại dưới tên cũ để giữ nguyên các kiểm bên dưới
 WITH edu_class_docs AS (
-    SELECT id, doc_key, classroom_id, team_plan_id, status, content, approvals, history, sign_chain, review_round, applied_policy_revision, completion_policy, print_snapshot, completed_at, created_by, updated_by, created_at, updated_at, version, 'branch' AS kind, NULL::bigint AS theme_id, NULL::date AS week_start, NULL::smallint AS semester_no FROM edu_branch_calendars
-    UNION ALL SELECT id, doc_key, classroom_id, team_plan_id, status, content, approvals, history, sign_chain, review_round, applied_policy_revision, completion_policy, print_snapshot, completed_at, created_by, updated_by, created_at, updated_at, version, 'semester', NULL, NULL, semester_no FROM edu_semester_packages
-    UNION ALL SELECT id, doc_key, classroom_id, team_plan_id, status, content, approvals, history, sign_chain, review_round, applied_policy_revision, completion_policy, print_snapshot, completed_at, created_by, updated_by, created_at, updated_at, version, 'theme', theme_id, NULL, NULL FROM edu_theme_plans
-    UNION ALL SELECT id, doc_key, classroom_id, team_plan_id, status, content, approvals, history, sign_chain, review_round, applied_policy_revision, completion_policy, print_snapshot, completed_at, created_by, updated_by, created_at, updated_at, version, 'dossier', theme_id, NULL, NULL FROM edu_day_dossiers
-    UNION ALL SELECT id, doc_key, classroom_id, team_plan_id, status, content, approvals, history, sign_chain, review_round, applied_policy_revision, completion_policy, print_snapshot, completed_at, created_by, updated_by, created_at, updated_at, version, 'week', theme_id, week_start, NULL FROM edu_week_plans
-    UNION ALL SELECT id, doc_key, classroom_id, team_plan_id, status, content, approvals, history, sign_chain, review_round, applied_policy_revision, completion_policy, print_snapshot, completed_at, created_by, updated_by, created_at, updated_at, version, 'day', theme_id, week_start, NULL FROM edu_day_plan_weeks
+    -- D28 (V278 bỏ view): hồ sơ lớp = dòng edu_plan_documents + bảng riêng; giáo án tuần = dòng ngày thứ Hai
+    SELECT d.id, CASE WHEN d.doc_type = 'DAY' THEN left(d.code, -2) ELSE d.code END AS doc_key, d.classroom_id,
+           d.team_plan_id, d.status, coalesce(t.content, w.content, m.content, '{}'::jsonb) AS content, d.approvals,
+           '[]'::jsonb AS history, NULL::jsonb AS sign_chain, d.review_round, d.applied_policy_revision,
+           NULL::jsonb AS completion_policy, d.print_snapshot, d.completed_at, d.created_by,
+           coalesce(d.last_author_id, d.created_by) AS updated_by, d.created_at, d.updated_at, d.lock_version AS version,
+           lower(d.doc_type) AS kind, d.theme_id, coalesce(w.week_start, m.week_start) AS week_start, d.semester_no
+    FROM edu_plan_documents d
+    LEFT JOIN edu_theme_plans t ON t.id = d.id
+    LEFT JOIN edu_week_plans w ON w.id = d.id
+    LEFT JOIN edu_day_plans m ON m.id = d.id
+    WHERE d.doc_type IN ('SEMESTER', 'THEME', 'DOSSIER', 'WEEK', 'DAY') AND w.day_dossier_id IS NULL
+      AND (m.id IS NULL OR m.day_date = m.week_start)
+    UNION ALL
+    -- Lịch nhánh lớp (D21): suy từ nhánh của lớp và gói học kỳ, trạng thái theo gói học kỳ
+    SELECT -(k.classroom_id * 1000000000 + k.team_plan_id), 'bp_' || k.classroom_id || '_' || k.team_plan_id,
+           k.classroom_id, k.team_plan_id,
+           CASE WHEN bool_or(s.status = 'REVIEW') THEN 'REVIEW' WHEN bool_or(s.status = 'APPROVED') THEN 'APPROVED'
+                ELSE 'DRAFT' END,
+           '{}'::jsonb, '[]'::jsonb, '[]'::jsonb, NULL::jsonb, 0, NULL::bigint, NULL::jsonb, '{}'::jsonb,
+           NULL::timestamptz, min(s.created_by), min(s.created_by), min(s.created_at), max(s.updated_at), 0::bigint,
+           'branch', NULL::bigint, NULL::date, NULL::smallint
+    FROM (SELECT classroom_id, team_plan_id FROM edu_branches WHERE classroom_id IS NOT NULL
+          UNION SELECT classroom_id, team_plan_id FROM edu_plan_documents WHERE doc_type = 'SEMESTER') k
+    LEFT JOIN edu_plan_documents s ON s.doc_type = 'SEMESTER' AND s.classroom_id = k.classroom_id
+        AND s.team_plan_id = k.team_plan_id
+    GROUP BY k.classroom_id, k.team_plan_id
+), edu_plan_branch_templates AS (
+    SELECT * FROM edu_branches WHERE classroom_id IS NULL -- V269: mẫu nhánh nằm cùng bảng với nhánh lớp
 ), school_days AS (
     SELECT d::date AS day FROM generate_series(DATE '2026-09-03', CURRENT_DATE - 1, INTERVAL '1 day') d
     WHERE EXTRACT(ISODOW FROM d) < 6 AND NOT EXISTS (SELECT 1 FROM school_holidays h WHERE d::date BETWEEN h.start_date AND h.end_date)
@@ -49,23 +72,22 @@ UNION ALL SELECT 'eval_confirmer_not_teacher', count(*) FROM child_evaluations e
 UNION ALL SELECT 'eval_child_not_in_class', count(*) FROM child_evaluations e WHERE NOT EXISTS (SELECT 1 FROM enrollments n WHERE n.child_id=e.child_id AND n.classroom_id=e.classroom_id AND n.valid_from<=e.period_end AND (n.valid_to IS NULL OR n.valid_to>=e.period_start))
 UNION ALL SELECT 'eval_period_not_ended', count(*) FROM child_evaluations WHERE period_end >= CURRENT_DATE
 UNION ALL SELECT 'eval_events_bad_order', count(*) FROM child_evaluations e JOIN child_evaluation_events v ON v.evaluation_id=e.id AND v.action='CONFIRMED' WHERE v.at < e.draft_at OR v.at <> e.confirmed_at
-UNION ALL SELECT 'cmc_confirmed_without_content', count(*) FROM class_monthly_comments WHERE confirmed_by IS NOT NULL AND content IS NULL
 UNION ALL SELECT 'ticket_weekly_lt3_flags', count(*) FROM behaviour_tickets WHERE type='WEEKLY' AND (flag_count<3 OR period_end>=CURRENT_DATE)
 UNION ALL SELECT 'ticket_monthly_count_mismatch', count(*) FROM behaviour_tickets m WHERE m.type='MONTHLY' AND m.weekly_tickets <> (SELECT count(*) FROM behaviour_tickets w WHERE w.child_id=m.child_id AND w.type='WEEKLY' AND date_trunc('month',w.period_start)=m.period_start)
 UNION ALL SELECT 'ticket_issued_before_period_end', count(*) FROM behaviour_tickets WHERE (issued_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date <= period_end
-UNION ALL SELECT 'meas_outside_campaign', count(*) FROM health_measurements m JOIN health_check_campaigns c ON c.id=m.campaign_id WHERE m.date NOT BETWEEN c.start_date AND c.end_date OR m.date > CURRENT_DATE
-UNION ALL SELECT 'meas_class_mismatch', count(*) FROM health_measurements m WHERE NOT EXISTS (SELECT 1 FROM enrollments n WHERE n.child_id=m.child_id AND n.classroom_id=m.classroom_id AND n.valid_from<=m.date AND (n.valid_to IS NULL OR n.valid_to>=m.date))
-UNION ALL SELECT 'meas_on_absent_day', count(*) FROM health_measurements m JOIN children ch ON ch.id=m.child_id WHERE abs(hashtext(ch.code||':'||m.date::text)::bigint)%100 < 5
-UNION ALL SELECT 'absent_and_measured', count(*) FROM health_check_absences a JOIN health_measurements m ON m.child_id=a.child_id AND m.campaign_id=a.campaign_id
-UNION ALL SELECT 'absence_in_open_campaign', count(*) FROM health_check_absences a JOIN health_check_campaigns c ON c.id=a.campaign_id WHERE c.closed_at IS NULL
-UNION ALL SELECT 'exam_kind_mismatch', count(*) FROM health_measurements m JOIN health_check_campaigns c ON c.id=m.campaign_id WHERE (c.kind='EXAM') <> (m.exam IS NOT NULL)
+UNION ALL SELECT 'meas_outside_campaign', count(*) FROM health_measurements m JOIN health_check_campaigns c ON c.id=m.campaign_id WHERE NOT m.absent AND (m.date NOT BETWEEN c.start_date AND c.end_date OR m.date > CURRENT_DATE)
+UNION ALL SELECT 'meas_class_mismatch', count(*) FROM health_measurements m WHERE NOT m.absent AND NOT EXISTS (SELECT 1 FROM enrollments n WHERE n.child_id=m.child_id AND n.classroom_id=m.classroom_id AND n.valid_from<=m.date AND (n.valid_to IS NULL OR n.valid_to>=m.date))
+UNION ALL SELECT 'meas_on_absent_day', count(*) FROM health_measurements m JOIN children ch ON ch.id=m.child_id WHERE NOT m.absent AND abs(hashtext(ch.code||':'||m.date::text)::bigint)%100 < 5
+UNION ALL SELECT 'absent_and_measured', count(*) FROM health_measurements a JOIN health_measurements m ON m.child_id=a.child_id AND m.campaign_id=a.campaign_id AND NOT m.absent WHERE a.absent
+UNION ALL SELECT 'absence_in_open_campaign', count(*) FROM health_measurements a JOIN health_check_campaigns c ON c.id=a.campaign_id WHERE a.absent AND c.closed_at IS NULL
+UNION ALL SELECT 'exam_kind_mismatch', count(*) FROM health_measurements m JOIN health_check_campaigns c ON c.id=m.campaign_id WHERE NOT m.absent AND (c.kind='EXAM') <> (m.exam IS NOT NULL)
 UNION ALL SELECT 'concluded_exam_incomplete', count(*) FROM health_measurements WHERE exam_status='CONCLUDED' AND ((SELECT count(*) FROM jsonb_object_keys(exam->'clinical'))<>25 OR coalesce(exam->'conclusion'->>'doctorName','')='' OR exam->'nutrition'->'statuses'='[]'::jsonb)
 UNION ALL SELECT 'meas_head_in_measurement_round', count(*) FROM health_measurements WHERE exam IS NULL AND head_circumference_cm IS NOT NULL
 UNION ALL SELECT 'interp_bad_points', count(*) FROM health_interpretations i WHERE EXISTS (SELECT 1 FROM jsonb_array_elements_text(i.measurement_ids) x LEFT JOIN health_measurements m ON m.id=x::bigint AND m.child_id=i.child_id AND m.published_at IS NOT NULL WHERE m.id IS NULL)
 UNION ALL SELECT 'interp_generated_before_last_point', count(*) FROM health_interpretations i JOIN health_measurements m ON m.id=(i.measurement_ids->>-1)::bigint WHERE i.generated_at < m.published_at
-UNION ALL SELECT 'exam_history_vs_declaration', count(*) FROM health_measurements m JOIN child_health_declarations d ON d.child_id=m.child_id WHERE m.exam_status='CONCLUDED' AND ((m.exam->'history'->>'self'='YES') <> (d.self_history_state='REPORTED') OR (m.exam->'history'->>'tbContact'='YES') <> (d.tb_contact_state='REPORTED'))
+UNION ALL SELECT 'exam_history_vs_declaration', count(*) FROM health_measurements m JOIN children d ON d.id=m.child_id AND d.allergies_state IS NOT NULL WHERE m.exam_status='CONCLUDED' AND ((m.exam->'history'->>'self'='YES') <> (d.self_history_state='REPORTED') OR (m.exam->'history'->>'tbContact'='YES') <> (d.tb_contact_state='REPORTED'))
 UNION ALL SELECT 'future_timestamps', (SELECT count(*) FROM child_evaluations WHERE greatest(updated_at, confirmed_at, draft_at) > now()) + (SELECT count(*) FROM health_measurements WHERE updated_at > now()) + (SELECT count(*) FROM behaviour_tickets WHERE issued_at > now()) + (SELECT count(*) FROM health_interpretations WHERE updated_at > now())
-UNION ALL SELECT 'unlock_active_per_class_day_gt1', count(*) FROM (SELECT classroom_id, date FROM assessment_day_unlocks WHERE valid_until > now() GROUP BY 1,2 HAVING count(*)>1) x
+UNION ALL SELECT 'unlock_active_per_class_day_gt1', count(*) FROM (SELECT classroom_id, period_key FROM evaluation_unlocks WHERE kind = 'DAY' AND valid_until > now() GROUP BY 1,2 HAVING count(*)>1) x
 UNION ALL SELECT 'edu_i1_thanh_vien_khac_trang_thai_goc', (SELECT count(*) FROM (
 SELECT m.doc_key, m.status, r.doc_key, r.status
 FROM edu_class_docs m
@@ -80,7 +102,7 @@ WHERE m.status <> r.status OR m.review_round <> r.review_round OR m.approvals <>
 UNION ALL SELECT 'edu_i2_goc_da_ban_hanh_phai_co_ban_ban_hanh_va_print_snapshot', (SELECT count(*) FROM (
 SELECT r.doc_key FROM edu_class_docs r
 WHERE r.kind IN ('semester', 'dossier') AND r.status = 'APPROVED'
-  AND (r.print_snapshot IS NULL OR NOT EXISTS (SELECT 1 FROM edu_class_doc_releases x WHERE r.id IN (x.semester_package_id, x.day_dossier_id)))
+  AND (r.print_snapshot IS NULL OR NOT EXISTS (SELECT 1 FROM edu_plan_documents x WHERE x.doc_type = 'RELEASE' AND x.source_id = r.id))
 ) x)
 UNION ALL SELECT 'edu_i3_ho_so_cho_duyet_phai_ap_dung_policy_revision_hien_hanh_neu_khong_startup_reconcile_ghi_lai', (SELECT count(*) FROM (
 SELECT d.doc_key FROM edu_class_docs d, edu_settings s
@@ -103,7 +125,7 @@ WHERE sp.kind = 'semester' AND sp.status = 'APPROVED'
 ) x)
 UNION ALL SELECT 'edu_i6_tai_lieu_lop_chi_thuoc_ke_hoach_to_da_ban_hanh_cung_nhom_tuoi_tuan_thuoc_dung_chu_de', (SELECT count(*) FROM (
 SELECT d.doc_key FROM edu_class_docs d
-JOIN classrooms c ON c.id = d.classroom_id JOIN edu_team_plans p ON p.id = d.team_plan_id
+JOIN classrooms c ON c.id = d.classroom_id JOIN (SELECT p.id, d.code, p.school_year_id, p.age_group_id, d.status, d.version_no, p.disabled, p.year_plan_id AS curriculum_source_plan_id FROM edu_team_plans p JOIN edu_plan_documents d ON d.id = p.id) p ON p.id = d.team_plan_id
 WHERE p.status <> 'APPROVED' OR p.age_group_id <> c.age_group_id
    OR (d.week_start IS NOT NULL AND NOT EXISTS (SELECT 1 FROM edu_plan_branch_templates b
         WHERE b.team_plan_id = d.team_plan_id AND b.theme_id = d.theme_id AND b.start_date = d.week_start))
@@ -152,23 +174,23 @@ WHERE ds.kind = 'dossier' AND ds.review_round > 0
 GROUP BY ds.doc_key, g.id
 ) x)
 UNION ALL SELECT 'edu_i11_ke_hoach_to_cay_giong_nguon_nam_hien_hanh_theo_lineage_so_dong_va_nguon_la_ban_nam_da_ban_hanh_moi_nhat', (SELECT count(*) FROM (
-SELECT t.code FROM edu_team_plans t
-WHERE t.curriculum_source_plan_id IS DISTINCT FROM (SELECT y.id FROM edu_year_plans y WHERE y.school_year_id = t.school_year_id
+SELECT t.code FROM (SELECT p.id, d.code, p.school_year_id, p.age_group_id, d.status, d.version_no, p.disabled, p.year_plan_id AS curriculum_source_plan_id FROM edu_team_plans p JOIN edu_plan_documents d ON d.id = p.id) t
+WHERE t.curriculum_source_plan_id IS DISTINCT FROM (SELECT y.id FROM (SELECT p.id, d.code, p.school_year_id, p.age_group_id, d.status, d.version_no, p.disabled FROM edu_year_plans p JOIN edu_plan_documents d ON d.id = p.id) y WHERE y.school_year_id = t.school_year_id
         AND y.age_group_id = t.age_group_id AND y.status = 'APPROVED' AND NOT y.disabled ORDER BY y.version_no DESC LIMIT 1)
    OR (SELECT count(*) FROM edu_plan_goals g WHERE g.team_plan_id = t.id)
-      <> (SELECT count(*) FROM edu_plan_goals g WHERE g.school_year_plan_id = t.curriculum_source_plan_id)
+      <> (SELECT count(*) FROM edu_plan_goals g WHERE g.year_plan_id = t.curriculum_source_plan_id)
    OR (SELECT count(*) FROM edu_goal_contents c JOIN edu_plan_goals g ON g.id = c.goal_id WHERE g.team_plan_id = t.id)
-      <> (SELECT count(*) FROM edu_goal_contents c JOIN edu_plan_goals g ON g.id = c.goal_id WHERE g.school_year_plan_id = t.curriculum_source_plan_id)
+      <> (SELECT count(*) FROM edu_goal_contents c JOIN edu_plan_goals g ON g.id = c.goal_id WHERE g.year_plan_id = t.curriculum_source_plan_id)
 ) x)
 UNION ALL SELECT 'edu_i12_ke_hoach_nam_9_chu_de_chu_de_t2_t6_khong_chong_lan_moi_noi_dung_duoc_tich_it_nhat_1_chu_de', (SELECT count(*) FROM (
-SELECT p.code, 'themes' FROM edu_year_plans p WHERE (SELECT count(*) FROM edu_themes t WHERE t.school_year_plan_id = p.id) < 9
+SELECT p.code, 'themes' FROM (SELECT p.id, d.code, p.school_year_id, p.age_group_id, d.status, d.version_no, p.disabled FROM edu_year_plans p JOIN edu_plan_documents d ON d.id = p.id) p WHERE (SELECT count(*) FROM edu_themes t WHERE t.year_plan_id = p.id) < 9
 UNION ALL
-SELECT p.code, t.abbr FROM edu_year_plans p JOIN edu_themes t ON t.school_year_plan_id = p.id
+SELECT p.code, t.abbr FROM (SELECT p.id, d.code, p.school_year_id, p.age_group_id, d.status, d.version_no, p.disabled FROM edu_year_plans p JOIN edu_plan_documents d ON d.id = p.id) p JOIN edu_themes t ON t.year_plan_id = p.id
 WHERE extract(isodow FROM t.start_date) <> 1 OR extract(isodow FROM t.end_date) <> 5
-   OR EXISTS (SELECT 1 FROM edu_themes o WHERE o.school_year_plan_id = p.id AND o.id <> t.id
+   OR EXISTS (SELECT 1 FROM edu_themes o WHERE o.year_plan_id = p.id AND o.id <> t.id
               AND o.start_date <= t.end_date AND t.start_date <= o.end_date)
 UNION ALL
-SELECT p.code, 'content ' || gc.id FROM edu_year_plans p JOIN edu_plan_goals g ON g.school_year_plan_id = p.id
+SELECT p.code, 'content ' || gc.id FROM (SELECT p.id, d.code, p.school_year_id, p.age_group_id, d.status, d.version_no, p.disabled FROM edu_year_plans p JOIN edu_plan_documents d ON d.id = p.id) p JOIN edu_plan_goals g ON g.year_plan_id = p.id
 JOIN edu_goal_contents gc ON gc.goal_id = g.id
 WHERE NOT EXISTS (SELECT 1 FROM edu_content_theme_ticks k WHERE k.content_id = gc.id)
 ) x)

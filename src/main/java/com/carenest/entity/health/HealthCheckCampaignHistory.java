@@ -13,11 +13,14 @@ import java.time.Instant;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.SQLRestriction;
 
 /** Một thao tác trên đợt/kỳ (tạo, sửa, đóng, mở lại, hủy); chỉ thêm, không sửa. */
 @Getter
 @Entity
-@Table(name = "health_check_campaign_history")
+@Table(name = "health_audit_events")
+// Bảng chung với lịch sử sửa số đo (V285); entity này chỉ thấy dòng của đợt khám, kỳ cân đo
+@SQLRestriction("event_type = 'CAMPAIGN'")
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class HealthCheckCampaignHistory {
 
@@ -25,11 +28,14 @@ public class HealthCheckCampaignHistory {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    @Column(name = "event_type", nullable = false, updatable = false, length = 24)
+    private String eventType = "CAMPAIGN";
+
     @Column(name = "campaign_id", nullable = false)
     private Long campaignId;
 
     @Enumerated(EnumType.STRING)
-    @Column(nullable = false, length = 20)
+    @Column(nullable = false, length = 24)
     private HealthCheckAction action;
 
     @Column(name = "user_id")

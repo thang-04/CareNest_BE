@@ -6,7 +6,6 @@ import com.carenest.dto.eduplan.ClassCalendarPreviewRequest;
 import com.carenest.exception.GlobalException;
 import java.time.LocalDate;
 import java.util.List;
-import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -68,7 +67,7 @@ class EduTeachingCalendarTest {
     }
 
     @Test
-    @DisplayName("T039: A2/B4 reorder to B4/A2 preserves counts, offsets, and weekNotes")
+    @DisplayName("T039: A2/B4 reorder to B4/A2 preserves counts, offsets, and branch notes")
     void reorderPreservesThemeAndBranchWeekCountsAndNotes() {
         // Theme 1: 2 weeks (Sep 7 - Sep 18)
         // Theme 2: 4 weeks (Sep 21 - Oct 16)
@@ -78,11 +77,11 @@ class EduTeachingCalendarTest {
                         new ClassCalendarPreviewRequest.ThemeSchedule(2L, day(21), day(10, 16))),
                 List.of(
                         new ClassCalendarPreviewRequest.BranchSchedule(
-                                "b1", 1L, null, "Branch 1", day(7), day(18), Map.of("0", "Note 1A", "1", "Note 1B")),
+                                "b1", 1L, null, "Branch 1", day(7), day(18), "Note 1"),
                         new ClassCalendarPreviewRequest.BranchSchedule(
-                                "b2", 2L, null, "Branch 2", day(21), day(10, 2), Map.of("0", "Note 2A")),
+                                "b2", 2L, null, "Branch 2", day(21), day(10, 2), "Note 2"),
                         new ClassCalendarPreviewRequest.BranchSchedule(
-                                "b3", 2L, null, "Branch 3", day(10, 5), day(10, 16), Map.of("0", "Note 3A"))));
+                                "b3", 2L, null, "Branch 3", day(10, 5), day(10, 16), "Note 3")));
 
         var limits = new EduTeachingCalendar.DurationLimits(2, 4, 1, 2);
         var result = EduTeachingCalendar.reorderThemeBlocks(draft, List.of(2L, 1L), List.of(), limits);
@@ -110,13 +109,13 @@ class EduTeachingCalendarTest {
                 .orElseThrow();
         assertThat(branch1.startDate()).isEqualTo(day(10, 5));
         assertThat(branch1.endDate()).isEqualTo(day(10, 16));
-        assertThat(branch1.weekNotes()).containsEntry("0", "Note 1A").containsEntry("1", "Note 1B");
+        assertThat(branch1.note()).isEqualTo("Note 1");
 
         // Projections
         assertThat(result.calendar().names()).containsEntry(day(10, 5).toString(), "Branch 1");
         assertThat(result.calendar().names()).containsEntry(day(10, 12).toString(), "Branch 1");
-        assertThat(result.calendar().notes()).containsEntry(day(10, 5).toString(), "Note 1A");
-        assertThat(result.calendar().notes()).containsEntry(day(10, 12).toString(), "Note 1B");
+        assertThat(result.calendar().notes()).containsEntry(day(10, 5).toString(), "Note 1");
+        assertThat(result.calendar().notes()).containsEntry(day(10, 12).toString(), "Note 1");
 
         // Counts before and after
         assertThat(result.countsBefore().themes()).containsEntry("1", 2).containsEntry("2", 4);
@@ -132,20 +131,12 @@ class EduTeachingCalendarTest {
     }
 
     @Test
-    void rejectsOverlappingBranchesAndNotesOutsideTheirRange() {
+    void rejectsOverlappingBranches() {
         var themes = List.of(new ClassCalendarPreviewRequest.ThemeSchedule(1L, day(7), day(18)));
-        var first = new ClassCalendarPreviewRequest.BranchSchedule("a", 1L, null, "A", day(7), day(11), Map.of());
-        var overlap = new ClassCalendarPreviewRequest.BranchSchedule("b", 1L, null, "B", day(7), day(11), Map.of());
+        var first = new ClassCalendarPreviewRequest.BranchSchedule("a", 1L, null, "A", day(7), day(11), "");
+        var overlap = new ClassCalendarPreviewRequest.BranchSchedule("b", 1L, null, "B", day(7), day(11), "");
         assertThatThrownBy(() -> EduTeachingCalendar.reorderThemeBlocks(
                         new ClassCalendarPreviewRequest.CalendarDraft(themes, List.of(first, overlap)),
-                        List.of(1L),
-                        List.of(),
-                        null))
-                .isInstanceOf(GlobalException.class);
-        var notes = new ClassCalendarPreviewRequest.BranchSchedule(
-                "a", 1L, null, "A", day(7), day(11), Map.of("1", "Ngoài nhánh"));
-        assertThatThrownBy(() -> EduTeachingCalendar.reorderThemeBlocks(
-                        new ClassCalendarPreviewRequest.CalendarDraft(themes, List.of(notes)),
                         List.of(1L),
                         List.of(),
                         null))

@@ -717,12 +717,12 @@ class ChildPlacementScheduleIntegrationTest {
         long by =
                 declaredBy != null ? declaredBy : jdbc.queryForObject("SELECT min(id) FROM user_accounts", Long.class);
         jdbc.update(
-                "INSERT INTO child_health_declarations (child_id, allergies_state, diet_state, other_notes_state,"
-                        + " self_history_state, family_history_state, tb_contact_state, declared_by, declared_at)"
-                        + " VALUES (?, 'NONE_REPORTED', 'NONE_REPORTED', 'NOT_PROVIDED', 'NONE_REPORTED',"
-                        + " 'NONE_REPORTED', 'NONE_REPORTED', ?, now())",
-                id,
-                by);
+                "UPDATE children SET allergies_state = 'NONE_REPORTED', diet_state = 'NONE_REPORTED',"
+                        + " other_notes_state = 'NOT_PROVIDED', self_history_state = 'NONE_REPORTED',"
+                        + " family_history_state = 'NONE_REPORTED', tb_contact_state = 'NONE_REPORTED',"
+                        + " health_declared_by = ?, health_declared_at = now() WHERE id = ?",
+                by,
+                id);
         return id;
     }
 

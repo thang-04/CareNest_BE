@@ -178,7 +178,8 @@ class EduDocumentAuthorIntegrationTest {
     /** Bản tổ nháp do hệ thống tạo khi ban hành năm; tick nội dung vào từng chủ đề để gửi duyệt được. */
     private YearPlanDetailResponse autoTeamPlan(CurrentUser owner) {
         Long teamId = jdbc.queryForObject(
-                "SELECT id FROM edu_team_plans WHERE school_year_id = ? AND age_group_id = ? ORDER BY version_no LIMIT 1",
+                "SELECT id FROM " + com.carenest.support.ClassDocTables.TEAM_PLANS
+                        + " edu_team_plan_docs WHERE school_year_id = ? AND age_group_id = ? ORDER BY version_no LIMIT 1",
                 Long.class,
                 schoolYear,
                 ageGroup3);
@@ -271,12 +272,13 @@ class EduDocumentAuthorIntegrationTest {
 
         // Spec 003: kế hoạch giáo dục ngày (dossier) là gốc gửi/duyệt; dựng sẵn tài liệu lớp, teacher2 soạn tuần 1
         String themeKey = "ds_" + classId + "_" + themeId;
-        var branch = com.carenest.entity.eduplan.EduClassDoc.create(
-                "bp_" + classId + "_" + yearPlan.id(), "branch", classId, yearPlan.id(), null, null, teacher1.userId());
-        branch.changeContent(
-                "{\"names\":{\"2026-09-07\":\"Nhánh 1\",\"2026-09-14\":\"Nhánh 2\",\"2026-09-21\":\"Nhánh 3\"}}",
-                teacher1.userId());
-        classDocRepository.saveAndFlush(branch);
+        // D28: lịch nhánh lớp suy ra từ nhánh của lớp, không lưu như hồ sơ
+        com.carenest.support.BranchFixtures.replace(
+                jdbc,
+                classId,
+                yearPlan.id(),
+                new java.util.LinkedHashMap<>(
+                        java.util.Map.of("2026-09-07", "Nhánh 1", "2026-09-14", "Nhánh 2", "2026-09-21", "Nhánh 3")));
         classDocRepository.saveAndFlush(com.carenest.entity.eduplan.EduClassDoc.create(
                 "tp_" + classId + "_" + themeId, "theme", classId, yearPlan.id(), themeId, null, teacher1.userId()));
         assertThat(classDocRepository.findByDocKey(themeKey)).isEmpty();

@@ -103,6 +103,9 @@ class EduClassDocDayComposeTest {
     @Mock
     SchoolYearService schoolYearService;
 
+    @Mock
+    EduBranchCalendarStore branchStore;
+
     @InjectMocks
     EduClassDocServiceImpl service;
 
@@ -152,7 +155,14 @@ class EduClassDocDayComposeTest {
         for (LocalDate week : List.of(SEM1_WEEK, SEM2_WEEK, MID_BREAK_WEEK)) names.put(week.toString(), "Nhánh mẫu");
         EduClassDoc branch =
                 EduClassDoc.create("bp_1_20", EduClassDoc.BRANCH, CLASS_ID, PLAN_ID, null, null, TEACHER_ID);
-        branch.changeContent(mapper.createObjectNode().set("names", names).toString(), TEACHER_ID);
+        branch.changeContent("{}", TEACHER_ID);
+        ObjectNode branchContent = mapper.createObjectNode();
+        branchContent.put("schemaVersion", 2);
+        branchContent.set("names", names);
+        branchContent.putArray("themeSchedules");
+        branchContent.putArray("branches");
+        when(branchStore.contentOf(branch)).thenReturn(branchContent);
+        when(branchStore.rawContent(branch)).thenReturn(branchContent);
         classDocs.add(branch);
         for (Long themeId : List.of(SEM1_THEME, SEM2_THEME, MID_BREAK_THEME)) {
             classDocs.add(saved(EduClassDoc.create(

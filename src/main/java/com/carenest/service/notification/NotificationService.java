@@ -44,6 +44,10 @@ public interface NotificationService {
      */
     void notifyEvent(Collection<Long> userIds, NotificationType type, Map<String, String> values, Long childId);
 
+    /** Như trên, kèm đường dẫn mở màn liên quan (vd. thực đơn đúng ngày bị sửa). */
+    void notifyEvent(
+            Collection<Long> userIds, NotificationType type, Map<String, String> values, Long childId, String link);
+
     /**
      * Thông báo của trường cho từng người nhận; bỏ người đã có dòng của thông báo này (chạy lại sau khi máy chết an toàn).
      * Trả số người nhận.

@@ -469,10 +469,7 @@ class ChildEnrollmentIntegrationTest {
         assertThat(response.child().mealRegistered()).isFalse();
         assertThat(jdbc.queryForObject("SELECT meal_registered FROM children WHERE id = ?", Boolean.class, childId))
                 .isFalse();
-        assertThat(jdbc.queryForObject(
-                        "SELECT allergies_state FROM child_health_declarations WHERE child_id = ?",
-                        String.class,
-                        childId))
+        assertThat(jdbc.queryForObject("SELECT allergies_state FROM children WHERE id = ?", String.class, childId))
                 .isEqualTo("NOT_PROVIDED");
         assertThat(count("SELECT count(*) FROM child_allergies WHERE child_id = ?", childId))
                 .isZero();

@@ -1,6 +1,7 @@
 package com.carenest.entity.observation;
 
 import jakarta.persistence.Column;
+import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
@@ -11,11 +12,14 @@ import java.time.LocalDate;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.SQLRestriction;
 
 /** Mở lại nhận xét tuần đã khóa của một lớp – tuần tới hạn validUntil (HT, PHT điểm trường; OBS-29). */
 @Getter
 @Entity
-@Table(name = "weekly_comment_unlocks")
+@Table(name = "evaluation_unlocks")
+// Dùng chung bảng evaluation_unlocks với kind = WEEK, period_key = thứ Hai đầu tuần (V266)
+@SQLRestriction("kind = 'WEEK'")
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class WeeklyCommentUnlock {
 
@@ -23,13 +27,17 @@ public class WeeklyCommentUnlock {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    @Column(nullable = false, length = 20, updatable = false)
+    private String kind = "WEEK";
+
     @Column(name = "classroom_id", nullable = false)
     private Long classroomId;
 
     @Column(name = "campus_id", nullable = false)
     private Long campusId;
 
-    @Column(name = "week_start", nullable = false)
+    @Convert(converter = ObservationConverters.IsoDate.class)
+    @Column(name = "period_key", nullable = false, length = 40, updatable = false)
     private LocalDate weekStart;
 
     @Column(name = "valid_until", nullable = false)

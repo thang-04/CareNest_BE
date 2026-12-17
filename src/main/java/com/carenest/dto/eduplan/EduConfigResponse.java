@@ -24,7 +24,9 @@ public record EduConfigResponse(
         boolean canConfigureDeadlines,
 
         @Schema(implementation = Map.class, additionalProperties = Schema.AdditionalPropertiesValue.TRUE)
-        tools.jackson.databind.JsonNode planDefaults) {
+        tools.jackson.databind.JsonNode planDefaults,
+
+        boolean canRenameDomains) {
     public EduConfigResponse(
             List<Domain> domains,
             List<SchoolYearResponse> schoolYears,
@@ -48,7 +50,8 @@ public record EduConfigResponse(
                 yearCreationScopes,
                 schoolYearCreationScopes,
                 false,
-                null);
+                null,
+                false);
     }
 
     public EduConfigResponse(

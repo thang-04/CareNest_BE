@@ -168,12 +168,12 @@ class HealthRecordIntegrationTest {
                 parentId,
                 child);
         jdbc.update(
-                "INSERT INTO child_health_declarations (child_id, allergies_state, diet_state, other_notes_state,"
-                        + " self_history_state, family_history_state, tb_contact_state, declared_by, declared_at)"
-                        + " VALUES (?, 'NONE_REPORTED', 'NONE_REPORTED', 'NOT_PROVIDED', 'NONE_REPORTED',"
-                        + " 'NONE_REPORTED', 'NONE_REPORTED', ?, now())",
-                child,
-                principalId);
+                "UPDATE children SET allergies_state = 'NONE_REPORTED', diet_state = 'NONE_REPORTED',"
+                        + " other_notes_state = 'NOT_PROVIDED', self_history_state = 'NONE_REPORTED',"
+                        + " family_history_state = 'NONE_REPORTED', tb_contact_state = 'NONE_REPORTED',"
+                        + " health_declared_by = ?, health_declared_at = now() WHERE id = ?",
+                principalId,
+                child);
 
         principal = user(principalId, CareNestRole.PRINCIPAL);
         teacher = user(teacherId, CareNestRole.TEACHER);
@@ -524,8 +524,8 @@ class HealthRecordIntegrationTest {
     private long measure(long campaign, String date, String height, String weight) {
         return jdbc.queryForObject(
                 "INSERT INTO health_measurements (child_id, campaign_id, classroom_id, date, height_cm, weight_kg, note,"
-                        + " measured_by, published_at, published_by, created_at, updated_at)"
-                        + " VALUES (?, ?, ?, ?, ?, ?, '', ?, now(), ?, now(), now()) RETURNING id",
+                        + " measured_by, published_at, created_at, updated_at)"
+                        + " VALUES (?, ?, ?, ?, ?, ?, '', ?, now(), now(), now()) RETURNING id",
                 Long.class,
                 child,
                 campaign,
@@ -533,7 +533,6 @@ class HealthRecordIntegrationTest {
                 LocalDate.parse(date),
                 new BigDecimal(height),
                 new BigDecimal(weight),
-                teacherId,
                 teacherId);
     }
 
@@ -541,8 +540,8 @@ class HealthRecordIntegrationTest {
     private long examResult(long campaign, String date, String height, String weight) {
         return jdbc.queryForObject(
                 "INSERT INTO health_measurements (child_id, campaign_id, classroom_id, date, height_cm, weight_kg, note,"
-                        + " measured_by, published_at, published_by, exam, exam_status, concluded_at, created_at,"
-                        + " updated_at) VALUES (?, ?, ?, ?, ?, ?, '', ?, now(), ?, '{}'::jsonb, 'CONCLUDED', now(),"
+                        + " measured_by, published_at, exam, exam_status, concluded_at, created_at,"
+                        + " updated_at) VALUES (?, ?, ?, ?, ?, ?, '', ?, now(), '{}'::jsonb, 'CONCLUDED', now(),"
                         + " now(), now()) RETURNING id",
                 Long.class,
                 child,
@@ -551,7 +550,6 @@ class HealthRecordIntegrationTest {
                 LocalDate.parse(date),
                 new BigDecimal(height),
                 new BigDecimal(weight),
-                teacherId,
                 teacherId);
     }
 

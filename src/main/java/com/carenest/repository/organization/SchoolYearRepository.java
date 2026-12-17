@@ -54,70 +54,35 @@ public interface SchoolYearRepository extends JpaRepository<SchoolYear, Long> {
     @Query(value = "delete from classrooms where school_year_id = :yearId", nativeQuery = true)
     void deletePlannedYearClasses(@Param("yearId") Long yearId);
 
-    // CFG-YR-02: bản chụp phòng / điểm trường / nhóm tuổi lúc năm học kết thúc (bảng school_year_*)
-    @Modifying
-    @Query(value = "delete from school_year_rooms where school_year_id = :yearId", nativeQuery = true)
-    void deleteRoomSnapshot(@Param("yearId") Long yearId);
-
-    @Modifying
-    @Query(value = "delete from school_year_campuses where school_year_id = :yearId", nativeQuery = true)
-    void deleteCampusSnapshot(@Param("yearId") Long yearId);
-
-    @Modifying
-    @Query(value = "delete from school_year_age_groups where school_year_id = :yearId", nativeQuery = true)
-    void deleteAgeGroupSnapshot(@Param("yearId") Long yearId);
-
+    // CFG-YR-02: năm kết thúc chốt mã và thứ tự nhóm tuổi của năm (năm còn mở đọc từ age_groups)
     @Modifying
     @Query(
-            value =
-                    "insert into school_year_rooms (school_year_id, room_id, campus_id, code, name, room_type, capacity,"
-                            + " manager_user_id, status, note) select :yearId, m.room_id, m.campus_id, m.code, m.name,"
-                            + " m.room_type, m.capacity, m.manager_user_id, m.status, m.note"
-                            + " from school_year_room_members m where m.school_year_id = :yearId",
+            value = "update school_year_age_group_members m set code = g.code, sort_order = g.sort_order"
+                    + " from age_groups g where g.id = m.age_group_id and m.school_year_id = :yearId",
             nativeQuery = true)
-    void snapshotRooms(@Param("yearId") Long yearId);
-
-    @Modifying
-    @Query(
-            value =
-                    "insert into school_year_campuses (school_year_id, campus_id, code, name, short_name, address, phone,"
-                            + " is_main, status) select :yearId, c.id, m.code, m.name, m.short_name, m.address,"
-                            + " m.phone, m.is_main, m.status from school_year_campus_members m"
-                            + " join campuses c on c.id = m.campus_id where m.school_year_id = :yearId",
-            nativeQuery = true)
-    void snapshotCampuses(@Param("yearId") Long yearId);
-
-    @Modifying
-    @Query(
-            value =
-                    "insert into school_year_age_groups (school_year_id, age_group_id, code, name, short_name, sort_order,"
-                            + " age_from_months, age_to_months, meal_sessions, max_class_size, nutrition_note)"
-                            + " select :yearId, g.id, g.code, m.name, m.short_name, g.sort_order, m.age_from_months,"
-                            + " m.age_to_months, m.meal_sessions, m.max_class_size, m.nutrition_note"
-                            + " from school_year_age_group_members m join age_groups g on g.id = m.age_group_id"
-                            + " where m.school_year_id = :yearId",
-            nativeQuery = true)
-    void snapshotAgeGroups(@Param("yearId") Long yearId);
+    void freezeAgeGroupOrder(@Param("yearId") Long yearId);
 
     @Query(
             value = "select room_id as roomId, campus_id as campusId, code, name, room_type as roomType, capacity,"
-                    + " manager_user_id as managerUserId, status, note from school_year_rooms"
+                    + " manager_user_id as managerUserId, status, note from school_year_room_members"
                     + " where school_year_id = :yearId order by campus_id, code",
             nativeQuery = true)
     List<RoomSnapshot> findRoomSnapshot(@Param("yearId") Long yearId);
 
     @Query(
             value = "select campus_id as campusId, code, name, short_name as shortName, address, phone,"
-                    + " is_main as main, status from school_year_campuses"
+                    + " is_main as main, status from school_year_campus_members"
                     + " where school_year_id = :yearId order by campus_id",
             nativeQuery = true)
     List<CampusSnapshot> findCampusSnapshot(@Param("yearId") Long yearId);
 
     @Query(
-            value = "select age_group_id as ageGroupId, code, name, short_name as shortName, sort_order as sortOrder,"
-                    + " age_from_months as ageFromMonths, age_to_months as ageToMonths, meal_sessions as mealSessions,"
-                    + " max_class_size as maxClassSize, nutrition_note as nutritionNote from school_year_age_groups"
-                    + " where school_year_id = :yearId order by sort_order",
+            value = "select m.age_group_id as ageGroupId, coalesce(m.code, g.code) as code, m.name,"
+                    + " m.short_name as shortName, coalesce(m.sort_order, g.sort_order) as sortOrder,"
+                    + " m.age_from_months as ageFromMonths, m.age_to_months as ageToMonths, m.meal_sessions as mealSessions,"
+                    + " m.max_class_size as maxClassSize, m.nutrition_note as nutritionNote"
+                    + " from school_year_age_group_members m join age_groups g on g.id = m.age_group_id"
+                    + " where m.school_year_id = :yearId order by sortOrder",
             nativeQuery = true)
     List<AgeGroupSnapshot> findAgeGroupSnapshot(@Param("yearId") Long yearId);
 

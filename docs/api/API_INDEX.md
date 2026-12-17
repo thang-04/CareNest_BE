@@ -8,7 +8,7 @@ File sinh tự động từ `BE:docs/api/openapi.yaml`, không sửa tay. Sinh l
 
 Nguồn: repo CareNest_BE (bản đang làm việc)
 
-Tổng: 456 endpoint.
+Tổng: 460 endpoint.
 
 ```text
 GET /accounts · src/main/java/com/carenest/controller/account/AccountController.java#searchAccounts
@@ -326,7 +326,11 @@ POST /meal-counts/adjustments · src/main/java/com/carenest/controller/meals/Mea
 GET /meal-counts/class · src/main/java/com/carenest/controller/meals/MealCountController.java#getClassMealCount
 POST /mobile/auth/login · src/main/java/com/carenest/controller/account/MobileAuthController.java#mobileAuthLogin
 POST /mobile/auth/logout · src/main/java/com/carenest/controller/account/MobileAuthController.java#mobileAuthLogout
+POST /mobile/auth/password/forgot · src/main/java/com/carenest/controller/account/MobileRecoveryController.java#mobileRecoveryForgot
+POST /mobile/auth/password/resend · src/main/java/com/carenest/controller/account/MobileRecoveryController.java#mobileRecoveryResend
+POST /mobile/auth/password/reset · src/main/java/com/carenest/controller/account/MobileRecoveryController.java#mobileRecoveryReset
 POST /mobile/auth/password/setup · src/main/java/com/carenest/controller/account/MobileAuthController.java#mobileAuthSetupPassword
+POST /mobile/auth/password/verify · src/main/java/com/carenest/controller/account/MobileRecoveryController.java#mobileRecoveryVerify
 POST /mobile/auth/refresh · src/main/java/com/carenest/controller/account/MobileAuthController.java#mobileAuthRefresh
 GET /notification-rules · src/main/java/com/carenest/controller/notification/NotificationRuleController.java#listRules
 PUT /notification-rules/{type} · src/main/java/com/carenest/controller/notification/NotificationRuleController.java#updateRule

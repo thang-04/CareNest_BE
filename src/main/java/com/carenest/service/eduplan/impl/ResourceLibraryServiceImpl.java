@@ -245,6 +245,28 @@ public class ResourceLibraryServiceImpl implements ResourceLibraryService {
     public void tagAttachment(Long itemId, Long attachmentId, Long schoolYearId, ResourceTagsRequest request) {
         if (request == null) return;
         List<EduResourceItemTag> rows = new ArrayList<>();
+        appendTags(rows, itemId, attachmentId, schoolYearId, request, goals.findAllById(request.goals()));
+        tags.saveAll(rows);
+    }
+
+    @Override
+    public void tagAttachments(List<EduResourceAttachment> links, Long schoolYearId, ResourceTagsRequest request) {
+        if (request == null || links.isEmpty()) return;
+        var selected = goals.findAllById(request.goals());
+        List<EduResourceItemTag> rows = new ArrayList<>();
+        for (var link : links) {
+            appendTags(rows, link.getItemId(), link.getId(), schoolYearId, request, selected);
+        }
+        tags.saveAll(rows);
+    }
+
+    private static void appendTags(
+            List<EduResourceItemTag> rows,
+            Long itemId,
+            Long attachmentId,
+            Long schoolYearId,
+            ResourceTagsRequest request,
+            Iterable<EduPlanGoal> selected) {
         if (request.themeId() != null || blankToNull(request.themeName()) != null)
             rows.add(EduResourceItemTag.of(
                     itemId,
@@ -255,11 +277,10 @@ public class ResourceLibraryServiceImpl implements ResourceLibraryService {
                     schoolYearId,
                     attachmentId));
         Set<Long> seen = new HashSet<>();
-        for (EduPlanGoal g : goals.findAllById(request.goals()))
+        for (EduPlanGoal g : selected)
             if (seen.add(g.getId()))
                 rows.add(EduResourceItemTag.of(
                         itemId, EduResourceItemTag.GOAL, g.getId(), g.getCurriculumId(), null, null, attachmentId));
-        tags.saveAll(rows);
     }
 
     @Override
@@ -298,7 +319,7 @@ public class ResourceLibraryServiceImpl implements ResourceLibraryService {
     private Lock lockOf(Long itemId) {
         List<EduResourceAttachment> rows = attachments.findAllByItemIdOrderByIdAsc(itemId);
         Map<Long, EduClassDoc> docs = classDocRepository
-                .findAllById(
+                .findDayPlansByIds(
                         rows.stream().map(EduResourceAttachment::getDayPlanId).collect(Collectors.toSet()))
                 .stream()
                 .collect(Collectors.toMap(EduClassDoc::getId, Function.identity()));

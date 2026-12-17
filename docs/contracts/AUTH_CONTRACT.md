@@ -333,3 +333,18 @@ Cần thống nhất và làm ở `CareNest_FE` / `CareNest_APP` (cập nhật `
 
 - ~~Phụ huynh đăng nhập bằng gì~~ — chốt: username = SĐT (AUTH-18), xem mục "Tài khoản phụ huynh gắn trẻ".
 - Mobile có dùng `offline_access` (phiên dài) không; lưu token ở secure storage (APP `AUTH_FLOW.md`).
+
+## Mobile OTP — AUTH-18 và AUTH-21, 16/12/2026
+
+App gửi JSON bằng POST dưới `/mobile/auth/password`, không cần phiên. Không thay đổi API Web hay endpoint dành riêng cho Keycloak. Cần cấu hình Mobile gateway, khóa mã hóa và ký assertion hiện có, Keycloak extension, SMS và email. Không gửi bí mật máy chủ cho App.
+
+| Path | Body | data khi 200 |
+| --- | --- | --- |
+| /forgot | identifier (SĐT đăng nhập phụ huynh hoặc email nhân sự) | requestId, expiresAt, resendAvailableAt, expiresInSeconds, resendInSeconds |
+| /resend | requestId | Như /forgot |
+| /verify | requestId, otp (chuỗi 6 chữ số) | resetToken, expiresAt |
+| /reset | token (resetToken), newPassword, confirmPassword | null |
+
+Dùng ID ngẫu nhiên 43 ký tự và thời gian tuyệt đối ISO 8601. OTP có hạn 5 phút, chờ 60 giây để gửi lại, tối đa 5 lần nhập sai. Quyền đặt mật khẩu có hạn 10 phút, chỉ dùng một lần. HTTP 200 ở bước yêu cầu không xác nhận tài khoản tồn tại hay tin đã đến. Không lưu mã rõ, không đưa mã hoặc token vào URL. Nhân sự dùng email của tài khoản Keycloak, không dùng email liên hệ của phụ huynh. Liên hệ nhà trường nếu không có kênh nhận.
+
+400/1006 mã sai hoặc hết hạn, 429/1007 chờ gửi lại, 409/1008 bắt đầu lại, 400/1009 mật khẩu không hợp lệ, 503/1013 dịch vụ gián đoạn. Không tự động gửi lại khi không rõ kết quả. Đổi thành công hủy phiên tại Keycloak, ghi mốc đổi mật khẩu ở BE và xóa các yêu cầu còn lại.

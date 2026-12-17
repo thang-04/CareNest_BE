@@ -11,9 +11,13 @@ import static org.mockito.Mockito.when;
 
 import com.carenest.dto.organization.ClassroomInfoResponse;
 import com.carenest.dto.organization.SchoolYearDetailResponse;
+import com.carenest.entity.eduplan.EduClassBranch;
 import com.carenest.entity.eduplan.EduClassDoc;
 import com.carenest.entity.eduplan.EduPlan;
+import com.carenest.entity.eduplan.EduPlanBranchTemplate;
+import com.carenest.repository.eduplan.EduClassBranchRepository;
 import com.carenest.repository.eduplan.EduClassDocRepository;
+import com.carenest.repository.eduplan.EduPlanBranchTemplateRepository;
 import com.carenest.repository.eduplan.EduPlanRepository;
 import com.carenest.service.organization.ClassroomService;
 import com.carenest.service.organization.SchoolYearService;
@@ -51,6 +55,12 @@ class EduClassRootSeederTest {
 
     @Mock
     private EduPlanRepository planRepository;
+
+    @Mock
+    private EduClassBranchRepository classBranchRepository;
+
+    @Mock
+    private EduPlanBranchTemplateRepository templateRepository;
 
     @Mock
     private ClassroomService classroomService;
@@ -148,6 +158,28 @@ class EduClassRootSeederTest {
         seeder.backfill();
 
         assertThat(saved()).allMatch(d -> PLAN.equals(d.getYearPlanId()));
+    }
+
+    @Test
+    void copiesTeamBranchesOnlyForClassesThatHaveNothingYet() {
+        EduClassDoc existing = EduClassDoc.createSemester(1L, PLAN, 1, 5L);
+        when(classDocRepository.findAllByClassroomIdAndYearPlanId(1L, PLAN)).thenReturn(List.of(existing));
+        when(classDocRepository.findAllByClassroomIdAndYearPlanId(2L, PLAN)).thenReturn(List.of());
+        LocalDate monday = LocalDate.of(2026, 9, 7);
+        EduPlanBranchTemplate template =
+                EduPlanBranchTemplate.create(PLAN, 100L, null, 1L, "Gia đình", monday, monday.plusDays(4), 0);
+        when(templateRepository.findAllByYearPlanIdOrderBySortOrderAsc(PLAN)).thenReturn(List.of(template));
+
+        seeder.seed(plan(EduPlanLevel.TEAM, EduPlanStatus.APPROVED, 1));
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<EduClassBranch>> captor = ArgumentCaptor.forClass(List.class);
+        verify(classBranchRepository).saveAllAndFlush(captor.capture());
+        assertThat(captor.getValue()).singleElement().satisfies(b -> {
+            assertThat(b.getClassroomId()).isEqualTo(2L);
+            assertThat(b.getName()).isEqualTo("Gia đình");
+            assertThat(b.getUpdatedBy()).isEqualTo(6L);
+        });
     }
 
     private List<EduClassDoc> saved() {

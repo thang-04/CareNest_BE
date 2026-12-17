@@ -101,7 +101,7 @@ class EduWorkflowConcurrencyIntegrationTest {
                 author.userId(),
                 classroom);
         long plan = draft(year, age, author.userId(), suffix);
-        jdbc.update("UPDATE edu_team_plans SET status='APPROVED' WHERE id=?", plan);
+        jdbc.update("UPDATE edu_plan_documents SET status='APPROVED' WHERE doc_type = 'TEAM' AND id=?", plan);
         long theme = id(
                 "INSERT INTO edu_themes(team_plan_id,sort_order,name,abbr,start_date,end_date,festivals,note) VALUES (?,1,'Synthetic','S','2026-09-07','2026-09-11','','') RETURNING id",
                 plan);
@@ -112,29 +112,13 @@ class EduWorkflowConcurrencyIntegrationTest {
         String rootKey = "sp_" + classroom + "_" + plan + "_1";
         String weekKey = "wp_" + classroom + "_2026-09-07";
         // EDU-98: kế hoạch tuần cùng được khóa khi duyệt gói học kỳ.
-        jdbc.update(
-                "INSERT INTO edu_theme_plans(doc_key,classroom_id,team_plan_id,theme_id,status,created_by,updated_by,review_round) VALUES (?,?,?,?,'REVIEW',?,?,1)",
-                "tp_" + classroom + "_" + theme,
-                classroom,
-                plan,
-                theme,
-                author.userId(),
-                author.userId());
-        jdbc.update(
-                "INSERT INTO edu_semester_packages(doc_key,classroom_id,team_plan_id,semester_no,status,created_by,updated_by,review_round) VALUES (?,?,?,1,'REVIEW',?,?,1)",
-                rootKey,
-                classroom,
-                plan,
-                author.userId(),
-                author.userId());
-        jdbc.update(
-                "INSERT INTO edu_week_plans(doc_key,classroom_id,team_plan_id,theme_id,week_start,status,created_by,updated_by,review_round) VALUES (?,?,?,?,'2026-09-07','REVIEW',?,?,1)",
-                weekKey,
-                classroom,
-                plan,
-                theme,
-                author.userId(),
-                author.userId());
+        long themeDocId = com.carenest.support.ClassDocTables.insertThemePlan(
+                jdbc, classroom, plan, theme, "REVIEW", author.userId());
+        long rootId = com.carenest.support.ClassDocTables.insertSemester(
+                jdbc, rootKey, classroom, plan, 1, "REVIEW", author.userId());
+        long weekId = com.carenest.support.ClassDocTables.insertWeekPlan(
+                jdbc, classroom, plan, theme, java.time.LocalDate.parse("2026-09-07"), "REVIEW", author.userId());
+        jdbc.update("UPDATE edu_plan_documents SET review_round = 1 WHERE id IN (?, ?, ?)", themeDocId, rootId, weekId);
         var content = mapper.createObjectNode();
         content.put("classId", classroom);
         content.put("yearPlanId", plan);
@@ -144,18 +128,26 @@ class EduWorkflowConcurrencyIntegrationTest {
         ExecutorService pool = Executors.newFixedThreadPool(2);
         try {
             workflow.savePolicy(principal, originalPolicy(principal));
+            // Đổi cấu hình duyệt tính lại mọi hồ sơ đang chờ duyệt (tăng phiên bản): đọc phiên bản sau đó
+            long rootVersion = jdbc.queryForObject(
+                    "SELECT version FROM " + com.carenest.support.ClassDocTables.SEMESTERS
+                            + " edu_semester_packages WHERE doc_key = ?",
+                    Long.class,
+                    rootKey);
             Future<?> approval = pool.submit(() -> new TransactionTemplate(transactions).execute(status -> {
                 classDocs.actOnClassDoc(
                         leader,
                         "semester",
                         rootKey,
                         new com.carenest.dto.eduplan.ClassDocActionRequest("approve", null),
-                        0L);
+                        rootVersion);
                 approved.countDown();
                 await(release);
                 return null;
             }));
-            assertThat(approved.await(10, TimeUnit.SECONDS)).isTrue();
+            // Luồng duyệt lỗi thì nêu đúng ngoại lệ thay vì chỉ báo hết giờ
+            if (!approved.await(10, TimeUnit.SECONDS) && approval.isDone()) approval.get();
+            assertThat(approved.getCount()).isZero();
             Future<?> save = pool.submit(() -> new TransactionTemplate(transactions).execute(status -> {
                 jdbc.execute("SET LOCAL lock_timeout='400ms'");
                 return classDocs.saveClassDoc(author, "week", weekKey, content, 0L, 0L);
@@ -181,7 +173,7 @@ class EduWorkflowConcurrencyIntegrationTest {
         } finally {
             release.countDown();
             pool.shutdownNow();
-            jdbc.update("DELETE FROM edu_team_plans WHERE id=?", plan);
+            jdbc.update("DELETE FROM edu_plan_documents WHERE doc_type = 'TEAM' AND id=?", plan);
         }
     }
 
@@ -206,19 +198,21 @@ class EduWorkflowConcurrencyIntegrationTest {
                     year,
                     age,
                     "L" + i);
-            jdbc.update(
-                    "INSERT INTO edu_branch_calendars(doc_key,classroom_id,team_plan_id,status,created_by,updated_by,version) VALUES (?,?,?,'REVIEW',?,?,0)",
-                    suffix + i,
-                    classroom,
-                    plan,
-                    author.userId(),
-                    author.userId());
+            // V269–V270: lịch nhánh không gửi duyệt riêng; hồ sơ chờ duyệt là gói học kỳ của lớp
+            com.carenest.support.ClassDocTables.insertSemester(
+                    jdbc, suffix + i, classroom, plan, 1, "REVIEW", author.userId());
         }
         clearInvocations(assignments, accounts);
         var statistics =
                 entityManagerFactory.unwrap(org.hibernate.SessionFactory.class).getStatistics();
         statistics.clear();
+        // Đo như API thật (GET): tra cứu phân công nhớ theo request (RequestMemo)
+        var getRequest =
+                new org.springframework.mock.web.MockHttpServletRequest("GET", "/api/education-plans/class-docs");
+        org.springframework.web.context.request.RequestContextHolder.setRequestAttributes(
+                new org.springframework.web.context.request.ServletRequestAttributes(getRequest));
         var listing = classDocs.getClassDocs(principal, year);
+        org.springframework.web.context.request.RequestContextHolder.resetRequestAttributes();
         // EDU-111 (5): người xem được lớp đọc lịch nhánh hiện tại ở mọi trạng thái, chỉ xem (không quyền sửa, không
         // lịch sử)
         assertThat(listing.branchPlans()).hasSize(24).allSatisfy(node -> {
@@ -251,8 +245,10 @@ class EduWorkflowConcurrencyIntegrationTest {
                 .isEqualTo(24L);
         System.out.println("EDU_RECONCILE_MEASURE documents=24 assignmentBatches=1 activeAccountBatches=1 statements="
                 + statistics.getPrepareStatementCount() + " elapsedMs=" + elapsed);
-        assertThat(statistics.getPrepareStatementCount()).isLessThan(24 * 3L);
-        jdbc.update("DELETE FROM edu_team_plans WHERE id=?", plan);
+        // Mỗi hồ sơ: 1 câu khóa dòng + 1 câu cập nhật; phần cố định (D28): đọc riêng lịch nhánh, giáo án tuần và 1 câu
+        // ghi lịch sử cho cả lô (trước do trigger của view làm ngầm). Không được có truy vấn lặp theo từng hồ sơ.
+        assertThat(statistics.getPrepareStatementCount()).isLessThan(24 * 3L + 6);
+        jdbc.update("DELETE FROM edu_plan_documents WHERE doc_type = 'TEAM' AND id=?", plan);
         workflow.savePolicy(principal, originalPolicy(principal));
     }
 
@@ -276,12 +272,9 @@ class EduWorkflowConcurrencyIntegrationTest {
     }
 
     private long draft(long year, long age, long owner, String code) {
-        return id(
-                "INSERT INTO edu_team_plans(legacy_team_without_source, code,school_year_id,age_group_id,title,description,status,created_by) VALUES (true, ?,?,?,'Synthetic','','DRAFT',?) RETURNING id",
-                code,
-                year,
-                age,
-                owner);
+        long source = com.carenest.support.YearPlanSource.published(jdbc, year, age, owner);
+        return com.carenest.support.ClassDocTables.insertTeamPlan(
+                jdbc, null, code, year, age, "Synthetic", "DRAFT", owner, 1, null, source);
     }
 
     private CurrentUser user(String username, CareNestRole role) {

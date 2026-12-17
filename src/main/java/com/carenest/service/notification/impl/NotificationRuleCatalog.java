@@ -65,9 +65,9 @@ final class NotificationRuleCatalog {
                 "NUT-08",
                 "Sửa thực đơn đã công bố",
                 true,
-                List.of("ngay", "lyDo"),
+                List.of("ngay", "lyDo", "thayDoi"),
                 "Thực đơn ngày {ngay} thay đổi",
-                "Thực đơn ngày {ngay} đã được điều chỉnh. Lý do: {lyDo}. Mở mục Thực đơn để xem.");
+                "Thực đơn ngày {ngay} đã được điều chỉnh: {thayDoi}. Lý do: {lyDo}.");
         editable(
                 NotificationType.HEALTH_RESULT_PUBLISHED,
                 "PAR-03",
@@ -168,6 +168,7 @@ final class NotificationRuleCatalog {
             case EDU_DEADLINE_NEAR -> "Kế hoạch giáo dục gần đến hạn";
             case EDU_OVERDUE_DIGEST -> "Kế hoạch giáo dục quá hạn (báo Hiệu trưởng)";
             case SCHOOL_ANNOUNCEMENT -> "Thông báo của trường";
+            case SCHOOL_ANNOUNCEMENT_NOT_SENT -> "Thông báo của trường không gửi được";
             default -> type.name();
         };
     }

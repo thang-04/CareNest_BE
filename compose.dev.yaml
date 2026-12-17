@@ -1,4 +1,4 @@
-# VPS dev (k8selchat): CI chép file này + file mount vào /data/thangnd/CAPSTONE/CareNest_BE-dev khi push nhánh dev rồi chạy
+# VPS dev: CI chép file này + file mount vào /root/CAPSTONE/CareNest_BE-dev khi push nhánh dev rồi chạy
 # `docker compose -f compose.dev.yaml up -d --no-build`; secret ở .env dev đặt tay (mẫu deploy/dev.env.example).
 # Chạy cạnh production: Postgres (18330) và Mailpit (18340) dùng chung của compose.vps.yaml, DB + role riêng
 # (carenest_dev, keycloak_dev); Keycloak riêng vì seed db/dev gắn cứng ID user Keycloak (docs/system/DEPLOYMENT.md).

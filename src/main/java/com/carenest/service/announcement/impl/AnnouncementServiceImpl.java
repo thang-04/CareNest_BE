@@ -25,6 +25,7 @@ import com.carenest.service.notification.NotificationService;
 import com.carenest.utils.ApiCode;
 import com.carenest.utils.enums.AnnouncementStatus;
 import com.carenest.utils.enums.FileCategory;
+import com.carenest.utils.enums.NotificationType;
 import com.carenest.utils.enums.RecipientRole;
 import java.time.Clock;
 import java.time.Duration;
@@ -403,8 +404,15 @@ public class AnnouncementServiceImpl implements AnnouncementService {
                 return false;
             }
             // Danh sách người nhận chốt tại thời điểm gửi thực tế (trẻ chuyển lớp sau khi hẹn)
+            Set<Long> recipients =
+                    RecipientResolver.all(recipientResolver.resolve(a.target(), a.getSenderId(), today()));
+            if (recipients.isEmpty()) {
+                failNoRecipients(a, notificationService, now);
+                log.info("{}|status={}|END", logPrefix, a.getStatus());
+                return true;
+            }
             a.startSending(now);
-            deliver(a, RecipientResolver.all(recipientResolver.resolve(a.target(), a.getSenderId(), today())), now);
+            deliver(a, recipients, now);
             log.info("{}|recipients={}|END", logPrefix, a.getRecipientCount());
             return true;
         } catch (RuntimeException ex) {
@@ -424,6 +432,21 @@ public class AnnouncementServiceImpl implements AnnouncementService {
     private void deliver(SchoolAnnouncement a, Set<Long> recipients, Instant now) {
         int count = notificationService.notifyAnnouncement(a.getId(), recipients, a.getTitle(), a.getBody());
         a.markSent(count, now);
+    }
+
+    /**
+     * Tới giờ gửi mà phạm vi không còn ai (trẻ chuyển lớp, GV nghỉ…): ghi FAILED thay vì SENT 0 người và báo người gửi
+     * để họ biết thông báo chưa tới ai (G94-592). Dùng chung cho hẹn giờ và lịch lặp.
+     */
+    static void failNoRecipients(SchoolAnnouncement a, NotificationService notifications, Instant now) {
+        a.markFailed(now);
+        notifications.notifyUsers(
+                List.of(a.getSenderId()),
+                NotificationType.SCHOOL_ANNOUNCEMENT_NOT_SENT,
+                "Thông báo chưa gửi được",
+                "«" + a.getTitle() + "» tới giờ gửi không còn người nhận phù hợp nên chưa gửi tới ai.",
+                "/announcements/" + a.getId(),
+                false);
     }
 
     private SchoolAnnouncement lockEditable(CurrentUser user, Long announcementId) {

@@ -180,11 +180,10 @@ class AttendanceHistoryIntegrationTest {
                 .tallyMeals(LocalDate.of(2026, 10, 19), campusA, year)
                 .getFirst();
         assertThat(tally.meals()).containsEntry(com.carenest.utils.enums.MealSession.LUNCH, 1);
-        // Khi đóng năm, cấu hình lớp dùng bản chụp của năm đó.
+        // Khi đóng năm, cấu hình lớp dùng danh sách riêng của năm đó.
         jdbc.update(
-                "INSERT INTO school_year_age_groups (school_year_id, age_group_id, code, name, short_name,"
-                        + " sort_order, meal_sessions, nutrition_note) SELECT ?, id, code, name, short_name, sort_order,"
-                        + " 'LUNCH', '' FROM age_groups WHERE id=(SELECT age_group_id FROM classrooms WHERE id=?)",
+                "UPDATE school_year_age_group_members SET meal_sessions = 'LUNCH' WHERE school_year_id = ?"
+                        + " AND age_group_id = (SELECT age_group_id FROM classrooms WHERE id = ?)",
                 year,
                 classA);
         jdbc.update("UPDATE school_years SET status='CLOSED' WHERE id=?", year);

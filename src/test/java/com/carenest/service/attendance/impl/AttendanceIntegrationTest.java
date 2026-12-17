@@ -475,12 +475,12 @@ class AttendanceIntegrationTest {
         enroll(noMeal, classA);
         // Trẻ không báo ăn nhưng còn dị ứng đã lưu (CHD-13): không được tính suất thay thế
         jdbc.update(
-                "INSERT INTO child_health_declarations (child_id, allergies_state, diet_state, other_notes_state,"
-                        + " self_history_state, family_history_state, tb_contact_state, declared_by)"
-                        + " VALUES (?, 'REPORTED', 'NONE_REPORTED', 'NONE_REPORTED', 'NONE_REPORTED', 'NONE_REPORTED',"
-                        + " 'NONE_REPORTED', ?)",
-                noMeal,
-                principal.userId());
+                "UPDATE children SET allergies_state = 'REPORTED', diet_state = 'NONE_REPORTED',"
+                        + " other_notes_state = 'NONE_REPORTED', self_history_state = 'NONE_REPORTED',"
+                        + " family_history_state = 'NONE_REPORTED', tb_contact_state = 'NONE_REPORTED',"
+                        + " health_declared_by = ?, health_declared_at = now() WHERE id = ?",
+                principal.userId(),
+                noMeal);
         jdbc.update("INSERT INTO child_allergies (child_id, name) VALUES (?, 'Tôm')", noMeal);
 
         // meals null: mặc định ăn đủ bữa nhưng trẻ không báo ăn thì không có bữa nào
@@ -665,12 +665,12 @@ class AttendanceIntegrationTest {
     void summaryCountsDaysChildrenAndMeals() {
         // NUT-02 (25/11/2026): trẻ có khai dị ứng vẫn là suất thường, tổng hợp không có suất thay thế
         jdbc.update(
-                "INSERT INTO child_health_declarations (child_id, allergies_state, diet_state, other_notes_state,"
-                        + " self_history_state, family_history_state, tb_contact_state, declared_by)"
-                        + " VALUES (?, 'REPORTED', 'NONE_REPORTED', 'NONE_REPORTED', 'NONE_REPORTED', 'NONE_REPORTED',"
-                        + " 'NONE_REPORTED', ?)",
-                child1,
-                principal.userId());
+                "UPDATE children SET allergies_state = 'REPORTED', diet_state = 'NONE_REPORTED',"
+                        + " other_notes_state = 'NONE_REPORTED', self_history_state = 'NONE_REPORTED',"
+                        + " family_history_state = 'NONE_REPORTED', tb_contact_state = 'NONE_REPORTED',"
+                        + " health_declared_by = ?, health_declared_at = now() WHERE id = ?",
+                principal.userId(),
+                child1);
         jdbc.update("INSERT INTO child_allergies (child_id, name) VALUES (?, 'Tôm')", child1);
         service.saveClassAttendance(teacherA, classA, request(TODAY, present(child1), absent(child2)));
 

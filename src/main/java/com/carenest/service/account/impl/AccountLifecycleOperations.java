@@ -363,10 +363,21 @@ class AccountLifecycleOperations {
         }
     }
 
+    // Nói rõ họ tên hay mật khẩu bị từ chối thay vì câu chung (form tạo tài khoản không có ô mật khẩu)
+    private static ApiCode rejectedCode(IdentityProviderException ex) {
+        if (ex.getRejectedField() == IdentityProviderException.RejectedField.NAME) {
+            return ApiCode.IDENTITY_NAME_REJECTED;
+        }
+        if (ex.getRejectedField() == IdentityProviderException.RejectedField.PASSWORD) {
+            return ApiCode.IDENTITY_PASSWORD_REJECTED;
+        }
+        return ApiCode.IDENTITY_DATA_REJECTED;
+    }
+
     static GlobalException toGlobalException(IdentityProviderException ex) {
         return switch (ex.getReason()) {
             case CONFLICT -> GlobalException.withCause(ApiCode.USERNAME_OR_EMAIL_EXISTS, ex);
-            case REJECTED -> GlobalException.withCause(ApiCode.IDENTITY_DATA_REJECTED, ex);
+            case REJECTED -> GlobalException.withCause(rejectedCode(ex), ex);
             case UNAVAILABLE -> GlobalException.withCause(ApiCode.IDENTITY_PROVIDER_UNAVAILABLE, ex);
         };
     }

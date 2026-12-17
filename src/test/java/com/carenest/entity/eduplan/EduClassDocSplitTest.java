@@ -54,9 +54,10 @@ class EduClassDocSplitTest {
 
     @Test
     void kindFilterMapsToTables() {
-        assertThat(EduClassDocRepository.typesOf(List.of("week", "day")))
-                .containsExactly(EduWeekPlan.class, EduDayPlan.class);
-        // Loại lạ (vd. "-" khi không lọc) không khớp bảng nào
-        assertThat(EduClassDocRepository.typesOf(List.of("-"))).containsExactly(EduThemeScopedClassDoc.class);
+        // D28: giáo án tuần, lịch nhánh chưa là entity ⇒ repository nạp riêng, không lọc theo type()
+        assertThat(EduClassDocRepository.typesOf(List.of("week", "day", "branch")))
+                .containsExactly(EduWeekPlan.class);
+        // Loại lạ (vd. "-" khi không lọc) không khớp dòng nào
+        assertThat(EduClassDocRepository.typesOf(List.of("-"))).containsExactly(EduNoClassDoc.class);
     }
 }
