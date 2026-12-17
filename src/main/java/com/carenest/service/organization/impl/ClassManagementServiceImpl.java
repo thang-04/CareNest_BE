@@ -242,6 +242,7 @@ public class ClassManagementServiceImpl implements ClassManagementService {
             // Lớp chỉ mới có phân công (tạo nhầm) thì xóa kèm phân công; còn dữ liệu khác thì cả giao dịch bị hủy
             List<StaffAssignment> assignments = staffAssignmentRepository.findByClassroomId(classId);
             try {
+                classroomRepository.detachCancelledAdmissions(classId);
                 staffAssignmentRepository.deleteAll(assignments);
                 staffAssignmentRepository.flush();
                 classroomRepository.delete(classroom);
