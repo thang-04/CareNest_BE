@@ -96,15 +96,18 @@ public interface ClassroomRepository extends JpaRepository<Classroom, Long> {
     List<ClassroomCount> countMealRegisteredChildren(
             @Param("classroomIds") Collection<Long> classroomIds, @Param("date") LocalDate date);
 
-    // Trẻ dự kiến vào lớp năm PLANNED theo bản xếp lớp (bảng class_placements thuộc module child, chỉ đọc). Bản xếp chỉ
-    // còn hiệu lực khi trẻ vẫn đang học đúng lớp nguồn (như màn Xếp lớp): trẻ đã chuyển lớp / nghỉ thì không đếm
+    // Trẻ dự kiến vào lớp: bản xếp lớp (chỉ còn hiệu lực khi trẻ vẫn đang học đúng lớp nguồn, như màn Xếp lớp) và trẻ
+    // mới đã xếp vào lớp qua tiếp nhận (PLACED). Hai bảng thuộc module child, chỉ đọc
     @Query(
-            value = "select p.to_classroom_id as classroomId, count(*) as total from class_placements p"
+            value = "select t.classroom_id as classroomId, count(*) as total from ("
+                    + "select p.to_classroom_id as classroom_id from class_placements p"
                     + " where p.to_classroom_id in :classroomIds and p.action in ('PROMOTE', 'STAY')"
                     + " and exists (select 1 from enrollments e where e.child_id = p.child_id"
                     + " and e.classroom_id = p.from_classroom_id and e.valid_from <= :date"
                     + " and (e.valid_to is null or e.valid_to >= :date))"
-                    + " group by p.to_classroom_id",
+                    + " union all select a.classroom_id from planned_admissions a"
+                    + " where a.classroom_id in :classroomIds and a.status = 'PLACED'"
+                    + ") t group by t.classroom_id",
             nativeQuery = true)
     List<ClassroomCount> countPlannedChildren(
             @Param("classroomIds") Collection<Long> classroomIds, @Param("date") LocalDate date);
@@ -117,6 +120,14 @@ public interface ClassroomRepository extends JpaRepository<Classroom, Long> {
                     + " and p.status = 'PLACED')",
             nativeQuery = true)
     long countCurrentAndArrivingChildren(@Param("classroomId") Long classroomId, @Param("date") LocalDate date);
+
+    // Hồ sơ tiếp nhận đã hủy không giữ lớp: gỡ tham chiếu để khóa ngoại không chặn xóa lớp
+    @Modifying
+    @Query(
+            value = "update planned_admissions set classroom_id = null"
+                    + " where classroom_id = :classroomId and status = 'CANCELLED'",
+            nativeQuery = true)
+    int detachCancelledAdmissions(@Param("classroomId") Long classroomId);
 
     @Query(value = "select count(*) from enrollments where classroom_id = :classroomId", nativeQuery = true)
     long countAllEnrollments(@Param("classroomId") Long classroomId);
