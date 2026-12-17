@@ -122,6 +122,12 @@ public class NotificationServiceImpl implements NotificationService {
 
     @Override
     public void notifyEvent(Collection<Long> userIds, NotificationType type, Map<String, String> values, Long childId) {
+        notifyEvent(userIds, type, values, childId, null);
+    }
+
+    @Override
+    public void notifyEvent(
+            Collection<Long> userIds, NotificationType type, Map<String, String> values, Long childId, String link) {
         NotificationRuleCatalog.Rule rule = NotificationRuleCatalog.of(type);
         NotificationRule saved = ruleRepository.findById(type).orElse(null);
         // Loại tắt được mà HT đã tắt ⇒ không tạo thông báo (PAR-09)
@@ -138,7 +144,7 @@ public class NotificationServiceImpl implements NotificationService {
                 NotificationRuleCatalog.render(title, values),
                 NotificationRuleCatalog.render(body, values),
                 childId,
-                null,
+                link,
                 false,
                 null);
     }

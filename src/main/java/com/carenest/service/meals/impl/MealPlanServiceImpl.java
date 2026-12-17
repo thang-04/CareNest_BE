@@ -276,7 +276,7 @@ public class MealPlanServiceImpl implements MealPlanService {
                     currentUser.userId(),
                     clock.instant()));
             syncConfirmedDays(date, date);
-            notifyMenuChanged(date, reason);
+            notifyMenuChanged(date, reason, changeSummary(beforeItems, revisionItems(after.getItems())));
             MealPlanResponse response = toResponse(currentUser, weekStart, week);
             log.info("{}|END", logPrefix);
             return response;
@@ -377,7 +377,46 @@ public class MealPlanServiceImpl implements MealPlanService {
     }
 
     /** P-39: sửa ngoại lệ ⇒ báo phụ huynh của trẻ đang học và bếp hai điểm trường. */
-    private void notifyMenuChanged(LocalDate date, String reason) {
+    /** "Bữa chiều: bỏ Chè đậu xanh, thêm Sữa chua" — món bỏ/thêm theo từng bữa, để người nhận biết đổi gì. */
+    static String changeSummary(List<MealPlanDayRevision.Item> before, List<MealPlanDayRevision.Item> after) {
+        List<String> parts = new java.util.ArrayList<>();
+        for (MealSession session : MealSession.values()) {
+            List<String> was = dishNames(before, session);
+            List<String> now = dishNames(after, session);
+            List<String> removed = was.stream().filter(n -> !now.contains(n)).toList();
+            List<String> added = now.stream().filter(n -> !was.contains(n)).toList();
+            if (removed.isEmpty() && added.isEmpty()) {
+                continue;
+            }
+            List<String> change = new java.util.ArrayList<>();
+            if (!removed.isEmpty()) {
+                change.add("bỏ " + String.join(", ", removed));
+            }
+            if (!added.isEmpty()) {
+                change.add("thêm " + String.join(", ", added));
+            }
+            parts.add(sessionLabel(session) + ": " + String.join(", ", change));
+        }
+        return parts.isEmpty() ? "đổi thứ tự hoặc định lượng món" : String.join("; ", parts);
+    }
+
+    private static List<String> dishNames(List<MealPlanDayRevision.Item> items, MealSession session) {
+        return items.stream()
+                .filter(i -> i.session() == session && i.dishName() != null)
+                .map(MealPlanDayRevision.Item::dishName)
+                .distinct()
+                .toList();
+    }
+
+    private static String sessionLabel(MealSession session) {
+        return switch (session) {
+            case MORNING -> "Bữa phụ sáng";
+            case LUNCH -> "Bữa trưa";
+            case AFTERNOON -> "Bữa chiều";
+        };
+    }
+
+    private void notifyMenuChanged(LocalDate date, String reason, String changes) {
         LocalDate today = LocalDate.now(clock);
         Set<Long> recipients = new LinkedHashSet<>(parentIds(today));
         classroomService.findActiveYearClassrooms().stream()
@@ -391,8 +430,13 @@ public class MealPlanServiceImpl implements MealPlanService {
         notificationService.notifyEvent(
                 recipients,
                 NotificationType.MENU_CHANGED,
-                Map.of("ngay", DateTimeFormatter.ofPattern("dd/MM").format(date), "lyDo", reason),
-                null);
+                Map.of(
+                        "ngay", DateTimeFormatter.ofPattern("dd/MM").format(date),
+                        "lyDo", reason,
+                        "thayDoi", changes),
+                null,
+                // Mở thực đơn đúng ngày bị sửa (App bếp, phụ huynh đọc tham số date)
+                "/kitchen/published-menu?date=" + date);
     }
 
     private List<Long> parentIds(LocalDate today) {

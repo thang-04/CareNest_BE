@@ -144,6 +144,25 @@ class DevSeedIntegrationTest {
     }
 
     @Test
+    @DisplayName("Nhóm nhà trẻ ag-0, ag-1 có định lượng món và cấu hình dinh dưỡng như ag-2 (dựng lại DB không mất)")
+    void nurseryAgeGroupsHaveRecipesAndConfigs() {
+        for (String code : List.of("ag-0", "ag-1")) {
+            Long recipes = jdbc.queryForObject(
+                    "select count(*) from " + SCHEMA + ".dish_ingredients d join " + SCHEMA
+                            + ".age_groups g on g.id = d.age_group_id where g.code = ?",
+                    Long.class,
+                    code);
+            Long configs = jdbc.queryForObject(
+                    "select count(*) from " + SCHEMA + ".age_group_meal_configs c join " + SCHEMA
+                            + ".age_groups g on g.id = c.age_group_id where g.code = ?",
+                    Long.class,
+                    code);
+            assertThat(recipes).as(code + " định lượng").isPositive();
+            assertThat(configs).as(code + " cấu hình").isPositive();
+        }
+    }
+
+    @Test
     @DisplayName("Chạy lại seed (đổi checksum) không nhân đôi dữ liệu")
     void rerunKeepsRowCounts() {
         Map<String, Long> before = rowCounts();
