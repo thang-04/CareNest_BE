@@ -1,14 +1,18 @@
 package com.carenest.service.meals.impl;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.mock;
 
+import com.carenest.dto.meals.SupplierRequest;
 import com.carenest.dto.meals.SupplierResponse;
 import com.carenest.entity.meals.Supplier;
+import com.carenest.exception.GlobalException;
 import com.carenest.mapper.meals.NutritionCatalogMapper;
 import com.carenest.repository.meals.SupplierRepository;
 import com.carenest.security.CurrentUser;
+import com.carenest.utils.ApiCode;
 import com.carenest.utils.enums.CareNestRole;
 import com.carenest.utils.enums.Permission;
 import java.time.Clock;
@@ -43,6 +47,29 @@ class SupplierServiceImplTest {
         assertThat(service.getSuppliers(manager, null, null))
                 .extracting(SupplierResponse::idCard)
                 .containsExactly("012345678901");
+    }
+
+    @Test
+    @DisplayName("NUT-18: không tạo nhà cung cấp trùng tên (không phân biệt hoa thường, khoảng trắng)")
+    void createRejectsDuplicateName() {
+        given(repository.findAllByOrderByNameAsc()).willReturn(List.of(supplier()));
+        CurrentUser manager = new CurrentUser(
+                3L,
+                "kc-3",
+                "vp.a",
+                "Demo",
+                null,
+                Set.of(CareNestRole.VICE_PRINCIPAL),
+                Set.of(Permission.NUTRITION_MANAGE));
+
+        assertThatThrownBy(() -> service.createSupplier(manager, request("  ncc rau  SẠCH ")))
+                .isInstanceOf(GlobalException.class)
+                .extracting("apiCode")
+                .isEqualTo(ApiCode.SUPPLIER_NAME_DUPLICATED);
+    }
+
+    private static SupplierRequest request(String name) {
+        return new SupplierRequest(name, "0912000001", null, null, null, null, null, null);
     }
 
     private static Supplier supplier() {

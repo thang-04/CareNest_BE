@@ -76,6 +76,7 @@ public class SupplierServiceImpl implements SupplierService {
         String logPrefix = LOG_PREFIX + "|createSupplier|userId=" + currentUser.userId();
         log.info("{}|START", logPrefix);
         try {
+            requireUniqueName(request.name(), null);
             Supplier supplier = Supplier.create(currentUser.userId());
             apply(supplier, request, currentUser.userId());
             supplier = supplierRepository.save(supplier);
@@ -93,6 +94,7 @@ public class SupplierServiceImpl implements SupplierService {
         log.info("{}|START", logPrefix);
         try {
             Supplier supplier = findSupplier(supplierId);
+            requireUniqueName(request.name(), supplierId);
             apply(supplier, request, currentUser.userId());
             supplierRepository.flush();
             log.info("{}|END", logPrefix);
@@ -129,6 +131,17 @@ public class SupplierServiceImpl implements SupplierService {
     // NUT-12: CCCD là dữ liệu cá nhân, chỉ người quản lý danh mục được xem
     private static boolean canSeeIdCard(CurrentUser currentUser) {
         return currentUser.hasPermission(Permission.NUTRITION_MANAGE);
+    }
+
+    // Tên nhà cung cấp duy nhất như thực phẩm, món (NUT-18): so cả mục đã ngừng, bỏ qua chính nó khi sửa
+    private void requireUniqueName(String name, Long selfId) {
+        String key = CatalogNames.key(name);
+        boolean taken = supplierRepository.findAllByOrderByNameAsc().stream()
+                .anyMatch(other -> (selfId == null || !selfId.equals(other.getId()))
+                        && CatalogNames.key(other.getName()).equals(key));
+        if (taken) {
+            throw GlobalException.of(ApiCode.SUPPLIER_NAME_DUPLICATED, name.trim());
+        }
     }
 
     private static void apply(Supplier supplier, SupplierRequest request, Long userId) {

@@ -144,6 +144,25 @@ class DevSeedIntegrationTest {
     }
 
     @Test
+    @DisplayName("Nhóm nhà trẻ ag-0, ag-1 có định lượng món và cấu hình dinh dưỡng như ag-2 (dựng lại DB không mất)")
+    void nurseryAgeGroupsHaveRecipesAndConfigs() {
+        for (String code : List.of("ag-0", "ag-1")) {
+            Long recipes = jdbc.queryForObject(
+                    "select count(*) from " + SCHEMA + ".dish_ingredients d join " + SCHEMA
+                            + ".age_groups g on g.id = d.age_group_id where g.code = ?",
+                    Long.class,
+                    code);
+            Long configs = jdbc.queryForObject(
+                    "select count(*) from " + SCHEMA + ".age_group_meal_configs c join " + SCHEMA
+                            + ".age_groups g on g.id = c.age_group_id where g.code = ?",
+                    Long.class,
+                    code);
+            assertThat(recipes).as(code + " định lượng").isPositive();
+            assertThat(configs).as(code + " cấu hình").isPositive();
+        }
+    }
+
+    @Test
     @DisplayName("Chạy lại seed (đổi checksum) không nhân đôi dữ liệu")
     void rerunKeepsRowCounts() {
         Map<String, Long> before = rowCounts();
@@ -193,6 +212,54 @@ class DevSeedIntegrationTest {
                         + "or c.budget_tolerance_pct <> 10 "
                         + "or c.daily_kcal_min <> case when g.code = 'ag-2' then 1000 else 1230 end "
                         + "or c.daily_kcal_max <> case when g.code = 'ag-2' then 1100 else 1320 end)")) {
+                    assertThat(rs.next()).isTrue();
+                    assertThat(rs.getLong(1)).isZero();
+                }
+            } finally {
+                connection.rollback();
+                connection.setAutoCommit(autoCommit);
+            }
+            return null;
+        });
+    }
+
+    @Test
+    @DisplayName("Seed không cấp sẵn việc cho PHT; chạy lại gỡ dòng seed cũ ghi tên HT, giữ việc HT giao thật")
+    void rerunRemovesSeededViceGrants() throws IOException {
+        String vp = "(select id from user_accounts where keycloak_user_id = '00000000-0000-4000-a000-000000000003')";
+        String principal =
+                "(select id from user_accounts where keycloak_user_id = '00000000-0000-4000-a000-000000000002')";
+        String seedReason = "Phó hiệu trưởng phụ trách dinh dưỡng quản lý danh mục bán trú toàn trường";
+        String sql = new ClassPathResource("db/dev/R__dev_01_people_structure.sql")
+                .getContentAsString(StandardCharsets.UTF_8);
+        jdbc.execute((ConnectionCallback<Void>) connection -> {
+            boolean autoCommit = connection.getAutoCommit();
+            connection.setAutoCommit(false);
+            try (Statement st = connection.createStatement()) {
+                st.execute("set local search_path to " + SCHEMA);
+                try (ResultSet rs = st.executeQuery("select count(*) from permission_grants where user_id = " + vp)) {
+                    assertThat(rs.next()).isTrue();
+                    assertThat(rs.getLong(1)).as("PHT mặc định chưa được giao").isZero();
+                }
+                // Dev đang có dòng seed cũ (kèm lịch sử) và một việc HT giao thật trên màn Phân công PHT
+                st.execute(
+                        "insert into permission_grants (user_id, permission_code, effect, scope, reason, granted_by) "
+                                + "values (" + vp + ", 'NUTRITION_MANAGE', 'GRANT', 'CAMPUS', '" + seedReason + "', "
+                                + principal + "), (" + vp
+                                + ", 'MENU_MANAGE', 'GRANT', 'CAMPUS', 'HT giao lập thực đơn', "
+                                + principal + ")");
+                st.execute("insert into audit_events (entity_type, entity_id, action, reason, changes, actor_id, at) "
+                        + "values ('PERMISSION', " + vp + ", 'NUTRITION_MANAGE', '" + seedReason + "', '{}'::jsonb, "
+                        + principal + ", now())");
+                st.execute(sql);
+                try (ResultSet rs = st.executeQuery(
+                        "select string_agg(permission_code, ',') from permission_grants where user_id = " + vp)) {
+                    assertThat(rs.next()).isTrue();
+                    assertThat(rs.getString(1)).isEqualTo("MENU_MANAGE");
+                }
+                try (ResultSet rs =
+                        st.executeQuery("select count(*) from audit_events where entity_type = 'PERMISSION' "
+                                + "and entity_id = " + vp + " and action = 'NUTRITION_MANAGE'")) {
                     assertThat(rs.next()).isTrue();
                     assertThat(rs.getLong(1)).isZero();
                 }

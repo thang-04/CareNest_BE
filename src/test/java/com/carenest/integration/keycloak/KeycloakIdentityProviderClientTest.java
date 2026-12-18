@@ -258,6 +258,16 @@ class KeycloakIdentityProviderClientTest {
     }
 
     @Test
+    void rejectedBodyTellsWhetherNameOrPasswordWasRefused() {
+        assertThat(KeycloakIdentityProviderClient.rejectedFieldOf(
+                        "{\"field\":\"firstName\",\"errorMessage\":\"error-person-name-invalid-character\"}"))
+                .isEqualTo(IdentityProviderException.RejectedField.NAME);
+        assertThat(KeycloakIdentityProviderClient.rejectedFieldOf("{\"error\":\"invalidPasswordNotUsernameMessage\"}"))
+                .isEqualTo(IdentityProviderException.RejectedField.PASSWORD);
+        assertThat(KeycloakIdentityProviderClient.rejectedFieldOf("")).isNull();
+    }
+
+    @Test
     void revokedAdminTokenIsDroppedSoNextCallFetchesNewOne() {
         expectAdminToken();
         server.expect(requestTo(USERS_URL + "/kc-1/logout")).andRespond(withStatus(HttpStatus.UNAUTHORIZED));

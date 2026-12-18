@@ -105,6 +105,22 @@ class AccountServiceImplTest {
     }
 
     @Test
+    @DisplayName("AUTH-15: GV chưa được phân công lớp vẫn nhận cơ sở công tác để hồ sơ hiện điểm trường")
+    void teacherWithoutAssignmentGetsWorkCampus() {
+        CurrentUser teacher = user(CareNestRole.TEACHER);
+        given(staffAssignmentService.findActiveAssignments(teacher.userId(), TODAY))
+                .willReturn(List.of());
+        given(staffAssignmentService.findTeacherWorkCampusId(teacher.userId())).willReturn(Optional.of(1L));
+        given(schoolStructureService.findCampusNames(Set.of(1L))).willReturn(Map.of(1L, "Cơ sở 1"));
+
+        MyAccountResponse response = accountService.getMyAccount(teacher);
+
+        assertThat(response.assignments()).isEmpty();
+        assertThat(response.workCampusId()).isEqualTo(1L);
+        assertThat(response.workCampusName()).isEqualTo("Cơ sở 1");
+    }
+
+    @Test
     void scopeSummaryKeepsOnlyAssignmentsMatchingTokenRoles() {
         CurrentUser teacher = user(CareNestRole.TEACHER);
         given(staffAssignmentService.findActiveAssignments(teacher.userId(), TODAY))

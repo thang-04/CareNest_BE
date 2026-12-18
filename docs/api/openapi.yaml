@@ -8025,6 +8025,63 @@ paths:
       security: []
       tags:
       - mobile-auth-controller
+  /api/mobile/auth/password/forgot:
+    post:
+      operationId: mobileRecoveryForgot
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MobileForgot"
+        required: true
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ResponseJsonOtpRequest"
+          description: OK
+      security: []
+      tags:
+      - mobile-recovery-controller
+  /api/mobile/auth/password/resend:
+    post:
+      operationId: mobileRecoveryResend
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MobileResend"
+        required: true
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ResponseJsonOtpRequest"
+          description: OK
+      security: []
+      tags:
+      - mobile-recovery-controller
+  /api/mobile/auth/password/reset:
+    post:
+      operationId: mobileRecoveryReset
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Reset"
+        required: true
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ResponseJsonVoid"
+          description: OK
+      security: []
+      tags:
+      - mobile-recovery-controller
   /api/mobile/auth/password/setup:
     post:
       operationId: mobileAuthSetupPassword
@@ -8044,6 +8101,25 @@ paths:
       security: []
       tags:
       - mobile-auth-controller
+  /api/mobile/auth/password/verify:
+    post:
+      operationId: mobileRecoveryVerify
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MobileVerify"
+        required: true
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ResponseJsonResetToken"
+          description: OK
+      security: []
+      tags:
+      - mobile-recovery-controller
   /api/mobile/auth/refresh:
     post:
       operationId: mobileAuthRefresh
@@ -21509,6 +21585,35 @@ components:
       - changeToken
       - confirmPassword
       - newPassword
+    MobileForgot:
+      type: object
+      properties:
+        identifier:
+          type: string
+          maxLength: 255
+          minLength: 0
+      required:
+      - identifier
+    MobileResend:
+      type: object
+      properties:
+        requestId:
+          type: string
+          pattern: "[A-Za-z0-9_-]{43}"
+      required:
+      - requestId
+    MobileVerify:
+      type: object
+      properties:
+        otp:
+          type: string
+          pattern: "[0-9]{6}"
+        requestId:
+          type: string
+          pattern: "[A-Za-z0-9_-]{43}"
+      required:
+      - otp
+      - requestId
     MovedTo:
       type: object
       properties:
@@ -21692,6 +21797,11 @@ components:
           type: integer
           format: int64
         username:
+          type: string
+        workCampusId:
+          type: integer
+          format: int64
+        workCampusName:
           type: string
     MyAnnouncementResponse:
       type: object

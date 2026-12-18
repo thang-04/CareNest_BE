@@ -127,7 +127,15 @@ public class SecurityConfig {
                                     PathPatternRequestMatcher.withDefaults()
                                             .matcher(HttpMethod.POST, apiPrefix + "/mobile/auth/logout"),
                                     PathPatternRequestMatcher.withDefaults()
-                                            .matcher(HttpMethod.POST, apiPrefix + "/mobile/auth/password/setup"))
+                                            .matcher(HttpMethod.POST, apiPrefix + "/mobile/auth/password/setup"),
+                                    PathPatternRequestMatcher.withDefaults()
+                                            .matcher(HttpMethod.POST, apiPrefix + "/mobile/auth/password/forgot"),
+                                    PathPatternRequestMatcher.withDefaults()
+                                            .matcher(HttpMethod.POST, apiPrefix + "/mobile/auth/password/resend"),
+                                    PathPatternRequestMatcher.withDefaults()
+                                            .matcher(HttpMethod.POST, apiPrefix + "/mobile/auth/password/verify"),
+                                    PathPatternRequestMatcher.withDefaults()
+                                            .matcher(HttpMethod.POST, apiPrefix + "/mobile/auth/password/reset"))
                             .permitAll();
                     // AUTH-21: token không còn role nào dùng được trên nền tảng của client ⇒ 403 mọi API
                     auth.anyRequest()

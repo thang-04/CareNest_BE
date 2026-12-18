@@ -154,6 +154,18 @@ class MealPlanAmendIntegrationTest {
                         Integer.class,
                         kitchen.userId()))
                 .isEqualTo(1);
+        // Thông báo nói món nào bỏ/thêm và mở đúng ngày bị sửa
+        assertThat(jdbc.queryForObject(
+                        "SELECT body FROM notifications WHERE type = 'MENU_CHANGED' AND user_id = ?",
+                        String.class,
+                        kitchen.userId()))
+                .contains("bỏ Thịt rim")
+                .contains("Sữa");
+        assertThat(jdbc.queryForObject(
+                        "SELECT link FROM notifications WHERE type = 'MENU_CHANGED' AND user_id = ?",
+                        String.class,
+                        kitchen.userId()))
+                .isEqualTo("/kitchen/published-menu?date=" + WEDNESDAY);
     }
 
     @Test
