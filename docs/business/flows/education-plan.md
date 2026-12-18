@@ -117,6 +117,8 @@ Hạn − 7 ngày: "Gần đến hạn" + nhắc một lần │ Từ hạn chư
   dục chủ đề** (từ danh sách vào thẳng chủ đề đầu của học kỳ; thanh thao tác đầu trang có trạng thái, hạn và Gửi duyệt học kỳ); kế hoạch giáo dục ngày ở **Kế hoạch giáo dục ngày** (vào thẳng tuần đầu của chủ đề; kế hoạch tuần chỉ xem ở trên + giáo án 5 ngày).
 - EDU-112 (Tiền 29/11/2026): ở trang kế hoạch chủ đề và tuần trong cùng luồng, hàng Chuyển chủ đề ở đầu trang điều hướng giữa các chủ đề của học kỳ. Gửi duyệt nằm ở thanh thao tác trang chi tiết trước Xuất file nếu có. Bảng Tiến độ học kỳ hoặc chủ đề chỉ hiện sau khi gửi mà thiếu nội dung và ẩn lại khi hết thiếu. Trang Kế hoạch giáo dục ngày có hàng Chuyển tuần trong chủ đề đang mở. Nút chuyển chủ đề và chuyển tuần hiển thị tên và trạng thái trên một dòng; nút chuyển tuần chỉ hiện số tuần và trạng thái. Mở đúng tuần được chọn theo phạm vi xem và hỏi trước khi rời nếu còn sửa chưa lưu.
 
+Tiền chốt 19/12/2026 (EDU-78, EDU-79, EDU-112) — Trang Kế hoạch giáo dục ngày có tab Bảng phủ MT sau tuần cuối trong hàng Chuyển tuần, kể cả chủ đề một tuần. Màn hẹp chọn Bảng phủ MT trong ô Chọn tuần. Dùng chung bảng và bộ lọc của kế hoạch chủ đề cho tất cả tuần thuộc chủ đề đang mở. Người soạn xem bản tuần lưu mới nhất, người khác xem bản có hiệu lực. Bấm vào thứ trong bảng để mở tab Kế hoạch tuần ở trang ngày, đúng tuần và cột ngày trong phạm vi được xem. Giữ phiên bản và hỏi khi còn thay đổi chưa lưu.
+
 ```text
 Đã ban hành ──(trước ngày bắt đầu)── Tạo phiên bản điều chỉnh → Nháp → gửi → duyệt → ban hành (bản cũ hiệu lực tới lúc này)
             ──(từ ngày bắt đầu)───── Khóa (7388 gói/hồ sơ; 7389 năm/tổ) → Mở khóa (lý do + hạn mới) → làm tiếp tới hạn mới
