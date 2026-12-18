@@ -183,6 +183,8 @@ Tiền 30/11/2026 — EDU-76/98/109/112: ở luồng soạn, người có quyề
 
 Tiền 06/12/2026 — EDU-109 (cùng EDU-26): màn Kế hoạch quá hạn không hiện gói học kỳ, hồ sơ chủ đề Nháp/Trả lại của kế hoạch tổ đã có phiên bản mới ban hành (không gửi được nữa nên không cần mở hạn). Hồ sơ Chờ duyệt của bản cũ vẫn hiện để Hiệu trưởng mở hạn duyệt.
 
+Tiền 19/12/2026 — EDU-109 (10): hồ sơ quá hạn có nút "Đề nghị mở hạn" cho người soạn / người duyệt đang tới lượt; Hiệu trưởng nhận thông báo web + email ngay, mở chi tiết ở Kế hoạch quá hạn rồi Mở hạn như cũ. Mỗi hồ sơ một đề nghị mỗi ngày; đề nghị không cấp quyền và không đổi trạng thái.
+
 Tiền 29/11/2026 — EDU-109: ô **Hạn mới** dùng dd/mm/yyyy và chặn theo ngày kết thúc của năm học, học kỳ hoặc chủ đề tùy loại hồ sơ. Mở hàng loạt dùng mốc sớm nhất trong các dòng đã chọn.
 
 EDU-99 (Tiền, 20/11/2026): thông báo lỗi và kiểm tra dữ liệu dùng đỏ. Hướng dẫn, mục mới và kết quả đã xử lý dùng xanh lá. Lý do trả lại hiện chữ đỏ, không có nền hoặc khung đỏ.

@@ -77,6 +77,9 @@ class ClassStructureIntegrationTest {
     private com.carenest.service.organization.TeacherAssignmentService teacherAssignmentService;
 
     @Autowired
+    private com.carenest.repository.organization.ClassroomRepository classroomRepository;
+
+    @Autowired
     private JdbcTemplate jdbc;
 
     @Autowired
@@ -575,6 +578,68 @@ class ClassStructureIntegrationTest {
         assertThatThrownBy(() -> classService.deleteClass(principal, created.id()))
                 .isInstanceOf(GlobalException.class)
                 .hasMessage(ApiCode.CLASS_HAS_PLACED_CHILDREN.getDefaultDesc());
+    }
+
+    @Test
+    @DisplayName("Trẻ mới đã xếp vào lớp được tính là dự kiến xếp và chặn xóa lớp với đúng lý do")
+    void classWithPlacedNewAdmissionIsCountedAndCannotBeDeleted() {
+        RoomResponse room = createRoom(campusA, "P.104", 25);
+        ClassResponse created = classService.createClass(principal, classRequest("Lớp Mầm 4", campusA, room.id(), 25));
+        admission(created.id(), "PLACED");
+
+        assertThat(classroomRepository.countPlannedChildren(
+                        List.of(created.id()), java.time.LocalDate.of(2026, 10, 22)))
+                .singleElement()
+                .satisfies(c -> assertThat(c.getTotal()).isEqualTo(1L));
+        assertThatThrownBy(() -> classService.deleteClass(principal, created.id()))
+                .isInstanceOf(GlobalException.class)
+                .hasMessage(ApiCode.CLASS_HAS_PLACED_CHILDREN.getDefaultDesc());
+    }
+
+    @Test
+    @DisplayName("Hồ sơ tiếp nhận đã hủy không chặn xóa lớp")
+    void classWithOnlyCancelledAdmissionCanBeDeleted() {
+        RoomResponse room = createRoom(campusA, "P.105", 25);
+        ClassResponse created = classService.createClass(principal, classRequest("Lớp Mầm 5", campusA, room.id(), 25));
+        long admissionId = admission(created.id(), "CANCELLED");
+
+        classService.deleteClass(principal, created.id());
+
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM classrooms WHERE id = ?", Long.class, created.id()))
+                .isZero();
+        assertThat(jdbc.queryForObject(
+                        "SELECT classroom_id FROM planned_admissions WHERE id = ?", Long.class, admissionId))
+                .isNull();
+    }
+
+    @Test
+    @DisplayName("Trẻ chờ xếp lớp, chưa chọn lớp: không tính vào lớp nào và không chặn xóa")
+    void classCanBeDeletedWhileAdmissionIsWaitingForPlacement() {
+        RoomResponse room = createRoom(campusA, "P.106", 25);
+        ClassResponse created = classService.createClass(principal, classRequest("Lớp Mầm 6", campusA, room.id(), 25));
+        admission(null, "PENDING");
+
+        assertThat(classroomRepository.countPlannedChildren(
+                        List.of(created.id()), java.time.LocalDate.of(2026, 10, 22)))
+                .isEmpty();
+        classService.deleteClass(principal, created.id());
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM classrooms WHERE id = ?", Long.class, created.id()))
+                .isZero();
+    }
+
+    private long admission(Long classroomId, String status) {
+        long child = insertId(
+                "INSERT INTO children (code, full_name, date_of_birth, gender, status, enrolled_on, intake_campus_id) VALUES ('IT' || substr(md5(random()::text), 1, 12), 'Trẻ mới', '2023-01-01', 'MALE', 'PENDING_PLACEMENT', CURRENT_DATE, "
+                        + campusA + ") RETURNING id");
+        return jdbc.queryForObject(
+                "INSERT INTO planned_admissions (child_id, school_year_id, campus_id, classroom_id, start_date, status)"
+                        + " VALUES (?, ?, ?, ?, DATE '2026-11-02', ?) RETURNING id",
+                Long.class,
+                child,
+                year,
+                campusA,
+                classroomId,
+                status);
     }
 
     @Test

@@ -224,6 +224,54 @@ class DevSeedIntegrationTest {
     }
 
     @Test
+    @DisplayName("Seed không cấp sẵn việc cho PHT; chạy lại gỡ dòng seed cũ ghi tên HT, giữ việc HT giao thật")
+    void rerunRemovesSeededViceGrants() throws IOException {
+        String vp = "(select id from user_accounts where keycloak_user_id = '00000000-0000-4000-a000-000000000003')";
+        String principal =
+                "(select id from user_accounts where keycloak_user_id = '00000000-0000-4000-a000-000000000002')";
+        String seedReason = "Phó hiệu trưởng phụ trách dinh dưỡng quản lý danh mục bán trú toàn trường";
+        String sql = new ClassPathResource("db/dev/R__dev_01_people_structure.sql")
+                .getContentAsString(StandardCharsets.UTF_8);
+        jdbc.execute((ConnectionCallback<Void>) connection -> {
+            boolean autoCommit = connection.getAutoCommit();
+            connection.setAutoCommit(false);
+            try (Statement st = connection.createStatement()) {
+                st.execute("set local search_path to " + SCHEMA);
+                try (ResultSet rs = st.executeQuery("select count(*) from permission_grants where user_id = " + vp)) {
+                    assertThat(rs.next()).isTrue();
+                    assertThat(rs.getLong(1)).as("PHT mặc định chưa được giao").isZero();
+                }
+                // Dev đang có dòng seed cũ (kèm lịch sử) và một việc HT giao thật trên màn Phân công PHT
+                st.execute(
+                        "insert into permission_grants (user_id, permission_code, effect, scope, reason, granted_by) "
+                                + "values (" + vp + ", 'NUTRITION_MANAGE', 'GRANT', 'CAMPUS', '" + seedReason + "', "
+                                + principal + "), (" + vp
+                                + ", 'MENU_MANAGE', 'GRANT', 'CAMPUS', 'HT giao lập thực đơn', "
+                                + principal + ")");
+                st.execute("insert into audit_events (entity_type, entity_id, action, reason, changes, actor_id, at) "
+                        + "values ('PERMISSION', " + vp + ", 'NUTRITION_MANAGE', '" + seedReason + "', '{}'::jsonb, "
+                        + principal + ", now())");
+                st.execute(sql);
+                try (ResultSet rs = st.executeQuery(
+                        "select string_agg(permission_code, ',') from permission_grants where user_id = " + vp)) {
+                    assertThat(rs.next()).isTrue();
+                    assertThat(rs.getString(1)).isEqualTo("MENU_MANAGE");
+                }
+                try (ResultSet rs =
+                        st.executeQuery("select count(*) from audit_events where entity_type = 'PERMISSION' "
+                                + "and entity_id = " + vp + " and action = 'NUTRITION_MANAGE'")) {
+                    assertThat(rs.next()).isTrue();
+                    assertThat(rs.getLong(1)).isZero();
+                }
+            } finally {
+                connection.rollback();
+                connection.setAutoCommit(autoCommit);
+            }
+            return null;
+        });
+    }
+
+    @Test
     @DisplayName("Seed bỏ hai nhóm tuổi thử nghiệm OA và LN khi không còn dữ liệu nghiệp vụ liên quan")
     void rerunRemovesUnusedLegacyAgeGroups() throws IOException {
         String sql = new ClassPathResource("db/dev/R__dev_02_catalog.sql").getContentAsString(StandardCharsets.UTF_8);
