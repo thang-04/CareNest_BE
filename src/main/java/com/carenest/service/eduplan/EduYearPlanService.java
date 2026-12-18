@@ -75,6 +75,8 @@ public interface EduYearPlanService {
     /** Spec 004 (Q5): Hiệu trưởng mở khóa kế hoạch năm học / tổ đã khóa theo ngày bắt đầu năm học. */
     YearPlanDetailResponse unlockYearPlan(CurrentUser currentUser, Long planId, String note, LocalDate deadline);
 
+    boolean extensionRequestedToday(CurrentUser currentUser, Long planId);
+
     /** EDU-109 (10): người soạn / người duyệt đang tới lượt nhắn Hiệu trưởng mở hạn; trả SENT hoặc ALREADY_SENT. */
     String requestExtension(CurrentUser currentUser, Long planId, String note);
 

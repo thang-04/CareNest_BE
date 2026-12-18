@@ -8,7 +8,7 @@ File sinh tự động từ `BE:docs/api/openapi.yaml`, không sửa tay. Sinh l
 
 Nguồn: repo CareNest_BE (bản đang làm việc)
 
-Tổng: 461 endpoint.
+Tổng: 463 endpoint.
 
 ```text
 GET /accounts · src/main/java/com/carenest/controller/account/AccountController.java#searchAccounts
@@ -235,6 +235,7 @@ GET /education-plans/class-docs · src/main/java/com/carenest/controller/eduplan
 GET /education-plans/class-docs/{kind}/{docKey} · src/main/java/com/carenest/controller/eduplan/EduClassDocController.java#getClassDoc
 PUT /education-plans/class-docs/{kind}/{docKey} · src/main/java/com/carenest/controller/eduplan/EduClassDocController.java#saveClassDoc
 POST /education-plans/class-docs/{kind}/{docKey}/actions · src/main/java/com/carenest/controller/eduplan/EduClassDocController.java#actOnClassDoc
+GET /education-plans/class-docs/{kind}/{docKey}/extension-request · src/main/java/com/carenest/controller/eduplan/EduClassDocController.java#classDocExtensionRequestedToday
 POST /education-plans/class-docs/branch/calendar-preview · src/main/java/com/carenest/controller/eduplan/EduClassDocController.java#previewClassCalendar
 POST /education-plans/class-docs/branch/file-preview · src/main/java/com/carenest/controller/eduplan/EduClassDocController.java#previewBranchFile
 GET /education-plans/class-docs/context · src/main/java/com/carenest/controller/eduplan/EduClassDocController.java#getClassDocContext
@@ -264,6 +265,7 @@ GET /education-plans/goals/{planId} · src/main/java/com/carenest/controller/edu
 PUT /education-plans/goals/{planId} · src/main/java/com/carenest/controller/eduplan/EduYearPlanController.java#updateYearPlan
 GET /education-plans/goals/{planId}/changes · src/main/java/com/carenest/controller/eduplan/EduYearPlanController.java#getChanges
 POST /education-plans/goals/{planId}/editing-heartbeat · src/main/java/com/carenest/controller/eduplan/EduYearPlanController.java#heartbeat
+GET /education-plans/goals/{planId}/extension-request · src/main/java/com/carenest/controller/eduplan/EduYearPlanController.java#yearPlanExtensionRequestedToday
 POST /education-plans/goals/{planId}/extension-request · src/main/java/com/carenest/controller/eduplan/EduYearPlanController.java#requestExtension
 POST /education-plans/goals/{planId}/finish-editing · src/main/java/com/carenest/controller/eduplan/EduYearPlanController.java#finishEditing
 POST /education-plans/goals/{planId}/issue · src/main/java/com/carenest/controller/eduplan/EduYearPlanController.java#issueYearPlan

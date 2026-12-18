@@ -623,6 +623,14 @@ public class EduYearPlanServiceImpl implements EduYearPlanService {
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public boolean extensionRequestedToday(CurrentUser user, Long planId) {
+        EduPlan plan = loadViewablePlan(user, planId);
+        if (!canRequestExtension(user, plan)) throw GlobalException.of(ApiCode.FORBIDDEN);
+        return extendRequestNotifier.requestedToday(planLink(plan), LocalDate.now(clock));
+    }
+
+    @Override
     @Transactional
     public String requestExtension(CurrentUser currentUser, Long planId, String note) {
         String logPrefix = LOG_PREFIX + "|requestExtension|userId=" + currentUser.userId() + "|planId=" + planId;

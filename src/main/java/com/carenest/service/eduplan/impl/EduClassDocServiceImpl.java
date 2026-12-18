@@ -4174,6 +4174,31 @@ public class EduClassDocServiceImpl implements EduClassDocService {
         return toNode(user, root);
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public boolean extensionRequestedToday(CurrentUser user, String kind, String docKey) {
+        if (!EduClassDoc.isRoot(kind) || accessPolicy.isPrincipal(user)) throw GlobalException.of(ApiCode.FORBIDDEN);
+        EduClassDoc root = classDocRepository.findByDocKey(docKey)
+                .filter(doc -> kind.equals(doc.getKind()))
+                .orElseThrow(() -> GlobalException.of(ApiCode.CLASS_DOC_NOT_FOUND));
+        ClassroomInfoResponse cls = requireClass(root.getClassroomId());
+        schoolYearService.checkPlanYearWritable(cls.schoolYearId());
+        LocalDate today = LocalDate.now(clock);
+        var docs = classDocRepository.findAllByClassroomIdAndYearPlanId(cls.id(), root.getYearPlanId());
+        RootInfo info = rootInfo(root, docs, yearOf(cls), openedOn(cls.id()), today);
+        requireExtensionRequester(user, root, cls, info, today);
+        return extendRequestNotifier.requestedToday(overdueLinkOf(root), today);
+    }
+
+    private void requireExtensionRequester(
+            CurrentUser user, EduClassDoc root, ClassroomInfoResponse cls, RootInfo info, LocalDate today) {
+        requireExtendable(root, info);
+        boolean allowed = root.getStatus() == EduClassDocStatus.REVIEW
+                ? waitingReviewers(root, cls, today).contains(user.userId())
+                : isClassDocAuthor(user, cls, root.getKind());
+        if (!allowed) throw GlobalException.of(ApiCode.NOT_YOUR_REVIEW_STEP, ACTION_REQUEST_EXTENSION);
+    }
+
     /**
      * EDU-109 (10): người soạn (Nháp/Trả lại) hoặc người duyệt đang tới lượt (Chờ duyệt) nhắn Hiệu trưởng mở hạn.
      * Không đổi hồ sơ; kết quả "SENT" hoặc "ALREADY_SENT" (đã gửi trong ngày) nằm ở trường extensionRequest.
@@ -4185,11 +4210,7 @@ public class EduClassDocServiceImpl implements EduClassDocService {
             RootInfo info,
             String note,
             LocalDate today) {
-        requireExtendable(root, info);
-        boolean allowed = root.getStatus() == EduClassDocStatus.REVIEW
-                ? waitingReviewers(root, cls, today).contains(user.userId())
-                : isClassDocAuthor(user, cls, root.getKind());
-        if (!allowed) throw GlobalException.of(ApiCode.NOT_YOUR_REVIEW_STEP, ACTION_REQUEST_EXTENSION);
+        requireExtensionRequester(user, root, cls, info, today);
         long late = info.deadline().daysLeft() == null
                 ? 0
                 : Math.max(0, -info.deadline().daysLeft());

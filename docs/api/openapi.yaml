@@ -5950,6 +5950,29 @@ paths:
           description: OK
       tags:
       - edu-class-doc-controller
+  /api/education-plans/class-docs/{kind}/{docKey}/extension-request:
+    get:
+      operationId: classDocExtensionRequestedToday
+      parameters:
+      - in: path
+        name: kind
+        required: true
+        schema:
+          type: string
+      - in: path
+        name: docKey
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ResponseJsonBoolean"
+          description: OK
+      tags:
+      - edu-class-doc-controller
   /api/education-plans/config:
     get:
       operationId: getEduConfig
@@ -6411,6 +6434,24 @@ paths:
       tags:
       - edu-year-plan-controller
   /api/education-plans/goals/{planId}/extension-request:
+    get:
+      operationId: yearPlanExtensionRequestedToday
+      parameters:
+      - in: path
+        name: planId
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ResponseJsonBoolean"
+          description: OK
+      tags:
+      - edu-year-plan-controller
     post:
       operationId: requestExtension
       parameters:
@@ -25000,6 +25041,19 @@ components:
           format: int32
         data:
           $ref: "#/components/schemas/Board"
+        desc:
+          type: string
+        errorCode:
+          type: integer
+          format: int32
+    ResponseJsonBoolean:
+      type: object
+      properties:
+        code:
+          type: integer
+          format: int32
+        data:
+          type: boolean
         desc:
           type: string
         errorCode:
