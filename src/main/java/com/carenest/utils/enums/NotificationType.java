@@ -37,6 +37,8 @@ public enum NotificationType {
     EDU_DEADLINE_NEAR,
     /** EDU-109: báo Hiệu trưởng danh sách kế hoạch quá hạn mỗi ngày. */
     EDU_OVERDUE_DIGEST,
+    /** EDU-109 (10): người soạn / người duyệt đề nghị Hiệu trưởng mở hạn hồ sơ quá hạn. */
+    EDU_EXTEND_REQUEST,
     /** Thông báo của trường do BGH gửi (PAR-05, spec 019). */
     SCHOOL_ANNOUNCEMENT,
     /** Tới giờ gửi không còn người nhận, báo người gửi / người tạo lịch (G94-592). */
@@ -84,7 +86,8 @@ public enum NotificationType {
                     EDU_RETURNED,
                     EDU_DEADLINE_EXTENDED,
                     EDU_DEADLINE_NEAR,
-                    EDU_OVERDUE_DIGEST -> "Kế hoạch giáo dục";
+                    EDU_OVERDUE_DIGEST,
+                    EDU_EXTEND_REQUEST -> "Kế hoạch giáo dục";
             case CHILD_PICKED_UP -> "Đón trẻ";
             case DAILY_HEALTH_NOTED -> "Sức khỏe trong ngày";
             case CHILD_TB_CONTACT,

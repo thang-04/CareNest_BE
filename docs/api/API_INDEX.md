@@ -8,7 +8,7 @@ File sinh tự động từ `BE:docs/api/openapi.yaml`, không sửa tay. Sinh l
 
 Nguồn: repo CareNest_BE (bản đang làm việc)
 
-Tổng: 460 endpoint.
+Tổng: 461 endpoint.
 
 ```text
 GET /accounts · src/main/java/com/carenest/controller/account/AccountController.java#searchAccounts
@@ -264,6 +264,7 @@ GET /education-plans/goals/{planId} · src/main/java/com/carenest/controller/edu
 PUT /education-plans/goals/{planId} · src/main/java/com/carenest/controller/eduplan/EduYearPlanController.java#updateYearPlan
 GET /education-plans/goals/{planId}/changes · src/main/java/com/carenest/controller/eduplan/EduYearPlanController.java#getChanges
 POST /education-plans/goals/{planId}/editing-heartbeat · src/main/java/com/carenest/controller/eduplan/EduYearPlanController.java#heartbeat
+POST /education-plans/goals/{planId}/extension-request · src/main/java/com/carenest/controller/eduplan/EduYearPlanController.java#requestExtension
 POST /education-plans/goals/{planId}/finish-editing · src/main/java/com/carenest/controller/eduplan/EduYearPlanController.java#finishEditing
 POST /education-plans/goals/{planId}/issue · src/main/java/com/carenest/controller/eduplan/EduYearPlanController.java#issueYearPlan
 POST /education-plans/goals/{planId}/principal-publish · src/main/java/com/carenest/controller/eduplan/EduYearPlanController.java#publishByPrincipal

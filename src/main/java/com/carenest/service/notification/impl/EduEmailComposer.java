@@ -50,6 +50,7 @@ final class EduEmailComposer {
             case EDU_DEADLINE_EXTENDED -> "Hồ sơ đã được mở hạn";
             case EDU_DEADLINE_NEAR -> "Hồ sơ gần đến hạn";
             case EDU_OVERDUE_DIGEST -> "Kế hoạch quá hạn cần xử lý";
+            case EDU_EXTEND_REQUEST -> "Đề nghị mở hạn kế hoạch";
             default -> "Thông báo kế hoạch giáo dục";
         };
     }

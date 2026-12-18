@@ -51,13 +51,23 @@ public class NotificationServiceImpl implements NotificationService {
             NotificationType.EDU_RETURNED,
             NotificationType.EDU_DEADLINE_EXTENDED,
             NotificationType.EDU_DEADLINE_NEAR,
-            NotificationType.EDU_OVERDUE_DIGEST);
+            NotificationType.EDU_OVERDUE_DIGEST,
+            NotificationType.EDU_EXTEND_REQUEST);
 
     private final NotificationRepository notificationRepository;
     private final DeviceTokenRepository deviceTokenRepository;
     private final NotificationRuleRepository ruleRepository;
     private final NotificationEmailDeliveryRepository emailDeliveryRepository;
     private final Clock clock;
+
+    @Override
+    @Transactional(readOnly = true)
+    public boolean wasNotified(Collection<Long> userIds, NotificationType type, String link) {
+        return link != null
+                && userIds.stream()
+                        .anyMatch(id ->
+                                id != null && notificationRepository.existsByUserIdAndTypeAndLink(id, type, link));
+    }
 
     @Override
     public void notifyUsers(Collection<Long> userIds, NotificationType type, String title, String body, Long childId) {

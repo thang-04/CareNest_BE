@@ -125,6 +125,7 @@ public class EduYearPlanServiceImpl implements EduYearPlanService {
     private final EduPlanTimeLock timeLock;
     private final com.carenest.service.organization.SchoolYearService schoolYearService;
     private final com.carenest.service.notification.NotificationService notificationService;
+    private final EduExtendRequestNotifier extendRequestNotifier;
 
     @Override
     @Transactional(readOnly = true)
@@ -605,6 +606,37 @@ public class EduYearPlanServiceImpl implements EduYearPlanService {
             YearPlanDetailResponse response = toDetail(currentUser, plan);
             log.info("{}|END", logPrefix);
             return response;
+        } catch (RuntimeException ex) {
+            log.warn("{}|ERROR|type={}", logPrefix, ex.getClass().getSimpleName());
+            throw ex;
+        }
+    }
+
+    @Override
+    @Transactional
+    public String requestExtension(CurrentUser currentUser, Long planId, String note) {
+        String logPrefix = LOG_PREFIX + "|requestExtension|userId=" + currentUser.userId() + "|planId=" + planId;
+        log.info("{}|START", logPrefix);
+        try {
+            EduPlan plan = loadPlanForUpdate(currentUser, planId);
+            LocalDate today = LocalDate.ofInstant(clock.instant(), clock.getZone());
+            if (!reopenable(plan)) throw GlobalException.of(ApiCode.INVALID_VALUE, "chỉ đề nghị mở hạn khi đã quá hạn");
+            // Chờ duyệt: người duyệt đang tới lượt; Nháp/Trả lại: người soạn
+            boolean allowed = plan.publicStatus() == EduPlanStatus.REVIEW
+                    ? isUserWaitingRole(currentUser, plan)
+                    : isEditor(currentUser, plan);
+            if (!allowed) throw GlobalException.of(ApiCode.FORBIDDEN);
+            Long left = timeLock.info(plan).daysLeft();
+            boolean sent = extendRequestNotifier.send(
+                    currentUser,
+                    planLabel(plan),
+                    planLink(plan),
+                    planScope(plan),
+                    left == null ? 0 : Math.max(0, -left),
+                    note,
+                    today);
+            log.info("{}|END", logPrefix);
+            return sent ? "SENT" : "ALREADY_SENT";
         } catch (RuntimeException ex) {
             log.warn("{}|ERROR|type={}", logPrefix, ex.getClass().getSimpleName());
             throw ex;
@@ -2277,6 +2309,14 @@ public class EduYearPlanServiceImpl implements EduYearPlanService {
                 || ACTION_REOPEN_REVIEW_DEADLINE.equals(event.getAction());
     }
 
+    /** EDU-109 (10): người soạn (Nháp/Trả lại) hoặc người duyệt đang tới lượt (Chờ duyệt) nhắn Hiệu trưởng mở hạn. */
+    private boolean canRequestExtension(CurrentUser user, EduPlan plan) {
+        if (accessPolicy.isPrincipal(user) || !schoolYearService.isPlanYearWritable(plan.getSchoolYearId()))
+            return false;
+        if (!reopenable(plan)) return false;
+        return plan.publicStatus() == EduPlanStatus.REVIEW ? isUserWaitingRole(user, plan) : isEditor(user, plan);
+    }
+
     private YearPlanDetailResponse.TimeLock timeLockOf(CurrentUser user, EduPlan plan) {
         EduDeadline.Info info = timeLock.info(plan);
         boolean locked = timeLock.locked(plan);
@@ -2289,6 +2329,7 @@ public class EduYearPlanServiceImpl implements EduYearPlanService {
                 info.state(),
                 locked,
                 canManageDeadline && reopenable(plan),
+                canRequestExtension(user, plan),
                 new YearPlanDetailResponse.ReviewDeadline(
                         review.lockFrom(),
                         review.reopenUntil(),
