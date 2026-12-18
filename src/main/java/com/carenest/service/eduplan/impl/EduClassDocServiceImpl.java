@@ -973,15 +973,19 @@ public class EduClassDocServiceImpl implements EduClassDocService {
     // Các lần ban hành được nạp sẵn theo thời điểm tăng dần. Bản ngày đã ban hành giữ
     // phiên bản chủ đề có hiệu lực lúc đó, ngay cả khi học kỳ đã được điều chỉnh sau này.
     static void putSemesterVersions(ObjectNode dossier, List<EduClassDocRelease> versions) {
-        if (versions.isEmpty()) return;
-        dossier.put("semesterVersion", versions.getLast().getDossierVersion());
+        // Chỉ gọi khi đã tìm đúng gói. Trước lần ban hành đầu, gói đang ở phiên bản 1
+        // như workingVersionOf trên danh sách chủ đề (hồ sơ ngày cũ trước EDU-118).
+        long current = versions.isEmpty() ? 1L : versions.getLast().getDossierVersion();
+        dossier.put("semesterVersion", current);
         for (JsonNode release : dossier.path("releases")) {
             Instant at = Instant.parse(release.path("releasedAt").asString());
+            long effective = 1L;
             for (EduClassDocRelease version : versions.reversed()) {
                 if (version.getReleasedAt().isAfter(at)) continue;
-                ((ObjectNode) release).put("semesterVersion", version.getDossierVersion());
+                effective = version.getDossierVersion();
                 break;
             }
+            ((ObjectNode) release).put("semesterVersion", effective);
         }
     }
 

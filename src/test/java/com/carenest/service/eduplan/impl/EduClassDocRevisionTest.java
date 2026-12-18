@@ -27,10 +27,11 @@ class EduClassDocRevisionTest {
         history.addObject().put("releasedAt", released.plusSeconds(60).toString());
 
         EduClassDocServiceImpl.putSemesterVersions(day, List.of());
-        assertThat(day.has("semesterVersion")).isFalse();
+        assertThat(day.path("semesterVersion").asLong()).isEqualTo(1L);
+        assertThat(history.get(0).path("semesterVersion").asLong()).isEqualTo(1L);
         EduClassDocServiceImpl.putSemesterVersions(day, List.of(first, second));
         assertThat(day.path("semesterVersion").asLong()).isEqualTo(2L);
-        assertThat(history.get(0).has("semesterVersion")).isFalse();
+        assertThat(history.get(0).path("semesterVersion").asLong()).isEqualTo(1L);
         assertThat(history.get(1).path("semesterVersion").asLong()).isEqualTo(1L);
         assertThat(history.get(2).path("semesterVersion").asLong()).isEqualTo(2L);
     }
