@@ -696,6 +696,7 @@ public class EduClassDocServiceImpl implements EduClassDocService {
             "blockedReason",
             "dayComposeBlocked",
             "themeSemesterNo",
+            "semesterVersion",
             // "missing" (mục còn thiếu) cần kế hoạch tuần/giáo án ngày ⇒ không có ở bản gọn, trang soạn tự tính
             "completedAt",
             // EDU-112 (4)–(5): các lần ban hành (bản cũ, mới) cho trang danh sách phiên bản
@@ -807,6 +808,18 @@ public class EduClassDocServiceImpl implements EduClassDocService {
                         currentUser, schoolYearId, false, reviewView || filter.myTurn(), null, ids -> loaded, pageIds);
                 Map<String, ObjectNode> byKey = nodesOf(built)
                         .collect(Collectors.toMap(n -> n.path("id").asString(""), n -> n, (a, b) -> a));
+                // EDU-112: tra gói theo đúng lớp, nguồn tổ và học kỳ, kể cả khi gói nằm ngoài trang.
+                Map<String, EduClassDoc> semesters = loaded.stream()
+                        .filter(d -> EduClassDoc.SEMESTER.equals(d.getKind()))
+                        .collect(Collectors.toMap(EduClassDoc::getDocKey, d -> d));
+                for (EduClassDoc doc : pageDocs) {
+                    if (!EduClassDoc.DOSSIER.equals(doc.getKind())) continue;
+                    ObjectNode node = byKey.get(doc.getDocKey());
+                    if (node == null || !node.has("themeSemesterNo")) continue;
+                    String key = semesterKey(doc.getClassroomId(), doc.getYearPlanId(), node.path("themeSemesterNo").asInt());
+                    EduClassDoc semester = semesters.get(key);
+                    if (semester != null) putSemesterVersions(node, releasesOfRoot(semester));
+                }
                 items = pageDocs.stream()
                         .map(d -> byKey.get(d.getDocKey()))
                         .filter(Objects::nonNull)
@@ -953,6 +966,21 @@ public class EduClassDocServiceImpl implements EduClassDocService {
                 if (!themeId.equals(String.valueOf(themes.get(i).getId()))) continue;
                 item.put("themeName", themes.get(i).getName());
                 item.put("themeNo", i + 1);
+            }
+        }
+    }
+
+    // Các lần ban hành được nạp sẵn theo thời điểm tăng dần. Bản ngày đã ban hành giữ
+    // phiên bản chủ đề có hiệu lực lúc đó, ngay cả khi học kỳ đã được điều chỉnh sau này.
+    static void putSemesterVersions(ObjectNode dossier, List<EduClassDocRelease> versions) {
+        if (versions.isEmpty()) return;
+        dossier.put("semesterVersion", versions.getLast().getDossierVersion());
+        for (JsonNode release : dossier.path("releases")) {
+            Instant at = Instant.parse(release.path("releasedAt").asString());
+            for (EduClassDocRelease version : versions.reversed()) {
+                if (version.getReleasedAt().isAfter(at)) continue;
+                ((ObjectNode) release).put("semesterVersion", version.getDossierVersion());
+                break;
             }
         }
     }
