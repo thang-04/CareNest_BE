@@ -24,6 +24,10 @@ final class YearPlanFileTable {
     private static final Pattern DATE =
             Pattern.compile("(?<!\\d)(?:\\d{4}-\\d{1,2}-\\d{1,2}|\\d{1,2}[/.]\\d{1,2}[/.]\\d{4})(?!\\d)");
 
+    /** Đợt nghỉ do CareNest xuất vào ô Ghi chú của chủ đề: "Nghỉ: tên (từ – đến)". */
+    private static final Pattern EXPORTED_BREAK =
+            Pattern.compile("Nghỉ:\\s*(.+?)\\s*\\((\\d{2}/\\d{2}/\\d{4})\\s*–\\s*(\\d{2}/\\d{2}/\\d{4})\\)");
+
     private record Schedule(
             GoalFileGrid.Table table,
             int header,
@@ -55,15 +59,19 @@ final class YearPlanFileTable {
                     && entries.size() == goals.themeAbbrs().size();
             for (int i = 0; i < entries.size(); i++)
                 ordinal &= entries.get(i).no().equals(String.valueOf(i + 1));
+            // Kế hoạch năm không dùng viết tắt (EDU-55): bảng không có cột này và không có cột tick thì tự lấy chữ cái
+            // đầu
+            boolean derive = schedule.abbr() < 0 && goals.themeAbbrs().isEmpty();
             for (int i = 0; i < entries.size(); i++) {
                 var e = entries.get(i);
                 String abbr = e.abbr().isBlank() && ordinal ? goals.themeAbbrs().get(i) : e.abbr();
+                if (abbr.isBlank() && derive) abbr = initials(e.name(), abbrs);
                 if (abbr.isBlank()) {
                     warnings.add(new Warning(
                             e.row(), "Không xác định được viết tắt chủ đề; kiểm tra thứ tự bảng lịch và cột chủ đề"));
                     continue;
                 }
-                if (!abbrs.add(normalized(abbr).replace(" ", ""))) {
+                if (!abbrs.add(abbrKey(abbr))) {
                     warnings.add(new Warning(e.row(), "Viết tắt chủ đề trùng trong file; dòng sau chưa được thêm"));
                     continue;
                 }
@@ -112,6 +120,22 @@ final class YearPlanFileTable {
             } else warnings.add(new Warning(0, "Không nhận diện được khoảng nhóm tuổi hợp lệ trong file"));
         }
         return name == null && schoolYear == null && from == null ? null : new Metadata(name, schoolYear, from, to);
+    }
+
+    /** Chữ cái đầu mỗi từ như Web tự điền (initialsOf), thêm số khi trùng. */
+    private static String initials(String name, Set<String> used) {
+        var letters = new StringBuilder();
+        for (String word : name.strip().split("\\s+")) {
+            if (!word.isEmpty()) letters.appendCodePoint(Character.toUpperCase(word.codePointAt(0)));
+        }
+        String base = letters.substring(0, Math.min(letters.length(), 18));
+        String abbr = base;
+        for (int i = 2; used.contains(abbrKey(abbr)); i++) abbr = base + i;
+        return abbr;
+    }
+
+    private static String abbrKey(String abbr) {
+        return normalized(abbr).replace(" ", "");
     }
 
     private static List<Schedule> schedules(List<GoalFileGrid.Table> tables) {
@@ -163,9 +187,19 @@ final class YearPlanFileTable {
                 continue;
             }
             String no = cell(s, r, s.no());
+            // Đợt nghỉ nằm ngoài mọi chủ đề, file CareNest xuất ghi thành dòng riêng không số thứ tự
+            if (no.isBlank() && normalized(note).equals("đợt nghỉ")) {
+                addBreak(name, start, end, note, line, breaks, warnings);
+                continue;
+            }
+            var exported = EXPORTED_BREAK.matcher(note);
+            while (exported.find()) {
+                addBreak(exported.group(1), exported.group(2), exported.group(3), "", line, breaks, warnings);
+            }
+            note = exported.reset().replaceAll("").strip();
             String abbr = cell(s, r, s.abbr());
             if (s.no() >= 0 && !no.matches("\\d+") && abbr.isBlank()) continue;
-            entries.add(new Entry(line, no, name, abbr, cell(s, r, s.festivals()), start, end, note));
+            entries.add(new Entry(line, no, name, abbr, festivals(s, r), start, end, note));
             String n = normalized(note);
             if (n.contains("nghỉ") || n.contains("ôn tập")) {
                 List<String> rest = dateTexts(note);
@@ -224,6 +258,22 @@ final class YearPlanFileTable {
             warnings.add(new Warning(row, "Ngày trong file không hợp lệ; chưa điền ngày"));
             return null;
         }
+    }
+
+    /** Ô lễ hội dạng danh sách "- …" (file CareNest xuất): mỗi dòng một lễ hội, bỏ gạch đầu dòng. */
+    private static String festivals(Schedule s, int row) {
+        if (s.festivals() < 0) return "";
+        var lines = s.table()
+                .at(row, s.festivals())
+                .text()
+                .lines()
+                .map(String::strip)
+                .filter(l -> !l.isEmpty())
+                .toList();
+        return !lines.isEmpty() && lines.stream().allMatch(l -> l.startsWith("- "))
+                ? String.join(
+                        "\n", lines.stream().map(l -> l.substring(2).strip()).toList())
+                : cell(s, row, s.festivals());
     }
 
     private static String cell(Schedule s, int row, int col) {
