@@ -1957,7 +1957,6 @@ public class EduYearPlanServiceImpl implements EduYearPlanService {
         Long planId = owner.getId();
         Map<Long, EduTheme> existing = themeRepository.findAllByYearPlanIdOrderBySortOrderAsc(planId).stream()
                 .collect(Collectors.toMap(EduTheme::getId, Function.identity()));
-        LocalDate today = LocalDate.now(clock);
         Map<String, Long> idByKey = new LinkedHashMap<>();
         Set<Long> kept = new HashSet<>();
         Set<String> abbrs = new HashSet<>();
@@ -1974,14 +1973,6 @@ public class EduYearPlanServiceImpl implements EduYearPlanService {
             }
             EduTheme theme =
                     Optional.ofNullable(requestTheme.id()).map(existing::get).orElseGet(() -> EduTheme.create(planId));
-            if (owner.getPlanLevel() == EduPlanLevel.SCHOOL_YEAR
-                    && requestTheme.startDate() != null
-                    && requestTheme.startDate().isBefore(today)
-                    && !requestTheme.startDate().equals(theme.getStartDate())) {
-                throw GlobalException.of(
-                        ApiCode.EDUCATION_CALENDAR_INVALID,
-                        "Ngày bắt đầu chủ đề \"" + trimToEmpty(requestTheme.name()) + "\" không được trước hôm nay");
-            }
             theme.update(
                     sortOrder++,
                     trimToEmpty(requestTheme.name()),

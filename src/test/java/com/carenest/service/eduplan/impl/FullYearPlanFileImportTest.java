@@ -115,6 +115,53 @@ class FullYearPlanFileImportTest {
     }
 
     @Test
+    @DisplayName("EDU-46/55: file kế hoạch năm đã xuất không có viết tắt vẫn nhập lại đủ chủ đề và đợt nghỉ")
+    void annualExportWithoutAbbreviationColumn() {
+        var p = read("<table><tr><th>STT</th><th>Mục tiêu giáo dục năm</th><th>Nội dung giáo dục năm</th></tr>"
+                + "<tr><td></td><td>I. Giáo dục phát triển thể chất</td><td></td></tr>"
+                + "<tr><td>MT1</td><td>1. Trẻ bò</td><td>- Bò thẳng</td></tr></table>"
+                + "<table><tr><th>STT</th><th>Tên chủ đề</th><th>Chủ đề nhánh / dự án</th><th>Ngày lễ hội</th>"
+                + "<th>Thời gian</th><th>Ghi chú</th></tr>"
+                + "<tr><td>1</td><td>Bản thân</td><td></td><td>- Khai giảng<br/>- Trung thu</td>"
+                + "<td>Từ 06/09/2027 đến 24/09/2027</td><td>Nghỉ: Nghỉ lễ (13/09/2027 – 14/09/2027)</td></tr>"
+                + "<tr><td>2</td><td>Bé thích</td><td></td><td></td><td>Từ 27/09/2027 đến 15/10/2027</td><td></td></tr>"
+                + "<tr><td></td><td>Tết</td><td></td><td></td><td>Từ 24/01/2028 đến 04/02/2028</td><td>Đợt nghỉ</td></tr>"
+                + "</table>");
+        assertThat(p.path("themes").size()).isEqualTo(2);
+        assertThat(p.path("themes").get(0).path("abbr").asText()).isEqualTo("BT");
+        assertThat(p.path("themes").get(1).path("abbr").asText()).isEqualTo("BT2");
+        assertThat(p.path("themes").get(0).path("festivals").asText()).isEqualTo("Khai giảng\nTrung thu");
+        assertThat(p.path("themes").get(0).path("note").asText()).isEmpty();
+        assertThat(p.path("breaks").size()).isEqualTo(2);
+        assertThat(p.path("breaks").get(0).path("name").asText()).isEqualTo("Nghỉ lễ");
+        assertThat(p.path("warnings").size()).isZero();
+    }
+
+    @Test
+    @DisplayName("EDU-46/55: file mẫu bốn cột không dấu tích, viết tắt ở bảng chủ đề, dòng trống bỏ qua")
+    void annualTemplateWithoutTickColumns() {
+        var p = read("<table><thead><tr><th>Nhóm kết quả mong đợi</th><th>STT</th><th>Mục tiêu giáo dục</th>"
+                + "<th>Nội dung giáo dục</th></tr></thead><tbody>"
+                + "<tr><td colspan='4'><b>I. Giáo dục phát triển thể chất</b></td></tr>"
+                + "<tr><td>Vận động</td><td>1</td><td>Trẻ bò</td><td>- Bò thẳng<br/>- Bò dích dắc</td></tr>"
+                + "<tr><td></td><td>2</td><td>Trẻ chạy</td><td>- Chạy chậm</td></tr>"
+                + "<tr><td></td><td></td><td></td><td></td></tr></tbody></table>"
+                + "<table><tr><th>STT</th><th>Tên chủ đề</th><th>Viết tắt</th><th>Ngày lễ hội</th><th>Thời gian</th>"
+                + "<th>Ghi chú</th></tr><tr><td>1</td><td>Bản thân</td><td>BT</td><td></td>"
+                + "<td>Từ 08/09/2025<br/>đến 26/09/2025</td><td></td></tr>"
+                + "<tr><td></td><td></td><td></td><td></td><td></td><td></td></tr></table>");
+        assertThat(p.path("warnings").size()).isZero();
+        var rows = p.path("domains").get(0).path("rows");
+        assertThat(rows.size()).isEqualTo(3);
+        assertThat(rows.get(0).path("kind").asText()).isEqualTo("group");
+        assertThat(rows.get(1).path("contents").size()).isEqualTo(2);
+        assertThat(rows.get(1).path("contents").get(0).path("themes").size()).isZero();
+        assertThat(p.path("themes").size()).isEqualTo(1);
+        assertThat(p.path("themes").get(0).path("abbr").asText()).isEqualTo("BT");
+        assertThat(p.path("themes").get(0).path("end").asText()).isEqualTo("2025-09-26");
+    }
+
+    @Test
     @DisplayName("EDU-46: file chỉ bảng mục tiêu cũ không tạo metadata/chủ đề giả")
     void goalsOnlyRemainsCompatible() {
         var p = read(goals());
