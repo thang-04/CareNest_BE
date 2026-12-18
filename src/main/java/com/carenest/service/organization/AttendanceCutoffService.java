@@ -25,7 +25,12 @@ public interface AttendanceCutoffService {
     /** Lịch sinh hoạt đang hiệu lực của năm học tại :date; rỗng khi chưa cấu hình. */
     Optional<DailySchedule> findDailySchedule(Long schoolYearId, LocalDate date);
 
+    /** Lịch khác giờ gần nhất sẽ áp dụng sau :date; bỏ qua lần lưu chỉ đổi ghi chú. Rỗng khi không có lịch hẹn. */
+    Optional<DailySchedule> findNextDailySchedule(Long schoolYearId, LocalDate date);
+
+    /** {@code effectiveFrom}: ngày bắt đầu áp dụng bộ giờ này. */
     record DailySchedule(
+            LocalDate effectiveFrom,
             LocalTime dropoffOpenFrom,
             LocalTime morningStart,
             LocalTime morningEnd,
@@ -35,7 +40,28 @@ public interface AttendanceCutoffService {
             LocalTime fullDayPickupFrom,
             LocalTime pickupEnd,
             LocalTime afternoonEnd,
-            LocalTime cutoffTime) {}
+            LocalTime cutoffTime) {
+
+        /** Giống hệt mười mốc giờ, không xét ngày áp dụng. */
+        public boolean sameTimes(DailySchedule other) {
+            return other.dropoffOpenFrom.equals(dropoffOpenFrom)
+                    && other.morningStart.equals(morningStart)
+                    && other.morningEnd.equals(morningEnd)
+                    && other.afternoonStart.equals(afternoonStart)
+                    && other.latestAfternoonArrival.equals(latestAfternoonArrival)
+                    && other.pickupStart.equals(pickupStart)
+                    && other.fullDayPickupFrom.equals(fullDayPickupFrom)
+                    && other.pickupEnd.equals(pickupEnd)
+                    && other.afternoonEnd.equals(afternoonEnd)
+                    && other.cutoffTime.equals(cutoffTime);
+        }
+    }
+
+    /**
+     * Giờ áp dụng từ {@code effectiveFrom} của năm đang học vừa đổi (đặt giờ mới hoặc hủy lịch hẹn); phát trong giao
+     * dịch lưu. {@code before}: giờ của ngày liền trước; {@code current}: giờ mới của ngày đó.
+     */
+    record DailyScheduleChangedEvent(LocalDate effectiveFrom, DailySchedule before, DailySchedule current) {}
 
     /** ATT-13: giờ đến muộn nhất buổi chiều của trẻ nghỉ sáng áp dụng ngày date. */
     Optional<LocalTime> findLatestAfternoonArrival(Long schoolYearId, LocalDate date);
