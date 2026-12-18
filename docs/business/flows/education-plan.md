@@ -208,7 +208,7 @@ Tiền 29/11/2026 — Trang Dự kiến chủ đề – chủ đề nhánh cho P
 1. GVCN sửa lịch nhánh ở trang Dự kiến chủ đề - chủ đề nhánh.
 2. Gói học kỳ đang Chờ duyệt ⇒ khóa mọi nhánh của học kỳ.
 3. Hồ sơ chủ đề (kế hoạch giáo dục chủ đề kèm giáo án ngày) của một chủ đề đã gửi hoặc đã duyệt ⇒ khóa mọi nhánh của chủ đề đó (không thêm, sửa, xóa).
-4. Chủ đề chưa khóa, kể cả khi gói học kỳ đã ban hành ⇒ thêm, sửa tên, sửa ngày, xóa nhánh.
+4. Chủ đề chưa khóa cho phép GVCN thêm, sửa và xóa nhánh. Tiền 19/12/2026 — Từ ngày bắt đầu đã lưu của từng nhánh (tính cả ngày đó theo giờ Việt Nam), khóa tên, ngày bắt đầu và ngày kết thúc trên mọi tuần của nhánh, kể cả khi gói học kỳ đã ban hành. Giao diện và máy chủ cùng kiểm tra. Điều kiện này không khóa thêm ghi chú, thêm hoặc xóa nhánh. Vẫn áp dụng khóa theo trạng thái học kỳ và hồ sơ ngày.
 5. Gói học kỳ đã duyệt bất biến: tên, lịch, ghi chú nhánh giữ như lúc ban hành; thay đổi chỉ đi xuống trang Kế hoạch giáo dục ngày.
 6. Xóa nhánh ⇒ tuần biến mất khỏi trang Kế hoạch giáo dục ngày; kế hoạch tuần, giáo án ngày đang soạn (Nháp) của tuần đó bị xóa; bản đã ban hành giữ nguyên. Thêm lại nhánh vào tuần còn bản đã ban hành ⇒ hiện lại bản đó.
 7. Thêm nhánh ⇒ tuần mới hiện ở trang Kế hoạch giáo dục ngày với biểu mẫu kế hoạch tuần rỗng để tạo.

@@ -1609,7 +1609,14 @@ public class EduClassDocServiceImpl implements EduClassDocService {
                         }
                     }
                     Set<LocalDate> dropped = requireBranchesEditable(
-                            previousContent, nextContent, rootKeys, planDocs, year, classId, plan.getId());
+                            previousContent,
+                            nextContent,
+                            rootKeys,
+                            planDocs,
+                            year,
+                            classId,
+                            plan.getId(),
+                            LocalDate.now(clock.withZone(SCHOOL_ZONE)));
                     deleteDraftWeekDocs(dropped, planDocs);
                 } else {
                     if (EduClassDoc.WEEK.equals(kind) || EduClassDoc.DAY.equals(kind))
@@ -3907,7 +3914,8 @@ public class EduClassDocServiceImpl implements EduClassDocService {
             List<EduClassDoc> docs,
             SchoolYearDetailResponse year,
             Long classId,
-            Long planId) {
+            Long planId,
+            LocalDate today) {
         Map<String, JsonNode> before = branchesByKey(previous);
         Map<String, JsonNode> after = branchesByKey(next);
         Set<Long> touched = new HashSet<>();
@@ -3917,6 +3925,18 @@ public class EduClassDocServiceImpl implements EduClassDocService {
             JsonNode b = before.get(key);
             JsonNode a = after.get(key);
             if (sameBranch(b, a)) continue;
+            // EDU-111: xét ngày đã lưu, không dùng ngày mới do trình duyệt gửi.
+            if (b != null && a != null) {
+                LocalDate start = parseWeek(b.path("startDate").asString(""));
+                if (start != null && !today.isBefore(start)) {
+                    for (String field : List.of("name", "startDate", "endDate")) {
+                        if (!b.path(field).asString("").equals(a.path(field).asString("")))
+                            throw GlobalException.of(
+                                    ApiCode.EDUCATION_CALENDAR_INVALID,
+                                    "chủ đề nhánh đã bắt đầu, không thể sửa tên hoặc ngày");
+                    }
+                }
+            }
             if (b != null) touched.add(b.path("themeId").asLong());
             if (a != null) touched.add(a.path("themeId").asLong());
         }
