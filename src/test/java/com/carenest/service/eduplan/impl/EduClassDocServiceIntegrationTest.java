@@ -2439,8 +2439,36 @@ class EduClassDocServiceIntegrationTest {
     }
 
     @Test
-    @DisplayName("EDU-80 FR-031: gói HK1 thiếu MT vẫn gửi được; gói HK2 (cuối năm) thiếu MT năm ⇒ 7397")
+    @DisplayName("EDU-80: cả hai học kỳ chặn MT thiếu theo chủ đề trước khi kiểm MT năm")
+    void semesterRequiresPlacementInEachTheme() {
+        pickGoal = ws -> false;
+        String key = "bp_" + classId + "_" + plan.id();
+        service.saveClassDoc(
+                teacher, "branch", key, branch(names("2026-09-07", "2026-09-21", "2026-09-28")), versionOf(key), null);
+        for (int no : List.of(1, 2)) {
+            fillSemesterPackage(teacher, String.valueOf(classId), no);
+            String sp = "sp_" + classId + "_" + plan.id() + "_" + no;
+            assertThatThrownBy(() -> service.actOnClassDoc(teacher, "semester", sp, submit(), versionOf(sp)))
+                    .isInstanceOfSatisfying(GlobalException.class, ex -> {
+                        assertThat(ex.getApiCode()).isEqualTo(ApiCode.THEME_GOALS_NOT_COVERED);
+                        var details = objectMapper.valueToTree(ex.getData()).path("details");
+                        assertThat(details.size()).isPositive();
+                        for (var item : details) {
+                            assertThat(item.path("themeId").asLong()).isPositive();
+                            assertThat(item.path("themeName").asString("")).isNotBlank();
+                            assertThat(item.path("goalId").asLong()).isEqualTo(goal1);
+                            assertThat(item.path("label").asString("")).isNotBlank();
+                        }
+                    });
+        }
+    }
+
+    @Test
+    @DisplayName("EDU-80: MT năm không thuộc chủ đề nào chỉ chặn ở HK2 (7397)")
     void yearGoalsCheckedOnlyAtLastSemester() {
+        jdbc.update(
+                "DELETE FROM edu_content_theme_ticks WHERE theme_id IN (SELECT id FROM edu_themes WHERE team_plan_id=?)",
+                plan.id());
         pickGoal = ws -> false;
         String key = "bp_" + classId + "_" + plan.id();
         service.saveClassDoc(
