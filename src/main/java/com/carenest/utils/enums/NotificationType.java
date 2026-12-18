@@ -106,7 +106,7 @@ public enum NotificationType {
             case CHILD_WITHDRAWN, CHILD_PLACED -> "Hồ sơ trẻ";
             case GUARDIAN_PHONE_CHANGE_REQUESTED, GUARDIAN_PHONE_CHANGE_DECIDED -> "Tài khoản phụ huynh";
             case STAFF_ASSIGNED -> "Phân công";
-            case CUTOFF_CHANGED -> "Thời gian chốt";
+            case CUTOFF_CHANGED -> "Giờ của trường";
             case REWARD_LIST_UPDATED -> "Khen thưởng";
             case SCHOOL_YEAR_ACTIVATED -> "Năm học";
             case LEADER_REMINDER -> "Nhắc việc";
