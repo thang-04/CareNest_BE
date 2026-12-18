@@ -67,8 +67,7 @@ Chỉ HT có quyền cấu hình người soạn/duyệt theo loại hồ sơ. P
 - **Chuỗi nhiều người duyệt (EDU-93, Tiền 18/11/2026):** người đúng lượt thấy "Chờ duyệt" và có nút Duyệt/Ban hành + Trả lại;
   người khác thấy "Đang chờ <vai trò bước hiện tại> duyệt" và chỉ xem. Người duyệt bước khác của chuỗi vẫn thấy hồ sơ ở trang Duyệt
   (nút Xem, mở chỉ đọc). Kế hoạch giáo dục ngày duyệt ở trang xem giáo án ngày của chủ đề; thẻ chủ đề ở trang danh sách không có nút duyệt.
-  Trang Duyệt (Tiền 06/12/2026): bấm dòng mở chi tiết; người đúng lượt có nút Trả lại (bắt buộc lý do) và Duyệt/Ban hành (xác nhận) như trang chi tiết
-  ngay trên dòng cho mọi loại, kể cả hồ sơ chủ đề.
+  Trang Duyệt (EDU-93, Tiền 19/12/2026) áp dụng cho kế hoạch năm, kế hoạch tổ, gói học kỳ và hồ sơ chủ đề. Bấm dòng để xem chi tiết. Chỉ người đúng lượt có menu ⋯ ở cột Thao tác thay hai nút trên dòng để chọn Duyệt (bước giữa) hoặc Ban hành (bước cuối) với hộp xác nhận và ghi chú tùy chọn, hoặc Trả lại với lý do bắt buộc. Giữ nguyên trang chi tiết và quyền do server quyết định.
 
 ## 3. Cấu hình người tạo độc quyền & Bỏ khóa 90s
 
