@@ -49,11 +49,30 @@ public final class ParentAttendanceDtos {
     /** Ngày học trẻ đang học tới hôm nay; present / excused / absent quy đổi nửa buổi 0,5 (ATT-14). */
     public record ParentAttendanceTotals(int schoolDays, double present, double excused, double absent) {}
 
-    /** Lịch sinh hoạt đang áp dụng trong ngày để phụ huynh chủ động giờ đưa, đón trẻ; không kèm lịch sử cấu hình. */
+    /**
+     * Lịch sinh hoạt đang áp dụng trong ngày để phụ huynh chủ động giờ đưa, đón trẻ; không kèm lịch sử cấu hình.
+     * {@code effectiveFrom} null khi trường chưa cấu hình (giờ mặc định); {@code upcoming} null khi không có lịch đổi giờ.
+     */
     public record ParentAttendanceSchedule(
             LocalDate date,
             Long schoolYearId,
             String schoolYearName,
+            LocalTime dropoffOpenFrom,
+            LocalTime morningStart,
+            LocalTime morningEnd,
+            LocalTime afternoonStart,
+            LocalTime latestAfternoonArrival,
+            LocalTime pickupStart,
+            LocalTime fullDayPickupFrom,
+            LocalTime pickupEnd,
+            LocalTime afternoonEnd,
+            LocalTime attendanceCutoff,
+            LocalDate effectiveFrom,
+            ParentUpcomingSchedule upcoming) {}
+
+    /** Lịch đổi giờ gần nhất đã hẹn, đủ mười mốc để App so với giờ đang áp dụng. */
+    public record ParentUpcomingSchedule(
+            LocalDate effectiveFrom,
             LocalTime dropoffOpenFrom,
             LocalTime morningStart,
             LocalTime morningEnd,
