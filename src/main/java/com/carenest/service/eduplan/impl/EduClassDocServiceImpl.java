@@ -2340,7 +2340,7 @@ public class EduClassDocServiceImpl implements EduClassDocService {
     }
 
     /**
-     * EDU-80: gửi kế hoạch giáo dục ngày thiếu MT của chủ đề ⇒ 7396; gửi kế hoạch giáo dục chủ đề cuối hoặc hồ sơ của chủ đề bắt đầu muộn nhất thiếu MT
+     * EDU-80: gửi gói học kỳ hoặc kế hoạch giáo dục ngày thiếu MT của chủ đề ⇒ 7396; gửi kế hoạch giáo dục chủ đề cuối hoặc hồ sơ của chủ đề bắt đầu muộn nhất thiếu MT
      * của năm ⇒ 7397. MT đã dạy = MT của thẻ xếp vào ngày dạy (bỏ ngày nghỉ); hoạt động gõ tay không tính (FR-030, FR-031).
      */
     private void requireGoalsCovered(EduClassDoc root, List<EduClassDoc> docs, SchoolYearDetailResponse year) {
@@ -2350,6 +2350,7 @@ public class EduClassDocServiceImpl implements EduClassDocService {
         var rows = eduConfigService.getEduConfig().weekRows();
         List<EduBreak> breaks = breakRepository.findAllByYearPlanIdOrderBySortOrderAsc(planId);
         List<TeachingWeek> weeks = teachingWeeks(root.getClassroomId(), planId, true);
+        if (semester) requireSemesterThemesPlaced(root, docs, year, weeks, rows, breaks);
         if (!semester) {
             ObjectNode themeContent = themeContentOf(draftTheme, docs);
             Set<Long> taught = taughtGoals(
@@ -2378,6 +2379,43 @@ public class EduClassDocServiceImpl implements EduClassDocService {
                     themeGoals.ofYear(planId),
                     taughtGoals(weeks, docs, rows, breaks, draftTheme),
                     ApiCode.YEAR_GOALS_NOT_COVERED);
+    }
+
+    /**
+     * EDU-80 (Tiền 19/12/2026): gói học kỳ còn MT của một chủ đề trong kỳ chưa được xếp vào ngày nào ⇒ 7396, chi tiết theo chủ
+     * đề (themeId, themeName, goalId, goalNo, label). Tính theo bản kế hoạch tuần theo kỳ; hoạt động gõ tay không MT không tính.
+     */
+    private void requireSemesterThemesPlaced(
+            EduClassDoc root,
+            List<EduClassDoc> docs,
+            SchoolYearDetailResponse year,
+            List<TeachingWeek> weeks,
+            List<com.carenest.dto.eduplan.EduConfigResponse.WeekRow> rows,
+            List<EduBreak> breaks) {
+        Long planId = root.getYearPlanId();
+        // Hồ sơ ngày có thể đã có tuần hiệu lực riêng (EDU-79), chỉ kiểm tuần của gói đang gửi.
+        List<EduClassDoc> semesterDocs = docs.stream()
+                .filter(d -> !EduClassDoc.DAY.equals(d.getKind()))
+                .toList();
+        List<EduThemeGaps.Gap> gaps = EduThemeGaps.of(
+                semesterThemes(planId, root.getSemesterNo(), docs, year),
+                id -> themeRepository.findById(id).map(EduTheme::getName).orElse(""),
+                id -> themeGoals.ofTheme(planId, id, themeContentOf(id, docs).path("customTicks")),
+                id -> taughtGoals(
+                        weeks.stream().filter(w -> id.equals(w.themeId())).toList(), semesterDocs, rows, breaks, null));
+        if (gaps.isEmpty()) return;
+        ArrayNode details = objectMapper.createArrayNode();
+        for (EduThemeGaps.Gap gap : gaps)
+            for (EduThemeGoals.GoalRef g : gap.goals())
+                details.addObject()
+                        .put("themeId", gap.themeId())
+                        .put("themeName", gap.themeName())
+                        .put("goalId", g.goalId())
+                        .put("goalNo", g.goalNo())
+                        .put("label", g.label());
+        ObjectNode data = objectMapper.createObjectNode();
+        data.set("details", details);
+        throw GlobalException.withData(ApiCode.THEME_GOALS_NOT_COVERED, data, EduThemeGaps.message(gaps));
     }
 
     private void requireCovered(List<EduThemeGoals.GoalRef> goals, Set<Long> taught, ApiCode code) {

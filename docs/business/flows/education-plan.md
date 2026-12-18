@@ -140,7 +140,7 @@ Hạn − 7 ngày: "Gần đến hạn" + nhắc một lần │ Từ hạn chư
 Kế hoạch chủ đề: MT (chỉ đọc) → nội dung (chỉ đọc) → thẻ hoạt động {loại giờ, tên, MT[], nội dung[]}   (EDU-78)
   → Kế hoạch tuần theo kỳ (kế hoạch giáo dục chủ đề): ô Thứ × dòng chọn thẻ, một thẻ xếp nhiều lần; gõ tay ⇒ chưa gắn MT
     → [kế hoạch giáo dục chủ đề ban hành, trước ngày bắt đầu chủ đề] sửa tuần ở trang Kế hoạch giáo dục ngày ⇒ day.content.week (EDU-79)
-      → Kế hoạch giáo dục ngày = kế hoạch ngày (+ kế hoạch tuần nếu có sửa); gửi chặn nếu MT chủ đề chưa dạy (7396), chủ đề cuối
+      → Kế hoạch giáo dục ngày = kế hoạch ngày (+ kế hoạch tuần nếu có sửa); gửi chặn nếu MT chủ đề chưa được xếp (7396), chủ đề cuối
         hoặc kế hoạch giáo dục chủ đề cuối thiếu MT năm (7397) (EDU-80)
         → ban hành ⇒ bản tuần trong hồ sơ là bản hiệu lực cho trang ngày và đánh giá trẻ
 ```
@@ -184,6 +184,8 @@ Tiền 30/11/2026 — EDU-76/98/109/112: ở luồng soạn, người có quyề
 Tiền 06/12/2026 — EDU-109 (cùng EDU-26): màn Kế hoạch quá hạn không hiện gói học kỳ, hồ sơ chủ đề Nháp/Trả lại của kế hoạch tổ đã có phiên bản mới ban hành (không gửi được nữa nên không cần mở hạn). Hồ sơ Chờ duyệt của bản cũ vẫn hiện để Hiệu trưởng mở hạn duyệt.
 
 Tiền 19/12/2026 — EDU-109 (10): hồ sơ quá hạn có nút "Đề nghị mở hạn" cho người soạn / người duyệt đang tới lượt; Hiệu trưởng nhận thông báo web + email ngay, mở chi tiết ở Kế hoạch quá hạn rồi Mở hạn như cũ. Mỗi hồ sơ một đề nghị mỗi ngày; đề nghị không cấp quyền và không đổi trạng thái.
+
+Tiền 19/12/2026 — EDU-80: gửi gói học kỳ còn MT của chủ đề chưa được xếp vào ngày nào bị chặn (cả HK1, HK2): `actOnClassDoc` `submit` ném 7396 `THEME_GOALS_NOT_COVERED` kèm `data.details` gồm một dòng cho mỗi MT thiếu (`themeId`, `themeName`, `goalId`, `goalNo`, `label`) theo tuần của gói học kỳ, chạy trước kiểm MT của năm (7397) ở HK2; Web không mở hộp gửi mà hiện danh sách theo chủ đề. Chữ "dạy" ở thông báo MT đổi thành "xếp".
 
 Tiền 29/11/2026 — EDU-109: ô **Hạn mới** dùng dd/mm/yyyy và chặn theo ngày kết thúc của năm học, học kỳ hoặc chủ đề tùy loại hồ sơ. Mở hàng loạt dùng mốc sớm nhất trong các dòng đã chọn.
 
