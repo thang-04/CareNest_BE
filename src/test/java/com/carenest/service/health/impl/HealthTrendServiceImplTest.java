@@ -9,6 +9,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 
 import com.carenest.dto.child.ChildBriefResponse;
 import com.carenest.dto.health.HealthMeasurementResponse;
@@ -17,6 +18,7 @@ import com.carenest.dto.health.HealthTrendApproveRequest;
 import com.carenest.dto.health.HealthTrendContent;
 import com.carenest.dto.health.HealthTrendContent.AttentionPoint;
 import com.carenest.dto.health.HealthTrendContent.FollowUp;
+import com.carenest.dto.health.HealthTrendDraftRequest;
 import com.carenest.dto.health.PublishedHealthResponse.GrowthPoint;
 import com.carenest.dto.health.PublishedHealthResponse.TrendWarning;
 import com.carenest.entity.health.HealthCheckCampaign;
@@ -105,6 +107,7 @@ class HealthTrendServiceImplTest {
         given(aiGateway.isAvailable(AiTask.HEALTH_TREND)).willReturn(true);
         given(enrollmentService.findActiveClassroomIds(any(), any())).willReturn(List.of(10L));
         given(rules.teaches(TEACHER, 10L)).willReturn(true);
+        given(rules.isHomeroom(TEACHER, 10L)).willReturn(true);
     }
 
     @Test
@@ -329,17 +332,110 @@ class HealthTrendServiceImplTest {
     }
 
     @Test
-    @DisplayName("HLT-21: không phải GV đang phân công lớp hiện tại của trẻ (HT, PHT, GV lớp khác) ⇒ 403, không duyệt")
-    void approveDeniedForNonClassTeacher() {
+    @DisplayName("HLT-21: không phải GV chủ nhiệm lớp hiện tại của trẻ (HT, PHT, GV cùng lớp) ⇒ 403, không duyệt")
+    void approveDeniedForNonHomeroomTeacher() {
         HealthInterpretation draft = aiDraft();
         CurrentUser principal = TestPermissions.userWithDefaults(9L, CareNestRole.PRINCIPAL);
         given(policy.canViewChild(principal, CHILD_ID)).willReturn(true);
 
         expectCode(() -> service.approve(principal, CHILD_ID, 90L, null), ApiCode.HEALTH_INTERPRETATION_APPROVE_DENIED);
 
-        given(rules.teaches(TEACHER, 10L)).willReturn(false);
+        given(rules.isHomeroom(TEACHER, 10L)).willReturn(false);
         expectCode(() -> service.approve(TEACHER, CHILD_ID, 90L, null), ApiCode.HEALTH_INTERPRETATION_APPROVE_DENIED);
         assertThat(draft.getStatus()).isEqualTo(InterpretationStatus.DRAFT);
+    }
+
+    @Test
+    @DisplayName("HLT-21: GV cùng lớp không chủ nhiệm lưu nháp được ⇒ vẫn DRAFT, source=HUMAN, không báo phụ huynh")
+    void classTeacherSavesDraftWithoutApproving() {
+        HealthInterpretation draft = aiDraft();
+        given(rules.isHomeroom(TEACHER, 10L)).willReturn(false);
+
+        HealthTrendAnalysisResponse response =
+                service.saveDraft(TEACHER, CHILD_ID, 90L, new HealthTrendDraftRequest(overview(" Cân nặng giảm. ")));
+
+        assertThat(response.draft()).isTrue();
+        assertThat(response.content().overview()).isEqualTo("Cân nặng giảm.");
+        assertThat(draft.getStatus()).isEqualTo(InterpretationStatus.DRAFT);
+        assertThat(draft.getSource()).isEqualTo(HealthInterpretation.SOURCE_HUMAN);
+        assertThat(draft.getSummary()).isEqualTo("Tổng quan: Cân nặng giảm.");
+        assertThat(draft.getApprovedBy()).isNull();
+        verify(repository).save(draft);
+        verifyNoInteractions(notifier);
+    }
+
+    @Test
+    @DisplayName("HLT-21: lưu nháp nội dung sai ⇒ 400 theo ô, giữ bản cũ")
+    void saveDraftRejectsInvalidContent() {
+        HealthInterpretation draft = aiDraft();
+
+        expectCode(
+                () -> service.saveDraft(TEACHER, CHILD_ID, 90L, new HealthTrendDraftRequest(overview(" "))),
+                ApiCode.INVALID_REQUEST_DATA);
+        assertThat(draft.getSource()).isEqualTo(HealthInterpretation.SOURCE_AI);
+        verify(repository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("HLT-21: HT, GV không dạy lớp hiện tại của trẻ lưu nháp ⇒ 403")
+    void saveDraftDeniedOutsideClass() {
+        aiDraft();
+        CurrentUser principal = TestPermissions.userWithDefaults(9L, CareNestRole.PRINCIPAL);
+        given(policy.canViewChild(principal, CHILD_ID)).willReturn(true);
+        HealthTrendDraftRequest request = new HealthTrendDraftRequest(overview("Cân nặng giảm."));
+
+        expectCode(
+                () -> service.saveDraft(principal, CHILD_ID, 90L, request),
+                ApiCode.HEALTH_INTERPRETATION_ANALYZE_DENIED);
+        given(rules.teaches(TEACHER, 10L)).willReturn(false);
+        expectCode(
+                () -> service.saveDraft(TEACHER, CHILD_ID, 90L, request), ApiCode.HEALTH_INTERPRETATION_ANALYZE_DENIED);
+        verify(repository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("HLT-21: bản đã duyệt không sửa được nữa ⇒ lưu nháp trả nguyên bản")
+    void saveDraftKeepsApprovedVersion() {
+        HealthInterpretation draft = aiDraft();
+        draft.approve(7L, Instant.now());
+
+        HealthTrendAnalysisResponse response =
+                service.saveDraft(TEACHER, CHILD_ID, 90L, new HealthTrendDraftRequest(overview("Đổi sau duyệt.")));
+
+        assertThat(response.draft()).isFalse();
+        assertThat(response.content().overview()).isEqualTo("Trẻ tăng cân đều.");
+        verify(repository, never()).save(any());
+    }
+
+    private static HealthTrendContent overview(String text) {
+        return new HealthTrendContent(text, List.of(), List.of(), List.of(), null);
+    }
+
+    @Test
+    @DisplayName("HLT-21: HT, PHT xem được trẻ nhưng không bấm phân tích được ⇒ 403, không gọi AI, không lưu")
+    void analyzeDeniedForSchoolLeaders() {
+        for (CareNestRole role : List.of(CareNestRole.PRINCIPAL, CareNestRole.VICE_PRINCIPAL)) {
+            CurrentUser leader = TestPermissions.userWithDefaults(9L, role);
+            given(policy.canViewChild(leader, CHILD_ID)).willReturn(true);
+
+            expectCode(
+                    () -> service.analyze(leader, CHILD_ID, HealthTrendPeriod.ALL),
+                    ApiCode.HEALTH_INTERPRETATION_ANALYZE_DENIED);
+        }
+        verify(aiGateway, never()).complete(any());
+        verify(repository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("HLT-21: GV cùng lớp không phải chủ nhiệm vẫn bấm phân tích được")
+    void classTeacherWhoIsNotHomeroomCanAnalyze() {
+        given(rules.isHomeroom(TEACHER, 10L)).willReturn(false);
+        given(records.views(any(), any(), any(), any(), anyBoolean()))
+                .willReturn(List.of(point(2L, "2026-11-01"), point(1L, "2026-09-10")));
+        given(aiGateway.complete(any())).willReturn(raw(AI_JSON, "m"));
+
+        assertThat(service.analyze(TEACHER, CHILD_ID, HealthTrendPeriod.ALL).draft())
+                .isTrue();
     }
 
     @Test

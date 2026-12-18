@@ -1,5 +1,6 @@
 package com.carenest.controller.health;
 
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.BDDMockito.given;
@@ -8,6 +9,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -32,6 +34,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
@@ -127,6 +130,27 @@ class HealthRecordControllerTest {
                 .andExpect(jsonPath("$.desc").value("Approve health trend success"));
 
         verify(healthTrendService).approve(eq(teacher), eq(5L), eq(90L), isNull());
+    }
+
+    @Test
+    @DisplayName("HLT-21: lưu nháp ⇒ 200 trả bản nháp; thiếu content ⇒ 400, không gọi service")
+    void saveTrendDraft() throws Exception {
+        CurrentUser teacher = authenticate(CareNestRole.TEACHER);
+        given(healthTrendService.saveDraft(eq(teacher), eq(5L), eq(90L), any())).willReturn(draft());
+
+        mockMvc.perform(put("/api/children/{childId}/health/trend-analysis/{id}/draft", 5, 90)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"content\":{\"overview\":\"Tăng đều.\"}}")
+                        .with(token(CareNestRole.TEACHER)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.draft").value(true));
+        mockMvc.perform(put("/api/children/{childId}/health/trend-analysis/{id}/draft", 5, 90)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}")
+                        .with(token(CareNestRole.TEACHER)))
+                .andExpect(status().isBadRequest());
+
+        verify(healthTrendService).saveDraft(eq(teacher), eq(5L), eq(90L), any());
     }
 
     @Test

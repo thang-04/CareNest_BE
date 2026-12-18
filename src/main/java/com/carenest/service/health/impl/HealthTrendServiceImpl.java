@@ -6,6 +6,7 @@ import com.carenest.dto.health.HealthMeasurementResponse;
 import com.carenest.dto.health.HealthTrendAnalysisResponse;
 import com.carenest.dto.health.HealthTrendApproveRequest;
 import com.carenest.dto.health.HealthTrendContent;
+import com.carenest.dto.health.HealthTrendDraftRequest;
 import com.carenest.dto.health.PublishedHealthResponse.GrowthPoint;
 import com.carenest.dto.health.PublishedHealthResponse.TrendWarning;
 import com.carenest.entity.health.HealthCheckCampaign;
@@ -37,6 +38,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Predicate;
 import java.util.regex.Pattern;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -100,6 +102,10 @@ public class HealthTrendServiceImpl implements HealthTrendService {
         log.info("{}|START", logPrefix);
         try {
             checkCanView(actor, childId);
+            // HLT-21 (user chốt 2026-12-10): chỉ GV của lớp bấm phân tích; HT, PHT chỉ xem
+            if (!inCurrentClass(childId, classId -> rules.teaches(actor, classId))) {
+                throw GlobalException.of(ApiCode.HEALTH_INTERPRETATION_ANALYZE_DENIED);
+            }
             ChildBriefResponse child = brief(childId);
             HealthRecords.Snapshot s = records.load(List.of(childId));
             List<HealthMeasurementResponse> published =
@@ -181,6 +187,35 @@ public class HealthTrendServiceImpl implements HealthTrendService {
 
     @Override
     @Transactional
+    public HealthTrendAnalysisResponse saveDraft(
+            CurrentUser actor, Long childId, Long interpretationId, HealthTrendDraftRequest request) {
+        String logPrefix =
+                LOG_PREFIX + "|saveDraft|userId=" + actor.userId() + "|childId=" + childId + "|id=" + interpretationId;
+        log.info("{}|START", logPrefix);
+        try {
+            checkCanView(actor, childId);
+            // HLT-21 (user chốt 2026-12-11): mọi GV của lớp sửa và lưu nháp được; duyệt vẫn chỉ GV chủ nhiệm
+            if (!inCurrentClass(childId, classId -> rules.teaches(actor, classId))) {
+                throw GlobalException.of(ApiCode.HEALTH_INTERPRETATION_ANALYZE_DENIED);
+            }
+            HealthInterpretation interpretation = interpretationRepository
+                    .findByIdAndChildId(interpretationId, childId)
+                    .orElseThrow(() -> GlobalException.of(ApiCode.HEALTH_INTERPRETATION_NOT_FOUND));
+            if (!interpretation.isApproved()) {
+                applyEdit(interpretation, request.content());
+                interpretationRepository.save(interpretation);
+            }
+            HealthTrendAnalysisResponse response = toResponse(interpretation, stale(interpretation));
+            log.info("{}|status={}|source={}|END", logPrefix, interpretation.getStatus(), interpretation.getSource());
+            return response;
+        } catch (RuntimeException ex) {
+            log.warn("{}|ERROR|type={}", logPrefix, ex.getClass().getSimpleName());
+            throw ex;
+        }
+    }
+
+    @Override
+    @Transactional
     public HealthTrendAnalysisResponse approve(
             CurrentUser actor, Long childId, Long interpretationId, HealthTrendApproveRequest request) {
         String logPrefix =
@@ -188,8 +223,8 @@ public class HealthTrendServiceImpl implements HealthTrendService {
         log.info("{}|START", logPrefix);
         try {
             checkCanView(actor, childId);
-            // HLT-21: chỉ GV đang phân công lớp hiện tại của trẻ được sửa, duyệt (cùng điều kiện nhập số đo HLT-09)
-            if (!teachesChild(actor, childId)) {
+            // HLT-21 (user chốt 2026-12-10): chỉ GV chủ nhiệm lớp hiện tại của trẻ được duyệt
+            if (!inCurrentClass(childId, classId -> rules.isHomeroom(actor, classId))) {
                 throw GlobalException.of(ApiCode.HEALTH_INTERPRETATION_APPROVE_DENIED);
             }
             HealthInterpretation interpretation = interpretationRepository
@@ -197,16 +232,7 @@ public class HealthTrendServiceImpl implements HealthTrendService {
                     .orElseThrow(() -> GlobalException.of(ApiCode.HEALTH_INTERPRETATION_NOT_FOUND));
             if (!interpretation.isApproved()) {
                 if (request != null && request.content() != null) {
-                    HealthTrendContent edited = HealthTrendContentRules.normalize(request.content());
-                    List<FieldErrorResponse> errors =
-                            HealthTrendContentRules.checkEdited(edited, warningsOf(interpretation));
-                    if (!errors.isEmpty()) {
-                        throw GlobalException.withFieldErrors(ApiCode.INVALID_REQUEST_DATA, errors);
-                    }
-                    if (!edited.equals(contentOf(interpretation))) {
-                        interpretation.editContent(
-                                objectMapper.writeValueAsString(edited), HealthTrendContentRules.render(edited));
-                    }
+                    applyEdit(interpretation, request.content());
                 }
                 interpretation.approve(actor.userId(), rules.now());
                 interpretationRepository.save(interpretation);
@@ -220,6 +246,18 @@ public class HealthTrendServiceImpl implements HealthTrendService {
         } catch (RuntimeException ex) {
             log.warn("{}|ERROR|type={}", logPrefix, ex.getClass().getSimpleName());
             throw ex;
+        }
+    }
+
+    /** Kiểm rồi ghi nội dung nhân sự sửa vào bản nháp; giống bản đang lưu thì giữ nguyên {@code source} (AI-02). */
+    private void applyEdit(HealthInterpretation interpretation, HealthTrendContent content) {
+        HealthTrendContent edited = HealthTrendContentRules.normalize(content);
+        List<FieldErrorResponse> errors = HealthTrendContentRules.checkEdited(edited, warningsOf(interpretation));
+        if (!errors.isEmpty()) {
+            throw GlobalException.withFieldErrors(ApiCode.INVALID_REQUEST_DATA, errors);
+        }
+        if (!edited.equals(contentOf(interpretation))) {
+            interpretation.editContent(objectMapper.writeValueAsString(edited), HealthTrendContentRules.render(edited));
         }
     }
 
@@ -371,9 +409,9 @@ public class HealthTrendServiceImpl implements HealthTrendService {
         return value == null ? "không có" : value.toString();
     }
 
-    private boolean teachesChild(CurrentUser actor, Long childId) {
+    private boolean inCurrentClass(Long childId, Predicate<Long> allowed) {
         return enrollmentService.findActiveClassroomIds(childId, rules.today()).stream()
-                .anyMatch(classId -> rules.teaches(actor, classId));
+                .anyMatch(allowed);
     }
 
     private void checkCanView(CurrentUser actor, Long childId) {

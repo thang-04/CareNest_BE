@@ -12,6 +12,8 @@ import org.springframework.web.multipart.MultipartFile;
 public interface ChildPhotoService {
     EnrollmentPhotos validatePhotos(int guardianCount, Map<String, List<MultipartFile>> files);
 
+    ImageContent validatePortrait(byte[] content, String field);
+
     void attachToEnrollment(Long childId, EnrollmentPhotos photos);
 
     ImageContent getChildPhoto(CurrentUser actor, Long childId);

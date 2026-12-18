@@ -8,7 +8,7 @@ File sinh tự động từ `BE:docs/api/openapi.yaml`, không sửa tay. Sinh l
 
 Nguồn: repo CareNest_BE (bản đang làm việc)
 
-Tổng: 461 endpoint.
+Tổng: 462 endpoint.
 
 ```text
 GET /accounts · src/main/java/com/carenest/controller/account/AccountController.java#searchAccounts
@@ -167,6 +167,7 @@ GET /children/{childId}/health/published/exams/{resultId} · src/main/java/com/c
 GET /children/{childId}/health/trend-analysis · src/main/java/com/carenest/controller/health/HealthTrendController.java#latestTrend
 POST /children/{childId}/health/trend-analysis · src/main/java/com/carenest/controller/health/HealthTrendController.java#analyzeTrend
 POST /children/{childId}/health/trend-analysis/{interpretationId}/approve · src/main/java/com/carenest/controller/health/HealthTrendController.java#approveTrend
+PUT /children/{childId}/health/trend-analysis/{interpretationId}/draft · src/main/java/com/carenest/controller/health/HealthTrendController.java#saveTrendDraft
 GET /children/{childId}/leave-options · src/main/java/com/carenest/controller/child/ChildEnrollmentController.java#leaveOptions
 GET /children/{childId}/meal-photos/{photoId}/content · src/main/java/com/carenest/controller/meals/ParentMenuController.java#getPhotoContent
 GET /children/{childId}/meal-photos/{photoId}/url · src/main/java/com/carenest/controller/meals/ParentMenuController.java#getPhotoUrl

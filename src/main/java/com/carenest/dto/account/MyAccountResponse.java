@@ -9,8 +9,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Thông tin để client ẩn/hiện menu theo quyền; quyền thật vẫn kiểm ở từng API. {@code profileUpdateRequired}: phụ huynh
- * chưa có ảnh chân dung ⇒ App bắt cập nhật hồ sơ trước khi dùng (PCK-02, user chốt 2026-10-31). {@code
+ * Thông tin để client ẩn/hiện menu theo quyền; quyền thật vẫn kiểm ở từng API. {@code
  * passwordChangedAt}: lần đổi/đặt lại mật khẩu gần nhất, null khi chưa ghi nhận lần nào. {@code dateOfBirth}, {@code
  * gender}, {@code address}: thông tin cá nhân người dùng tự cập nhật (AUTH-29), null khi chưa cập nhật. {@code
  * workCampusId}, {@code workCampusName}: cơ sở công tác của GV (AUTH-15) để hồ sơ hiện điểm trường khi chưa được phân
@@ -27,7 +26,6 @@ public record MyAccountResponse(
         List<MyAssignmentResponse> assignments,
         List<Long> childIds,
         boolean photoUploaded,
-        boolean profileUpdateRequired,
         Map<Permission, Long> pinnedCampusPermissions,
         Instant passwordChangedAt,
         LocalDate dateOfBirth,
@@ -47,7 +45,6 @@ public record MyAccountResponse(
             List<MyAssignmentResponse> assignments,
             List<Long> childIds,
             boolean photoUploaded,
-            boolean profileUpdateRequired,
             Map<Permission, Long> pinnedCampusPermissions,
             Instant passwordChangedAt,
             LocalDate dateOfBirth,
@@ -64,7 +61,6 @@ public record MyAccountResponse(
                 assignments,
                 childIds,
                 photoUploaded,
-                profileUpdateRequired,
                 pinnedCampusPermissions,
                 passwordChangedAt,
                 dateOfBirth,
@@ -85,8 +81,7 @@ public record MyAccountResponse(
             List<Permission> schoolWidePermissions,
             List<MyAssignmentResponse> assignments,
             List<Long> childIds,
-            boolean photoUploaded,
-            boolean profileUpdateRequired) {
+            boolean photoUploaded) {
         this(
                 userId,
                 username,
@@ -98,8 +93,9 @@ public record MyAccountResponse(
                 assignments,
                 childIds,
                 photoUploaded,
-                profileUpdateRequired,
                 Map.of(),
+                null,
+                null,
                 null,
                 null,
                 null,

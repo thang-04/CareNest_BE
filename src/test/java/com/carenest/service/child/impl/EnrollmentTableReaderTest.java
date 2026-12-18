@@ -16,26 +16,26 @@ class EnrollmentTableReaderTest {
                 "children.csv",
                 "text/csv",
                 "\uFEFFHọ tên,Phụ huynh\r\n\"Trẻ, A\",\"Mẹ\nBố\"".getBytes(StandardCharsets.UTF_8));
-        var rows = EnrollmentTableReader.read(file);
-        assertThat(rows.get(0)).containsExactly("Họ tên", "Phụ huynh");
-        assertThat(rows.get(1)).containsExactly("Trẻ, A", "Mẹ\nBố");
+        var rows = EnrollmentTableReader.readRows(file);
+        assertThat(rows.get(0).cells()).containsExactly("Họ tên", "Phụ huynh");
+        assertThat(rows.get(1).cells()).containsExactly("Trẻ, A", "Mẹ\nBố");
     }
 
     @Test
     void xlsxReadsSharedAndInlineStringsAndSparseCells() throws Exception {
         var file = xlsx(
                 "<worksheet><sheetData><row r=\"1\"><c r=\"A1\" t=\"s\"><v>0</v></c><c r=\"C1\" t=\"inlineStr\"><is><t>Bố</t></is></c></row></sheetData></worksheet>");
-        assertThat(EnrollmentTableReader.read(file).getFirst()).containsExactly("Mẹ", "", "Bố");
+        assertThat(EnrollmentTableReader.readRows(file).getFirst().cells()).containsExactly("Mẹ", "", "Bố");
     }
 
     @Test
     void xlsxRejectsExternalEntitiesAndOversizedColumns() throws Exception {
         assertThatThrownBy(
-                        () -> EnrollmentTableReader.read(
+                        () -> EnrollmentTableReader.readRows(
                                 xlsx(
                                         "<!DOCTYPE x [<!ENTITY e SYSTEM 'file:///never-read'>]><worksheet><row><c r=\"A1\">&e;</c></row></worksheet>")))
                 .isInstanceOf(Exception.class);
-        assertThatThrownBy(() -> EnrollmentTableReader.read(
+        assertThatThrownBy(() -> EnrollmentTableReader.readRows(
                         xlsx("<worksheet><row><c r=\"ZZZ1\"><v>1</v></c></row></worksheet>")))
                 .isInstanceOf(IllegalArgumentException.class);
     }
