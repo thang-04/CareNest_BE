@@ -357,7 +357,7 @@ class EduClassDocTeamSourceTest {
     }
 
     @Test
-    void branchNameAndDatesLockOnStoredStartButNotesAndDeletionStayAvailable() {
+    void branchNameDatesAndDeletionLockOnStoredStartButNotesStayAvailable() {
         var mapper = new tools.jackson.databind.ObjectMapper();
         var before = mapper.createObjectNode();
         var branch = before.putArray("branches").addObject();
@@ -377,7 +377,14 @@ class EduClassDocTeamSourceTest {
         var notes = mapper.createObjectNode();
         notes.putArray("branches").add(branch.deepCopy().put("note", "Ghi chú"));
         checkBranchEdit(before, notes, start);
-        checkBranchEdit(before, mapper.createObjectNode(), start);
+        var removed = mapper.createObjectNode();
+        removed.putArray("branches");
+        checkBranchEdit(before, removed, start.minusDays(1));
+        for (var date : List.of(start, start.plusDays(5), start.plusDays(12))) {
+            assertThatThrownBy(() -> checkBranchEdit(before, removed, date))
+                    .extracting(ex -> ((GlobalException) ex).getApiCode())
+                    .isEqualTo(ApiCode.EDUCATION_CALENDAR_INVALID);
+        }
     }
 
     private void checkBranchEdit(tools.jackson.databind.node.ObjectNode before,

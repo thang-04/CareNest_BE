@@ -3926,9 +3926,12 @@ public class EduClassDocServiceImpl implements EduClassDocService {
             JsonNode a = after.get(key);
             if (sameBranch(b, a)) continue;
             // EDU-111: xét ngày đã lưu, không dùng ngày mới do trình duyệt gửi.
-            if (b != null && a != null) {
+            if (b != null) {
                 LocalDate start = parseWeek(b.path("startDate").asString(""));
                 if (start != null && !today.isBefore(start)) {
+                    if (a == null)
+                        throw GlobalException.of(
+                                ApiCode.EDUCATION_CALENDAR_INVALID, "chủ đề nhánh đã bắt đầu, không thể xóa");
                     for (String field : List.of("name", "startDate", "endDate")) {
                         if (!b.path(field).asString("").equals(a.path(field).asString("")))
                             throw GlobalException.of(
