@@ -30,6 +30,7 @@ class EduThemeGapsTest {
                 List.of(10L, 20L, 30L), NAMES::get, GOALS::get, id -> id == 10L ? Set.of(1L) : Set.of());
 
         assertThat(gaps).extracting(EduThemeGaps.Gap::themeId).containsExactly(10L, 20L);
+        assertThat(EduThemeGaps.count(gaps)).isEqualTo(2);
         assertThat(gaps.get(0).goals()).containsExactly(MT2);
         assertThat(gaps.get(1).goals()).containsExactly(MT5);
     }

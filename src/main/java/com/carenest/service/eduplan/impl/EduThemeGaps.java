@@ -32,6 +32,10 @@ final class EduThemeGaps {
         return gaps;
     }
 
+    static int count(List<Gap> gaps) {
+        return gaps.stream().mapToInt(gap -> gap.goals().size()).sum();
+    }
+
     /** Nội dung thông báo: "Chủ đề Gia đình: MT1, MT2; Chủ đề Nghề nghiệp: MT5". */
     static String message(List<Gap> gaps) {
         return gaps.stream()

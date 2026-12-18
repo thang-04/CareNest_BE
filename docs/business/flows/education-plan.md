@@ -225,3 +225,5 @@ Giáo viên xem hoạt động thứ Hai–thứ Sáu của lớp đang được
 ## Mở hạn bản điều chỉnh quá hạn (EDU-112 mục 3, Tiền chốt 14/12/2026)
 
 Hiệu trưởng được mở hạn cho phiên bản điều chỉnh chưa ban hành đã quá hạn của cả bốn loại (năm học, tổ, kế hoạch giáo dục chủ đề theo học kỳ, kế hoạch giáo dục ngày theo chủ đề), kể cả Nháp/Trả lại hoặc Chờ duyệt có bản cũ đã ban hành. Bản cũ giữ nguyên hiệu lực. Không mở lại chính bản đã ban hành. Giữ điều kiện về nguồn tổ hiện hành, năm học, lý do và hạn mới theo EDU-109. Sau khi mở hạn, hồ sơ giữ trạng thái hiện tại và đúng lượt xử lý.
+
+Tiền 19/12/2026 — EDU-73/109/110: Trang chủ theo quyền thực tế, tách gói học kỳ và hồ sơ ngày. Với hồ sơ ngoài quyền soạn/duyệt, Hiệu trưởng chỉ thấy số tổng hợp và lối vào Kế hoạch quá hạn, PHT không thấy nháp ngoài quyền. GVCN xem tiến độ xếp MT theo học kỳ. EDU-80: Khi gửi HK2, nếu thiếu MT năm (7397), Web hiện ngay dòng đỏ “Năm học còn mục tiêu chưa được xếp: …” trước khi mở hộp gửi, không hiện thông báo nổi. Giữ thứ tự kiểm 7396 trước 7397.

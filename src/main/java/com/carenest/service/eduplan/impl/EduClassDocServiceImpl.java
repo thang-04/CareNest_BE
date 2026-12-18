@@ -689,6 +689,8 @@ public class EduClassDocServiceImpl implements EduClassDocService {
             "containerKey",
             "containerStatus",
             "deadline",
+            "deadlineState",
+            "daysLeft",
             "reviewDeadline",
             "extendedTo",
             "blockedReason",
@@ -846,6 +848,24 @@ public class EduClassDocServiceImpl implements EduClassDocService {
                             && kind.equals(n.path("kind").asString("")))
                     .findFirst()
                     .orElseThrow(() -> GlobalException.of(ApiCode.CLASS_DOC_NOT_FOUND));
+            // EDU-73/80: tiến độ chỉ cho người soạn bản nháp hiện tại, không lộ nội dung qua bản ban hành.
+            if (EduClassDoc.SEMESTER.equals(kind)
+                    && doc.getStatus() == EduClassDocStatus.DRAFT
+                    && !node.path("releasedView").asBoolean(false)
+                    && isClassDocAuthor(currentUser, cls, kind)) {
+                var year = schoolYearService.findSchoolYearDetail(cls.schoolYearId()).orElse(null);
+                if (year != null && EduSemesters.configured(year)) {
+                    var docs = classDocRepository.findAllByClassroomIdAndYearPlanId(cls.id(), doc.getYearPlanId());
+                    var gaps = semesterGaps(
+                            doc,
+                            docs,
+                            year,
+                            teachingWeeks(cls.id(), doc.getYearPlanId(), true),
+                            eduConfigService.getEduConfig().weekRows(),
+                            breakRepository.findAllByYearPlanIdOrderBySortOrderAsc(doc.getYearPlanId()));
+                    node.put("unplacedCount", EduThemeGaps.count(gaps));
+                }
+            }
             log.info("{}|END", logPrefix);
             return node;
         } catch (RuntimeException ex) {
@@ -2350,7 +2370,7 @@ public class EduClassDocServiceImpl implements EduClassDocService {
         var rows = eduConfigService.getEduConfig().weekRows();
         List<EduBreak> breaks = breakRepository.findAllByYearPlanIdOrderBySortOrderAsc(planId);
         List<TeachingWeek> weeks = teachingWeeks(root.getClassroomId(), planId, true);
-        if (semester) requireSemesterThemesPlaced(root, docs, year, weeks, rows, breaks);
+        if (semester) requireSemesterThemesPlaced(semesterGaps(root, docs, year, weeks, rows, breaks));
         if (!semester) {
             ObjectNode themeContent = themeContentOf(draftTheme, docs);
             Set<Long> taught = taughtGoals(
@@ -2385,7 +2405,7 @@ public class EduClassDocServiceImpl implements EduClassDocService {
      * EDU-80 (Tiền 19/12/2026): gói học kỳ còn MT của một chủ đề trong kỳ chưa được xếp vào ngày nào ⇒ 7396, chi tiết theo chủ
      * đề (themeId, themeName, goalId, goalNo, label). Tính theo bản kế hoạch tuần theo kỳ; hoạt động gõ tay không MT không tính.
      */
-    private void requireSemesterThemesPlaced(
+    private List<EduThemeGaps.Gap> semesterGaps(
             EduClassDoc root,
             List<EduClassDoc> docs,
             SchoolYearDetailResponse year,
@@ -2397,12 +2417,15 @@ public class EduClassDocServiceImpl implements EduClassDocService {
         List<EduClassDoc> semesterDocs = docs.stream()
                 .filter(d -> !EduClassDoc.DAY.equals(d.getKind()))
                 .toList();
-        List<EduThemeGaps.Gap> gaps = EduThemeGaps.of(
+        return EduThemeGaps.of(
                 semesterThemes(planId, root.getSemesterNo(), docs, year),
                 id -> themeRepository.findById(id).map(EduTheme::getName).orElse(""),
                 id -> themeGoals.ofTheme(planId, id, themeContentOf(id, docs).path("customTicks")),
                 id -> taughtGoals(
                         weeks.stream().filter(w -> id.equals(w.themeId())).toList(), semesterDocs, rows, breaks, null));
+    }
+
+    private void requireSemesterThemesPlaced(List<EduThemeGaps.Gap> gaps) {
         if (gaps.isEmpty()) return;
         ArrayNode details = objectMapper.createArrayNode();
         for (EduThemeGaps.Gap gap : gaps)
