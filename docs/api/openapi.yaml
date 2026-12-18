@@ -6410,6 +6410,31 @@ paths:
           description: OK
       tags:
       - edu-year-plan-controller
+  /api/education-plans/goals/{planId}/extension-request:
+    post:
+      operationId: requestExtension
+      parameters:
+      - in: path
+        name: planId
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ExtensionRequestRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ResponseJsonExtensionRequestResponse"
+          description: OK
+      tags:
+      - edu-year-plan-controller
   /api/education-plans/goals/{planId}/finish-editing:
     post:
       operationId: finishEditing
@@ -8181,6 +8206,7 @@ paths:
           - EDU_DEADLINE_EXTENDED
           - EDU_DEADLINE_NEAR
           - EDU_OVERDUE_DIGEST
+          - EDU_EXTEND_REQUEST
           - SCHOOL_ANNOUNCEMENT
           - SCHOOL_ANNOUNCEMENT_NOT_SENT
           - DAILY_HEALTH_NOTED
@@ -17404,6 +17430,18 @@ components:
           format: int64
         userName:
           type: string
+    ExtensionRequestRequest:
+      type: object
+      properties:
+        note:
+          type: string
+          maxLength: 300
+          minLength: 0
+    ExtensionRequestResponse:
+      type: object
+      properties:
+        result:
+          type: string
     FileUrlResponse:
       type: object
       properties:
@@ -21983,6 +22021,7 @@ components:
           - EDU_DEADLINE_EXTENDED
           - EDU_DEADLINE_NEAR
           - EDU_OVERDUE_DIGEST
+          - EDU_EXTEND_REQUEST
           - SCHOOL_ANNOUNCEMENT
           - SCHOOL_ANNOUNCEMENT_NOT_SENT
           - DAILY_HEALTH_NOTED
@@ -22057,6 +22096,7 @@ components:
           - EDU_DEADLINE_EXTENDED
           - EDU_DEADLINE_NEAR
           - EDU_OVERDUE_DIGEST
+          - EDU_EXTEND_REQUEST
           - SCHOOL_ANNOUNCEMENT
           - SCHOOL_ANNOUNCEMENT_NOT_SENT
           - DAILY_HEALTH_NOTED
@@ -25558,6 +25598,19 @@ components:
           format: int32
         data:
           $ref: "#/components/schemas/EvaluationUnlockResponse"
+        desc:
+          type: string
+        errorCode:
+          type: integer
+          format: int32
+    ResponseJsonExtensionRequestResponse:
+      type: object
+      properties:
+        code:
+          type: integer
+          format: int32
+        data:
+          $ref: "#/components/schemas/ExtensionRequestResponse"
         desc:
           type: string
         errorCode:
@@ -30558,6 +30611,8 @@ components:
     TimeLock:
       type: object
       properties:
+        canRequestExtension:
+          type: boolean
         canUnlock:
           type: boolean
         daysLeft:
