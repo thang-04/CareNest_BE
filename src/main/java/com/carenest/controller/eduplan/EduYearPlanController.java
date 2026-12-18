@@ -346,6 +346,23 @@ public class EduYearPlanController {
         return ResponseJson.toJsonWithData(ApiCode.SUCCESSFUL, "Unlock year plan success", plan);
     }
 
+    /** EDU-109 (10): người soạn / người duyệt đang tới lượt nhắn Hiệu trưởng mở hạn (thông báo, không đổi hồ sơ). */
+    @PostMapping("/{planId}/extension-request")
+    @PreAuthorize("hasAnyRole('PRINCIPAL', 'VICE_PRINCIPAL', 'TEACHER')")
+    public ResponseEntity<ResponseJson<com.carenest.dto.eduplan.ExtensionRequestResponse>> requestExtension(
+            @PathVariable Long planId,
+            @Valid @RequestBody com.carenest.dto.eduplan.ExtensionRequestRequest request,
+            CurrentUser currentUser) {
+        String logPrefix = LOG_PREFIX + "|requestExtension|userId=" + currentUser.userId() + "|planId=" + planId;
+        log.info("{}|START", logPrefix);
+        String result = eduYearPlanService.requestExtension(currentUser, planId, request.note());
+        log.info("{}|END", logPrefix);
+        return ResponseJson.toJsonWithData(
+                ApiCode.SUCCESSFUL,
+                "Request extension success",
+                new com.carenest.dto.eduplan.ExtensionRequestResponse(result));
+    }
+
     /** EDU-97: chỉ Hiệu trưởng mở lại lượt REVIEW đã quá hạn. */
     @PostMapping("/{planId}/review-deadline/reopen")
     @PreAuthorize("hasRole('PRINCIPAL')")

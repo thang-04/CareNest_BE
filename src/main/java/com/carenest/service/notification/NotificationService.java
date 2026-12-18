@@ -25,6 +25,9 @@ public interface NotificationService {
     void notifyUsers(
             Collection<Long> userIds, NotificationType type, String title, String body, String link, boolean once);
 
+    /** Có người nhận nào đã có thông báo cùng loại + đường dẫn (dùng chống gửi trùng trong ngày). */
+    boolean wasNotified(Collection<Long> userIds, NotificationType type, String link);
+
     /**
      * Như trên, kèm phạm vi hồ sơ cho email (G94-386): thông báo kế hoạch giáo dục ({@code EDU_*}) có đường dẫn ⇒ mỗi
      * người nhận thêm một email, gửi sau khi giao dịch của người gọi đã lưu.

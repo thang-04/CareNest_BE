@@ -117,6 +117,7 @@ public class EduClassDocServiceImpl implements EduClassDocService {
     private static final String ACTION_PUBLISH = "principal_publish";
     // Spec 003: HT/PHT mở hạn gói/hồ sơ quá hạn
     private static final String ACTION_EXTEND = "extend";
+    private static final String ACTION_REQUEST_EXTENSION = "request_extension";
     private static final String ACTION_REOPEN_REVIEW_DEADLINE = "reopen_review_deadline";
     // Spec 004 (Q2, Q3): tạo phiên bản điều chỉnh của gói/hồ sơ đã ban hành, trước ngày bắt đầu
     private static final String ACTION_REVISE = "revise";
@@ -194,6 +195,7 @@ public class EduClassDocServiceImpl implements EduClassDocService {
     private final SchoolYearService schoolYearService;
     private final com.carenest.service.notification.NotificationService notificationService;
     private final EduThemeGoals themeGoals;
+    private final EduExtendRequestNotifier extendRequestNotifier;
 
     /** Tuần học của kế hoạch năm: số thứ tự cả năm, thứ Hai đầu tuần, chủ đề. */
     public record TeachingWeek(int no, LocalDate start, Long themeId) {}
@@ -1629,6 +1631,11 @@ public class EduClassDocServiceImpl implements EduClassDocService {
                     .toList()));
             RootInfo info = rootInfo(doc, planDocs, year, openedOn(cls.id()), today);
             String note = request.note() == null ? "" : request.note().trim();
+            if (ACTION_REQUEST_EXTENSION.equals(request.action())) {
+                ObjectNode response = requestExtension(currentUser, doc, cls, info, note, today);
+                log.info("{}|END", logPrefix);
+                return response;
+            }
             if (ACTION_EXTEND.equals(request.action())) {
                 ObjectNode response = extendDeadline(currentUser, doc, info, note, request.deadline(), today, at);
                 log.info("{}|END", logPrefix);
@@ -2724,6 +2731,7 @@ public class EduClassDocServiceImpl implements EduClassDocService {
                 "review",
                 "reviewDeadline",
                 "canExtend",
+                "canRequestExtension",
                 "canRevise",
                 "canDiscardRevision",
                 "missing",
@@ -3054,6 +3062,13 @@ public class EduClassDocServiceImpl implements EduClassDocService {
             reviewDeadlineNode.put("canReopen", canExtend);
             reviewDeadlineNode.put("reason", reviewDeadlineReasonOf(doc));
             node.put("canExtend", canExtend);
+            // EDU-109 (10): người soạn (Nháp/Trả lại) hoặc người duyệt đang tới lượt nhắn Hiệu trưởng mở hạn
+            node.put(
+                    "canRequestExtension",
+                    yearOpen
+                            && !accessPolicy.isPrincipal(currentUser)
+                            && info.deadline().canExtend(doc.getStatus(), activeVersion)
+                            && (doc.getStatus() == EduClassDocStatus.REVIEW ? reviewable : author));
             if (accessPolicy.isPrincipal(currentUser) && info.extensionBefore() != null) {
                 node.put("extensionBefore", info.extensionBefore().toString());
             }
@@ -4032,6 +4047,40 @@ public class EduClassDocServiceImpl implements EduClassDocService {
                     false,
                     scopeOf(requireClass(root.getClassroomId())));
         return toNode(user, root);
+    }
+
+    /**
+     * EDU-109 (10): người soạn (Nháp/Trả lại) hoặc người duyệt đang tới lượt (Chờ duyệt) nhắn Hiệu trưởng mở hạn.
+     * Không đổi hồ sơ; kết quả "SENT" hoặc "ALREADY_SENT" (đã gửi trong ngày) nằm ở trường extensionRequest.
+     */
+    private ObjectNode requestExtension(
+            CurrentUser user,
+            EduClassDoc root,
+            ClassroomInfoResponse cls,
+            RootInfo info,
+            String note,
+            LocalDate today) {
+        requireExtendable(root, info);
+        boolean allowed = root.getStatus() == EduClassDocStatus.REVIEW
+                ? waitingReviewers(root, cls, today).contains(user.userId())
+                : isClassDocAuthor(user, cls, root.getKind());
+        if (!allowed) throw GlobalException.of(ApiCode.NOT_YOUR_REVIEW_STEP, ACTION_REQUEST_EXTENSION);
+        long late = info.deadline().daysLeft() == null
+                ? 0
+                : Math.max(0, -info.deadline().daysLeft());
+        boolean sent = extendRequestNotifier.send(
+                user, labelOf(root, cls), overdueLinkOf(root), scopeOf(cls), late, note, today);
+        ObjectNode node = toNode(user, root);
+        node.put("extensionRequest", sent ? "SENT" : "ALREADY_SENT");
+        return node;
+    }
+
+    /** Chi tiết chỉ đọc ở Kế hoạch quá hạn (cùng đường dẫn Web dùng cho nút Xem), để Hiệu trưởng Mở hạn tại đó. */
+    private static String overdueLinkOf(EduClassDoc root) {
+        String detail = "?plan=" + root.getYearPlanId() + "&overdue=1&deadlineDoc=" + root.getDocKey();
+        return EduClassDoc.SEMESTER.equals(root.getKind())
+                ? "/education/theme-plans/" + root.getClassroomId() + detail + "&hk=" + root.getSemesterNo()
+                : "/education/day-plans/" + root.getClassroomId() + detail + "&theme=" + root.getThemeId();
     }
 
     // ===== Thông báo kế hoạch giáo dục (spec 003 FR-010..013) =====
