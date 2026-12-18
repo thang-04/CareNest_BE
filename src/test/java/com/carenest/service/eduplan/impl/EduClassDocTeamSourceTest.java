@@ -79,6 +79,19 @@ class EduClassDocTeamSourceTest {
             new ClassroomInfoResponse(1L, "Lớp mẫu", 2L, 3L, null, null, null, 4L, List.of(), null, null);
 
     @Test
+    void teamSummaryKeepsAnnualSourceVersionSeparateFromTeamVersion() {
+        var team = mock(EduPlan.class);
+        when(team.getVersionNo()).thenReturn(3);
+        when(team.getCurriculumSourcePlanId()).thenReturn(42L);
+        var summary = new com.carenest.mapper.eduplan.EduYearPlanMapper()
+                .toSummaryResponse(team, "2026", "4–5", 0, 0, new java.util.HashMap<>(), null, true, null, null,
+                        null, false, null, null, 2);
+        assertThat(summary.curriculumSourcePlanId()).isEqualTo(42L);
+        assertThat(summary.curriculumSourceVersion()).isEqualTo(2);
+        assertThat(summary.versionNo()).isEqualTo(3);
+    }
+
+    @Test
     void summariesCarryThemeNameAndNumberByStartDate() {
         var late = mock(com.carenest.entity.eduplan.EduTheme.class);
         var early = mock(com.carenest.entity.eduplan.EduTheme.class);

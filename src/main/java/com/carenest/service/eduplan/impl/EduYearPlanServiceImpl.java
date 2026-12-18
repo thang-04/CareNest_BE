@@ -378,6 +378,15 @@ public class EduYearPlanServiceImpl implements EduYearPlanService {
                         (Long) event[0], ((com.carenest.utils.enums.EduPlanEventAction) event[1]).planCode());
             }
         }
+        // EDU-112: lấy đúng phiên bản năm nguồn của từng bản tổ, kể cả bản nguồn đã thay thế.
+        Set<Long> sourceIds = plans.stream()
+                .map(EduPlan::getCurriculumSourcePlanId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        Map<Long, Integer> sourceVersions = sourceIds.isEmpty()
+                ? Map.of()
+                : yearPlanRepository.findAllById(sourceIds).stream()
+                        .collect(Collectors.toMap(EduPlan::getId, EduPlan::getVersionNo));
         return plan -> mapper.toSummaryResponse(
                 plan,
                 schoolYearNames.get(plan.getSchoolYearId()),
@@ -392,7 +401,8 @@ public class EduYearPlanServiceImpl implements EduYearPlanService {
                 timeLockOf(currentUser, plan),
                 ACTION_RETURN.equals(lastTransition.get(plan.getId())),
                 mapper.toSent(submits.get(plan.getId())),
-                eduWorkflowService.publisherOf(plan));
+                eduWorkflowService.publisherOf(plan),
+                plan.getCurriculumSourcePlanId() == null ? null : sourceVersions.get(plan.getCurriculumSourcePlanId()));
     }
 
     /** EDU-21: lượt gửi gần nhất của từng kế hoạch (thay cột sent_by/sent_at). */
