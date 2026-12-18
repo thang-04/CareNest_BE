@@ -1696,7 +1696,7 @@ public class EduClassDocServiceImpl implements EduClassDocService {
                 return response;
             }
             if (ACTION_EXTEND.equals(request.action())) {
-                ObjectNode response = extendDeadline(currentUser, doc, info, note, request.deadline(), today, at);
+                ObjectNode response = extendDeadline(currentUser, doc, info, request, today, at);
                 log.info("{}|END", logPrefix);
                 return response;
             }
@@ -4139,12 +4139,13 @@ public class EduClassDocServiceImpl implements EduClassDocService {
             CurrentUser user,
             EduClassDoc root,
             RootInfo info,
-            String note,
-            LocalDate deadline,
+            ClassDocActionRequest request,
             LocalDate today,
             Instant at) {
         if (!accessPolicy.isPrincipal(user)) throw GlobalException.of(ApiCode.NOT_YOUR_REVIEW_STEP, ACTION_EXTEND);
-        if (note.isBlank()) throw GlobalException.of(ApiCode.REQUIRED_FIELD_MISSING, "lý do mở hạn");
+        String note = EduDeadline.extensionReason(
+                request.note(), Boolean.TRUE.equals(request.fromDetail()), ApiCode.REQUIRED_FIELD_MISSING);
+        LocalDate deadline = request.deadline();
         EduDeadline.requireExtensionDate(deadline, today, info.extensionBefore());
         requireExtendable(root, info);
         ArrayNode history = readArray(root.getHistory());
@@ -4167,7 +4168,7 @@ public class EduClassDocServiceImpl implements EduClassDocService {
                     Set.of(homeroom),
                     com.carenest.utils.enums.NotificationType.EDU_DEADLINE_EXTENDED,
                     "Đã mở khóa: " + labelOf(root, requireClass(root.getClassroomId())),
-                    user.fullName() + " mở khóa tới " + deadline.format(DAY_FORMAT) + ". Lý do: " + note,
+                    user.fullName() + " mở khóa tới " + deadline.format(DAY_FORMAT) + EduDeadline.extensionReasonText(note),
                     linkOf(root),
                     false,
                     scopeOf(requireClass(root.getClassroomId())));

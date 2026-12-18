@@ -664,14 +664,13 @@ public class EduYearPlanServiceImpl implements EduYearPlanService {
     @Override
     @Transactional
     public YearPlanDetailResponse unlockYearPlan(
-            CurrentUser currentUser, Long planId, String note, LocalDate deadline) {
+            CurrentUser currentUser, Long planId, String note, LocalDate deadline, boolean fromDetail) {
         String logPrefix = LOG_PREFIX + "|unlockYearPlan|userId=" + currentUser.userId() + "|planId=" + planId;
         log.info("{}|START", logPrefix);
         try {
             if (!accessPolicy.isPrincipal(currentUser)) throw GlobalException.of(ApiCode.FORBIDDEN);
             EduPlan plan = loadPlanForUpdate(currentUser, planId, false);
-            String reason = note == null ? "" : note.trim();
-            if (reason.isEmpty()) throw GlobalException.of(ApiCode.RETURN_REASON_REQUIRED);
+            String reason = EduDeadline.extensionReason(note, fromDetail, ApiCode.RETURN_REASON_REQUIRED);
             LocalDate today = LocalDate.ofInstant(clock.instant(), clock.getZone());
             EduDeadline.requireExtensionDate(deadline, today, extensionBefore(plan));
             if (!timeLock.locked(plan)) throw GlobalException.of(ApiCode.INVALID_VALUE, "chỉ mở khóa khi đã khóa");
@@ -698,7 +697,7 @@ public class EduYearPlanServiceImpl implements EduYearPlanService {
                         "Đã mở khóa: " + planLabel(plan),
                         currentUser.fullName() + " mở khóa tới "
                                 + deadline.format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy"))
-                                + ". Lý do: " + reason,
+                                + EduDeadline.extensionReasonText(reason),
                         planLink(plan),
                         false,
                         planScope(plan));

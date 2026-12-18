@@ -341,7 +341,8 @@ public class EduYearPlanController {
         String logPrefix = LOG_PREFIX + "|unlockYearPlan|userId=" + currentUser.userId() + "|planId=" + planId;
         log.info("{}|START", logPrefix);
         YearPlanDetailResponse plan =
-                eduYearPlanService.unlockYearPlan(currentUser, planId, request.note(), request.deadline());
+                eduYearPlanService.unlockYearPlan(
+                        currentUser, planId, request.note(), request.deadline(), Boolean.TRUE.equals(request.fromDetail()));
         log.info("{}|END", logPrefix);
         return ResponseJson.toJsonWithData(ApiCode.SUCCESSFUL, "Unlock year plan success", plan);
     }
