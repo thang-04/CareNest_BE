@@ -4114,6 +4114,37 @@ paths:
           description: OK
       tags:
       - health-trend-controller
+  /api/children/{childId}/health/trend-analysis/{interpretationId}/draft:
+    put:
+      operationId: saveTrendDraft
+      parameters:
+      - in: path
+        name: childId
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - in: path
+        name: interpretationId
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/HealthTrendDraftRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ResponseJsonHealthTrendAnalysisResponse"
+          description: OK
+      tags:
+      - health-trend-controller
   /api/children/{childId}/leave-options:
     get:
       operationId: leaveOptions
@@ -20002,6 +20033,13 @@ components:
           type: array
           items:
             type: string
+    HealthTrendDraftRequest:
+      type: object
+      properties:
+        content:
+          $ref: "#/components/schemas/HealthTrendContent"
+      required:
+      - content
     History:
       type: object
       properties:
