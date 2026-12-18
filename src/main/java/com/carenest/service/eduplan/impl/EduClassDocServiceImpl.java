@@ -2302,7 +2302,7 @@ public class EduClassDocServiceImpl implements EduClassDocService {
                             }),
                     new SubmitCheck(
                             "goalsCovered",
-                            "Mọi mục tiêu được dạy trong kế hoạch tuần",
+                            "Mọi mục tiêu được xếp trong kế hoạch tuần",
                             () -> requireGoalsCovered(root, docs, year)));
         }
         Long themeId = root.getThemeId();
@@ -2341,7 +2341,7 @@ public class EduClassDocServiceImpl implements EduClassDocService {
                         () -> requireDaySections(planId, weeks.get(), docs)),
                 new SubmitCheck(
                         "goalsCovered",
-                        "Mọi mục tiêu của chủ đề được dạy",
+                        "Mọi mục tiêu của chủ đề được xếp vào ngày học",
                         () -> requireGoalsCovered(root, docs, year)),
                 new SubmitCheck("aiSettled", "Không còn phần AI gợi ý chưa Giữ / Bỏ", () -> {
                     Set<LocalDate> starts =
