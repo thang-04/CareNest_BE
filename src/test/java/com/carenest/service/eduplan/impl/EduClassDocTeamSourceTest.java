@@ -281,6 +281,68 @@ class EduClassDocTeamSourceTest {
         assertThat(own.has("2026-09-14")).isFalse();
     }
 
+    @Test
+    void branchCalendarStaysEditableAfterBothSemestersAreIssued() {
+        var branch = EduClassDoc.create("bp_1_20", EduClassDoc.BRANCH, 1L, 20L, null, null, 9L);
+        var first = EduClassDoc.createSemester(1L, 20L, 1, 9L);
+        var second = EduClassDoc.createSemester(1L, 20L, 2, 9L);
+        var docs = List.of(branch, first, second);
+        first.changeStatus(EduClassDocStatus.APPROVED, "[]", "[]", 10L);
+        second.changeStatus(EduClassDocStatus.APPROVED, "[]", "[]", 10L);
+        assertThat((boolean) ReflectionTestUtils.invokeMethod(service, "memberEditable", branch, branch, docs))
+                .isTrue();
+
+        second.changeStatus(EduClassDocStatus.REVIEW, "[]", "[]", 10L);
+        assertThat((boolean) ReflectionTestUtils.invokeMethod(service, "memberEditable", branch, branch, docs))
+                .isTrue();
+        var empty = new tools.jackson.databind.ObjectMapper().createObjectNode();
+        ReflectionTestUtils.invokeMethod(
+                service, "requireBranchesEditable", empty, empty, Set.of(first.getDocKey()), docs, null, 1L, 20L);
+        assertThatThrownBy(() -> ReflectionTestUtils.invokeMethod(
+                        service, "requireBranchesEditable", empty, empty, Set.of(second.getDocKey()), docs, null, 1L, 20L))
+                .isInstanceOf(GlobalException.class);
+
+        first.changeStatus(EduClassDocStatus.REVIEW, "[]", "[]", 10L);
+        assertThat((boolean) ReflectionTestUtils.invokeMethod(service, "memberEditable", branch, branch, docs))
+                .isFalse();
+    }
+
+    @Test
+    void branchRenameAfterPublicationFollowsDayDossierStatus() {
+        var dossier = EduClassDoc.create("ds_1_31", EduClassDoc.DOSSIER, 1L, 20L, 31L, null, 10L);
+        var mapper = new tools.jackson.databind.ObjectMapper();
+        var before = mapper.createObjectNode();
+        before.putArray("branches").addObject().put("key", "b").put("themeId", 31L).put("name", "Cũ");
+        var after = before.deepCopy();
+        ((tools.jackson.databind.node.ObjectNode) after.path("branches").get(0)).put("name", "Mới");
+        var first = EduClassDoc.createSemester(1L, 20L, 1, 9L);
+        var second = EduClassDoc.createSemester(1L, 20L, 2, 9L);
+        first.changeStatus(EduClassDocStatus.APPROVED, "[]", "[]", 10L);
+        second.changeStatus(EduClassDocStatus.APPROVED, "[]", "[]", 10L);
+        var docs = List.of(first, second, dossier);
+        var year = mock(com.carenest.dto.organization.SchoolYearDetailResponse.class);
+        when(year.semester1Start()).thenReturn(LocalDate.of(2026, 9, 1));
+        when(year.semester1End()).thenReturn(LocalDate.of(2027, 1, 15));
+        when(year.semester2Start()).thenReturn(LocalDate.of(2027, 1, 18));
+        when(year.semester2End()).thenReturn(LocalDate.of(2027, 5, 28));
+        var theme = mock(com.carenest.entity.eduplan.EduTheme.class);
+        when(theme.getStartDate()).thenReturn(LocalDate.of(2026, 12, 14));
+        when(themeRepository.findById(31L)).thenReturn(Optional.of(theme));
+
+        var touched = new java.util.HashSet<String>();
+        ReflectionTestUtils.invokeMethod(
+                service, "requireBranchesEditable", before, after, touched, docs, year, 1L, 20L);
+        assertThat(touched).containsExactly(first.getDocKey());
+        assertThat(first.getStatus()).isEqualTo(EduClassDocStatus.APPROVED);
+        for (var status : List.of(EduClassDocStatus.REVIEW, EduClassDocStatus.APPROVED)) {
+            dossier.changeStatus(status, "[]", "[]", 10L);
+            assertThatThrownBy(() -> ReflectionTestUtils.invokeMethod(
+                            service, "requireBranchesEditable", before, after, touched, docs, year, 1L, 20L))
+                    .extracting(ex -> ((GlobalException) ex).getApiCode())
+                    .isEqualTo(ApiCode.EDUCATION_CALENDAR_INVALID);
+        }
+    }
+
     private void assertDraftMemberEditable(EduClassDoc member, EduClassDoc root) {
         assertThat((boolean) ReflectionTestUtils.invokeMethod(service, "memberEditable", member, root, List.of(root)))
                 .isTrue();

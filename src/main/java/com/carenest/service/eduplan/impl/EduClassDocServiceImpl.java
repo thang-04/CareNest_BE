@@ -1412,7 +1412,7 @@ public class EduClassDocServiceImpl implements EduClassDocService {
                 if (root != null && root.getStatus() == EduClassDocStatus.REVIEW)
                     throw GlobalException.of(ApiCode.CLASS_DOC_LOCKED);
             }
-            if (EduClassDoc.BRANCH.equals(kind) && semesterInReview(planDocs))
+            if (EduClassDoc.BRANCH.equals(kind) && !branchCalendarEditable(planDocs))
                 throw GlobalException.of(ApiCode.CLASS_DOC_LOCKED);
             if (EduClassDoc.WEEK.equals(kind) && (doc.has("days") || doc.has("dayGoals")))
                 throw GlobalException.of(
@@ -3260,14 +3260,20 @@ public class EduClassDocServiceImpl implements EduClassDocService {
 
     /** EDU-109: hồ sơ Nháp/Trả lại vẫn sửa được khi quá hạn gửi. */
     private static boolean memberEditable(EduClassDoc doc, EduClassDoc root, List<EduClassDoc> docs) {
-        if (EduClassDoc.BRANCH.equals(doc.getKind())) {
-            List<EduClassDoc> semesters = docs.stream()
-                    .filter(d -> EduClassDoc.SEMESTER.equals(d.getKind()))
-                    .toList();
-            return semesters.isEmpty()
-                    || semesters.stream().anyMatch(r -> r.getStatus().editable());
-        }
+        if (EduClassDoc.BRANCH.equals(doc.getKind())) return branchCalendarEditable(docs);
         return root == doc || root.getStatus().editable();
+    }
+
+    // EDU-111: lịch lớp độc lập với bản đã ban hành. Khi lưu, requireBranchesEditable
+    // kiểm riêng từng học kỳ và hồ sơ ngày có nhánh thay đổi.
+    private static boolean branchCalendarEditable(List<EduClassDoc> docs) {
+        boolean hasSemester = false;
+        for (EduClassDoc doc : docs) {
+            if (!EduClassDoc.SEMESTER.equals(doc.getKind())) continue;
+            hasSemester = true;
+            if (doc.getStatus() != EduClassDocStatus.REVIEW) return true;
+        }
+        return !hasSemester;
     }
 
     // ===== Spec 003: kế hoạch giáo dục chủ đề / kế hoạch giáo dục ngày =====
@@ -3896,7 +3902,10 @@ public class EduClassDocServiceImpl implements EduClassDocService {
                         ApiCode.EDUCATION_CALENDAR_INVALID,
                         "kế hoạch giáo dục ngày của chủ đề đã gửi hoặc đã duyệt, nhánh của chủ đề này không sửa được");
             Optional<Integer> no = EduSemesters.of(year, themeStart(themeId, docs));
-            if (no.isEmpty()) continue;
+            if (no.isEmpty()) {
+                if (semesterInReview(docs)) throw GlobalException.of(ApiCode.CLASS_DOC_LOCKED);
+                continue;
+            }
             String key = semesterKey(classId, planId, no.get());
             rootKeys.add(key);
         }
