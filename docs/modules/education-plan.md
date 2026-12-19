@@ -1,5 +1,7 @@
 # Module — education-plan
 
+- Tiền chốt 20/12/2026 (EDU-78, EDU-115) — Trong hộp thẻ hoạt động ở kế hoạch chủ đề và tuần, khi tích thêm một mục tiêu thì chọn sẵn mọi dòng nội dung của mục tiêu đó. Bỏ mục tiêu thì bỏ các dòng tương ứng. Bỏ một phần hoặc tất cả nội dung vẫn giữ mục tiêu. Mở lại thẻ giữ đúng lựa chọn đã lưu. Nút + tại một dòng nội dung vẫn chỉ chọn sẵn dòng đó. Mã mục tiêu màu xanh của hoạt động chỉ hiện các dòng đã chọn trên thẻ, lấy theo nội dung chủ đề. Nếu không có dòng được chọn thì ẩn phần Nội dung. Khi xem theo mục hoặc ngày, gộp các dòng đã chọn trong phạm vi đó, không lặp.
+
 - Tiền chốt 19/12/2026 (EDU-95, EDU-83, AI-04) — Khi AI soạn giáo án ngày, trong cùng lượt soạn từng hoạt động, chỉ gợi ý từ khóa tìm video, từ khóa tìm hình ảnh và prompt tạo ảnh dựa trên bài vừa soạn. Giáo viên có thể sao chép trong phần xem trước. Không tìm trong kho hay trên Internet, không gọi thêm API, không tạo ảnh, không tự lưu hoặc gắn học liệu. Không áp dụng ở kế hoạch chủ đề hoặc khi sửa riêng một ô.
 
 - Tiền chốt 19/12/2026 (EDU-20, EDU-95) — Ẩn nút AI soạn giáo án nếu cả 4 hoạt động của ngày không có nội dung tuần. Khi mở hộp thoại, hiện đủ 4 hoạt động. Mục trống không được tích, khóa ô chọn, ghi “Chưa có nội dung” và không gọi AI. Mục có nội dung tuần (kể cả phần chung cả tuần) mặc định được tích và vẫn gửi AI dù chưa gắn mục tiêu. Chỉ có tên môn hoặc mục tiêu chưa tính là có nội dung.
