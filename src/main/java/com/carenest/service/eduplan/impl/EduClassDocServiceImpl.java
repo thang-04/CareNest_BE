@@ -1565,6 +1565,11 @@ public class EduClassDocServiceImpl implements EduClassDocService {
                 normalizeThemeCards(previousContent, plan.getId(), themeId, false);
                 normalizeThemeCards(nextContent, plan.getId(), themeId, true);
             }
+            // EDU-79: mở hạn hồ sơ ngày không mở lại phần tuần, kể cả khi bỏ hẳn week khỏi yêu cầu.
+            if (EduClassDoc.DAY.equals(kind)
+                    && !previousContent.path("week").equals(nextContent.path("week"))) {
+                EduClassDocFutureEdit.requireFuture(themeStart(themeId, planDocs), today);
+            }
             if (EduClassDoc.DAY.equals(kind) && nextContent.has("week")) {
                 if (!(nextContent.path("week") instanceof ObjectNode dayWeek))
                     throw GlobalException.of(ApiCode.INVALID_VALUE, "kế hoạch tuần");
