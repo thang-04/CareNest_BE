@@ -329,6 +329,7 @@ Không đổi DB, không thêm endpoint; chỉ đổi hình dạng `content` (JS
 - `week.content.picks[cell][]` mới: `{ id, cardId, goalIds[], text, cornerId? }`; bản cũ `{ id, goalId, … }` vẫn đọc được.
   MT của lượt = MT của thẻ (`EduActivityCards.resolveGoals`: thẻ → bản chụp `goalIds` → `goalId`); gõ tay không có MT.
 - `day.content.week` (EDU-79): bản kế hoạch tuần sửa theo kế hoạch giáo dục ngày `{ aims, prep, grid, picks, unlinked, corners, cards, base }`.
+  Tiền chốt 19/12/2026 (EDU-79) — Chỉ bỏ hai thông báo “Đã sửa theo chủ đề” và “Bản theo kỳ đã đổi” ở tab Kế hoạch tuần trong Kế hoạch giáo dục ngày. Giữ dấu khác biệt từng ô và nhãn trên bảng phủ mục tiêu.
   Lưu `day` nhận khóa `days`, `dayGoals`, `week`; có `week` mới/đổi thì cần kế hoạch giáo dục chủ đề chứa chủ đề đã ban hành (409 7386), khóa
   theo kế hoạch giáo dục ngày (`CLASS_DOC_LOCKED` / `CLASS_DOC_TIME_LOCKED`); `week.cards` kiểm như thẻ, `origin="dossier"`.
   Response `day` có `effectiveWeek: "semester" | "dossier"`; "dossier" khi giáo án ngày đã ban hành (hoặc mở lại sửa phần tương lai)

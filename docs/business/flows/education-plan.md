@@ -153,7 +153,7 @@ Kế hoạch chủ đề: MT (chỉ đọc) → nội dung (chỉ đọc) → th
 - Dữ liệu cũ dạng "Loại giờ: …" chuyển thành thẻ khi đọc, id giữ `goalId#i` nên ô tuần, học liệu, MT đánh giá cũ không đổi.
 - Kế hoạch giáo dục chủ đề thiếu MT chỉ cảnh báo (hộp gửi, dòng tổng, tab "Bảng phủ MT"); chặn theo MT chỉ ở kế hoạch giáo dục ngày và cuối năm.
 - Người duyệt kế hoạch giáo dục ngày thấy ô tuần khác bản theo kỳ được đánh dấu; kế hoạch giáo dục chủ đề ra bản mới đổi tuần ⇒ ngày về Nháp, bản tuần
-  sửa theo hồ sơ vẫn giữ, có nhãn "bản theo kỳ đã đổi".
+  sửa theo hồ sơ vẫn giữ. Tiền chốt 19/12/2026 (EDU-79) — Chỉ bỏ hai thông báo “Đã sửa theo chủ đề” và “Bản theo kỳ đã đổi” ở tab Kế hoạch tuần trong Kế hoạch giáo dục ngày. Giữ dấu khác biệt từng ô và nhãn trên bảng phủ mục tiêu.
 
 ## Kế hoạch theo trạng thái năm học (EDU-89 — Cần đề xuất, Tiền chốt 13/11/2026)
 
