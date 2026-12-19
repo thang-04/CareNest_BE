@@ -7,6 +7,8 @@ import java.util.List;
 public final class EduAiResponse {
     private EduAiResponse() {}
 
+    public record LessonEdit(String replacement) {}
+
     /** refs: mẩu RAG đã dùng làm tham khảo (bước c); rỗng khi không có kho hoặc AI embedding tắt. */
     public record LessonSteps(Step a, Step b, Step c, List<RagRef> refs, List<Step> rows, String aims, String prep) {}
 

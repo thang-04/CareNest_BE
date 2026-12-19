@@ -64,6 +64,41 @@ class EduAiServiceImplTest {
         when(user.userId()).thenReturn(7L);
     }
 
+    @Test
+    void lessonEditMasksInputsAndReturnsOnlyReplacement() {
+        when(childNames.childNames(any(), any())).thenReturn(List.of("Nguyễn Gia An"));
+        aiReturns("{\"replacement\":\"Cùng quan sát\",\"prep\":\"Không lấy\"}");
+        var input = new EduAiRequest.LessonEdit(
+                3L, "teacher", "Góc xây dựng của Gia An", "Cô hướng dẫn Gia An", 3, 12, "Mời Gia An tham gia");
+        assertThat(service.suggestLessonEdit(user, input).replacement()).isEqualTo("Cùng quan sát");
+        verify(docs).requireThemeAuthor(user, 3L);
+        var sent = org.mockito.ArgumentCaptor.forClass(AiRequest.class);
+        verify(ai).complete(sent.capture());
+        assertThat(sent.getValue().userPrompt())
+                .contains("Góc xây dựng", "Mời trẻ tham gia", "soạn mới): hướng dẫn")
+                .doesNotContain("Gia An");
+    }
+
+    @Test
+    void lessonEditRejectsInvalidRangeBeforeAi() {
+        var input = new EduAiRequest.LessonEdit(3L, "teacher", "Học", "Cô", 0, 3, "Viết lại");
+        assertThatThrownBy(() -> service.suggestLessonEdit(user, input))
+                .extracting("apiCode")
+                .isEqualTo(ApiCode.BAD_REQUEST);
+        verify(ai, never()).complete(any());
+    }
+
+    @Test
+    void lessonEditRequiresAuthor() {
+        org.mockito.Mockito.doThrow(com.carenest.exception.GlobalException.of(ApiCode.YEAR_PLAN_EDIT_FORBIDDEN))
+                .when(docs).requireThemeAuthor(user, 3L);
+        var input = new EduAiRequest.LessonEdit(3L, "prep", "Góc", "", 0, 0, "Thêm đồ dùng");
+        assertThatThrownBy(() -> service.suggestLessonEdit(user, input))
+                .extracting("apiCode")
+                .isEqualTo(ApiCode.YEAR_PLAN_EDIT_FORBIDDEN);
+        verify(ai, never()).complete(any());
+    }
+
     private void aiReturns(String json) {
         when(ai.complete(any())).thenReturn(new AiRawResult(json, "test", "test", "edu/test", null, null, 0));
     }
