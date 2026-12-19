@@ -51,11 +51,11 @@ class ChildTeacherServiceImplTest {
                 TestPermissions.defaultsOf(CareNestRole.PARENT));
     }
 
-    private static UserAccount account(long id, String name, String username) {
+    private static UserAccount account(long id, String name, String phone) {
         UserAccount account = mock(UserAccount.class);
         when(account.getId()).thenReturn(id);
         when(account.getFullName()).thenReturn(name);
-        when(account.getUsername()).thenReturn(username);
+        when(account.getPhone()).thenReturn(phone);
         return account;
     }
 
@@ -71,14 +71,14 @@ class ChildTeacherServiceImplTest {
     }
 
     @Test
-    @DisplayName("PAR-04: GV đang dạy lớp của trẻ, chủ nhiệm trước; SĐT chỉ khi tên đăng nhập là SĐT")
+    @DisplayName("PAR-04: GV đang dạy lớp của trẻ, chủ nhiệm trước; SĐT liên hệ của tài khoản, chưa có ⇒ null")
     void teachersOfCurrentClassHomeroomFirst() {
         when(links.isGuardianOf(9L, 5L)).thenReturn(true);
         when(enrollments.findActiveClassroomIds(5L, TODAY)).thenReturn(List.of(12L));
         when(staff.findCurrentTeacherIds(List.of(12L), TODAY)).thenReturn(Map.of(12L, List.of(31L, 30L)));
         when(staff.findHomeroomTeacherIds(List.of(12L), TODAY)).thenReturn(Map.of(12L, 30L));
         UserAccount homeroom = account(30L, "Kiều Thu Nga", "0343484905");
-        UserAccount other = account(31L, "Lê Hoa", "teacher1");
+        UserAccount other = account(31L, "Lê Hoa", null);
         when(accounts.findAllById(List.of(31L, 30L))).thenReturn(List.of(homeroom, other));
 
         assertThat(service.getTeachers(parent(), 5L))

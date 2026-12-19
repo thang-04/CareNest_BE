@@ -74,4 +74,27 @@ class UserAccountRepositoryIntegrationTest {
         assertThat(reloaded.getPrimaryRole()).isEqualTo(CareNestRole.TEACHER);
         assertThat(reloaded.getStatus()).isEqualTo(UserStatus.INACTIVE);
     }
+
+    @Test
+    void phoneFollowsPhoneUsernameOnCreateAndRename() {
+        UserAccount byPhone = userAccountRepository.saveAndFlush(
+                UserAccount.create("kc-sub-1", "0912000001", null, "Phụ huynh", CareNestRole.PARENT));
+        UserAccount byName =
+                userAccountRepository.saveAndFlush(UserAccount.create("kc-sub-2", "teacher.a", null, "GV"));
+        assertThat(byPhone.getPhone()).isEqualTo("0912000001");
+        assertThat(byName.getPhone()).isNull();
+
+        transactionTemplate.executeWithoutResult(status -> {
+            userAccountRepository.updateUsername(byPhone.getId(), "0912000001", "0912000002");
+            userAccountRepository.updateUsername(byName.getId(), "teacher.a", "teacher.b");
+        });
+        // Bản cũ được ghi lại: cột phone không updatable nên SĐT mới giữ nguyên
+        byPhone.changeStatus(UserStatus.INACTIVE);
+        userAccountRepository.saveAndFlush(byPhone);
+
+        assertThat(userAccountRepository.findById(byPhone.getId()).orElseThrow().getPhone())
+                .isEqualTo("0912000002");
+        assertThat(userAccountRepository.findById(byName.getId()).orElseThrow().getPhone())
+                .isNull();
+    }
 }

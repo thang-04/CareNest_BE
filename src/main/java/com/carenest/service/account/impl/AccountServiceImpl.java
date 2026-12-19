@@ -109,7 +109,8 @@ public class AccountServiceImpl implements AccountService {
                     stored == null ? null : stored.getGender(),
                     stored == null ? null : stored.getAddress(),
                     workCampusId,
-                    workCampusName);
+                    workCampusName,
+                    stored == null ? null : stored.getPhone());
             log.info("{}|END", logPrefix);
             return account;
         } catch (RuntimeException ex) {
