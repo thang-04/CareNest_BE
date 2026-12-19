@@ -27,7 +27,7 @@ public interface FoodSampleService {
     FoodSampleResponse approveDisposal(CurrentUser currentUser, Long sampleId);
 
     /**
-     * Trạng thái cho trang Bán trú hôm nay: PENDING_APPROVAL (còn lưu mẫu hoặc hủy mẫu chờ duyệt, mọi ngày),
+     * Trạng thái cho trang Bán trú hôm nay: PENDING_APPROVAL (còn lưu mẫu hoặc hủy mẫu chờ duyệt theo ngày lấy mẫu),
      * UP_TO_DATE (ngày có bản ghi), NONE (ngày chưa có bản ghi); {@code pendingCount} = số việc chờ duyệt.
      */
     ApprovalStatus getApprovalStatus(Long campusId, LocalDate date);

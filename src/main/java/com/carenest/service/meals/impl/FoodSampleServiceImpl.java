@@ -236,8 +236,10 @@ public class FoodSampleServiceImpl implements FoodSampleService {
         String logPrefix = LOG_PREFIX + "|getApprovalStatus|campusId=" + campusId + "|date=" + date;
         log.info("{}|START", logPrefix);
         try {
-            int pending = (int) (sampleRepository.countByCampusIdAndStatus(campusId, FoodSampleStatus.RECORDED)
-                    + sampleRepository.countByCampusIdAndDisposalStatus(campusId, FoodSampleDisposalStatus.RECORDED));
+            int pending = (int)
+                    (sampleRepository.countByCampusIdAndSampleDateAndStatus(campusId, date, FoodSampleStatus.RECORDED)
+                            + sampleRepository.countByCampusIdAndSampleDateAndDisposalStatus(
+                                    campusId, date, FoodSampleDisposalStatus.RECORDED));
             String status;
             if (pending > 0) {
                 status = PENDING_APPROVAL;

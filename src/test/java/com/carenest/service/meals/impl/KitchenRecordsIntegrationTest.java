@@ -476,6 +476,7 @@ class KitchenRecordsIntegrationTest {
         expectCode(() -> foodSampleService.disposeSample(kitchen, old.id(), null), ApiCode.FOOD_SAMPLE_STATE_INVALID);
         // Hai việc chờ duyệt: lưu mẫu của hai bản + hủy mẫu của bản cũ
         assertThat(board(vp, MONDAY).foodSamplePendingCount()).isEqualTo(3);
+        assertThat(board(vp, MONDAY.plusDays(1)).foodSamplePendingCount()).isZero();
 
         FoodSampleResponse approved = foodSampleService.approveDisposal(vpApprover, old.id());
         assertThat(approved.disposalStatus()).isEqualTo(FoodSampleDisposalStatus.APPROVED);
