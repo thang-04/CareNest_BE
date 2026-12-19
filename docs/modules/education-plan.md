@@ -1,5 +1,7 @@
 # Module — education-plan
 
+- Tiền chốt 19/12/2026 (EDU-20, EDU-95, EDU-113, AI-04) — Giáo viên tự soạn tuần và chọn mục tiêu. Khi soạn ngày, tự lấy hoạt động và mục tiêu từ tuần thay nút Lấy từ kế hoạch tuần, giữ nội dung đã nhập, bỏ qua ngày nghỉ. AI soạn giáo án chỉ cho ngày đang mở, chọn cả ngày hoặc từng hoạt động, có chế độ bổ sung ô thiếu. Dùng nhóm tuổi, chủ đề, nhánh, hoạt động và mục tiêu đã chọn, nội dung giáo dục, hoạt động các ngày khác và tài liệu mẫu. Chọn mức chi tiết, tình hình chung của trẻ và yêu cầu thêm tùy chọn, không ghi thông tin nhận dạng trẻ. Chỉ người soạn của lớp được gọi, che tên trẻ trước khi gửi AI. Xem tiến độ, hủy, xem trước mục đích, chuẩn bị, tên bước, hoạt động của cô và trẻ. Giữ/bỏ từng phần hoặc tất cả, viết lại từng hoạt động. Không tự ghi đè nội dung giáo viên, không tự lưu hoặc gửi duyệt. Giữ Dùng lại bài đã soạn và soạn tay khi AI lỗi.
+
 ## Tên lĩnh vực và lịch lấy từ kế hoạch có sẵn (14/12/2026)
 
 - EDU-11 — **Tiền chốt 14/12/2026.** Màn xem và bản in của hồ sơ đã ban hành phải dùng tên lĩnh vực tại thời điểm ban hành của từng phiên bản. Đổi tên trong cấu hình sau đó không được đổi tên trên các bản đã ban hành. **Bổ sung (Tiền 14/12/2026, CF-05).** Tên hiển thị của lĩnh vực chỉ đổi được trong thời gian chuẩn bị năm học (có năm học chưa mở và đã tới ngày mở chuẩn bị, CFG-YR-05). Ngoài thời gian đó BE từ chối (HTTP 409, mã 7421), kể cả khôi phục mặc định. Hồ sơ đã ban hành vẫn giữ tên tại thời điểm ban hành.

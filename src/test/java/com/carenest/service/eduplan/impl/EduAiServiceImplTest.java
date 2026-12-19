@@ -238,6 +238,66 @@ class EduAiServiceImplTest {
     }
 
     @Test
+    void dayDraftUsesClassContextWithoutSendingChildNamesOrClassNotesToRetrieval() {
+        when(childNames.childNames(any(), any())).thenReturn(List.of("Nguyễn Gia An"));
+        aiReturns("""
+                {"aims":["Quan sát lá"],"prep":"Giỏ lá","rows":[
+                {"title":"Khám phá","teacher":"Đưa lá","child":"So sánh"},{"title":"Dòng ngoài yêu cầu"}]}
+                """);
+        var day = new EduAiRequest.DayContext(
+                "4–5 tuổi",
+                "Thực vật",
+                "Cây xanh",
+                "detailed",
+                "Gia An cần thêm thời gian",
+                "So sánh màu sắc",
+                "Gieo hạt",
+                "Nguyễn Gia An quan sát",
+                false);
+        var result = service.suggestLessonSteps(
+                user,
+                new EduAiRequest.LessonSteps(
+                        "",
+                        List.of("Gia An nhặt lá"),
+                        List.of("Nhận biết lá"),
+                        "Hoạt động ngoài trời",
+                        List.of("Khám phá"),
+                        3L,
+                        "Làm theo nhóm",
+                        day));
+        verify(docs).requireThemeAuthor(user, 3L);
+        var prompt = org.mockito.ArgumentCaptor.forClass(AiRequest.class);
+        verify(ai).complete(prompt.capture());
+        assertThat(prompt.getValue().userPrompt())
+                .contains("4–5 tuổi", "Cây xanh", "Chi tiết", "Gieo hạt", "cần thêm thời gian", "Làm theo nhóm")
+                .doesNotContain("Gia An");
+        var query = org.mockito.ArgumentCaptor.forClass(String.class);
+        verify(rag)
+                .retrieve(
+                        query.capture(),
+                        any(),
+                        org.mockito.ArgumentMatchers.anyInt(),
+                        org.mockito.ArgumentMatchers.anyDouble());
+        assertThat(query.getValue())
+                .contains("nhặt lá")
+                .doesNotContain("Gia An", "cần thêm thời gian", "Làm theo nhóm");
+        assertThat(result.aims()).isEqualTo("- Quan sát lá");
+        assertThat(result.prep()).isEqualTo("Giỏ lá");
+        assertThat(result.rows()).containsExactly(new EduAiResponse.Step("Đưa lá", "So sánh", "Khám phá"));
+    }
+
+    @Test
+    void dayDraftRequiresClassEvenWithNoFreeText() {
+        var day = new EduAiRequest.DayContext(null, null, null, "normal", null, null, null, null, true);
+        assertThatThrownBy(() -> service.suggestLessonSteps(
+                        user,
+                        new EduAiRequest.LessonSteps(
+                                "", List.of(), List.of(), "Hoạt động học", List.of("Bước 1"), null, null, day)))
+                .isInstanceOf(GlobalException.class);
+        verify(ai, never()).complete(any());
+    }
+
+    @Test
     void lessonStepsFollowTeacherRequest() {
         when(childNames.childNames(any(), any())).thenReturn(List.of("Nguyễn Gia An"));
         aiReturns("{\"rows\":[{\"teacher\":\"Cô đọc thơ\",\"child\":\"Trẻ nghe\"}]}");

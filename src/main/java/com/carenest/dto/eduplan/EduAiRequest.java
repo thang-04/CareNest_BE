@@ -22,10 +22,22 @@ public final class EduAiRequest {
 
     public record Week(@NotBlank String start, Integer no) {}
 
-    /**
-     * activity: tên hoạt động của giáo án ngày (vd. "Hoạt động ngoài trời"); steps: tên các bước của mục đó — có steps thì AI
-     * trả đúng từng bước (rows), không thì theo khung a/b/c của hoạt động học.
-     */
+    /** EDU-95: dữ liệu tối thiểu của một hoạt động, không nhận tên lớp hoặc hồ sơ trẻ. */
+    public record DayContext(
+            @Size(max = 100) String ageGroup,
+            @Size(max = 200) String theme,
+            @Size(max = 200) String branch,
+
+            @NotNull @Pattern(regexp = "short|normal|detailed")
+            String detail,
+
+            @Size(max = 500) String situation,
+            @Size(max = 2000) String contents,
+            @Size(max = 1500) String otherActivities,
+            @Size(max = 3000) String existing,
+            boolean fillOnly) {}
+
+    /** Không có day: giữ hợp đồng gợi ý tiến trình cũ. */
     public record LessonSteps(
             @Size(max = 200) String subject,
             @Size(max = 10) List<@Size(max = 500) String> topics,
@@ -33,7 +45,19 @@ public final class EduAiRequest {
             @Size(max = 200) String activity,
             @Size(max = 10) List<@Size(max = 200) String> steps,
             Long classId,
-            @Size(max = 500) String request) {
+            @Size(max = 500) String request,
+            @Valid DayContext day) {
+
+        public LessonSteps(
+                String subject,
+                List<String> topics,
+                List<String> goals,
+                String activity,
+                List<String> steps,
+                Long classId,
+                String request) {
+            this(subject, topics, goals, activity, steps, classId, request, null);
+        }
 
         public LessonSteps(String subject, List<String> topics, List<String> goals) {
             this(subject, topics, goals, null, null, null, null);
