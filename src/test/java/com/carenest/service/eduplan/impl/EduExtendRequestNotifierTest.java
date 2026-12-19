@@ -62,6 +62,18 @@ class EduExtendRequestNotifierTest {
     }
 
     @Test
+    void checkingStatusIsReadOnlyAndScopedToDocumentAndDate() {
+        when(staff.findPrincipalIds(TODAY.plusDays(1))).thenReturn(Set.of(1L));
+        when(notifications.wasNotified(Set.of(1L), NotificationType.EDU_EXTEND_REQUEST, DAY_LINK))
+                .thenReturn(true);
+        assertTrue(notifier.requestedToday(LINK, TODAY));
+        assertFalse(notifier.requestedToday(LINK + "&other=1", TODAY));
+        assertFalse(notifier.requestedToday(LINK, TODAY.plusDays(1)));
+        verify(notifications, never())
+                .notifyUsers(anyCollection(), any(), anyString(), anyString(), anyString(), anyBoolean(), any());
+    }
+
+    @Test
     void secondRequestOfTheDayIsNotSentAgain() {
         when(notifications.wasNotified(any(), eq(NotificationType.EDU_EXTEND_REQUEST), eq(DAY_LINK)))
                 .thenReturn(true);

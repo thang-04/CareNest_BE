@@ -36,6 +36,21 @@ final class EduDeadline {
 
     private EduDeadline() {}
 
+    // EDU-109 (9): chỉ chi tiết được bỏ lý do. Giữ mã lỗi cũ của từng API cho danh sách.
+    static String extensionReason(String note, boolean fromDetail, ApiCode missingReason) {
+        String reason = note == null ? "" : note.strip();
+        if (!fromDetail && reason.isEmpty()) {
+            if (missingReason == ApiCode.REQUIRED_FIELD_MISSING)
+                throw GlobalException.of(missingReason, "lý do mở hạn");
+            throw GlobalException.of(missingReason);
+        }
+        return reason;
+    }
+
+    static String extensionReasonText(String reason) {
+        return reason.isEmpty() ? "" : ". Lý do: " + reason;
+    }
+
     static void requireExtensionDate(LocalDate deadline, LocalDate today, LocalDate extensionBefore) {
         if (deadline == null || !deadline.isAfter(today)) {
             throw GlobalException.of(ApiCode.INVALID_VALUE, "hạn mới phải sau hôm nay");

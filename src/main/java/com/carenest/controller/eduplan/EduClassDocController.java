@@ -180,6 +180,14 @@ public class EduClassDocController {
         return ResponseJson.toJsonWithData(ApiCode.SUCCESSFUL, "Get class document context success", result);
     }
 
+    @GetMapping("/{kind}/{docKey}/extension-request")
+    @PreAuthorize("hasAnyRole('PRINCIPAL', 'VICE_PRINCIPAL', 'TEACHER')")
+    public ResponseEntity<ResponseJson<Boolean>> classDocExtensionRequestedToday(
+            @PathVariable String kind, @PathVariable String docKey, CurrentUser currentUser) {
+        boolean sent = classDocService.extensionRequestedToday(currentUser, kind, docKey);
+        return ResponseJson.toJsonWithData(ApiCode.SUCCESSFUL, "Get extension request status", sent);
+    }
+
     @GetMapping("/{kind}/{docKey}")
     @PreAuthorize("hasAnyRole('PRINCIPAL', 'VICE_PRINCIPAL', 'TEACHER')")
     public ResponseEntity<ResponseJson<ObjectNode>> getClassDoc(

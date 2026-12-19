@@ -340,10 +340,18 @@ public class EduYearPlanController {
             CurrentUser currentUser) {
         String logPrefix = LOG_PREFIX + "|unlockYearPlan|userId=" + currentUser.userId() + "|planId=" + planId;
         log.info("{}|START", logPrefix);
-        YearPlanDetailResponse plan =
-                eduYearPlanService.unlockYearPlan(currentUser, planId, request.note(), request.deadline());
+        YearPlanDetailResponse plan = eduYearPlanService.unlockYearPlan(
+                currentUser, planId, request.note(), request.deadline(), Boolean.TRUE.equals(request.fromDetail()));
         log.info("{}|END", logPrefix);
         return ResponseJson.toJsonWithData(ApiCode.SUCCESSFUL, "Unlock year plan success", plan);
+    }
+
+    @GetMapping("/{planId}/extension-request")
+    @PreAuthorize("hasAnyRole('PRINCIPAL', 'VICE_PRINCIPAL', 'TEACHER')")
+    public ResponseEntity<ResponseJson<Boolean>> yearPlanExtensionRequestedToday(
+            @PathVariable Long planId, CurrentUser currentUser) {
+        boolean sent = eduYearPlanService.extensionRequestedToday(currentUser, planId);
+        return ResponseJson.toJsonWithData(ApiCode.SUCCESSFUL, "Get extension request status", sent);
     }
 
     /** EDU-109 (10): người soạn / người duyệt đang tới lượt nhắn Hiệu trưởng mở hạn (thông báo, không đổi hồ sơ). */

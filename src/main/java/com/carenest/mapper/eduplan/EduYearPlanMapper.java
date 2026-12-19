@@ -35,7 +35,8 @@ public class EduYearPlanMapper {
             YearPlanDetailResponse.TimeLock timeLock,
             boolean returned,
             PlanActorResponse sent,
-            PlanActorResponse published) {
+            PlanActorResponse published,
+            Integer curriculumSourceVersion) {
         return new YearPlanSummaryResponse(
                 plan.getId(),
                 plan.getCode(),
@@ -65,7 +66,8 @@ public class EduYearPlanMapper {
                 plan.sourceMode(),
                 timeLock,
                 returned,
-                toLastAuthor(plan, userNames));
+                toLastAuthor(plan, userNames),
+                curriculumSourceVersion);
     }
 
     public PlanActorResponse toLastAuthor(EduPlan plan, Map<Long, String> userNames) {

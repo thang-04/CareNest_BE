@@ -378,6 +378,15 @@ public class EduYearPlanServiceImpl implements EduYearPlanService {
                         (Long) event[0], ((com.carenest.utils.enums.EduPlanEventAction) event[1]).planCode());
             }
         }
+        // EDU-112: lấy đúng phiên bản năm nguồn của từng bản tổ, kể cả bản nguồn đã thay thế.
+        Set<Long> sourceIds = plans.stream()
+                .map(EduPlan::getCurriculumSourcePlanId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        Map<Long, Integer> sourceVersions = sourceIds.isEmpty()
+                ? Map.of()
+                : yearPlanRepository.findAllById(sourceIds).stream()
+                        .collect(Collectors.toMap(EduPlan::getId, EduPlan::getVersionNo));
         return plan -> mapper.toSummaryResponse(
                 plan,
                 schoolYearNames.get(plan.getSchoolYearId()),
@@ -392,7 +401,8 @@ public class EduYearPlanServiceImpl implements EduYearPlanService {
                 timeLockOf(currentUser, plan),
                 ACTION_RETURN.equals(lastTransition.get(plan.getId())),
                 mapper.toSent(submits.get(plan.getId())),
-                eduWorkflowService.publisherOf(plan));
+                eduWorkflowService.publisherOf(plan),
+                plan.getCurriculumSourcePlanId() == null ? null : sourceVersions.get(plan.getCurriculumSourcePlanId()));
     }
 
     /** EDU-21: lượt gửi gần nhất của từng kế hoạch (thay cột sent_by/sent_at). */
@@ -613,6 +623,14 @@ public class EduYearPlanServiceImpl implements EduYearPlanService {
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public boolean extensionRequestedToday(CurrentUser user, Long planId) {
+        EduPlan plan = loadViewablePlan(user, planId);
+        if (!canRequestExtension(user, plan)) throw GlobalException.of(ApiCode.FORBIDDEN);
+        return extendRequestNotifier.requestedToday(planLink(plan), LocalDate.now(clock));
+    }
+
+    @Override
     @Transactional
     public String requestExtension(CurrentUser currentUser, Long planId, String note) {
         String logPrefix = LOG_PREFIX + "|requestExtension|userId=" + currentUser.userId() + "|planId=" + planId;
@@ -646,14 +664,13 @@ public class EduYearPlanServiceImpl implements EduYearPlanService {
     @Override
     @Transactional
     public YearPlanDetailResponse unlockYearPlan(
-            CurrentUser currentUser, Long planId, String note, LocalDate deadline) {
+            CurrentUser currentUser, Long planId, String note, LocalDate deadline, boolean fromDetail) {
         String logPrefix = LOG_PREFIX + "|unlockYearPlan|userId=" + currentUser.userId() + "|planId=" + planId;
         log.info("{}|START", logPrefix);
         try {
             if (!accessPolicy.isPrincipal(currentUser)) throw GlobalException.of(ApiCode.FORBIDDEN);
             EduPlan plan = loadPlanForUpdate(currentUser, planId, false);
-            String reason = note == null ? "" : note.trim();
-            if (reason.isEmpty()) throw GlobalException.of(ApiCode.RETURN_REASON_REQUIRED);
+            String reason = EduDeadline.extensionReason(note, fromDetail, ApiCode.RETURN_REASON_REQUIRED);
             LocalDate today = LocalDate.ofInstant(clock.instant(), clock.getZone());
             EduDeadline.requireExtensionDate(deadline, today, extensionBefore(plan));
             if (!timeLock.locked(plan)) throw GlobalException.of(ApiCode.INVALID_VALUE, "chỉ mở khóa khi đã khóa");
@@ -680,7 +697,7 @@ public class EduYearPlanServiceImpl implements EduYearPlanService {
                         "Đã mở khóa: " + planLabel(plan),
                         currentUser.fullName() + " mở khóa tới "
                                 + deadline.format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy"))
-                                + ". Lý do: " + reason,
+                                + EduDeadline.extensionReasonText(reason),
                         planLink(plan),
                         false,
                         planScope(plan));

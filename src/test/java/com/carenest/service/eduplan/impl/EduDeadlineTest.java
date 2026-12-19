@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.carenest.dto.organization.SchoolYearDetailResponse;
 import com.carenest.exception.GlobalException;
+import com.carenest.utils.ApiCode;
 import com.carenest.utils.enums.EduClassDocStatus;
 import java.time.LocalDate;
 import org.junit.jupiter.api.Test;
@@ -12,6 +13,20 @@ import org.junit.jupiter.api.Test;
 /** Spec 003 — hạn kế hoạch giáo dục chủ đề / kế hoạch giáo dục ngày (data-model "Hạn", quickstart Q1, Q2b; SC-001/002). */
 class EduDeadlineTest {
     private static final LocalDate HAN = LocalDate.of(2026, 11, 16);
+
+    @Test
+    void onlyDetailMayOmitExtensionReason() {
+        for (ApiCode code : new ApiCode[] {ApiCode.RETURN_REASON_REQUIRED, ApiCode.REQUIRED_FIELD_MISSING}) {
+            assertThatThrownBy(() -> EduDeadline.extensionReason("   ", false, code))
+                    .isInstanceOf(GlobalException.class);
+            assertThat(EduDeadline.extensionReason(null, true, code)).isEmpty();
+            assertThat(EduDeadline.extensionReason("  ", true, code)).isEmpty();
+            assertThat(EduDeadline.extensionReason("  Bổ sung  ", false, code)).isEqualTo("Bổ sung");
+            assertThat(EduDeadline.extensionReason("  Bổ sung  ", true, code)).isEqualTo("Bổ sung");
+        }
+        assertThat(EduDeadline.extensionReasonText("")).isEmpty();
+        assertThat(EduDeadline.extensionReasonText("Bổ sung")).isEqualTo(". Lý do: Bổ sung");
+    }
 
     @Test
     void extensionMustBeInsideTheOpenDateInterval() {

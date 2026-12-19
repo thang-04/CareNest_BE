@@ -7,13 +7,27 @@ import java.util.List;
 public final class EduAiResponse {
     private EduAiResponse() {}
 
+    @Schema(name = "LessonEditResponse")
+    public record LessonEdit(String replacement) {}
+
     /** refs: mẩu RAG đã dùng làm tham khảo (bước c); rỗng khi không có kho hoặc AI embedding tắt. */
-    public record LessonSteps(Step a, Step b, Step c, List<RagRef> refs, List<Step> rows) {}
+    @Schema(name = "LessonStepsResponse")
+    public record LessonSteps(
+            Step a,
+            Step b,
+            Step c,
+            List<RagRef> refs,
+            List<Step> rows,
+            String aims,
+            String prep,
+            MediaHints mediaHints) {}
+
+    public record MediaHints(String videoQuery, String imageQuery, String imagePrompt) {}
 
     /** Mẩu tham khảo RAG mà AI dùng: id trong kho, tiêu đề ngắn, link nguồn (giáo án web). */
     public record RagRef(String id, String title, String url) {}
 
-    public record Step(String teacher, String child) {}
+    public record Step(String teacher, String child, String title) {}
 
     /**
      * ref: mẩu RAG AI ghi "from" (bước b, EDU-113); null khi AI không dựa vào mẩu nào. lines: chỉ số các dòng nội dung (theo

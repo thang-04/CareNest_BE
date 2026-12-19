@@ -22,6 +22,10 @@ public final class EduTestClock extends Clock {
         this.zone = zone;
     }
 
+    void setInstant(Instant instant) {
+        now = Objects.requireNonNull(instant);
+    }
+
     @Override
     public ZoneId getZone() {
         return zone;

@@ -274,6 +274,9 @@ class EduBranchRangeIntegrationTest {
         var themes = jdbc.queryForList(
                 "SELECT id, start_date, end_date FROM edu_themes WHERE team_plan_id = ? ORDER BY sort_order",
                 teamPlanId);
+        // EDU-111: start with an empty calendar so the November edit never removes earlier branches.
+        jdbc.update("DELETE FROM edu_branches WHERE team_plan_id = ? AND classroom_id = ?", teamPlanId, classroomId);
+        entityManager.clear();
         // Chủ đề phụ 1 (02/11–13/11/2026) còn ở tương lai so với đồng hồ 22/10/2026, thuộc học kỳ 1
         long themeId = ((Number) themes.get(3).get("id")).longValue();
         String key = "bp_" + classroomId + "_" + teamPlanId;
