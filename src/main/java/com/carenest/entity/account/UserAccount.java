@@ -1,5 +1,6 @@
 package com.carenest.entity.account;
 
+import com.carenest.utils.PhoneNumbers;
 import com.carenest.utils.enums.CareNestRole;
 import com.carenest.utils.enums.Gender;
 import com.carenest.utils.enums.UserStatus;
@@ -37,6 +38,11 @@ public class UserAccount {
 
     @Column
     private String email;
+
+    // SĐT liên hệ ở Hồ sơ cá nhân (V290): lấy từ tên đăng nhập là SĐT. Không updatable như username: chỉ đổi cùng
+    // tên đăng nhập qua UserAccountRepository.updateUsername
+    @Column(length = 10, updatable = false)
+    private String phone;
 
     @Column(name = "full_name", nullable = false, length = 150)
     private String fullName;
@@ -106,6 +112,7 @@ public class UserAccount {
         UserAccount account = new UserAccount();
         account.keycloakUserId = keycloakUserId;
         account.username = username;
+        account.phone = PhoneNumbers.normalize(username).orElse(null);
         account.email = email;
         account.fullName = fullName;
         account.status = UserStatus.ACTIVE;

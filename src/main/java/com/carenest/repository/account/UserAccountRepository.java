@@ -33,10 +33,15 @@ public interface UserAccountRepository extends JpaRepository<UserAccount, Long>,
             nativeQuery = true)
     int updatePrimaryRole(@Param("id") Long id, @Param("role") String role);
 
-    /** Đổi tên đăng nhập (cột không updatable trên entity); chỉ khi tên cũ còn đúng — trả 0 nếu đã đổi theo đường khác. */
+    /**
+     * Đổi tên đăng nhập (cột không updatable trên entity); chỉ khi tên cũ còn đúng — trả 0 nếu đã đổi theo đường khác.
+     * Tên mới là SĐT ⇒ SĐT liên hệ đổi theo.
+     */
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query(
-            value = "UPDATE user_accounts SET username = :newUsername, updated_at = now()"
+            value = "UPDATE user_accounts SET username = :newUsername,"
+                    + " phone = CASE WHEN CAST(:newUsername AS varchar) ~ '^0[0-9]{9}$' THEN :newUsername ELSE phone END,"
+                    + " updated_at = now()"
                     + " WHERE id = :id AND username = :oldUsername",
             nativeQuery = true)
     int updateUsername(

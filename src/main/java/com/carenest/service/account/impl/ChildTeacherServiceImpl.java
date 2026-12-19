@@ -16,7 +16,6 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
-import java.util.regex.Pattern;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -29,9 +28,8 @@ public class ChildTeacherServiceImpl implements ChildTeacherService {
     private static final String LOG_PREFIX = "[ChildTeacherServiceImpl]";
 
     /** Nhân sự đăng nhập bằng SĐT di động 10 số; tên đăng nhập khác (tài khoản thử) thì không có SĐT để gọi. */
-    private static final Pattern PHONE = Pattern.compile("0[0-9]{9}");
-
     private final GuardianChildLinkService guardianChildLinkService;
+
     private final EnrollmentService enrollmentService;
     private final StaffAssignmentService staffAssignmentService;
     private final UserAccountRepository userAccountRepository;
@@ -62,10 +60,9 @@ public class ChildTeacherServiceImpl implements ChildTeacherService {
                         .get(classroomId);
                 for (UserAccount account :
                         ids.isEmpty() ? List.<UserAccount>of() : userAccountRepository.findAllById(ids)) {
-                    String username = account.getUsername();
                     teachers.add(new ChildTeacherResponse(
                             account.getFullName(),
-                            username != null && PHONE.matcher(username).matches() ? username : null,
+                            account.getPhone(),
                             account.getId().equals(homeroomId)));
                 }
                 teachers.sort(Comparator.comparing(ChildTeacherResponse::homeroom)
