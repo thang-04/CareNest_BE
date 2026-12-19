@@ -7,7 +7,6 @@ import com.carenest.dto.common.ImageContent;
 import com.carenest.security.CurrentUser;
 import java.util.Collection;
 import java.util.List;
-import java.util.Set;
 import org.springframework.web.multipart.MultipartFile;
 
 /**
@@ -38,7 +37,4 @@ public interface AccountPhotoService {
      * phụ huynh chỉ xem qua trẻ, trừ ảnh của chính mình). Người không thỏa bị bỏ qua, không báo lỗi.
      */
     List<AccountPhotoUrlResponse> findPhotoUrls(CurrentUser currentUser, Collection<Long> userIds);
-
-    /** Tài khoản đã có ảnh trong danh sách. */
-    Set<Long> findUserIdsWithPhoto(Collection<Long> userIds);
 }

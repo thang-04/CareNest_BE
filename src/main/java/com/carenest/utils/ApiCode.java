@@ -581,7 +581,9 @@ public enum ApiCode {
     // 5035–5039 của phiếu theo dõi sức khỏe đã bỏ (HLT-16, 2026-11-04); không dùng lại mã
     HEALTH_INTERPRETATION_NOT_FOUND(5040, HttpStatus.NOT_FOUND, "Không tìm thấy bản giải thích xu hướng sức khỏe"),
     HEALTH_INTERPRETATION_APPROVE_DENIED(
-            5041, HttpStatus.FORBIDDEN, "Chỉ giáo viên phụ trách lớp của trẻ được sửa và duyệt giải thích xu hướng"),
+            5041, HttpStatus.FORBIDDEN, "Chỉ giáo viên chủ nhiệm lớp của trẻ được duyệt giải thích xu hướng"),
+    HEALTH_INTERPRETATION_ANALYZE_DENIED(
+            5046, HttpStatus.FORBIDDEN, "Chỉ giáo viên của lớp được phân tích, sửa nháp xu hướng sức khỏe của trẻ"),
     // Ngày đo, ngày khám thứ 2–6 trẻ có điểm danh vắng (HLT-01, user chốt 2026-11-24)
     HEALTH_CHILD_ABSENT(5042, HttpStatus.CONFLICT, "Trẻ vắng ngày {0} (điểm danh). Nhập khi trẻ có mặt."),
     HEALTH_ENTRY_NOT_FOUND(5043, HttpStatus.NOT_FOUND, "Không tìm thấy lần ghi nhận sức khỏe"),

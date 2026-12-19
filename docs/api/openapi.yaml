@@ -3021,6 +3021,18 @@ paths:
           application/json:
             schema:
               $ref: "#/components/schemas/ImportRequest"
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file:
+                  type: string
+                  format: binary
+                settings:
+                  $ref: "#/components/schemas/WorkbookRequest"
+              required:
+              - file
+              - settings
         required: true
       responses:
         "200":
@@ -4093,6 +4105,37 @@ paths:
           application/json:
             schema:
               $ref: "#/components/schemas/HealthTrendApproveRequest"
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ResponseJsonHealthTrendAnalysisResponse"
+          description: OK
+      tags:
+      - health-trend-controller
+  /api/children/{childId}/health/trend-analysis/{interpretationId}/draft:
+    put:
+      operationId: saveTrendDraft
+      parameters:
+      - in: path
+        name: childId
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - in: path
+        name: interpretationId
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/HealthTrendDraftRequest"
+        required: true
       responses:
         "200":
           content:
@@ -5249,6 +5292,24 @@ paths:
             '*/*':
               schema:
                 $ref: "#/components/schemas/ResponseJsonVoid"
+          description: OK
+      tags:
+      - edu-ai-controller
+  /api/education-plans/ai/lesson-edit:
+    post:
+      operationId: suggestLessonEdit
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LessonEditRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ResponseJsonLessonEdit"
           description: OK
       tags:
       - edu-ai-controller
@@ -11464,8 +11525,6 @@ components:
           type: string
           format: date-time
         photoUploaded:
-          type: boolean
-        profileUpdateRequired:
           type: boolean
     AccountPhotoUrlResponse:
       type: object
@@ -20033,6 +20092,13 @@ components:
           type: array
           items:
             type: string
+    HealthTrendDraftRequest:
+      type: object
+      properties:
+        content:
+          $ref: "#/components/schemas/HealthTrendContent"
+      required:
+      - content
     History:
       type: object
       properties:
@@ -20849,6 +20915,41 @@ components:
         toDate:
           type: string
           format: date
+    LessonEditRequest:
+      type: object
+      properties:
+        classId:
+          type: integer
+          format: int64
+          minimum: 1
+        context:
+          type: string
+          minLength: 1
+          maxLength: 64000
+        end:
+          type: integer
+          format: int32
+          minimum: 0
+        field:
+          type: string
+          pattern: "^(aims|prep|title|teacher|child|note)$"
+        request:
+          type: string
+          maxLength: 500
+        start:
+          type: integer
+          format: int32
+          minimum: 0
+        text:
+          type: string
+          maxLength: 4000
+      required:
+      - classId
+      - context
+      - end
+      - field
+      - start
+      - text
     LessonSteps:
       type: object
       properties:
@@ -21807,6 +21908,8 @@ components:
             - EDU_PLAN_CONFIG
             - EDU_ACADEMIC_DUTY
             - PERMISSION_MANAGE
+        phone:
+          type: string
         photoUploaded:
           type: boolean
         pinnedCampusPermissions:
@@ -21814,8 +21917,6 @@ components:
           additionalProperties:
             type: integer
             format: int64
-        profileUpdateRequired:
-          type: boolean
         roles:
           type: array
           items:
@@ -24081,6 +24182,10 @@ components:
             type: string
         payload:
           $ref: "#/components/schemas/EnrollChildRequest"
+        photos:
+          type: object
+          additionalProperties:
+            type: string
         raw:
           type: object
           additionalProperties:
@@ -26043,6 +26148,22 @@ components:
           format: int32
         data:
           $ref: "#/components/schemas/LeaveRequestResponse"
+        desc:
+          type: string
+        errorCode:
+          type: integer
+          format: int32
+    ResponseJsonLessonEdit:
+      type: object
+      properties:
+        code:
+          type: integer
+          format: int32
+        data:
+          type: object
+          properties:
+            replacement:
+              type: string
         desc:
           type: string
         errorCode:
@@ -31531,6 +31652,22 @@ components:
           type: string
         reason:
           type: string
+    WorkbookRequest:
+      type: object
+      properties:
+        campusId:
+          type: integer
+          format: int64
+        recipients:
+          type: object
+          additionalProperties:
+            type: string
+        schoolYearId:
+          type: integer
+          format: int64
+        startDate:
+          type: string
+          format: date
     Year:
       type: object
       properties:

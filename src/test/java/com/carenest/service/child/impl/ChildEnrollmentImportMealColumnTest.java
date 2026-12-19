@@ -75,7 +75,10 @@ class ChildEnrollmentImportMealColumnTest {
 
     @BeforeEach
     void setUp() {
-        service = new ChildEnrollmentImportServiceImpl(childIntakeService, CLOCK);
+        service = new ChildEnrollmentImportServiceImpl(
+                childIntakeService,
+                CLOCK,
+                org.mockito.Mockito.mock(com.carenest.service.child.ChildPhotoService.class));
     }
 
     @Nested
@@ -95,7 +98,7 @@ class ChildEnrollmentImportMealColumnTest {
             assertThat(declaration.allergies().state()).isEqualTo("NOT_PROVIDED");
             assertThat(declaration.diet().state()).isEqualTo("NOT_PROVIDED");
             assertThat(result.notes()).contains("Không báo ăn: bỏ qua cột Dị ứng, Chế độ ăn");
-            assertThat(result.errors()).isEmpty();
+            assertThat(result.errors()).containsExactly("Thiếu ảnh trẻ", "Thiếu ảnh phụ huynh 1");
         }
 
         @Test
@@ -104,7 +107,7 @@ class ChildEnrollmentImportMealColumnTest {
             PreviewRow result = service.preview(VICE, csv(validRow(""))).rows().getFirst();
 
             assertThat(result.payload().declaration().mealRegistered()).isTrue();
-            assertThat(result.errors()).isEmpty();
+            assertThat(result.errors()).containsExactly("Thiếu ảnh trẻ", "Thiếu ảnh phụ huynh 1");
         }
 
         @Test

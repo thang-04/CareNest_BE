@@ -19,7 +19,6 @@ import com.carenest.repository.attendance.AttendanceRecordHistoryRepository;
 import com.carenest.repository.attendance.AttendanceRecordRepository;
 import com.carenest.repository.attendance.PickupRecordRepository;
 import com.carenest.security.CurrentUser;
-import com.carenest.service.account.AccountPhotoService;
 import com.carenest.service.account.AccountService;
 import com.carenest.service.attendance.PickupService;
 import com.carenest.service.child.ChildIntakeService;
@@ -50,9 +49,7 @@ import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -81,7 +78,6 @@ public class PickupServiceImpl implements PickupService {
     private final ChildService childService;
     private final ChildIntakeService childIntakeService;
     private final GuardianChildLinkService guardianChildLinkService;
-    private final AccountPhotoService accountPhotoService;
     private final NotificationService notificationService;
     private final AccountService accountService;
     private final Clock clock;
@@ -146,21 +142,10 @@ public class PickupServiceImpl implements PickupService {
             PickupBoardResponse.PickupRow row =
                     rows(List.of(childId), today, Map.of(cls.id(), cls.name())).getFirst();
             List<ChildGuardianContact> contacts = childIntakeService.findGuardianContacts(childId);
-            Set<Long> withPhoto = accountPhotoService.findUserIdsWithPhoto(contacts.stream()
-                    .map(ChildGuardianContact::userId)
-                    .filter(Objects::nonNull)
-                    .toList());
+            // PCK-03: chỉ đối chiếu với ảnh phụ huynh trên hồ sơ trẻ, không dùng ảnh tài khoản
             List<PickupChildResponse.PickupGuardian> guardians = contacts.stream()
                     .map(g -> new PickupChildResponse.PickupGuardian(
-                            g.position(),
-                            g.fullName(),
-                            g.relationship(),
-                            g.phone(),
-                            g.photoUrl() != null
-                                    ? g.photoUrl()
-                                    : g.userId() != null && withPhoto.contains(g.userId())
-                                            ? "/children/" + childId + "/guardians/" + g.userId() + "/photo"
-                                            : null))
+                            g.position(), g.fullName(), g.relationship(), g.phone(), g.photoUrl()))
                     .toList();
             log.info("{}|END", logPrefix);
             return new PickupChildResponse(row, today, cls.id(), cls.name(), guardians);
@@ -337,6 +322,11 @@ public class PickupServiceImpl implements PickupService {
                         error(
                                 "guardianPosition",
                                 "Người đón không có trong danh sách phụ huynh của hồ sơ trẻ. Hãy gọi điện xác nhận với phụ huynh."));
+            } else if (guardian.photoUrl() == null) {
+                // PCK-03: không có ảnh trên hồ sơ trẻ thì không có gì để đối chiếu
+                errors.add(error(
+                        "guardianPosition",
+                        "Phụ huynh chưa có ảnh trên hồ sơ trẻ. Hãy gọi điện xác nhận với phụ huynh."));
             }
         }
         boolean byPhone = verification != PickupVerification.PHOTO_MATCH;

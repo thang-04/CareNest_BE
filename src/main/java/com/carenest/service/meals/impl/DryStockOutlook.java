@@ -120,7 +120,7 @@ class DryStockOutlook {
             }
             demand.put(date, MealDemandCalculator.compute(entry.getValue(), dishes, blocks, servings, FoodStorage.DRY));
         }
-        return project(from, lots(campusId), openShortfalls(campusId), demand).stream()
+        return project(from, lots(campusId), openShortfalls(campusId, from), demand).stream()
                 .filter(Line::isShort)
                 .sorted(Comparator.comparing(Line::shortFrom).thenComparing(Line::foodId))
                 .toList();
@@ -296,10 +296,12 @@ class DryStockOutlook {
         return usable;
     }
 
-    private Map<Long, BigDecimal> openShortfalls(Long campusId) {
+    private Map<Long, BigDecimal> openShortfalls(Long campusId, LocalDate asOf) {
         Map<Long, BigDecimal> owed = new HashMap<>();
         demandRepository
                 .findByCampusIdAndShortfallQtyGreaterThanOrderByMealDateAscFoodIdAsc(campusId, BigDecimal.ZERO)
+                .stream()
+                .filter(row -> !row.getMealDate().isAfter(asOf))
                 .forEach(row -> owed.merge(row.getFoodId(), row.getShortfallQty(), BigDecimal::add));
         return owed;
     }

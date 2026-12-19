@@ -62,6 +62,16 @@ ${rows(accounts, (a) => a)}
 ON CONFLICT (keycloak_user_id) DO NOTHING;
 `);
 
+  // V290 lấy SĐT từ tên đăng nhập là SĐT; tài khoản demo đăng nhập bằng tên chữ cần ghi SĐT riêng (cả DB đã có sẵn)
+  const namedPhones = [...d.staff, ...d.parentAccounts].filter((a) => a.phone && a.username !== a.phone);
+  out.push(`-- SĐT liên hệ của các tài khoản đăng nhập bằng tên chữ (V290 chỉ lấy SĐT từ tên đăng nhập là SĐT)
+UPDATE user_accounts u SET phone = v.phone
+FROM (VALUES
+${rows(namedPhones, (a) => [a.keycloakId, a.phone])}
+) AS v (keycloak_user_id, phone)
+WHERE u.keycloak_user_id = v.keycloak_user_id AND u.phone IS NULL;
+`);
+
   out.push(`-- Năm học đang chạy, do Hiệu trưởng kích hoạt trước ngày khai giảng (trừ khi DB đã có năm ACTIVE khác)
 UPDATE school_years SET status = 'ACTIVE', activated_at = TIMESTAMPTZ '2026-08-20 09:00+07',
                         activated_by = ${USER(d.principal.keycloakId)}

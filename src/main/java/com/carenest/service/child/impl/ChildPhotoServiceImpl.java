@@ -335,9 +335,20 @@ public class ChildPhotoServiceImpl implements ChildPhotoService {
         String tooLarge = "Ảnh tối đa " + storage.maxSizeText(FileCategory.CHILD_AVATAR, null);
         if (file.getSize() > maxBytes) invalid(field, tooLarge);
         try {
-            byte[] content = file.getBytes();
-            if (content.length == 0 || content.length > maxBytes) invalid(field, tooLarge);
-            String type = ImageFiles.sniff(content);
+            return validatePortrait(file.getBytes(), field);
+        } catch (IOException ex) {
+            invalid(field, "Không đọc được ảnh, hãy chọn lại tệp");
+            throw new IllegalStateException(ex);
+        }
+    }
+
+    @Override
+    public ImageContent validatePortrait(byte[] content, String field) {
+        if (content.length == 0) invalid(field, "Chọn tệp ảnh có nội dung");
+        if (content.length > storage.maxBytes(FileCategory.CHILD_AVATAR, null))
+            invalid(field, "Ảnh tối đa " + storage.maxSizeText(FileCategory.CHILD_AVATAR, null));
+        String type = ImageFiles.sniff(content);
+        try {
             if (type == null || !validImage(content, type)) invalid(field, "Chọn ảnh JPG, PNG hoặc WEBP hợp lệ");
             return new ImageContent(content, type);
         } catch (IOException ex) {

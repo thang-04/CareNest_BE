@@ -9,12 +9,11 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Thông tin để client ẩn/hiện menu theo quyền; quyền thật vẫn kiểm ở từng API. {@code profileUpdateRequired}: phụ huynh
- * chưa có ảnh chân dung ⇒ App bắt cập nhật hồ sơ trước khi dùng (PCK-02, user chốt 2026-10-31). {@code
+ * Thông tin để client ẩn/hiện menu theo quyền; quyền thật vẫn kiểm ở từng API. {@code
  * passwordChangedAt}: lần đổi/đặt lại mật khẩu gần nhất, null khi chưa ghi nhận lần nào. {@code dateOfBirth}, {@code
  * gender}, {@code address}: thông tin cá nhân người dùng tự cập nhật (AUTH-29), null khi chưa cập nhật. {@code
  * workCampusId}, {@code workCampusName}: cơ sở công tác của GV (AUTH-15) để hồ sơ hiện điểm trường khi chưa được phân
- * công lớp; null với vai trò khác hoặc GV chưa chọn cơ sở.
+ * công lớp; null với vai trò khác hoặc GV chưa chọn cơ sở. {@code phone}: SĐT liên hệ (V290), null khi chưa có.
  */
 public record MyAccountResponse(
         Long userId,
@@ -27,14 +26,54 @@ public record MyAccountResponse(
         List<MyAssignmentResponse> assignments,
         List<Long> childIds,
         boolean photoUploaded,
-        boolean profileUpdateRequired,
         Map<Permission, Long> pinnedCampusPermissions,
         Instant passwordChangedAt,
         LocalDate dateOfBirth,
         Gender gender,
         String address,
         Long workCampusId,
-        String workCampusName) {
+        String workCampusName,
+        String phone) {
+    /** Bản không có SĐT liên hệ: giữ chữ ký trước khi thêm phone. */
+    public MyAccountResponse(
+            Long userId,
+            String username,
+            String fullName,
+            String email,
+            List<CareNestRole> roles,
+            List<Permission> permissions,
+            List<Permission> schoolWidePermissions,
+            List<MyAssignmentResponse> assignments,
+            List<Long> childIds,
+            boolean photoUploaded,
+            Map<Permission, Long> pinnedCampusPermissions,
+            Instant passwordChangedAt,
+            LocalDate dateOfBirth,
+            Gender gender,
+            String address,
+            Long workCampusId,
+            String workCampusName) {
+        this(
+                userId,
+                username,
+                fullName,
+                email,
+                roles,
+                permissions,
+                schoolWidePermissions,
+                assignments,
+                childIds,
+                photoUploaded,
+                pinnedCampusPermissions,
+                passwordChangedAt,
+                dateOfBirth,
+                gender,
+                address,
+                workCampusId,
+                workCampusName,
+                null);
+    }
+
     /** Bản không có cơ sở công tác (vai trò khác GV, hoặc client cũ): giữ chữ ký trước khi thêm workCampus. */
     public MyAccountResponse(
             Long userId,
@@ -47,7 +86,6 @@ public record MyAccountResponse(
             List<MyAssignmentResponse> assignments,
             List<Long> childIds,
             boolean photoUploaded,
-            boolean profileUpdateRequired,
             Map<Permission, Long> pinnedCampusPermissions,
             Instant passwordChangedAt,
             LocalDate dateOfBirth,
@@ -64,7 +102,6 @@ public record MyAccountResponse(
                 assignments,
                 childIds,
                 photoUploaded,
-                profileUpdateRequired,
                 pinnedCampusPermissions,
                 passwordChangedAt,
                 dateOfBirth,
@@ -85,8 +122,7 @@ public record MyAccountResponse(
             List<Permission> schoolWidePermissions,
             List<MyAssignmentResponse> assignments,
             List<Long> childIds,
-            boolean photoUploaded,
-            boolean profileUpdateRequired) {
+            boolean photoUploaded) {
         this(
                 userId,
                 username,
@@ -98,8 +134,9 @@ public record MyAccountResponse(
                 assignments,
                 childIds,
                 photoUploaded,
-                profileUpdateRequired,
                 Map.of(),
+                null,
+                null,
                 null,
                 null,
                 null,
