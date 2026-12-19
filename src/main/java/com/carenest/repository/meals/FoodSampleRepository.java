@@ -14,6 +14,9 @@ public interface FoodSampleRepository extends JpaRepository<FoodSample, Long> {
     List<FoodSample> findByCampusIdAndSampleDateBetweenOrderBySampleDateDescSampledAtDescIdDesc(
             Long campusId, LocalDate from, LocalDate to);
 
+    long countByCampusIdAndSampleDateAndDisposalStatus(
+            Long campusId, LocalDate sampleDate, FoodSampleDisposalStatus disposalStatus);
+
     boolean existsByCampusIdAndSampleDate(Long campusId, LocalDate sampleDate);
 
     long countByCampusIdAndStatus(Long campusId, FoodSampleStatus status);
