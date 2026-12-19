@@ -11,7 +11,7 @@ public record DayBoardResponse(LocalDate date, List<CampusBoard> campuses) {
      * {@code freshReceiptStatus} (kiểm nhận hàng tươi): DAY_OFF, NO_FORECAST (chưa có bản dự trù chứa ngày),
      * ROUND1_PENDING, ROUND1_DONE (chờ thực đơn công bố và suất chốt để kiểm lần 2), ROUND2_PENDING, DONE.
      * {@code foodSampleStatus} (lưu mẫu, NUT-21): PENDING_APPROVAL (còn bản lưu mẫu hoặc hủy mẫu chờ duyệt của điểm
-     * trường, mọi ngày — số chờ ở {@code foodSamplePendingCount}), UP_TO_DATE (không chờ duyệt, ngày có bản ghi), NONE
+     * trường, theo ngày lấy mẫu — số chờ ở {@code foodSamplePendingCount}), UP_TO_DATE (không chờ duyệt, ngày có bản ghi), NONE
      * (không chờ duyệt, ngày chưa có bản ghi).
      */
     public record CampusBoard(
@@ -38,7 +38,7 @@ public record DayBoardResponse(LocalDate date, List<CampusBoard> campuses) {
      * {@code status}: DAY_OFF, NO_MENU (tuần chưa công bố), WAITING_COUNT (suất chưa xác nhận), NOT_SYNCED (suất đã
      * chốt nhưng kho chưa trừ đúng nhu cầu — {@code foodCount} = số thực phẩm lệch, đồng bộ lại bằng
      * {@code POST /nutrition/stock/days/{date}/sync}), NOTHING_TO_DEDUCT, DEDUCTED, SHORTFALL.
-     * {@code openShortfallCount}: số dòng thiếu còn mở của điểm trường (mọi ngày).
+     * {@code openShortfallCount}: số dòng thiếu còn mở của điểm trường trong ngày chọn. Hôm nay tính cả tồn đọng trước đó.
      * {@code upcomingShortFoodCount}, {@code upcomingShortFrom}: số thực phẩm khô sắp thiếu từ hôm nay tới hết tuần sau
      * theo sĩ số dự kiến và ngày bắt đầu thiếu sớm nhất (NUT-11, P-38); đủ kho ⇒ 0 và null.
      * {@code m1DrySigned}: biên bản M1 kho khô của ngày đã ký ⇒ ẩn nút đồng bộ kho (bấm Sửa lại biên bản trước).

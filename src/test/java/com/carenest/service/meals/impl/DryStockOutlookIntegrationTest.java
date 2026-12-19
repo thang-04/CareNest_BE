@@ -233,8 +233,29 @@ class DryStockOutlookIntegrationTest {
         assertThat(enough.upcomingShortFrom()).isNull();
     }
 
+    @Test
+    @DisplayName("Kho khô: phần thiếu tương lai không làm đổi bảng hôm nay hoặc ngày trước")
+    void futureShortfallStaysOnItsMealDate() {
+        jdbc.update(
+                "INSERT INTO stock_daily_demands (campus_id, meal_date, food_id, required_qty, shortfall_qty, updated_at) "
+                        + "VALUES (?, ?, ?, 500, 500, now())",
+                campus,
+                FRIDAY,
+                rice);
+
+        assertThat(dryStock().openShortfallCount()).isZero();
+        assertThat(dryStock().upcomingShortFrom()).isEqualTo(MONDAY.plusDays(2));
+        assertThat(dryStock(TODAY.minusDays(2)).openShortfallCount()).isZero();
+        assertThat(dryStock(TODAY.minusDays(2)).upcomingShortFoodCount()).isZero();
+        assertThat(dryStock(FRIDAY).openShortfallCount()).isEqualTo(1);
+    }
+
     private DayBoardResponse.DryStock dryStock() {
-        return dayBoardService.getDayBoard(principal, TODAY, campus).campuses().stream()
+        return dryStock(TODAY);
+    }
+
+    private DayBoardResponse.DryStock dryStock(LocalDate date) {
+        return dayBoardService.getDayBoard(principal, date, campus).campuses().stream()
                 .filter(c -> c.campusId().equals(campus))
                 .findFirst()
                 .orElseThrow()

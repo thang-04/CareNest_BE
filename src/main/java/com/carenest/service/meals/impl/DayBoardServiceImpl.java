@@ -139,9 +139,15 @@ public class DayBoardServiceImpl implements DayBoardService {
             boolean dayOff,
             boolean published,
             String countStatus) {
-        int openShortfalls = demandRepository
-                .findByCampusIdAndShortfallQtyGreaterThanOrderByMealDateAscFoodIdAsc(campusId, BigDecimal.ZERO)
-                .size();
+        LocalDate today = LocalDate.now(clock);
+        // Chỉ bảng hôm nay nhắc thêm phần thiếu từ ngày cũ. Không kéo phát sinh tương lai về quá khứ.
+        int openShortfalls = (int)
+                demandRepository
+                        .findByCampusIdAndShortfallQtyGreaterThanOrderByMealDateAscFoodIdAsc(campusId, BigDecimal.ZERO)
+                        .stream()
+                        .filter(row -> row.getMealDate().equals(date)
+                                || (date.equals(today) && row.getMealDate().isBefore(date)))
+                        .count();
         String status;
         int foodCount = 0;
         int shortfallFoods = 0;
@@ -169,8 +175,10 @@ public class DayBoardServiceImpl implements DayBoardService {
             }
         }
         // NUT-11, P-38: nhắc sớm kho khô sắp thiếu tới hết tuần sau; chi tiết ở bản dự trù
-        List<DryStockOutlook.Line> upcoming = dryStockOutlook.shortages(
-                campusId, date.with(DayOfWeek.MONDAY).plusWeeks(1).plusDays(4), null);
+        List<DryStockOutlook.Line> upcoming = date.equals(today)
+                ? dryStockOutlook.shortages(
+                        campusId, date.with(DayOfWeek.MONDAY).plusWeeks(1).plusDays(4), null)
+                : List.of();
         return new DayBoardResponse.DryStock(
                 status,
                 foodCount,
