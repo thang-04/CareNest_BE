@@ -228,9 +228,11 @@ Tiền 29/11/2026 — Trang Dự kiến chủ đề – chủ đề nhánh cho P
 8. Ghi chú tuần nhập ở trang Dự kiến hiện chỉ đọc ("Ghi chú tuần: …") ở tuần đó trên trang Kế hoạch giáo dục ngày; không vào bản in. **Từ V268 (10/12/2026): ghi chú theo chủ đề nhánh thay vì theo tuần (EDU-111 (9)), trường `branches[].note`.**
 9. Mọi người xem được lớp (HT, PHT, Tổ trưởng, GV) đọc lịch nhánh hiện tại trên trang Dự kiến ở mọi trạng thái.
 
-## Hoạt động dạy học trên app giáo viên (EDU-117 — Tiền 29/11/2026)
+## Hoạt động dạy học trên app giáo viên (EDU-117 — Tiền cập nhật 20/12/2026)
 
-Giáo viên xem hoạt động thứ Hai–thứ Sáu của lớp đang được phân công. App lấy hoạt động từ các ngày có kế hoạch tuần và giáo án ngày đã ban hành (EDU-19), gồm cả hoạt động gõ tay không gắn mục tiêu. Ngày chưa có hồ sơ đã ban hành hiển thị danh sách hoạt động rỗng.
+Giáo viên xem lịch từ thứ Hai đến thứ Sáu của lớp đang dạy. Với lớp từng dạy, giáo viên chỉ được xem lại hoạt động trong những ngày mình được phân công, kể cả khi năm học đã kết thúc (AUTH-03). Nếu giáo viên dạy thay vào thứ Ba và thứ Năm thì chỉ hai ngày đó có thể hiện hoạt động. Giáo viên chưa từng được phân công tại lớp không có quyền xem.
+
+App chỉ hiển thị hoạt động từ kế hoạch tuần và giáo án ngày đã ban hành (EDU-19), gồm cả hoạt động gõ tay không gắn mục tiêu. Ngày ngoài phạm vi được xem hoặc chưa có hồ sơ đã ban hành hiển thị danh sách hoạt động rỗng. Quyền xem lại không cho phép sửa hồ sơ.
 
 - **Chốt 10/12/2026, đang triển khai (EDU-14, EDU-98, EDU-111):** tổ ban hành chép sẵn chủ đề nhánh cho từng lớp; ghi chú theo nhánh; bản tuần sửa trong hồ sơ ngày lưu riêng; bản điều chỉnh không chép học liệu, đánh giá trẻ. Kế hoạch: `plans/2026-12-10-thiet-ke-lai-db-khgd.md` (ngoài repo).
 
