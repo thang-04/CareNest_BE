@@ -121,6 +121,18 @@ class AccountServiceImplTest {
     }
 
     @Test
+    @DisplayName("Hồ sơ cá nhân trả SĐT liên hệ lưu ở tài khoản")
+    void myAccountReturnsStoredPhone() {
+        CurrentUser teacher = user(CareNestRole.TEACHER);
+        given(userAccountRepository.findById(teacher.userId()))
+                .willReturn(Optional.of(UserAccount.create("kc-7", "0912000001", null, "Demo User")));
+        given(staffAssignmentService.findActiveAssignments(teacher.userId(), TODAY))
+                .willReturn(List.of());
+
+        assertThat(accountService.getMyAccount(teacher).phone()).isEqualTo("0912000001");
+    }
+
+    @Test
     void scopeSummaryKeepsOnlyAssignmentsMatchingTokenRoles() {
         CurrentUser teacher = user(CareNestRole.TEACHER);
         given(staffAssignmentService.findActiveAssignments(teacher.userId(), TODAY))

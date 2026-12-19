@@ -21814,6 +21814,8 @@ components:
             - EDU_PLAN_CONFIG
             - EDU_ACADEMIC_DUTY
             - PERMISSION_MANAGE
+        phone:
+          type: string
         photoUploaded:
           type: boolean
         pinnedCampusPermissions:

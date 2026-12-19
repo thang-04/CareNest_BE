@@ -95,6 +95,7 @@ Client xử lý 401: refresh token 1 lần rồi gọi lại; refresh thất b�
 
 - `assignments`: phân công **đang hiệu lực hôm nay** và khớp role trong token (`staffRole` PRINCIPAL: cả hai id null; VICE_PRINCIPAL/KITCHEN_STAFF: `campusId`; TEACHER: `classroomId`). `campusName` (thêm 26/11, AUTH-22): tên điểm trường của `campusId`, null khi phân công không gắn điểm trường; App bếp dùng làm nhãn nơi đang xem. Cùng cấu trúc trong `account` của response đăng nhập/làm mới phiên.
 - `childIds`: trẻ liên kết với tài khoản (chỉ khi có role PARENT).
+- `phone` (thêm 19/12, V290): SĐT liên hệ của tài khoản, hiện ở Hồ sơ cá nhân (chỉ xem); = tên đăng nhập khi đăng nhập bằng SĐT, tài khoản demo tên chữ có SĐT seed riêng; null khi chưa có.
 - `pinnedCampusPermissions`: `{ "<mã>": campusId }` — mã sửa theo mảng HT giao tại một điểm trường cụ thể (AUTH-20); mã có trong đây chỉ sửa ở điểm trường đó, không ở điểm trường phụ trách.
 - `permissions`: quyền hiệu lực (ADR-0017) — dùng ẩn/hiện menu, route; đổi ngay khi Hiệu trưởng sửa ma trận/ngoại lệ (gọi lại `/accounts/me` để cập nhật).
 - `schoolWidePermissions` (thêm 31/10, AUTH-20): mã sửa theo mảng được GRANT phạm vi cả trường (tập con của `permissions`). Mã sửa theo mảng có trong `permissions` mà không có ở đây ⇒ chỉ sửa ở điểm trường đang phân công (`assignments`); xem thì PHT xem mọi điểm trường.
