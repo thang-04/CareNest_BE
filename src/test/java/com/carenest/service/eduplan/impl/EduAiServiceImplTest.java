@@ -94,7 +94,9 @@ class EduAiServiceImplTest {
         assertThat(service.suggestLessonEdit(user, input).replacement()).isEqualTo("Khối gỗ");
         var sent = org.mockito.ArgumentCaptor.forClass(AiRequest.class);
         verify(ai).complete(sent.capture());
-        assertThat(sent.getValue().userPrompt()).contains("Góc xây dựng", "giữ nguyên ý").doesNotContain("null");
+        assertThat(sent.getValue().userPrompt())
+                .contains("Góc xây dựng", "giữ nguyên ý")
+                .doesNotContain("null");
     }
 
     @Test
@@ -119,7 +121,8 @@ class EduAiServiceImplTest {
     @Test
     void lessonEditRequiresAuthor() {
         org.mockito.Mockito.doThrow(com.carenest.exception.GlobalException.of(ApiCode.YEAR_PLAN_EDIT_FORBIDDEN))
-                .when(docs).requireThemeAuthor(user, 3L);
+                .when(docs)
+                .requireThemeAuthor(user, 3L);
         var input = new EduAiRequest.LessonEdit(3L, "prep", "Góc", "", 0, 0, "Thêm đồ dùng");
         assertThatThrownBy(() -> service.suggestLessonEdit(user, input))
                 .extracting("apiCode")
@@ -350,8 +353,9 @@ class EduAiServiceImplTest {
                 .doesNotContain("Gia An", "cần thêm thời gian", "Làm theo nhóm");
         assertThat(result.aims()).isEqualTo("- Quan sát lá");
         assertThat(result.prep()).isEqualTo("Giỏ lá");
-        assertThat(result.mediaHints()).isEqualTo(new EduAiResponse.MediaHints(
-                "Bé phân loại lá", "Tranh lá xanh và lá vàng", "Vẽ trẻ nhặt lá trong sân trường."));
+        assertThat(result.mediaHints())
+                .isEqualTo(new EduAiResponse.MediaHints(
+                        "Bé phân loại lá", "Tranh lá xanh và lá vàng", "Vẽ trẻ nhặt lá trong sân trường."));
         assertThat(result.rows()).containsExactly(new EduAiResponse.Step("Đưa lá", "So sánh", "Khám phá"));
     }
 

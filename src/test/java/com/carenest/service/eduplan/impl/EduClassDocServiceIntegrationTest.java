@@ -262,6 +262,12 @@ class EduClassDocServiceIntegrationTest {
                 new com.carenest.dto.eduplan.YearPlanEditRequest(
                         null, submitted.revision(), java.util.UUID.randomUUID()));
         entityManager.clear();
+        // EDU-111: these fixtures start with empty class calendars, before adding their own dated branches.
+        jdbc.update(
+                "DELETE FROM edu_branches WHERE team_plan_id = ? AND classroom_id IN (?, ?)",
+                plan.id(),
+                classId,
+                otherClassId);
         theme1 = String.valueOf(plan.themes().get(0).id());
         goal1 = jdbc.queryForObject("SELECT goal_id FROM edu_goal_contents WHERE id = ?", Long.class, contentId);
         theme2 = String.valueOf(plan.themes().get(1).id());

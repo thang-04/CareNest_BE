@@ -14,9 +14,13 @@ import java.util.Map;
 public final class EduAiRequest {
     private EduAiRequest() {}
 
+    @Schema(name = "LessonEditRequest")
     public record LessonEdit(
             @NotNull @Min(1) Long classId,
-            @NotNull @Pattern(regexp = "aims|prep|title|teacher|child|note") String field,
+
+            @NotNull @Pattern(regexp = "aims|prep|title|teacher|child|note")
+            String field,
+
             @NotBlank @Size(max = 64000) String context,
             @NotNull @Size(max = 4000) String text,
             @NotNull @Min(0) Integer start,
@@ -47,6 +51,7 @@ public final class EduAiRequest {
             boolean fillOnly) {}
 
     /** Không có day: giữ hợp đồng gợi ý tiến trình cũ. */
+    @Schema(name = "LessonStepsRequest")
     public record LessonSteps(
             @Size(max = 200) String subject,
             @Size(max = 10) List<@Size(max = 500) String> topics,

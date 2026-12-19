@@ -7,11 +7,20 @@ import java.util.List;
 public final class EduAiResponse {
     private EduAiResponse() {}
 
+    @Schema(name = "LessonEditResponse")
     public record LessonEdit(String replacement) {}
 
     /** refs: mẩu RAG đã dùng làm tham khảo (bước c); rỗng khi không có kho hoặc AI embedding tắt. */
+    @Schema(name = "LessonStepsResponse")
     public record LessonSteps(
-            Step a, Step b, Step c, List<RagRef> refs, List<Step> rows, String aims, String prep, MediaHints mediaHints) {}
+            Step a,
+            Step b,
+            Step c,
+            List<RagRef> refs,
+            List<Step> rows,
+            String aims,
+            String prep,
+            MediaHints mediaHints) {}
 
     public record MediaHints(String videoQuery, String imageQuery, String imagePrompt) {}
 

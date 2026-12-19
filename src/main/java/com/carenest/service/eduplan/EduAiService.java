@@ -9,7 +9,6 @@ import java.util.List;
 public interface EduAiService {
     EduAiResponse.LessonEdit suggestLessonEdit(CurrentUser currentUser, EduAiRequest.LessonEdit request);
 
-
     EduAiResponse.LessonSteps suggestLessonSteps(CurrentUser currentUser, EduAiRequest.LessonSteps request);
 
     List<EduAiResponse.Activity> suggestActivities(CurrentUser currentUser, EduAiRequest.Activities request);

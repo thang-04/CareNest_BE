@@ -95,7 +95,10 @@ public class EduAiServiceImpl implements EduAiService {
         int start = request.start();
         int end = request.end();
         int max = "title".equals(request.field()) ? 200 : 4000;
-        if (start < 0 || end < start || end > text.length() || (start == end && !text.isEmpty())
+        if (start < 0
+                || end < start
+                || end > text.length()
+                || (start == end && !text.isEmpty())
                 || text.length() > max) {
             throw GlobalException.of(ApiCode.BAD_REQUEST);
         }
@@ -119,11 +122,13 @@ public class EduAiServiceImpl implements EduAiService {
                 Chỉ trả JSON {"replacement":"..."} chứa phần thay thế, tối đa %d ký tự.
                 Không lặp phần nằm ngoài đoạn chọn, không giải thích, không Markdown.
                 """.formatted(request.context(), request.field(), text, selected, instruction, remaining);
-        JsonNode replacement = ask("edu-lesson-edit", ChildNameMask.mask(prompt, names)).path("replacement");
+        JsonNode replacement =
+                ask("edu-lesson-edit", ChildNameMask.mask(prompt, names)).path("replacement");
         if (!replacement.isTextual() || replacement.asText().isBlank()) {
             throw GlobalException.of(ApiCode.AI_SERVICE_UNAVAILABLE);
         }
-        return new EduAiResponse.LessonEdit(ChildNameMask.mask(replacement.asText(), names).strip());
+        return new EduAiResponse.LessonEdit(
+                ChildNameMask.mask(replacement.asText(), names).strip());
     }
 
     @Override
@@ -226,11 +231,14 @@ public class EduAiServiceImpl implements EduAiService {
             if (day != null) {
                 p.append(
                                 "\nTrả về {\"aims\":\"...\",\"prep\":\"...\",\"rows\":[{\"title\":\"...\",\"teacher\":\"...\",\"child\":\"...\"}],")
-                        .append("\"mediaHints\":{\"videoQuery\":\"...\",\"imageQuery\":\"...\",\"imagePrompt\":\"...\"}}. rows có đúng ")
+                        .append(
+                                "\"mediaHints\":{\"videoQuery\":\"...\",\"imageQuery\":\"...\",\"imagePrompt\":\"...\"}}. rows có đúng ")
                         .append(steps.size())
                         .append(" bước theo thứ tự. Tên bước ngắn, cụ thể. Không Markdown.")
-                        .append("\nDựa vào đồ dùng và tiến trình vừa soạn cho riêng hoạt động này, viết bằng tiếng Việt:")
-                        .append(" videoQuery là một cụm từ tìm video, imageQuery là một cụm từ tìm tranh ảnh, mỗi cụm tối đa 12 từ.")
+                        .append(
+                                "\nDựa vào đồ dùng và tiến trình vừa soạn cho riêng hoạt động này, viết bằng tiếng Việt:")
+                        .append(
+                                " videoQuery là một cụm từ tìm video, imageQuery là một cụm từ tìm tranh ảnh, mỗi cụm tối đa 12 từ.")
                         .append(" imagePrompt là lời mô tả tạo tranh minh họa độc lập, 1–2 câu nêu chủ thể, hành động,")
                         .append(" bối cảnh, màu sắc và bố cục phù hợp lứa tuổi, không chữ.")
                         .append(" Không đưa đường dẫn, tên riêng hoặc thông tin cá nhân vào mediaHints.");
