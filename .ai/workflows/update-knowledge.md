@@ -29,6 +29,14 @@ Chạy **ngay trong lượt** khi gặp trigger, không đợi cuối task. Đâ
 5. Bẫy của module ⇒ 1 dòng Known pitfalls trong module card. Liên module/repo ⇒ link ở `CROSS_MODULE_ISSUES.md`. Lỗi môi trường ⇒ thêm mục `TROUBLESHOOTING.md`. Bài học tổng quát ⇒ `PATTERNS.md`.
 6. Không phải lỗi code mà do hiểu sai nghiệp vụ ⇒ xử lý như T1/T3.
 
+### Cách cập nhật ISSUE_INDEX.md (T2 và T3)
+
+- Giữ **một bảng liên tục** vì `parseIssueIndex` chỉ đọc bảng đầu tiên. Để một dòng trống trước tiêu đề bảng. Dòng phân cách nằm ngay dưới tiêu đề. Không chèn dòng trống hoặc tiêu đề nhóm giữa các hàng.
+- Mỗi ID chỉ có một dòng, đủ 5 cột. Với mục mới, liên kết ID đến `incidents/<ID>.md`. Tránh ký tự `|` trong ô vì bộ đọc tách cột theo ký tự này.
+- Xếp lần lượt **Open** (gồm `partial`) → **Workaround** → **Fixed** (gồm `fixed` kèm ghi chú chờ xác minh). Giữ nguyên Status theo incident. Trong từng nhóm, xếp `YYMMDD` trong ID từ mới đến cũ, cùng ngày xếp theo toàn bộ ID từ A đến Z.
+- Khi thêm, chèn đúng vị trí. Khi đổi trạng thái hoặc mở lại, di chuyển dòng hiện có và đồng bộ với incident. Khi gộp nhánh, đối chiếu ID để giữ đủ thông tin mà không lặp dòng.
+- Trước khi kết thúc, kiểm tra Markdown hiển thị thành một bảng 5 cột, số hàng dữ liệu bằng số ID duy nhất, đúng nhóm và thứ tự, các liên kết mở đúng incident.
+
 ## T3 — Edge case nghiệp vụ
 
 Incident `CASE-YYMMDD-slug` (`type: edge-case`) + 1 dòng ISSUE_INDEX + Known pitfalls. Cần rule mới ⇒ T1 (PROPOSED cho tới khi được xác nhận).
