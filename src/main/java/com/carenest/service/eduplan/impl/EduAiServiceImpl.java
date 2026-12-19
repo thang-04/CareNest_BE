@@ -223,10 +223,15 @@ public class EduAiServiceImpl implements EduAiService {
             p = new StringBuilder(prompt).append(referenceBlock(refs));
             if (day != null) {
                 p.append(
-                                "\nTrả về {\"aims\":\"...\",\"prep\":\"...\",\"rows\":[{\"title\":\"...\",\"teacher\":\"...\",\"child\":\"...\"}]}")
-                        .append(" đúng ")
+                                "\nTrả về {\"aims\":\"...\",\"prep\":\"...\",\"rows\":[{\"title\":\"...\",\"teacher\":\"...\",\"child\":\"...\"}],")
+                        .append("\"mediaHints\":{\"videoQuery\":\"...\",\"imageQuery\":\"...\",\"imagePrompt\":\"...\"}}. rows có đúng ")
                         .append(steps.size())
-                        .append(" bước theo thứ tự. Tên bước ngắn, cụ thể. Không Markdown.");
+                        .append(" bước theo thứ tự. Tên bước ngắn, cụ thể. Không Markdown.")
+                        .append("\nDựa vào đồ dùng và tiến trình vừa soạn cho riêng hoạt động này, viết bằng tiếng Việt:")
+                        .append(" videoQuery là một cụm từ tìm video, imageQuery là một cụm từ tìm tranh ảnh, mỗi cụm tối đa 12 từ.")
+                        .append(" imagePrompt là lời mô tả tạo tranh minh họa độc lập, 1–2 câu nêu chủ thể, hành động,")
+                        .append(" bối cảnh, màu sắc và bố cục phù hợp lứa tuổi, không chữ.")
+                        .append(" Không đưa đường dẫn, tên riêng hoặc thông tin cá nhân vào mediaHints.");
             } else
                 p.append(
                         steps.isEmpty()
@@ -247,7 +252,8 @@ public class EduAiServiceImpl implements EduAiService {
                     refs.stream().map(EduAiServiceImpl::ref).toList(),
                     rows,
                     day == null ? null : clip(lines(out.path("aims")), TEXT_MAX),
-                    day == null ? null : clip(lines(out.path("prep")), TEXT_MAX));
+                    day == null ? null : clip(lines(out.path("prep")), TEXT_MAX),
+                    day == null ? null : mediaHints(out.path("mediaHints"), names));
         } catch (RuntimeException ex) {
             log.warn("{}|ERROR|type={}", logPrefix, ex.getClass().getSimpleName());
             throw ex;
@@ -751,6 +757,22 @@ public class EduAiServiceImpl implements EduAiService {
         String first = h.content().strip().split("\n", 2)[0];
         String url = h.meta() == null ? "" : h.meta().path("url").asString("");
         return new EduAiResponse.RagRef(h.id(), clip(first, 120), url.isBlank() ? null : url);
+    }
+
+    static EduAiResponse.MediaHints mediaHints(JsonNode node, List<String> names) {
+        if (!node.isObject()) return null;
+        String video = hintText(node.path("videoQuery"), names, 150);
+        String image = hintText(node.path("imageQuery"), names, 150);
+        String prompt = hintText(node.path("imagePrompt"), names, 800);
+        if (video.isEmpty() && image.isEmpty() && prompt.isEmpty()) return null;
+        return new EduAiResponse.MediaHints(video, image, prompt);
+    }
+
+    private static String hintText(JsonNode node, List<String> names, int max) {
+        if (!node.isTextual()) return "";
+        String text = node.asText().strip();
+        if (text.isEmpty() || text.equals("...") || text.matches("(?is).*(https?://|www\\.).*")) return "";
+        return clip(ChildNameMask.mask(text, names), max);
     }
 
     static EduAiResponse.Step step(JsonNode n) {

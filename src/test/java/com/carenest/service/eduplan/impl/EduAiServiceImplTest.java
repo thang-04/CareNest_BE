@@ -304,7 +304,9 @@ class EduAiServiceImplTest {
     void dayDraftUsesClassContextWithoutSendingChildNamesOrClassNotesToRetrieval() {
         when(childNames.childNames(any(), any())).thenReturn(List.of("Nguyễn Gia An"));
         aiReturns("""
-                {"aims":["Quan sát lá"],"prep":"Giỏ lá","rows":[
+                {"aims":["Quan sát lá"],"prep":"Giỏ lá",
+                "mediaHints":{"videoQuery":"Bé phân loại lá","imageQuery":"Tranh lá xanh và lá vàng",
+                "imagePrompt":"Vẽ Gia An nhặt lá trong sân trường."},"rows":[
                 {"title":"Khám phá","teacher":"Đưa lá","child":"So sánh"},{"title":"Dòng ngoài yêu cầu"}]}
                 """);
         var day = new EduAiRequest.DayContext(
@@ -332,6 +334,7 @@ class EduAiServiceImplTest {
         var prompt = org.mockito.ArgumentCaptor.forClass(AiRequest.class);
         verify(ai).complete(prompt.capture());
         assertThat(prompt.getValue().userPrompt())
+                .contains("mediaHints", "videoQuery", "imageQuery", "imagePrompt")
                 .contains("4–5 tuổi", "Cây xanh", "Chi tiết", "Gieo hạt", "cần thêm thời gian", "Làm theo nhóm")
                 .doesNotContain("Gia An");
         var query = org.mockito.ArgumentCaptor.forClass(String.class);
@@ -346,7 +349,24 @@ class EduAiServiceImplTest {
                 .doesNotContain("Gia An", "cần thêm thời gian", "Làm theo nhóm");
         assertThat(result.aims()).isEqualTo("- Quan sát lá");
         assertThat(result.prep()).isEqualTo("Giỏ lá");
+        assertThat(result.mediaHints()).isEqualTo(new EduAiResponse.MediaHints(
+                "Bé phân loại lá", "Tranh lá xanh và lá vàng", "Vẽ trẻ nhặt lá trong sân trường."));
         assertThat(result.rows()).containsExactly(new EduAiResponse.Step("Đưa lá", "So sánh", "Khám phá"));
+    }
+
+    @Test
+    void dayDraftIgnoresMissingHintsAndLinks() {
+        var mapper = new ObjectMapper();
+        assertThat(EduAiServiceImpl.mediaHints(mapper.createObjectNode().path("mediaHints"), List.of()))
+                .isNull();
+        var hints = mapper.createObjectNode();
+        hints.put("videoQuery", "https://example.com");
+        hints.put("imageQuery", 23);
+        hints.put("imagePrompt", "...");
+        assertThat(EduAiServiceImpl.mediaHints(hints, List.of())).isNull();
+        hints.put("imageQuery", "  Lá mùa thu  ");
+        assertThat(EduAiServiceImpl.mediaHints(hints, List.of()))
+                .isEqualTo(new EduAiResponse.MediaHints("", "Lá mùa thu", ""));
     }
 
     @Test

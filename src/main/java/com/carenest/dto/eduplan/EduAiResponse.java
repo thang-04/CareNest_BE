@@ -10,7 +10,10 @@ public final class EduAiResponse {
     public record LessonEdit(String replacement) {}
 
     /** refs: mẩu RAG đã dùng làm tham khảo (bước c); rỗng khi không có kho hoặc AI embedding tắt. */
-    public record LessonSteps(Step a, Step b, Step c, List<RagRef> refs, List<Step> rows, String aims, String prep) {}
+    public record LessonSteps(
+            Step a, Step b, Step c, List<RagRef> refs, List<Step> rows, String aims, String prep, MediaHints mediaHints) {}
+
+    public record MediaHints(String videoQuery, String imageQuery, String imagePrompt) {}
 
     /** Mẩu tham khảo RAG mà AI dùng: id trong kho, tiêu đề ngắn, link nguồn (giáo án web). */
     public record RagRef(String id, String title, String url) {}
