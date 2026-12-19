@@ -203,7 +203,9 @@ public class EduAiServiceImpl implements EduAiService {
                         .append(
                                 day.fillOnly()
                                         ? " Chỉ bổ sung phần thiếu."
-                                        : " Phát triển hoạt động tuần thành bài dạy cụ thể.")
+                                        : " Phát triển hoạt động tuần thành bài dạy cụ thể."
+                                                + " Có thể đề xuất sửa nội dung hiện có theo yêu cầu của giáo viên."
+                                                + " Giữ nguyên câu chữ ở phần đã phù hợp để dễ đối chiếu.")
                         .append(
                                 " Không đổi hoạt động, không thêm mã mục tiêu. Không nhận xét cá nhân hoặc suy diễn tình trạng trẻ.");
             }

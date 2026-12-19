@@ -335,6 +335,7 @@ class EduAiServiceImplTest {
         verify(ai).complete(prompt.capture());
         assertThat(prompt.getValue().userPrompt())
                 .contains("mediaHints", "videoQuery", "imageQuery", "imagePrompt")
+                .contains("đề xuất sửa nội dung hiện có", "Giữ nguyên câu chữ")
                 .contains("4–5 tuổi", "Cây xanh", "Chi tiết", "Gieo hạt", "cần thêm thời gian", "Làm theo nhóm")
                 .doesNotContain("Gia An");
         var query = org.mockito.ArgumentCaptor.forClass(String.class);
