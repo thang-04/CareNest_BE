@@ -21,7 +21,7 @@ public final class EduAiRequest {
             @NotNull @Size(max = 4000) String text,
             @NotNull @Min(0) Integer start,
             @NotNull @Min(0) Integer end,
-            @NotBlank @Size(max = 500) String request) {}
+            @Size(max = 500) String request) {}
 
     public record Theme(
             String id,

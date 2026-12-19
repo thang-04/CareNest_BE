@@ -29,6 +29,9 @@ import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
+import org.junit.jupiter.params.provider.ValueSource;
 import tools.jackson.databind.ObjectMapper;
 
 /** EDU-95/96: server lọc output AI (chỉ MT, loại giờ, tuần, ô có trong yêu cầu); AI tắt/lỗi ⇒ 8001/8002. */
@@ -77,6 +80,31 @@ class EduAiServiceImplTest {
         assertThat(sent.getValue().userPrompt())
                 .contains("Góc xây dựng", "Mời trẻ tham gia", "soạn mới): hướng dẫn")
                 .doesNotContain("Gia An");
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = "   ")
+    void lessonEditAcceptsOptionalRequest(String request) {
+        var input = new EduAiRequest.LessonEdit(3L, "prep", "Góc xây dựng", "Gỗ", 0, 2, request);
+        try (var factory = jakarta.validation.Validation.buildDefaultValidatorFactory()) {
+            assertThat(factory.getValidator().validate(input)).isEmpty();
+        }
+        aiReturns("{\"replacement\":\"Khối gỗ\"}");
+        assertThat(service.suggestLessonEdit(user, input).replacement()).isEqualTo("Khối gỗ");
+        var sent = org.mockito.ArgumentCaptor.forClass(AiRequest.class);
+        verify(ai).complete(sent.capture());
+        assertThat(sent.getValue().userPrompt()).contains("Góc xây dựng", "giữ nguyên ý").doesNotContain("null");
+    }
+
+    @Test
+    void lessonEditDraftsBlankCellWithoutRequest() {
+        var input = new EduAiRequest.LessonEdit(3L, "prep", "Góc xây dựng", "", 0, 0, null);
+        aiReturns("{\"replacement\":\"Khối gỗ\"}");
+        service.suggestLessonEdit(user, input);
+        var sent = org.mockito.ArgumentCaptor.forClass(AiRequest.class);
+        verify(ai).complete(sent.capture());
+        assertThat(sent.getValue().userPrompt()).contains("Soạn nội dung mới", "Góc xây dựng");
     }
 
     @Test
