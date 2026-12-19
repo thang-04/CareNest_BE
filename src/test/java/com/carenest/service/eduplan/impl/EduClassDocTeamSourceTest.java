@@ -84,8 +84,22 @@ class EduClassDocTeamSourceTest {
         when(team.getVersionNo()).thenReturn(3);
         when(team.getCurriculumSourcePlanId()).thenReturn(42L);
         var summary = new com.carenest.mapper.eduplan.EduYearPlanMapper()
-                .toSummaryResponse(team, "2026", "4–5", 0, 0, new java.util.HashMap<>(), null, true, null, null,
-                        null, false, null, null, 2);
+                .toSummaryResponse(
+                        team,
+                        "2026",
+                        "4–5",
+                        0,
+                        0,
+                        new java.util.HashMap<>(),
+                        null,
+                        true,
+                        null,
+                        null,
+                        null,
+                        false,
+                        null,
+                        null,
+                        2);
         assertThat(summary.curriculumSourcePlanId()).isEqualTo(42L);
         assertThat(summary.curriculumSourceVersion()).isEqualTo(2);
         assertThat(summary.versionNo()).isEqualTo(3);
@@ -310,9 +324,27 @@ class EduClassDocTeamSourceTest {
                 .isTrue();
         var empty = new tools.jackson.databind.ObjectMapper().createObjectNode();
         ReflectionTestUtils.invokeMethod(
-                service, "requireBranchesEditable", empty, empty, Set.of(first.getDocKey()), docs, null, 1L, 20L, LocalDate.of(2026, 12, 13));
+                service,
+                "requireBranchesEditable",
+                empty,
+                empty,
+                Set.of(first.getDocKey()),
+                docs,
+                null,
+                1L,
+                20L,
+                LocalDate.of(2026, 12, 13));
         assertThatThrownBy(() -> ReflectionTestUtils.invokeMethod(
-                        service, "requireBranchesEditable", empty, empty, Set.of(second.getDocKey()), docs, null, 1L, 20L, LocalDate.of(2026, 12, 13)))
+                        service,
+                        "requireBranchesEditable",
+                        empty,
+                        empty,
+                        Set.of(second.getDocKey()),
+                        docs,
+                        null,
+                        1L,
+                        20L,
+                        LocalDate.of(2026, 12, 13)))
                 .isInstanceOf(GlobalException.class);
 
         first.changeStatus(EduClassDocStatus.REVIEW, "[]", "[]", 10L);
@@ -325,7 +357,11 @@ class EduClassDocTeamSourceTest {
         var dossier = EduClassDoc.create("ds_1_31", EduClassDoc.DOSSIER, 1L, 20L, 31L, null, 10L);
         var mapper = new tools.jackson.databind.ObjectMapper();
         var before = mapper.createObjectNode();
-        before.putArray("branches").addObject().put("key", "b").put("themeId", 31L).put("name", "Cũ");
+        before.putArray("branches")
+                .addObject()
+                .put("key", "b")
+                .put("themeId", 31L)
+                .put("name", "Cũ");
         var after = before.deepCopy();
         ((tools.jackson.databind.node.ObjectNode) after.path("branches").get(0)).put("name", "Mới");
         var first = EduClassDoc.createSemester(1L, 20L, 1, 9L);
@@ -344,13 +380,31 @@ class EduClassDocTeamSourceTest {
 
         var touched = new java.util.HashSet<String>();
         ReflectionTestUtils.invokeMethod(
-                service, "requireBranchesEditable", before, after, touched, docs, year, 1L, 20L, LocalDate.of(2026, 12, 13));
+                service,
+                "requireBranchesEditable",
+                before,
+                after,
+                touched,
+                docs,
+                year,
+                1L,
+                20L,
+                LocalDate.of(2026, 12, 13));
         assertThat(touched).containsExactly(first.getDocKey());
         assertThat(first.getStatus()).isEqualTo(EduClassDocStatus.APPROVED);
         for (var status : List.of(EduClassDocStatus.REVIEW, EduClassDocStatus.APPROVED)) {
             dossier.changeStatus(status, "[]", "[]", 10L);
             assertThatThrownBy(() -> ReflectionTestUtils.invokeMethod(
-                            service, "requireBranchesEditable", before, after, touched, docs, year, 1L, 20L, LocalDate.of(2026, 12, 13)))
+                            service,
+                            "requireBranchesEditable",
+                            before,
+                            after,
+                            touched,
+                            docs,
+                            year,
+                            1L,
+                            20L,
+                            LocalDate.of(2026, 12, 13)))
                     .extracting(ex -> ((GlobalException) ex).getApiCode())
                     .isEqualTo(ApiCode.EDUCATION_CALENDAR_INVALID);
         }
@@ -361,8 +415,11 @@ class EduClassDocTeamSourceTest {
         var mapper = new tools.jackson.databind.ObjectMapper();
         var before = mapper.createObjectNode();
         var branch = before.putArray("branches").addObject();
-        branch.put("key", "b").put("themeId", 31L).put("name", "Gia đình")
-                .put("startDate", "2026-12-14").put("endDate", "2026-12-25");
+        branch.put("key", "b")
+                .put("themeId", 31L)
+                .put("name", "Gia đình")
+                .put("startDate", "2026-12-14")
+                .put("endDate", "2026-12-25");
         var start = LocalDate.of(2026, 12, 14);
         for (String field : List.of("name", "startDate", "endDate")) {
             var after = mapper.createObjectNode();
@@ -387,8 +444,10 @@ class EduClassDocTeamSourceTest {
         }
     }
 
-    private void checkBranchEdit(tools.jackson.databind.node.ObjectNode before,
-            tools.jackson.databind.node.ObjectNode after, LocalDate today) {
+    private void checkBranchEdit(
+            tools.jackson.databind.node.ObjectNode before,
+            tools.jackson.databind.node.ObjectNode after,
+            LocalDate today) {
         ReflectionTestUtils.invokeMethod(
                 service, "requireBranchesEditable", before, after, Set.of(), List.of(), null, 1L, 20L, today);
     }

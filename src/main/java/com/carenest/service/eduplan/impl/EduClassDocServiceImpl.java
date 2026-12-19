@@ -816,7 +816,10 @@ public class EduClassDocServiceImpl implements EduClassDocService {
                     if (!EduClassDoc.DOSSIER.equals(doc.getKind())) continue;
                     ObjectNode node = byKey.get(doc.getDocKey());
                     if (node == null || !node.has("themeSemesterNo")) continue;
-                    String key = semesterKey(doc.getClassroomId(), doc.getYearPlanId(), node.path("themeSemesterNo").asInt());
+                    String key = semesterKey(
+                            doc.getClassroomId(),
+                            doc.getYearPlanId(),
+                            node.path("themeSemesterNo").asInt());
                     EduClassDoc semester = semesters.get(key);
                     if (semester != null) putSemesterVersions(node, releasesOfRoot(semester));
                 }
@@ -866,7 +869,9 @@ public class EduClassDocServiceImpl implements EduClassDocService {
                     && doc.getStatus() == EduClassDocStatus.DRAFT
                     && !node.path("releasedView").asBoolean(false)
                     && isClassDocAuthor(currentUser, cls, kind)) {
-                var year = schoolYearService.findSchoolYearDetail(cls.schoolYearId()).orElse(null);
+                var year = schoolYearService
+                        .findSchoolYearDetail(cls.schoolYearId())
+                        .orElse(null);
                 if (year != null && EduSemesters.configured(year)) {
                     var docs = classDocRepository.findAllByClassroomIdAndYearPlanId(cls.id(), doc.getYearPlanId());
                     var gaps = semesterGaps(
@@ -1566,8 +1571,7 @@ public class EduClassDocServiceImpl implements EduClassDocService {
                 normalizeThemeCards(nextContent, plan.getId(), themeId, true);
             }
             // EDU-79: mở hạn hồ sơ ngày không mở lại phần tuần, kể cả khi bỏ hẳn week khỏi yêu cầu.
-            if (EduClassDoc.DAY.equals(kind)
-                    && !previousContent.path("week").equals(nextContent.path("week"))) {
+            if (EduClassDoc.DAY.equals(kind) && !previousContent.path("week").equals(nextContent.path("week"))) {
                 EduClassDocFutureEdit.requireFuture(themeStart(themeId, planDocs), today);
             }
             if (EduClassDoc.DAY.equals(kind) && nextContent.has("week")) {
@@ -2458,9 +2462,8 @@ public class EduClassDocServiceImpl implements EduClassDocService {
             List<EduBreak> breaks) {
         Long planId = root.getYearPlanId();
         // Hồ sơ ngày có thể đã có tuần hiệu lực riêng (EDU-79), chỉ kiểm tuần của gói đang gửi.
-        List<EduClassDoc> semesterDocs = docs.stream()
-                .filter(d -> !EduClassDoc.DAY.equals(d.getKind()))
-                .toList();
+        List<EduClassDoc> semesterDocs =
+                docs.stream().filter(d -> !EduClassDoc.DAY.equals(d.getKind())).toList();
         return EduThemeGaps.of(
                 semesterThemes(planId, root.getSemesterNo(), docs, year),
                 id -> themeRepository.findById(id).map(EduTheme::getName).orElse(""),
@@ -4173,7 +4176,8 @@ public class EduClassDocServiceImpl implements EduClassDocService {
                     Set.of(homeroom),
                     com.carenest.utils.enums.NotificationType.EDU_DEADLINE_EXTENDED,
                     "Đã mở khóa: " + labelOf(root, requireClass(root.getClassroomId())),
-                    user.fullName() + " mở khóa tới " + deadline.format(DAY_FORMAT) + EduDeadline.extensionReasonText(note),
+                    user.fullName() + " mở khóa tới " + deadline.format(DAY_FORMAT)
+                            + EduDeadline.extensionReasonText(note),
                     linkOf(root),
                     false,
                     scopeOf(requireClass(root.getClassroomId())));
@@ -4184,7 +4188,8 @@ public class EduClassDocServiceImpl implements EduClassDocService {
     @Transactional(readOnly = true)
     public boolean extensionRequestedToday(CurrentUser user, String kind, String docKey) {
         if (!EduClassDoc.isRoot(kind) || accessPolicy.isPrincipal(user)) throw GlobalException.of(ApiCode.FORBIDDEN);
-        EduClassDoc root = classDocRepository.findByDocKey(docKey)
+        EduClassDoc root = classDocRepository
+                .findByDocKey(docKey)
                 .filter(doc -> kind.equals(doc.getKind()))
                 .orElseThrow(() -> GlobalException.of(ApiCode.CLASS_DOC_NOT_FOUND));
         ClassroomInfoResponse cls = requireClass(root.getClassroomId());

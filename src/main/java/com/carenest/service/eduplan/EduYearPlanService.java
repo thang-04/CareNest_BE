@@ -73,7 +73,8 @@ public interface EduYearPlanService {
     YearPlanDetailResponse returnYearPlan(CurrentUser currentUser, Long planId, String note, YearPlanEditRequest edit);
 
     /** Spec 004 (Q5): Hiệu trưởng mở khóa kế hoạch năm học / tổ đã khóa theo ngày bắt đầu năm học. */
-    default YearPlanDetailResponse unlockYearPlan(CurrentUser currentUser, Long planId, String note, LocalDate deadline) {
+    default YearPlanDetailResponse unlockYearPlan(
+            CurrentUser currentUser, Long planId, String note, LocalDate deadline) {
         return unlockYearPlan(currentUser, planId, note, deadline, false);
     }
 
