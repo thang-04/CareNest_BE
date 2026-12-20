@@ -16503,6 +16503,7 @@ components:
           enum:
           - ANDROID
           - IOS
+          - WEB
         token:
           type: string
     Dish:
