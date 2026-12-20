@@ -1,6 +1,7 @@
 # Flow — Kế hoạch giáo dục và giáo án
 
 - Tiền chốt 20/12/2026 (EDU-81, EDU-82, EDU-84, EDU-86, EDU-88) — Quản lý học liệu ngay ở đầu từng hoạt động của giáo án ngày, kể cả khi không có gợi ý AI. Bỏ phần học liệu riêng bên dưới. “Thêm học liệu” mở hộp chọn nguồn. “Xem học liệu” mở hộp danh sách của đúng ngày và hoạt động để xem, đổi tên, sắp xếp hoặc gỡ theo quyền hiện có.
+- Tiền chốt 20/12/2026 (EDU-81) — Trang Dạy học thuộc Kế hoạch ngày. Sidebar chọn Kế hoạch ngày, breadcrumb hiển thị Trang chủ → Kế hoạch giáo dục → Kế hoạch ngày → Dạy học ngày dd/MM/yyyy. “Quay lại kế hoạch” mở đúng lớp, phiên bản, tuần và thứ đang dạy. Giữ điều hướng của trang chủ đề và tuần.
 
 - Tiền chốt 20/12/2026 (EDU-95, EDU-20, EDU-103, EDU-114, EDU-115, AI-04) — Đối chiếu bản hiện tại với đề xuất AI trước khi giữ ở các hồ sơ giáo dục có ô yêu cầu, kể cả khi để trống yêu cầu. Tiền chốt lại 20/12/2026 (EDU-95, EDU-20, EDU-103, EDU-114, EDU-115, AI-04) — Kế hoạch ngày, chủ đề và tổ chỉ đối chiếu hai cột “Nội dung cũ” và “AI”. Bỏ nhãn, màu, gạch chữ, thống kê và bộ lọc thay đổi, không so với gợi ý lần trước. Giữ thao tác chọn, giữ, bỏ và áp dụng. Riêng ô Ghi chú trong giáo án ngày chỉ nhập tay, không hiện nút Sửa bằng AI. Kế hoạch tổ chỉ thêm dấu chọn. Kế hoạch chủ đề chỉ rõ cả hoạt động bị gỡ khi thay nội dung. Giáo án ngày cho đề xuất sửa cả ô đã có chữ khi soạn lại, kể cả sửa dòng hoặc đoạn chọn. Chế độ chỉ bổ sung vẫn giữ ô đã có chữ. Chỉ áp dụng phần giáo viên chọn, bảo vệ phần đã sửa riêng ở các ngày khác. Không lưu thêm lịch sử đối chiếu hoặc prompt.
 
