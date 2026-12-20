@@ -3649,7 +3649,8 @@ public class EduClassDocServiceImpl implements EduClassDocService {
 
     // EDU-79/111: chỉ hạn mở của hồ sơ ngày cùng chủ đề cho phép sửa sau ngày bắt đầu.
     private boolean hasOpenExtension(EduClassDoc dossier, LocalDate today) {
-        if (dossier == null || !EduClassDoc.DOSSIER.equals(dossier.getKind())
+        if (dossier == null
+                || !EduClassDoc.DOSSIER.equals(dossier.getKind())
                 || !dossier.getStatus().editable()) return false;
         LocalDate extended = latestExtension(dossier);
         return extended != null && today.isBefore(extended);
@@ -3962,7 +3963,8 @@ public class EduClassDocServiceImpl implements EduClassDocService {
                     if (a == null)
                         throw GlobalException.of(
                                 ApiCode.EDUCATION_CALENDAR_INVALID, "chủ đề nhánh đã bắt đầu, không thể xóa");
-                    EduClassDoc dossier = dossierForTheme(docs, b.path("themeId").asLong());
+                    EduClassDoc dossier =
+                            dossierForTheme(docs, b.path("themeId").asLong());
                     if (!hasOpenExtension(dossier, today)) {
                         for (String field : List.of("name", "startDate", "endDate")) {
                             if (!b.path(field).asString("").equals(a.path(field).asString("")))

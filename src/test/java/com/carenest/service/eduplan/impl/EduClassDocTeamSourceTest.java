@@ -422,7 +422,10 @@ class EduClassDocTeamSourceTest {
         var today = LocalDate.of(2026, 12, 20);
         var before = mapper.createObjectNode();
         var branch = before.putArray("branches").addObject();
-        branch.put("key", "b").put("themeId", 31L).put("startDate", "2026-12-14").put("name", "Cũ");
+        branch.put("key", "b")
+                .put("themeId", 31L)
+                .put("startDate", "2026-12-14")
+                .put("name", "Cũ");
         var after = mapper.createObjectNode();
         after.putArray("branches").add(branch.deepCopy().put("name", "Mới").put("endDate", "2026-12-25"));
         var docs = List.of(dossier);
@@ -430,10 +433,28 @@ class EduClassDocTeamSourceTest {
         ReflectionTestUtils.invokeMethod(
                 service, "requireBranchesEditable", before, after, Set.of(), docs, year, 1L, 20L, today);
         assertThatThrownBy(() -> ReflectionTestUtils.invokeMethod(
-                        service, "requireBranchesEditable", before, after, Set.of(), docs, year, 1L, 20L, today.plusDays(1)))
+                        service,
+                        "requireBranchesEditable",
+                        before,
+                        after,
+                        Set.of(),
+                        docs,
+                        year,
+                        1L,
+                        20L,
+                        today.plusDays(1)))
                 .isInstanceOf(GlobalException.class);
         assertThatThrownBy(() -> ReflectionTestUtils.invokeMethod(
-                        service, "requireBranchesEditable", before, mapper.createObjectNode(), Set.of(), docs, year, 1L, 20L, today))
+                        service,
+                        "requireBranchesEditable",
+                        before,
+                        mapper.createObjectNode(),
+                        Set.of(),
+                        docs,
+                        year,
+                        1L,
+                        20L,
+                        today))
                 .isInstanceOf(GlobalException.class);
         branch.put("themeId", 32L);
         assertThatThrownBy(() -> ReflectionTestUtils.invokeMethod(
