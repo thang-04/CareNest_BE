@@ -337,6 +337,17 @@ class PickupIntegrationTest {
                 ApiCode.INVALID_REQUEST_DATA);
     }
 
+    @Test
+    void webDeviceIsStoredWithItsOwnPlatform() {
+        String token = "fcm-token-pwa";
+        notifications.registerDevice(parent, new DeviceTokenRequest(token, DevicePlatform.WEB));
+        assertThat(deviceOwner(token)).isEqualTo(parent.userId());
+        assertThat(jdbc.queryForObject("SELECT platform FROM device_tokens WHERE token = ?", String.class, token))
+                .isEqualTo("WEB");
+        assertThatThrownBy(() -> jdbc.update("UPDATE device_tokens SET platform = 'DESKTOP' WHERE token = ?", token))
+                .hasMessageContaining("ck_device_tokens_platform");
+    }
+
     private static PickupRequest request(
             long childId, PickupVerification verification, Integer guardian, LocalTime time, String note) {
         return new PickupRequest(childId, verification, guardian, time, note);

@@ -20,6 +20,7 @@ import com.carenest.service.meals.impl.DayBalanceReader.Draft;
 import com.carenest.service.meals.impl.DayBalanceReader.Source;
 import com.carenest.service.organization.CampusService;
 import com.carenest.utils.ApiCode;
+import com.carenest.utils.enums.FoodStorage;
 import com.carenest.utils.enums.InspectionTab;
 import com.carenest.utils.enums.MealSession;
 import com.carenest.utils.enums.Permission;
@@ -486,6 +487,10 @@ public class DayBalanceServiceImpl implements DayBalanceService {
                     BigDecimal total = DayBalanceCalculator.purchaseTotal(
                             draft.lines(), children, food.getId(), meta, draft.roundingStep());
                     Map<Long, BigDecimal> shares = DayBalanceReader.campusShares(source, draft, food.getId(), total);
+                    if (food.getStorage() == FoodStorage.FRESH) {
+                        // Dự trù chốt từng cơ sở. Tổng đặt phải bằng tổng những phần đã làm tròn.
+                        total = shares.values().stream().reduce(BigDecimal.ZERO, BigDecimal::add);
+                    }
                     BigDecimal quantity = quantity(total, meta);
                     // Chia lại số đã làm tròn toàn trường để phần các điểm trường cộng đúng số toàn trường
                     Map<Long, BigDecimal> quantities = quantity == null
