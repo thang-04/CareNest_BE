@@ -786,7 +786,7 @@ public class MealPlanServiceImpl implements MealPlanService {
             FoodPriceBook book,
             LocalDate date,
             Long campusId,
-            boolean roundCountable) {
+            boolean roundPurchase) {
         Map<Long, BigDecimal> grams = new LinkedHashMap<>();
         Map<Long, Food> foods = new HashMap<>();
         for (ItemPlan item : items) {
@@ -815,9 +815,9 @@ public class MealPlanServiceImpl implements MealPlanService {
             BigDecimal purchase = MealDemandCalculator.purchased(eaten, food.getWastePct());
             BigDecimal size = food.getPurchaseUnitSize();
             boolean priced = size != null && size.signum() > 0;
-            // NUT-12: số mua theo ĐVT làm tròn lên nguyên đơn vị khi đếm được; tiền ăn vẫn theo lượng thực dùng
+            // NUT-12: lượng đặt theo quy cách đơn vị mua; tiền ăn vẫn theo lượng thực dùng
             // Số đã cân đối được làm tròn trên tổng toàn trường nên không làm tròn lại
-            BigDecimal ordered = roundCountable ? PurchaseUnits.roundUp(purchase, food) : purchase;
+            BigDecimal ordered = roundPurchase ? PurchaseUnits.forOrder(purchase, food) : purchase;
             BigDecimal qty = priced ? ordered.divide(size, 3, RoundingMode.HALF_UP) : null;
             DryStockOutlook.LotTake lot = lots.get(foodId);
             BigDecimal cost = BigDecimal.ZERO;

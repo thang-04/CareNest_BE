@@ -223,6 +223,11 @@ class DayBalanceIntegrationTest {
 
         DayBalanceResponse preview = dayBalanceService.previewBalance(principal, MONDAY, 1, edit);
 
+        DayBalanceResponse.SummaryRow order = summary(preview, pork);
+        assertThat(order.purchaseQuantity()).isEqualByComparingTo("1.7");
+        assertThat(order.campuses())
+                .allSatisfy(part -> assertThat(part.purchaseQuantity().remainder(new BigDecimal("0.1")))
+                        .isZero());
         assertThat(preview.summary())
                 .allSatisfy(row -> assertThat(row.campuses().stream()
                                 .map(DayBalanceResponse.CampusShare::purchaseQuantity)
