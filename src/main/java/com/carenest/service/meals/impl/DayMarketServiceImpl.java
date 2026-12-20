@@ -230,9 +230,9 @@ public class DayMarketServiceImpl implements DayMarketService {
                     food.getStorage().name(),
                     price.price(),
                     quantity,
-                    balanced == null
-                            ? PurchaseUnits.roundUp(quantity, food)
-                            : orderShare.getOrDefault(food.getId(), quantity),
+                    food.getStorage() == FoodStorage.DRY
+                            ? quantity
+                            : orderShare.getOrDefault(food.getId(), PurchaseUnits.forOrder(quantity, food)),
                     cost,
                     shares,
                     price.supplierId(),

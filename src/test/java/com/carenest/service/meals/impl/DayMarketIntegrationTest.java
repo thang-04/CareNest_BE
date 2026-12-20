@@ -124,6 +124,9 @@ class DayMarketIntegrationTest {
                         tuple("RAU", "FRESH", 125, 2500),
                         tuple("THIT", "FRESH", 80, 1600),
                         tuple("GAO", "DRY", 150, 3000));
+        assertThat(market.lines())
+                .extracting(l -> l.food().code(), l -> l.orderQuantity().intValue())
+                .containsExactly(tuple("RAU", 100), tuple("THIT", 100), tuple("GAO", 150));
         assertThat(market.lines()).allSatisfy(l -> {
             assertThat(l.unitPrice()).isEqualByComparingTo("20000");
             assertThat(l.groups()).singleElement().satisfies(share -> {

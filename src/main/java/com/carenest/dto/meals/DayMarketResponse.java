@@ -69,7 +69,7 @@ public record DayMarketResponse(
      * @param storage FRESH (mua chợ, NUT-10) | DRY (xuất kho khô, NUT-11)
      * @param unitPrice đơn giá một đơn vị mua tại ngày đi chợ (NUT-27)
      * @param quantity lượng thực dùng theo đơn vị gốc (NUT-07) = tổng các nhóm tuổi
-     * @param orderQuantity lượng cần mua/xuất theo đơn vị gốc, làm tròn lên nguyên đơn vị mua khi đếm được (NUT-12)
+     * @param orderQuantity lượng cần mua/xuất theo đơn vị gốc, hàng tươi theo 0,1 đơn vị mua hoặc nguyên đơn vị đếm, hàng khô theo lượng xuất kho (NUT-12)
      * @param cost tiền theo lượng thực dùng, làm tròn đồng = tổng các nhóm tuổi
      * @param supplierId NCC của thực phẩm tại ngày (NUT-27) để nhóm và in theo NCC; null khi chưa gán
      * @param contractStatus trạng thái hợp đồng của NCC tính tại hôm nay

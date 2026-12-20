@@ -27,6 +27,7 @@ import com.carenest.service.meals.impl.MealPlanEvaluator.ItemPlan;
 import com.carenest.service.meals.impl.MealPlanEvaluator.Portion;
 import com.carenest.service.organization.ClassroomService;
 import com.carenest.service.organization.SchoolYearService;
+import com.carenest.utils.enums.FoodStorage;
 import com.carenest.utils.enums.MealSession;
 import com.carenest.utils.enums.MenuBlock;
 import java.math.BigDecimal;
@@ -163,8 +164,13 @@ class DayBalanceReader {
                                 .getOrDefault(c.ageGroupId(), BigDecimal.ZERO)
                                 .multiply(BigDecimal.valueOf(c.children())),
                         BigDecimal::add));
-        return DayBalanceCalculator.allocate(
+        Map<Long, BigDecimal> shares = DayBalanceCalculator.allocate(
                 total, weights, DayBalanceCalculator.stepOf(draft.foods().get(foodId), draft.roundingStep()));
+        Food food = source.foods().get(foodId);
+        if (food != null && food.getStorage() == FoodStorage.FRESH) {
+            shares.replaceAll((id, share) -> PurchaseUnits.forOrder(share, food));
+        }
+        return shares;
     }
 
     Source load(LocalDate date, short round) {

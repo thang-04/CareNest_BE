@@ -359,9 +359,8 @@ public class FreshGoodsServiceImpl implements FreshGoodsService {
             }
             Calculated calculated = calculateDraft(forecast);
             requireBalanced(calculated);
-            List<FreshForecastDryOrder> dryOrder = forecast.isDryOrderEdited()
-                    ? List.copyOf(forecast.getDryOrder())
-                    : suggestedDryOrder(dryLines(calculated));
+            List<FreshForecastDryOrder> dryOrder =
+                    forecast.isDryOrderEdited() ? roundedDryOrder(forecast) : suggestedDryOrder(dryLines(calculated));
             forecast.confirm(calculated.forecast().getLines(), dryOrder, currentUser.userId(), clock.instant());
             FreshForecast saved = forecastRepository.save(forecast);
             FreshForecastResponse response = confirmedResponse(currentUser, saved);
@@ -736,7 +735,7 @@ public class FreshGoodsServiceImpl implements FreshGoodsService {
                 currentUser,
                 draft,
                 calculated.forecast().getLines(),
-                draft.isDryOrderEdited() ? draft.getDryOrder() : suggestedDryOrder(dryLines),
+                draft.isDryOrderEdited() ? roundedDryOrder(draft) : suggestedDryOrder(dryLines),
                 calculated,
                 dryLines,
                 List.of());
@@ -914,18 +913,31 @@ public class FreshGoodsServiceImpl implements FreshGoodsService {
                         stockMapper.toFoodRef(foods.get(line.foodId())),
                         line.requiredQty(),
                         line.availableQty(),
-                        PurchaseUnits.roundUp(line.shortQty(), foods.get(line.foodId())),
+                        PurchaseUnits.countable(foods.get(line.foodId()).getPurchaseUnit())
+                                ? PurchaseUnits.forOrder(line.shortQty(), foods.get(line.foodId()))
+                                : line.shortQty(),
                         line.shortFrom()))
                 .toList();
     }
 
-    /** Gợi ý lượng hàng khô đặt cho kỳ: phần thiếu tới hết kỳ đã làm tròn đơn vị mua. */
+    /** Làm tròn lượng đặt cho cả kỳ, không thay đổi số thiếu thực tế của hàng cân đo. */
     private static List<FreshForecastDryOrder> suggestedDryOrder(List<FreshForecastResponse.DryLine> dryLines) {
         return dryLines.stream()
                 .filter(line -> line.shortQty() != null && line.shortQty().signum() > 0)
                 .map(line -> new FreshForecastDryOrder(
-                        line.food().id(), line.shortQty().setScale(2, RoundingMode.UP)))
+                        line.food().id(),
+                        PurchaseUnits.forOrder(
+                                        line.shortQty(),
+                                        line.food().purchaseUnit(),
+                                        line.food().purchaseUnitSize())
+                                .setScale(2, RoundingMode.HALF_UP)))
                 .toList();
+    }
+
+    private List<FreshForecastDryOrder> roundedDryOrder(FreshForecast draft) {
+        return validatedDryOrder(draft.getDryOrder().stream()
+                .map(line -> new FreshForecastRequest.DryOrderInput(line.foodId(), line.quantity()))
+                .toList());
     }
 
     /** Lượng hàng khô PHT sửa: chỉ thực phẩm kho khô đang dùng, không trùng; dòng 0 bỏ. */
@@ -946,8 +958,9 @@ public class FreshGoodsServiceImpl implements FreshGoodsService {
                 throw GlobalException.of(ApiCode.DRY_ORDER_INVALID, "trùng " + food.getName());
             }
             if (input.quantity().signum() > 0) {
-                order.add(
-                        new FreshForecastDryOrder(food.getId(), input.quantity().setScale(2, RoundingMode.UP)));
+                order.add(new FreshForecastDryOrder(
+                        food.getId(),
+                        PurchaseUnits.forOrder(input.quantity(), food).setScale(2, RoundingMode.HALF_UP)));
             }
         }
         return order;
@@ -1030,7 +1043,7 @@ public class FreshGoodsServiceImpl implements FreshGoodsService {
                 .filter(entry -> entry.getValue().signum() > 0)
                 .sorted(Map.Entry.comparingByKey())
                 .forEach(entry ->
-                        lines.put(entry.getKey(), PurchaseUnits.roundUp(entry.getValue(), foods.get(entry.getKey()))));
+                        lines.put(entry.getKey(), PurchaseUnits.forOrder(entry.getValue(), foods.get(entry.getKey()))));
         return new Expected(true, null, FreshCheckSource.CONFIRMED_SERVINGS, null, lines, null, null);
     }
 
