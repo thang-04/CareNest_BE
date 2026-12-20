@@ -15627,9 +15627,13 @@ components:
         campusId:
           type: integer
           format: int64
+        purchaseDiff:
+          type: number
         purchaseQuantity:
           type: number
         purchaseTotal:
+          type: number
+        round1PurchaseQuantity:
           type: number
     DayBalanceCount:
       type: object
@@ -15643,7 +15647,13 @@ components:
         children:
           type: integer
           format: int32
+        childrenDiff:
+          type: integer
+          format: int32
         enrolled:
+          type: integer
+          format: int32
+        round1Children:
           type: integer
           format: int32
     DayBalanceCountInput:
@@ -15922,9 +15932,13 @@ components:
         foodId:
           type: integer
           format: int64
+        purchaseDiff:
+          type: number
         purchaseQuantity:
           type: number
         purchaseTotal:
+          type: number
+        round1PurchaseQuantity:
           type: number
     DayBoardResponse:
       type: object
