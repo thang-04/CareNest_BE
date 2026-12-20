@@ -87,14 +87,17 @@ class ParentAttendanceControllerTest {
                         LocalTime.of(15, 0),
                         LocalTime.of(17, 0),
                         LocalTime.of(17, 0),
-                        LocalTime.of(8, 30)));
+                        LocalTime.of(8, 30),
+                        LocalDate.of(2026, 9, 1),
+                        null));
 
         mockMvc.perform(get("/api/parent/attendance-schedule")
                         .param("date", "2026-10-21")
                         .with(token(CareNestRole.PARENT)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.afternoonStart").value("13:30:00"))
-                .andExpect(jsonPath("$.data.attendanceCutoff").value("08:30:00"));
+                .andExpect(jsonPath("$.data.attendanceCutoff").value("08:30:00"))
+                .andExpect(jsonPath("$.data.effectiveFrom").value("2026-09-01"));
 
         authenticate(TestPermissions.userWithDefaults(4L, CareNestRole.TEACHER));
         mockMvc.perform(get("/api/parent/attendance-schedule").with(token(CareNestRole.TEACHER)))

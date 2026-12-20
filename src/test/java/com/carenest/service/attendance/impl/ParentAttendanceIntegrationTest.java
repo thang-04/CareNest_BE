@@ -221,6 +221,44 @@ class ParentAttendanceIntegrationTest {
     }
 
     @Test
+    @DisplayName("Phụ huynh thấy ngày áp dụng và lịch đổi giờ gần nhất; bỏ qua lần lưu chỉ đổi ghi chú, lịch đã hủy")
+    void parentSeesEffectiveDateAndNextChange() {
+        ParentAttendanceSchedule defaults = service.getSchedule(parent, TODAY);
+        assertThat(defaults.effectiveFrom()).isNull();
+        assertThat(defaults.upcoming()).isNull();
+
+        cutoff("08:30", "2026-09-01", "Đầu năm");
+        cutoff("08:30", "2026-11-02", "Chỉ nhắc lại");
+        cutoff("08:40", "2026-11-16", "Đã hủy");
+        jdbc.update("UPDATE attendance_cutoffs SET cancelled_at = now() WHERE effective_from = '2026-11-16'");
+        cutoff("08:45", "2026-12-01", "Lưu lần một");
+        cutoff("09:00", "2026-12-01", "Lưu lần hai");
+        cutoff("08:15", "2027-03-01", "Lịch xa hơn");
+
+        ParentAttendanceSchedule schedule = service.getSchedule(parent, TODAY);
+
+        assertThat(schedule.effectiveFrom()).isEqualTo(LocalDate.of(2026, 9, 1));
+        assertThat(schedule.attendanceCutoff()).isEqualTo(LocalTime.of(8, 30));
+        assertThat(schedule.upcoming().effectiveFrom()).isEqualTo(LocalDate.of(2026, 12, 1));
+        assertThat(schedule.upcoming().attendanceCutoff()).isEqualTo(LocalTime.of(9, 0));
+        assertThat(schedule.upcoming().pickupEnd()).isEqualTo(LocalTime.of(17, 0));
+        assertThat(service.getSchedule(parent, LocalDate.of(2027, 3, 1)).upcoming())
+                .isNull();
+    }
+
+    private void cutoff(String time, String from, String note) {
+        jdbc.update(
+                "INSERT INTO attendance_cutoffs (school_year_id, cutoff_time, latest_afternoon_arrival, dropoff_open_from,"
+                        + " morning_start, morning_end, afternoon_start, pickup_start, full_day_pickup_from, pickup_end,"
+                        + " afternoon_end, effective_from, note) VALUES (?, ?::time, '14:00', '06:30', '07:00', '11:00',"
+                        + " '13:30', '15:00', '15:00', '17:00', '17:00', ?::date, ?)",
+                year,
+                time,
+                from,
+                note);
+    }
+
+    @Test
     @DisplayName("Trẻ chuyển lớp: mỗi ngày mang lớp của ngày đó; nghỉ lễ, cuối tuần là NO_SCHOOL; tổng nửa buổi 0,5")
     void transferredChildShowsClassPerDay() {
         record(classA, LocalDate.of(2026, 10, 15), "PRESENT", "LUNCH,AFTERNOON", null);
