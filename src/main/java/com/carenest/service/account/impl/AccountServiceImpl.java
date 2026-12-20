@@ -8,7 +8,9 @@ import com.carenest.dto.organization.StaffAssignmentSummaryResponse;
 import com.carenest.entity.account.UserAccount;
 import com.carenest.exception.GlobalException;
 import com.carenest.repository.account.UserAccountRepository;
+import com.carenest.repository.account.UserPermissionOverrideRepository;
 import com.carenest.security.CurrentUser;
+import com.carenest.security.authorization.EffectivePermissionResolver;
 import com.carenest.service.account.AccountService;
 import com.carenest.service.child.EnrollmentService;
 import com.carenest.service.child.GuardianChildLinkService;
@@ -16,6 +18,7 @@ import com.carenest.service.organization.SchoolStructureService;
 import com.carenest.service.organization.StaffAssignmentService;
 import com.carenest.utils.ApiCode;
 import com.carenest.utils.enums.CareNestRole;
+import com.carenest.utils.enums.Permission;
 import com.carenest.utils.enums.StaffRole;
 import com.carenest.utils.enums.UserStatus;
 import java.time.Clock;
@@ -44,6 +47,7 @@ public class AccountServiceImpl implements AccountService {
     private final UserAccountRepository userAccountRepository;
     private final SchoolStructureService schoolStructureService;
     private final Clock clock;
+    private final UserPermissionOverrideRepository permissionOverrides;
 
     private static MyAssignmentResponse toMyAssignment(StaffAssignmentSummaryResponse assignment, String campusName) {
         return new MyAssignmentResponse(
@@ -188,6 +192,16 @@ public class AccountServiceImpl implements AccountService {
 
     // Tổ trưởng khối là giáo viên có thêm phân công nhóm tuổi: hiệu lực khi token có role TEACHER
     // CHD-04: trẻ đã nghỉ học/ra trường không còn trong phạm vi phụ huynh, giống ChildAccessPolicy
+    @Override
+    @Transactional(readOnly = true)
+    public boolean hasAcademicDuty(Long userId, LocalDate date) {
+        return EffectivePermissionResolver.resolve(
+                        Set.of(CareNestRole.VICE_PRINCIPAL),
+                        List.of(),
+                        permissionOverrides.findEffectiveByUserId(userId, date))
+                .contains(Permission.EDU_ACADEMIC_DUTY);
+    }
+
     @Override
     @Transactional(readOnly = true)
     public Set<Long> findActiveUserIds(Collection<Long> userIds) {
