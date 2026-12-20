@@ -153,7 +153,7 @@ Tiền chốt 19/12/2026 (EDU-78, EDU-79, EDU-112) — Trang Kế hoạch giáo 
 ```text
 Kế hoạch chủ đề: MT (chỉ đọc) → nội dung (chỉ đọc) → thẻ hoạt động {loại giờ, tên, MT[], nội dung[]}   (EDU-78)
   → Kế hoạch tuần theo kỳ (kế hoạch giáo dục chủ đề): ô Thứ × dòng chọn thẻ, một thẻ xếp nhiều lần; gõ tay ⇒ chưa gắn MT
-    → [kế hoạch giáo dục chủ đề ban hành, trước ngày bắt đầu chủ đề] sửa tuần ở trang Kế hoạch giáo dục ngày ⇒ day.content.week (EDU-79)
+    → [kế hoạch giáo dục chủ đề ban hành, (trước ngày bắt đầu chủ đề hoặc còn hạn mở)] sửa tuần ở trang Kế hoạch giáo dục ngày ⇒ day.content.week (EDU-79) Tiền chốt 20/12/2026 (EDU-79, EDU-109) — Sau khi gói học kỳ ban hành, người soạn được sửa mọi tuần của chủ đề ở trang Kế hoạch giáo dục ngày, kể cả tuần đã qua, khi hồ sơ ngày Nháp/Trả lại được mở hạn và hôm nay còn trước hạn mới. Đến hạn mới thì khóa lại phần tuần. Bản theo kỳ giữ nguyên.
       → Kế hoạch giáo dục ngày = kế hoạch ngày (+ kế hoạch tuần nếu có sửa); gửi chặn nếu MT chủ đề chưa được xếp (7396), chủ đề cuối
         hoặc kế hoạch giáo dục chủ đề cuối thiếu MT năm (7397) (EDU-80)
         → ban hành ⇒ bản tuần trong hồ sơ là bản hiệu lực cho trang ngày và đánh giá trẻ
@@ -223,7 +223,7 @@ Tiền 29/11/2026 — Trang Dự kiến chủ đề – chủ đề nhánh cho P
 1. GVCN sửa lịch nhánh ở trang Dự kiến chủ đề - chủ đề nhánh.
 2. Gói học kỳ đang Chờ duyệt ⇒ khóa mọi nhánh của học kỳ.
 3. Hồ sơ chủ đề (kế hoạch giáo dục chủ đề kèm giáo án ngày) của một chủ đề đã gửi hoặc đã duyệt ⇒ khóa mọi nhánh của chủ đề đó (không thêm, sửa, xóa).
-4. Chủ đề chưa khóa cho phép GVCN thêm, sửa và xóa nhánh. Tiền 19/12/2026 — Từ ngày bắt đầu đã lưu của từng nhánh (tính cả ngày đó theo giờ Việt Nam), khóa tên, ngày bắt đầu và ngày kết thúc trên mọi tuần của nhánh, kể cả khi gói học kỳ đã ban hành. Giao diện và máy chủ cùng kiểm tra. Từ cùng ngày đó, ẩn nút Xóa và chặn xóa nhánh khi lưu. Quyền sửa ghi chú và thêm nhánh giữ nguyên. Vẫn áp dụng khóa theo trạng thái học kỳ và hồ sơ ngày.
+4. Chủ đề chưa khóa cho phép GVCN thêm, sửa và xóa nhánh. Tiền 19/12/2026 — Từ ngày bắt đầu đã lưu của từng nhánh (tính cả ngày đó theo giờ Việt Nam), khóa tên, ngày bắt đầu và ngày kết thúc trên mọi tuần của nhánh, kể cả khi gói học kỳ đã ban hành. Giao diện và máy chủ cùng kiểm tra. Từ cùng ngày đó, ẩn nút Xóa và chặn xóa nhánh khi lưu. Quyền sửa ghi chú và thêm nhánh giữ nguyên. Vẫn áp dụng khóa theo trạng thái học kỳ và hồ sơ ngày. Tiền chốt 20/12/2026 (EDU-111, EDU-109) — Trên trang Dự kiến chủ đề – chủ đề nhánh, cho phép sửa tên và ngày bắt đầu/kết thúc của nhánh đã bắt đầu khi hồ sơ ngày Nháp/Trả lại của chính chủ đề đó còn trong hạn mở (hôm nay < hạn mới). Vẫn khóa xóa nhánh đã bắt đầu và giữ các khóa theo quyền, phiên bản và trạng thái.
 5. Gói học kỳ đã duyệt bất biến: tên, lịch, ghi chú nhánh giữ như lúc ban hành; thay đổi chỉ đi xuống trang Kế hoạch giáo dục ngày.
 6. Xóa nhánh ⇒ tuần biến mất khỏi trang Kế hoạch giáo dục ngày; kế hoạch tuần, giáo án ngày đang soạn (Nháp) của tuần đó bị xóa; bản đã ban hành giữ nguyên. Thêm lại nhánh vào tuần còn bản đã ban hành ⇒ hiện lại bản đó.
 7. Thêm nhánh ⇒ tuần mới hiện ở trang Kế hoạch giáo dục ngày với biểu mẫu kế hoạch tuần rỗng để tạo.

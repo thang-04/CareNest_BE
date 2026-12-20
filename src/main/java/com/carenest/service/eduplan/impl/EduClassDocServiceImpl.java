@@ -1570,8 +1570,10 @@ public class EduClassDocServiceImpl implements EduClassDocService {
                 normalizeThemeCards(previousContent, plan.getId(), themeId, false);
                 normalizeThemeCards(nextContent, plan.getId(), themeId, true);
             }
-            // EDU-79: mở hạn hồ sơ ngày không mở lại phần tuần, kể cả khi bỏ hẳn week khỏi yêu cầu.
-            if (EduClassDoc.DAY.equals(kind) && !previousContent.path("week").equals(nextContent.path("week"))) {
+            // EDU-79: kiểm cả trường hợp bỏ hẳn week khỏi yêu cầu.
+            if (EduClassDoc.DAY.equals(kind)
+                    && !previousContent.path("week").equals(nextContent.path("week"))
+                    && !hasOpenExtension(root, today)) {
                 EduClassDocFutureEdit.requireFuture(themeStart(themeId, planDocs), today);
             }
             if (EduClassDoc.DAY.equals(kind) && nextContent.has("week")) {
@@ -3633,6 +3635,33 @@ public class EduClassDocServiceImpl implements EduClassDocService {
         return toNode(user, root);
     }
 
+    private LocalDate latestExtension(EduClassDoc root) {
+        LocalDate extended = null;
+        for (JsonNode e : readArray(root.getHistory())) {
+            // EDU-109 (9): một hạn hiệu lực = lần HT mở gần nhất, mở hạn gửi (extend) hay mở hạn duyệt
+            String action = e.path("action").asString("");
+            if ((ACTION_EXTEND.equals(action) || ACTION_REOPEN_REVIEW_DEADLINE.equals(action))
+                    && !e.path("deadline").asString("").isBlank())
+                extended = LocalDate.parse(e.path("deadline").asString(""));
+        }
+        return extended;
+    }
+
+    // EDU-79/111: chỉ hạn mở của hồ sơ ngày cùng chủ đề cho phép sửa sau ngày bắt đầu.
+    private boolean hasOpenExtension(EduClassDoc dossier, LocalDate today) {
+        if (dossier == null || !EduClassDoc.DOSSIER.equals(dossier.getKind())
+                || !dossier.getStatus().editable()) return false;
+        LocalDate extended = latestExtension(dossier);
+        return extended != null && today.isBefore(extended);
+    }
+
+    private static EduClassDoc dossierForTheme(List<EduClassDoc> docs, Long themeId) {
+        return docs.stream()
+                .filter(d -> EduClassDoc.DOSSIER.equals(d.getKind()) && themeId.equals(d.getThemeId()))
+                .findFirst()
+                .orElse(null);
+    }
+
     private RootInfo rootInfo(
             EduClassDoc root,
             List<EduClassDoc> docs,
@@ -3650,14 +3679,7 @@ public class EduClassDocServiceImpl implements EduClassDocService {
         List<Long> themeIds = semester
                 ? semesterThemes(root.getYearPlanId(), root.getSemesterNo(), docs, year)
                 : List.of(root.getThemeId());
-        LocalDate extended = null;
-        for (JsonNode e : readArray(root.getHistory())) {
-            // EDU-109 (9): một hạn hiệu lực = lần HT mở gần nhất, mở hạn gửi (extend) hay mở hạn duyệt
-            String action = e.path("action").asString("");
-            if ((ACTION_EXTEND.equals(action) || ACTION_REOPEN_REVIEW_DEADLINE.equals(action))
-                    && !e.path("deadline").asString("").isBlank())
-                extended = LocalDate.parse(e.path("deadline").asString(""));
-        }
+        LocalDate extended = latestExtension(root);
         LocalDate firstRelease = releases.isEmpty()
                 ? null
                 : LocalDate.ofInstant(releases.getFirst().getReleasedAt(), SCHOOL_ZONE);
@@ -3940,11 +3962,14 @@ public class EduClassDocServiceImpl implements EduClassDocService {
                     if (a == null)
                         throw GlobalException.of(
                                 ApiCode.EDUCATION_CALENDAR_INVALID, "chủ đề nhánh đã bắt đầu, không thể xóa");
-                    for (String field : List.of("name", "startDate", "endDate")) {
-                        if (!b.path(field).asString("").equals(a.path(field).asString("")))
-                            throw GlobalException.of(
-                                    ApiCode.EDUCATION_CALENDAR_INVALID,
-                                    "chủ đề nhánh đã bắt đầu, không thể sửa tên hoặc ngày");
+                    EduClassDoc dossier = dossierForTheme(docs, b.path("themeId").asLong());
+                    if (!hasOpenExtension(dossier, today)) {
+                        for (String field : List.of("name", "startDate", "endDate")) {
+                            if (!b.path(field).asString("").equals(a.path(field).asString("")))
+                                throw GlobalException.of(
+                                        ApiCode.EDUCATION_CALENDAR_INVALID,
+                                        "chủ đề nhánh đã bắt đầu, không thể sửa tên hoặc ngày");
+                        }
                     }
                 }
             }
@@ -3952,10 +3977,7 @@ public class EduClassDocServiceImpl implements EduClassDocService {
             if (a != null) touched.add(a.path("themeId").asLong());
         }
         for (Long themeId : touched) {
-            EduClassDoc dossier = docs.stream()
-                    .filter(d -> EduClassDoc.DOSSIER.equals(d.getKind()) && themeId.equals(d.getThemeId()))
-                    .findFirst()
-                    .orElse(null);
+            EduClassDoc dossier = dossierForTheme(docs, themeId);
             // EDU-111 (1): hồ sơ chủ đề đã gửi hoặc đã duyệt ⇒ nhánh của chủ đề khóa hoàn toàn; phiên bản điều chỉnh
             // (về Nháp) sửa như Nháp
             if (dossier != null
