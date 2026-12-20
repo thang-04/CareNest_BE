@@ -231,6 +231,13 @@ public class LeaveRequestServiceImpl implements LeaveRequestService {
             if (rules.isBaseLocked(d, rules.cutoff(cls.schoolYearId(), d))) {
                 skipped.add(d);
             } else {
+                // ATT-04: GV đã ghi Có mặt hôm nay thì không báo nghỉ cả ngày/buổi sáng; nghỉ chiều vẫn gửi được (trẻ về sớm)
+                if (part != LeavePart.AFTERNOON
+                        && d.equals(rules.today())
+                        && recordRepository.findByChildIdInAndDate(List.of(childId), d).stream()
+                                .anyMatch(r -> r.getStatus() == AttendanceStatus.PRESENT)) {
+                    throw GlobalException.of(ApiCode.LEAVE_CHILD_PRESENT_TODAY);
+                }
                 applied.add(d);
                 classOf.put(d, cls);
             }

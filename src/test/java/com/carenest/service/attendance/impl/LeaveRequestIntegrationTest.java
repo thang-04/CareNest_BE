@@ -395,6 +395,34 @@ class LeaveRequestIntegrationTest {
     }
 
     @Test
+    void fullDayAndMorningLeaveTodayAreRefusedWhenChildIsAlreadyPresent() {
+        clock.now = BEFORE_CUTOFF;
+        attendanceService.saveClassAttendance(
+                teacherA,
+                classA,
+                new SaveAttendanceRequest(
+                        TODAY, List.of(new SaveAttendanceRequest.Entry(child1, AttendanceStatus.PRESENT, Map.of()))));
+        expectError(
+                () -> service.createLeaveRequest(parent, new CreateLeaveRequest(child1, TODAY, TODAY, "Ốm")),
+                ApiCode.LEAVE_CHILD_PRESENT_TODAY);
+        expectError(
+                () -> service.createLeaveRequest(
+                        parent, new CreateLeaveRequest(child1, TODAY, TODAY, "Ốm", LeavePart.MORNING, true)),
+                ApiCode.LEAVE_CHILD_PRESENT_TODAY);
+        // Báo nghỉ chiều và đơn từ ngày mai vẫn gửi được
+        assertThat(service.createLeaveRequest(
+                                parent,
+                                new CreateLeaveRequest(child1, TODAY, TODAY, "Đón sớm", LeavePart.AFTERNOON, true))
+                        .appliedDates())
+                .containsExactly(TODAY);
+        assertThat(service.createLeaveRequest(
+                                parent,
+                                new CreateLeaveRequest(child1, TODAY.plusDays(1), TODAY.plusDays(1), "Ốm", null, null))
+                        .noticeOnly())
+                .isFalse();
+    }
+
+    @Test
     void cancellingAfternoonLeaveRestoresTheAttendanceRecordBeforeTheLeave() {
         attendanceService.saveClassAttendance(
                 teacherA,
@@ -602,7 +630,7 @@ class LeaveRequestIntegrationTest {
                 teacherA,
                 classA,
                 new SaveAttendanceRequest(
-                        TODAY, List.of(new SaveAttendanceRequest.Entry(child1, AttendanceStatus.PRESENT, Map.of()))));
+                        TODAY, List.of(new SaveAttendanceRequest.Entry(child1, AttendanceStatus.UNEXCUSED, Map.of()))));
         long oldRecord = rowOf(attendanceService.getClassAttendance(teacherA, classA, TODAY), child1)
                 .record()
                 .id();
@@ -611,10 +639,11 @@ class LeaveRequestIntegrationTest {
         service.cancelLeaveRequest(parent, leave.id());
         assertThat(count("SELECT count(*) FROM attendance_record_history WHERE record_id = ?", oldRecord))
                 .isEqualTo(3);
-        // V201: hủy đơn chỉ hoàn tác phần đơn đã đổi ⇒ trả về điểm danh Có mặt giáo viên đã ghi trước đó
+        // V201: hủy đơn chỉ hoàn tác phần đơn đã đổi ⇒ trả về điểm danh giáo viên đã ghi trước đó.
+        // Dùng Vắng không phép vì trẻ đã Có mặt thì không nhận đơn cả ngày (ATT-04, 21/12/2026)
         var restored = rowOf(attendanceService.getClassAttendance(teacherA, classA, TODAY), child1)
                 .record();
-        assertThat(restored.status()).isEqualTo(AttendanceStatus.PRESENT);
+        assertThat(restored.status()).isEqualTo(AttendanceStatus.UNEXCUSED);
         assertThat(restored.recordedBy()).isEqualTo(teacherA.userId());
         attendanceService.saveClassAttendance(
                 teacherA,
