@@ -303,6 +303,34 @@ class EduAiServiceImplTest {
                 .isEqualTo(ApiCode.BAD_REQUEST);
     }
 
+    private EduAiResponse.LessonSteps dayResponse(String json) {
+        aiReturns(json);
+        var day = new EduAiRequest.DayContext("4 tuổi", "", "", "normal", "", "", "", "", false);
+        return service.suggestLessonSteps(
+                user,
+                new EduAiRequest.LessonSteps(
+                        "", List.of("Vẽ lá"), List.of(), "Hoạt động học", List.of("Một", "Hai", "Ba"), 3L, "", day));
+    }
+
+    @Test
+    void dayDraftPreservesLegacyThreeStepsInOrder() {
+        var result = dayResponse("""
+                {"a":{"teacher":"Hỏi"},"b":{"teacher":["Vẽ lá"],"child":"Vẽ"},"c":{"teacher":"Nhận xét"}}
+                """);
+        assertThat(result.rows()).extracting(EduAiResponse.Step::teacher).containsExactly("Hỏi", "- Vẽ lá", "Nhận xét");
+        assertThat(result.rows().get(1).child()).isEqualTo("Vẽ");
+    }
+
+    @Test
+    void dayDraftEmptyAnswerAllowsActivityRetryWithoutDuplicateGatewayCall() {
+        var result = dayResponse("   ");
+        assertThat(result.rows()).hasSize(3).allSatisfy(row -> {
+            assertThat(row.teacher()).isBlank();
+            assertThat(row.child()).isBlank();
+        });
+        verify(ai).complete(any());
+    }
+
     @Test
     void dayDraftUsesClassContextWithoutSendingChildNamesOrClassNotesToRetrieval() {
         when(childNames.childNames(any(), any())).thenReturn(List.of("Nguyễn Gia An"));

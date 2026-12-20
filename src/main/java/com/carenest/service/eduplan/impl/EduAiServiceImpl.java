@@ -235,6 +235,9 @@ public class EduAiServiceImpl implements EduAiService {
                                 "\"mediaHints\":{\"videoQuery\":\"...\",\"imageQuery\":\"...\",\"imagePrompt\":\"...\"}}. rows có đúng ")
                         .append(steps.size())
                         .append(" bước theo thứ tự. Tên bước ngắn, cụ thể. Không Markdown.")
+                        .append(" Với mỗi bước, điền teacher và child bằng hành động cụ thể của cô và trẻ.")
+                        .append(" Điền cả aims và prep. Không trả chuỗi mẫu, dấu ba chấm hoặc chỉ tên bước.")
+                        .append(day.fillOnly() ? " Phần đã có nội dung thì giữ nguyên." : "")
                         .append(
                                 "\nDựa vào đồ dùng và tiến trình vừa soạn cho riêng hoạt động này, viết bằng tiếng Việt:")
                         .append(
@@ -248,9 +251,14 @@ public class EduAiServiceImpl implements EduAiService {
                                 ? "\nTrả về {\"a\":{\"teacher\":\"...\",\"child\":\"...\"},\"b\":{...},\"c\":{...}}."
                                 : "\nTrả về {\"rows\":[{\"teacher\":\"...\",\"child\":\"...\"}]} đúng " + steps.size()
                                         + " phần tử theo thứ tự các bước.");
-            JsonNode out = ask("edu-lesson-steps", p.toString());
+            String answer = requestContent("edu-lesson-steps", p.toString());
+            // Chỉ giáo án ngày phân biệt phản hồi trống để web thử lại riêng hoạt động đó.
+            JsonNode out = day != null && nz(answer).isBlank() ? objectMapper.createObjectNode() : parseJson(answer);
             List<EduAiResponse.Step> rows = new ArrayList<>();
-            if (steps.isEmpty()) for (String k : List.of("a", "b", "c")) rows.add(step(out.path(k)));
+            // Khi có đúng ba bước, một số phản hồi vẫn dùng cấu trúc a/b/c của mẫu cũ.
+            if (steps.isEmpty()
+                    || (day != null && steps.size() == 3 && !out.path("rows").isArray() && out.has("a")))
+                for (String k : List.of("a", "b", "c")) rows.add(step(out.path(k)));
             else
                 for (int i = 0; i < steps.size(); i++)
                     rows.add(step(out.path("rows").path(i)));
@@ -681,9 +689,13 @@ public class EduAiServiceImpl implements EduAiService {
 
     /** Gọi AI chế độ JSON; tắt/lỗi/hết giờ/JSON hỏng ⇒ 8001/8002 (AI-03), dữ liệu của giáo viên giữ nguyên. */
     JsonNode ask(String task, String userPrompt) {
+        return parseJson(requestContent(task, userPrompt));
+    }
+
+    private String requestContent(String task, String userPrompt) {
         if (!aiGateway.isAvailable(AiTask.EDU_PLAN)) throw GlobalException.of(ApiCode.AI_SERVICE_UNAVAILABLE);
-        return parseJson(complete(AiTask.EDU_PLAN, TEACHER, task, userPrompt, deadline(AiTask.EDU_PLAN))
-                .content());
+        return complete(AiTask.EDU_PLAN, TEACHER, task, userPrompt, deadline(AiTask.EDU_PLAN))
+                .content();
     }
 
     private Instant deadline(AiTask task) {

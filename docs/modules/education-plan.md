@@ -1,5 +1,10 @@
 # Module — education-plan
 
+- Tiền chốt 21/12/2026 (EDU-95, EDU-20, CONFIRMED) — Khi AI soạn giáo án ngày trả rỗng hoặc thiếu nội dung cần điền, thử lại riêng hoạt động đó tối đa hai lần. Nếu vẫn thiếu, báo rõ để giáo viên thử lại. Viết lại thất bại hoặc không có nội dung mới thì giữ bản nháp và các lựa chọn trước đó. Giữ nguyên chế độ soạn và chế độ chỉ bổ sung ô trống, không tự lưu.
+
+- Tiền chốt 21/12/2026 (EDU-112, EDU-26, CONFIRMED) — Mở phiên bản kế hoạch chủ đề hoặc ngày như kế hoạch năm và tổ. Dòng đã ban hành có bản điều chỉnh hoặc đã bị thay thế mở trang chi tiết chỉ đọc đúng bản chụp. Giữ phiên bản khi chuyển chủ đề, tuần, ngày, xem bảng phủ MT, xem trước và xuất file. Kế hoạch ngày dùng bản chủ đề nguồn lúc ban hành. Không trộn dữ liệu bản đang soạn, không tự chuyển về bản nháp khi thiếu bản chụp. Bản điều chỉnh vẫn soạn theo quyền hiện có.
+
+- Tiền chốt 21/12/2026 (EDU-82, EDU-83, CONFIRMED) — Trong giáo án ngày, sau khi máy chủ xác nhận thêm học liệu từ kho, tải tệp lên hoặc dán link, hiện một thông báo xanh “Đã thêm học liệu thành công”. Nếu gắn nhiều học liệu từ kho, hiện “Đã thêm N học liệu thành công” với N là số học liệu đã gắn. Hủy hoặc gặp lỗi thì không báo thành công.
 - Tiền chốt 20/12/2026 (EDU-81, EDU-82, EDU-84, EDU-86, EDU-88) — Quản lý học liệu ngay ở đầu từng hoạt động của giáo án ngày, kể cả khi không có gợi ý AI. Bỏ phần học liệu riêng bên dưới. “Thêm học liệu” mở hộp chọn nguồn. “Xem học liệu” mở hộp danh sách của đúng ngày và hoạt động để xem, đổi tên, sắp xếp hoặc gỡ theo quyền hiện có.
 - Tiền chốt 20/12/2026 (EDU-81, EDU-82, EDU-86) — Xem trực tiếp học liệu Word (.docx), PDF và PowerPoint (.pptx) tại Dạy học, kế hoạch ngày, kho và hộp chọn học liệu. Word hiện chữ, ảnh và bảng. PDF hỗ trợ chuyển trang, thu phóng. PowerPoint xem từng slide. Giữ nút tải bản gốc và quyền hiện có.
 - Tiền chốt 20/12/2026 (EDU-81) — Trang Dạy học thuộc Kế hoạch ngày. Sidebar chọn Kế hoạch ngày, breadcrumb hiển thị Trang chủ → Kế hoạch giáo dục → Kế hoạch ngày → Dạy học ngày dd/MM/yyyy. “Quay lại kế hoạch” mở đúng lớp, phiên bản, tuần và thứ đang dạy. Giữ điều hướng của trang chủ đề và tuần.
