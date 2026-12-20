@@ -149,6 +149,9 @@ class DryStockOutlookIntegrationTest {
             assertThat(line.shortQty()).isEqualByComparingTo("375");
             assertThat(line.shortFrom()).isEqualTo(MONDAY.plusDays(2));
         });
+        assertThat(enrolled.dryOrder())
+                .singleElement()
+                .satisfies(order -> assertThat(order.quantity()).isEqualByComparingTo("400"));
     }
 
     @Test

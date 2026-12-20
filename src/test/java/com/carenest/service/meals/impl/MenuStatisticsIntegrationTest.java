@@ -85,8 +85,7 @@ class MenuStatisticsIntegrationTest {
     }
 
     @Test
-    @DisplayName(
-            "NUT-07: 80 trẻ × 60 g gạo = 4,8 kg ăn ⇒ mua 5,33 kg (÷ 0,9), tiền theo lượng mua; bữa chiều sữa đủ hộp")
+    @DisplayName("NUT-07, NUT-12: đặt 5,3 kg gạo cho 80 trẻ, tiền theo nhu cầu trước làm tròn, sữa đủ hộp")
     void quantitiesAndCostForInputChildren() {
         MenuStatisticsResponse stats = mealPlanService.getMenuStatistics(
                 principal,
@@ -112,7 +111,7 @@ class MenuStatisticsIntegrationTest {
                 .orElseThrow();
         assertThat(rice.eatenTotal()).isEqualByComparingTo("4800");
         assertThat(rice.purchaseTotal()).isEqualByComparingTo("5333.33");
-        assertThat(rice.purchaseQty()).isEqualByComparingTo("5.333");
+        assertThat(rice.purchaseQty()).isEqualByComparingTo("5.3");
         assertThat(rice.cost()).isEqualByComparingTo("96000");
         MenuStatisticsResponse.Ingredient milk = stats.ingredients().stream()
                 .filter(i -> i.foodName().equals("Sữa tươi"))

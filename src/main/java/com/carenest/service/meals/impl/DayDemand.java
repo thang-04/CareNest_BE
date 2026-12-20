@@ -86,7 +86,7 @@ class DayDemand {
 
     /**
      * Phần của một điểm trường trong lượng mua đã cân đối (đã làm tròn trên tổng toàn trường); bỏ lượng 0. Hàng tươi mua
-     * theo hộp, quả, chai… làm tròn lên nguyên đơn vị mua để bản dự trù, kiểm nhận, đi chợ không ra số lẻ khi bản cân đối
+     * theo đơn vị đếm lấy nguyên đơn vị, hàng cân đo làm tròn đến 0,1 đơn vị mua kể cả khi bản cân đối
      * chưa làm tròn; hàng khô giữ số lẻ.
      */
     Map<Long, BigDecimal> campusShare(Balanced balanced, Long campusId, FoodStorage storage) {
@@ -108,10 +108,6 @@ class DayDemand {
                     BigDecimal quantity = DayBalanceReader.campusShares(
                                     balanced.source(), balanced.draft(), foodId, total)
                             .getOrDefault(campusId, BigDecimal.ZERO);
-                    if (storage == FoodStorage.FRESH) {
-                        quantity = PurchaseUnits.roundUp(
-                                quantity, balanced.source().foods().get(foodId));
-                    }
                     if (quantity.signum() > 0) {
                         share.put(foodId, quantity.setScale(2, RoundingMode.HALF_UP));
                     }
