@@ -7,6 +7,7 @@ import com.carenest.dto.attendance.ParentAttendanceDtos.ParentAttendanceSchedule
 import com.carenest.dto.attendance.ParentAttendanceDtos.ParentAttendanceTotals;
 import com.carenest.dto.attendance.ParentAttendanceDtos.ParentDailyHealthResponse;
 import com.carenest.dto.attendance.ParentAttendanceDtos.ParentTodayResponse;
+import com.carenest.dto.attendance.ParentAttendanceDtos.ParentUpcomingSchedule;
 import com.carenest.dto.organization.ClassroomInfoResponse;
 import com.carenest.entity.attendance.AttendanceDayUnlock;
 import com.carenest.entity.attendance.AttendanceRecord;
@@ -76,6 +77,21 @@ public class ParentAttendanceServiceImpl implements ParentAttendanceService {
     private final SchoolYearService schoolYearService;
     private final AttendanceCutoffService attendanceCutoffService;
 
+    private static ParentUpcomingSchedule upcoming(AttendanceCutoffService.DailySchedule next) {
+        return new ParentUpcomingSchedule(
+                next.effectiveFrom(),
+                next.dropoffOpenFrom(),
+                next.morningStart(),
+                next.morningEnd(),
+                next.afternoonStart(),
+                next.latestAfternoonArrival(),
+                next.pickupStart(),
+                next.fullDayPickupFrom(),
+                next.pickupEnd(),
+                next.afternoonEnd(),
+                next.cutoffTime());
+    }
+
     @Override
     public ParentAttendanceSchedule getSchedule(CurrentUser currentUser, LocalDate requestedDate) {
         LocalDate date = requestedDate == null ? rules.today() : requestedDate;
@@ -103,7 +119,12 @@ public class ParentAttendanceServiceImpl implements ParentAttendanceService {
                     setting == null ? AttendanceCutoff.DEFAULT_FULL_DAY_PICKUP_FROM : setting.fullDayPickupFrom(),
                     setting == null ? AttendanceCutoff.DEFAULT_PICKUP_END : setting.pickupEnd(),
                     setting == null ? AttendanceCutoff.DEFAULT_AFTERNOON_END : setting.afternoonEnd(),
-                    setting == null ? rules.cutoff(year.id(), date) : setting.cutoffTime());
+                    setting == null ? rules.cutoff(year.id(), date) : setting.cutoffTime(),
+                    setting == null ? null : setting.effectiveFrom(),
+                    attendanceCutoffService
+                            .findNextDailySchedule(year.id(), date)
+                            .map(ParentAttendanceServiceImpl::upcoming)
+                            .orElse(null));
             log.info("{}|schoolYearId={}|END", logPrefix, year.id());
             return response;
         } catch (RuntimeException ex) {

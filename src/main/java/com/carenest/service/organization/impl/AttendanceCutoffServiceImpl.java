@@ -16,6 +16,7 @@ import com.carenest.service.organization.AttendanceCutoffService;
 import com.carenest.service.organization.StaffAssignmentService;
 import com.carenest.utils.ApiCode;
 import com.carenest.utils.enums.NotificationType;
+import com.carenest.utils.enums.SchoolYearStatus;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalTime;
@@ -26,9 +27,11 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -46,6 +49,7 @@ public class AttendanceCutoffServiceImpl implements AttendanceCutoffService {
     private final CampusRepository campusRepository;
     private final StaffAssignmentService staffAssignmentService;
     private final NotificationService notificationService;
+    private final ApplicationEventPublisher events;
 
     @Override
     @Transactional(readOnly = true)
@@ -193,6 +197,7 @@ public class AttendanceCutoffServiceImpl implements AttendanceCutoffService {
                     throw GlobalException.of(ApiCode.CUTOFF_CHANGE_TOO_LATE);
                 }
             }
+            Optional<DailySchedule> known = scheduleAt(schoolYearId, request.effectiveFrom());
             attendanceCutoffRepository.saveAndFlush(AttendanceCutoff.create(
                             schoolYearId,
                             time,
@@ -213,6 +218,7 @@ public class AttendanceCutoffServiceImpl implements AttendanceCutoffService {
             if (!history.isEmpty()) {
                 notifyCutoffChanged(year, time, request.effectiveFrom());
             }
+            publishScheduleChange(year, request.effectiveFrom(), known);
             CutoffResponse response = toResponse(year);
             log.info("{}|END", logPrefix);
             return response;
@@ -244,9 +250,11 @@ public class AttendanceCutoffServiceImpl implements AttendanceCutoffService {
             if (history.stream().noneMatch(c -> c.getEffectiveFrom().isBefore(effectiveFrom))) {
                 throw GlobalException.of(ApiCode.CUTOFF_FIRST_NOT_CANCELLABLE);
             }
+            Optional<DailySchedule> known = scheduleAt(schoolYearId, effectiveFrom);
             scheduled.forEach(c -> c.cancel(currentUser.userId(), clock.instant()));
             attendanceCutoffRepository.flush();
             notifyCutoffCancelled(year, effectiveFrom);
+            publishScheduleChange(year, effectiveFrom, known);
             CutoffResponse response = toResponse(year);
             log.info("{}|END", logPrefix);
             return response;
@@ -254,6 +262,43 @@ public class AttendanceCutoffServiceImpl implements AttendanceCutoffService {
             log.warn("{}|ERROR|type={}", logPrefix, ex.getClass().getSimpleName());
             throw ex;
         }
+    }
+
+    // OBS-31: phụ huynh chỉ được báo khi giờ của năm đang học thật sự đổi; lần đặt đầu và lần chỉ sửa ghi chú thì
+    // không.
+    // Module attendance nghe event vì organization không được gọi module child (MODULE_MAP).
+    private void publishScheduleChange(SchoolYear year, LocalDate from, Optional<DailySchedule> known) {
+        if (year.getStatus() != SchoolYearStatus.ACTIVE || known.isEmpty()) {
+            return;
+        }
+        DailySchedule current = scheduleAt(year.getId(), from).orElseThrow();
+        if (current.sameTimes(known.get())) {
+            return;
+        }
+        // Đổi ngay ngày đầu năm thì không có ngày liền trước: so với giờ đã đặt trước đó
+        DailySchedule before = scheduleAt(year.getId(), from.minusDays(1)).orElse(known.get());
+        events.publishEvent(new DailyScheduleChangedEvent(from, before, current));
+    }
+
+    private Optional<DailySchedule> scheduleAt(Long schoolYearId, LocalDate date) {
+        return attendanceCutoffRepository
+                .findFirstBySchoolYearIdAndEffectiveFromLessThanEqualOrderByEffectiveFromDescIdDesc(schoolYearId, date)
+                .map(AttendanceCutoffServiceImpl::toDailySchedule);
+    }
+
+    private static DailySchedule toDailySchedule(AttendanceCutoff c) {
+        return new DailySchedule(
+                c.getEffectiveFrom(),
+                c.getDropoffOpenFrom(),
+                c.getMorningStart(),
+                c.getMorningEnd(),
+                c.getAfternoonStart(),
+                c.getLatestAfternoonArrival(),
+                c.getPickupStart(),
+                c.getFullDayPickupFrom(),
+                c.getPickupEnd(),
+                c.getAfternoonEnd(),
+                c.getCutoffTime());
     }
 
     private void notifyCutoffCancelled(SchoolYear year, LocalDate from) {
@@ -298,22 +343,32 @@ public class AttendanceCutoffServiceImpl implements AttendanceCutoffService {
         String logPrefix = LOG_PREFIX + "|findDailySchedule|schoolYearId=" + schoolYearId;
         log.info("{}|START", logPrefix);
         try {
-            Optional<DailySchedule> schedule = attendanceCutoffRepository
-                    .findFirstBySchoolYearIdAndEffectiveFromLessThanEqualOrderByEffectiveFromDescIdDesc(
-                            schoolYearId, date)
-                    .map(c -> new DailySchedule(
-                            c.getDropoffOpenFrom(),
-                            c.getMorningStart(),
-                            c.getMorningEnd(),
-                            c.getAfternoonStart(),
-                            c.getLatestAfternoonArrival(),
-                            c.getPickupStart(),
-                            c.getFullDayPickupFrom(),
-                            c.getPickupEnd(),
-                            c.getAfternoonEnd(),
-                            c.getCutoffTime()));
+            Optional<DailySchedule> schedule = scheduleAt(schoolYearId, date);
             log.info("{}|END", logPrefix);
             return schedule;
+        } catch (RuntimeException ex) {
+            log.warn("{}|ERROR|type={}", logPrefix, ex.getClass().getSimpleName());
+            throw ex;
+        }
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<DailySchedule> findNextDailySchedule(Long schoolYearId, LocalDate date) {
+        String logPrefix = LOG_PREFIX + "|findNextDailySchedule|schoolYearId=" + schoolYearId + "|date=" + date;
+        log.info("{}|START", logPrefix);
+        try {
+            Optional<DailySchedule> current = scheduleAt(schoolYearId, date);
+            // Mỗi ngày áp dụng lấy dòng lưu sau cùng: danh sách đã xếp id giảm dần nên dòng đầu của mỗi ngày là đúng
+            Map<LocalDate, DailySchedule> upcoming = new TreeMap<>();
+            attendanceCutoffRepository.findAllBySchoolYearIdOrderByIdDesc(schoolYearId).stream()
+                    .filter(c -> c.getEffectiveFrom().isAfter(date))
+                    .forEach(c -> upcoming.putIfAbsent(c.getEffectiveFrom(), toDailySchedule(c)));
+            Optional<DailySchedule> next = upcoming.values().stream()
+                    .filter(s -> current.isEmpty() || !s.sameTimes(current.get()))
+                    .findFirst();
+            log.info("{}|END", logPrefix);
+            return next;
         } catch (RuntimeException ex) {
             log.warn("{}|ERROR|type={}", logPrefix, ex.getClass().getSimpleName());
             throw ex;

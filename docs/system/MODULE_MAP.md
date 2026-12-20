@@ -39,6 +39,7 @@ L0  school-structure · identity-access · ai-assistance · notification · audi
 | --- | --- |
 | identity-access ↔ school-structure/child (scope cần assignment, guardian link) | Policy ở `security/authorization/` và `AccountService` (tóm tắt phạm vi `/accounts/me`) đọc service organization + child (`StaffAssignmentService`, `ClassroomService`, `EnrollmentService`, `GuardianChildLinkService`); các service đó KHÔNG gọi ngược policy/account |
 | attendance ↔ nutrition | Đăng ký ăn ở attendance; meals đọc qua AttendanceService; attendance không gọi meals, chỉ phát event `AttendanceChanged` |
+| school-structure ↔ child (đổi giờ của trường ⇒ báo phụ huynh) | organization không gọi child, chỉ phát event `DailyScheduleChangedEvent`; attendance nghe và tìm phụ huynh của trẻ đang học |
 | child ↔ health/learning | DevelopmentProfile ở learning (downstream); child không đọc ngược |
 | domain ↔ ai-assistance | Domain build input và gọi port; AI không query domain |
 | domain ↔ notification | Event mang thông tin người nhận dạng scope; notification resolve qua identity |

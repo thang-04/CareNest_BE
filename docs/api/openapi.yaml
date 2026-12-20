@@ -22893,6 +22893,9 @@ components:
         dropoffOpenFrom:
           type: string
           format: time-local
+        effectiveFrom:
+          type: string
+          format: date
         fullDayPickupFrom:
           type: string
           format: time-local
@@ -22916,6 +22919,8 @@ components:
           format: int64
         schoolYearName:
           type: string
+        upcoming:
+          $ref: "#/components/schemas/ParentUpcomingSchedule"
     ParentAttendanceTotals:
       type: object
       properties:
@@ -23464,6 +23469,42 @@ components:
           - NOT_RECORDED
           - NO_SCHOOL
           - NOT_ENROLLED
+    ParentUpcomingSchedule:
+      type: object
+      properties:
+        afternoonEnd:
+          type: string
+          format: time-local
+        afternoonStart:
+          type: string
+          format: time-local
+        attendanceCutoff:
+          type: string
+          format: time-local
+        dropoffOpenFrom:
+          type: string
+          format: time-local
+        effectiveFrom:
+          type: string
+          format: date
+        fullDayPickupFrom:
+          type: string
+          format: time-local
+        latestAfternoonArrival:
+          type: string
+          format: time-local
+        morningEnd:
+          type: string
+          format: time-local
+        morningStart:
+          type: string
+          format: time-local
+        pickupEnd:
+          type: string
+          format: time-local
+        pickupStart:
+          type: string
+          format: time-local
     ParentWeeklyCommentResponse:
       type: object
       properties:
