@@ -16,6 +16,21 @@ class EduClassDocRevisionTest {
     private final Instant released = Instant.parse("2026-09-01T00:00:00Z");
 
     @Test
+    void revisionSummaryKeepsServerPermissionForBothRoots() {
+        for (String kind : List.of(EduClassDoc.SEMESTER, EduClassDoc.DOSSIER)) {
+            var root = mapper.createObjectNode().put("kind", kind).put("version", 7);
+            assertThat(EduClassDocServiceImpl.summaryOf(root).has("canDiscardRevision"))
+                    .isFalse();
+            for (boolean allowed : List.of(true, false)) {
+                root.put("canDiscardRevision", allowed);
+                var summary = EduClassDocServiceImpl.summaryOf(root);
+                assertThat(summary.get("canDiscardRevision")).isEqualTo(root.get("canDiscardRevision"));
+                assertThat(summary.path("version").asInt()).isEqualTo(7);
+            }
+        }
+    }
+
+    @Test
     void dailyVersionsUseSemesterReleaseEffectiveAtPublication() {
         var semester = EduClassDoc.createSemester(6L, 66L, 1, 9L);
         var first = EduClassDocRelease.create(semester, 1L, "{}", 9L, released);
