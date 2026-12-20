@@ -1,5 +1,7 @@
 # Module — education-plan
 
+- Tiền chốt 21/12/2026 (EDU-95, EDU-20, CONFIRMED) — Khi AI soạn giáo án ngày trả rỗng hoặc thiếu nội dung cần điền, thử lại riêng hoạt động đó tối đa hai lần. Nếu vẫn thiếu, báo rõ để giáo viên thử lại. Viết lại thất bại hoặc không có nội dung mới thì giữ bản nháp và các lựa chọn trước đó. Giữ nguyên chế độ soạn và chế độ chỉ bổ sung ô trống, không tự lưu.
+
 - Tiền chốt 21/12/2026 (EDU-112, EDU-26, CONFIRMED) — Mở phiên bản kế hoạch chủ đề hoặc ngày như kế hoạch năm và tổ. Dòng đã ban hành có bản điều chỉnh hoặc đã bị thay thế mở trang chi tiết chỉ đọc đúng bản chụp. Giữ phiên bản khi chuyển chủ đề, tuần, ngày, xem bảng phủ MT, xem trước và xuất file. Kế hoạch ngày dùng bản chủ đề nguồn lúc ban hành. Không trộn dữ liệu bản đang soạn, không tự chuyển về bản nháp khi thiếu bản chụp. Bản điều chỉnh vẫn soạn theo quyền hiện có.
 
 - Tiền chốt 21/12/2026 (EDU-82, EDU-83, CONFIRMED) — Trong giáo án ngày, sau khi máy chủ xác nhận thêm học liệu từ kho, tải tệp lên hoặc dán link, hiện một thông báo xanh “Đã thêm học liệu thành công”. Nếu gắn nhiều học liệu từ kho, hiện “Đã thêm N học liệu thành công” với N là số học liệu đã gắn. Hủy hoặc gặp lỗi thì không báo thành công.
