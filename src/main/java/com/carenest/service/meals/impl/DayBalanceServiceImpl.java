@@ -380,6 +380,7 @@ public class DayBalanceServiceImpl implements DayBalanceService {
         String blocked = open ? blockedReason(source) : null;
         boolean canEdit = currentUser.hasPermission(Permission.MENU_MANAGE) && open && blocked == null;
         DayBalance saved = source.saved();
+        Round1 round1 = round == DayBalanceReader.ROUND_CONFIRMED ? round1(source.date()) : null;
         return new DayBalanceResponse(
                 source.date(),
                 round,
@@ -399,13 +400,21 @@ public class DayBalanceServiceImpl implements DayBalanceService {
                         .map(g -> new DayBalanceResponse.AgeGroup(g.id(), g.name(), g.block(), g.sessions()))
                         .toList(),
                 draft.counts().stream()
-                        .map(c -> new DayBalanceResponse.Count(
-                                c.campusId(),
-                                c.ageGroupId(),
-                                c.children(),
-                                enrolledByCampus
-                                        .computeIfAbsent(c.campusId(), id -> reader.enrolledCounts(id, source.date()))
-                                        .getOrDefault(c.ageGroupId(), 0)))
+                        .map(c -> {
+                            Integer before = round1 == null
+                                    ? null
+                                    : round1.children().getOrDefault(countKey(c.campusId(), c.ageGroupId()), 0);
+                            return new DayBalanceResponse.Count(
+                                    c.campusId(),
+                                    c.ageGroupId(),
+                                    c.children(),
+                                    enrolledByCampus
+                                            .computeIfAbsent(
+                                                    c.campusId(), id -> reader.enrolledCounts(id, source.date()))
+                                            .getOrDefault(c.ageGroupId(), 0),
+                                    before,
+                                    before == null ? null : c.children() - before);
+                        })
                         .toList(),
                 draft.lines().stream()
                         .map(l -> new DayBalanceResponse.Line(
@@ -433,7 +442,7 @@ public class DayBalanceServiceImpl implements DayBalanceService {
                         })
                         .toList(),
                 groupResults(source, draft, result, foods),
-                summary(source, draft, foods),
+                summary(source, draft, foods, round1),
                 blocked);
     }
 
@@ -479,7 +488,35 @@ public class DayBalanceServiceImpl implements DayBalanceService {
                 .toList();
     }
 
-    private static List<DayBalanceResponse.SummaryRow> summary(Source source, Draft draft, List<Food> foods) {
+    /** Số trẻ theo cơ sở × nhóm tuổi và dòng tổng theo thực phẩm của bản lần 1 đã lưu, để bản lần 2 tính lệch. */
+    private record Round1(Map<String, Integer> children, Map<Long, DayBalanceResponse.SummaryRow> summary) {}
+
+    private static String countKey(Long campusId, Long ageGroupId) {
+        return campusId + ":" + ageGroupId;
+    }
+
+    // Chỉ so với bản lần 1 đã lưu (căn cứ đặt hàng); lần 1 chưa lưu thì không có số để so
+    private Round1 round1(LocalDate date) {
+        Source source = reader.load(date, DayBalanceReader.ROUND_EXPECTED);
+        if (source.saved() == null) {
+            return null;
+        }
+        Draft draft = reader.compose(source, true);
+        Map<String, Integer> children = new HashMap<>();
+        draft.counts().forEach(c -> children.merge(countKey(c.campusId(), c.ageGroupId()), c.children(), Integer::sum));
+        Map<Long, DayBalanceResponse.SummaryRow> summary =
+                summary(source, draft, DayBalanceReader.usedFoods(source, draft), null).stream()
+                        .collect(Collectors.toMap(DayBalanceResponse.SummaryRow::foodId, r -> r));
+        return new Round1(children, summary);
+    }
+
+    // Lệch = lần 2 − lần 1; thực phẩm lần 1 không có tính là 0; thiếu đơn vị mua thì không so được
+    private static BigDecimal diff(BigDecimal now, BigDecimal before) {
+        return now == null || before == null ? null : now.subtract(before);
+    }
+
+    private static List<DayBalanceResponse.SummaryRow> summary(
+            Source source, Draft draft, List<Food> foods, Round1 round1) {
         Map<Long, Integer> children = draft.childrenByAgeGroup();
         return foods.stream()
                 .map(food -> {
@@ -496,15 +533,34 @@ public class DayBalanceServiceImpl implements DayBalanceService {
                     Map<Long, BigDecimal> quantities = quantity == null
                             ? Map.of()
                             : DayBalanceCalculator.allocate(quantity, shares, QUANTITY_STEP);
+                    DayBalanceResponse.SummaryRow before =
+                            round1 == null ? null : round1.summary().get(food.getId());
+                    BigDecimal beforeQuantity =
+                            round1 == null ? null : before == null ? BigDecimal.ZERO : before.purchaseQuantity();
                     return new DayBalanceResponse.SummaryRow(
                             food.getId(),
                             total,
                             quantity,
                             cost(total, meta, draft.prices().get(food.getId())),
                             shares.entrySet().stream()
-                                    .map(e -> new DayBalanceResponse.CampusShare(
-                                            e.getKey(), e.getValue(), quantities.get(e.getKey())))
-                                    .toList());
+                                    .map(e -> {
+                                        BigDecimal share = quantities.get(e.getKey());
+                                        BigDecimal shareBefore = round1 == null
+                                                ? null
+                                                : before == null
+                                                        ? BigDecimal.ZERO
+                                                        : before.campuses().stream()
+                                                                .filter(c -> c.campusId()
+                                                                        .equals(e.getKey()))
+                                                                .map(DayBalanceResponse.CampusShare::purchaseQuantity)
+                                                                .findFirst()
+                                                                .orElse(BigDecimal.ZERO);
+                                        return new DayBalanceResponse.CampusShare(
+                                                e.getKey(), e.getValue(), share, shareBefore, diff(share, shareBefore));
+                                    })
+                                    .toList(),
+                            beforeQuantity,
+                            diff(quantity, beforeQuantity));
                 })
                 .toList();
     }

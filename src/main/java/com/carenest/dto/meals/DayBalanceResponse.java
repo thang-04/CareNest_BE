@@ -14,7 +14,8 @@ import java.util.List;
  * Bản cân đối khẩu phần một ngày. Lượng "đơn vị gốc" là g/ml, {@code purchaseQuantity} theo đơn vị mua. {@code saved}
  * false = đang dựng từ công thức món, chưa lưu; {@code stale} = bản lưu không còn khớp món của thực đơn; {@code passed} =
  * mọi nhóm tuổi đạt lượng, chất, tiền và đủ món. {@code blockedReason}: vì sao chưa lưu được lần này (lần 2 chờ chốt
- * suất hoặc biên bản đã ký); null = không vướng.
+ * suất hoặc biên bản đã ký); null = không vướng. Lần 2 kèm số của bản lần 1 đã lưu ({@code round1*}) và lệch
+ * ({@code *Diff} = lần 2 − lần 1) để thấy suất chốt và lượng mua đổi bao nhiêu; lần 1, hoặc lần 1 chưa lưu, thì null.
  */
 public record DayBalanceResponse(
         LocalDate date,
@@ -44,7 +45,8 @@ public record DayBalanceResponse(
     public record AgeGroup(Long ageGroupId, String name, MenuBlock block, List<MealSession> sessions) {}
 
     @Schema(name = "DayBalanceCount")
-    public record Count(Long campusId, Long ageGroupId, int children, int enrolled) {}
+    public record Count(
+            Long campusId, Long ageGroupId, int children, int enrolled, Integer round1Children, Integer childrenDiff) {}
 
     @Schema(name = "DayBalanceLine")
     public record Line(
@@ -93,8 +95,15 @@ public record DayBalanceResponse(
             BigDecimal purchaseTotal,
             BigDecimal purchaseQuantity,
             BigDecimal cost,
-            List<CampusShare> campuses) {}
+            List<CampusShare> campuses,
+            BigDecimal round1PurchaseQuantity,
+            BigDecimal purchaseDiff) {}
 
     @Schema(name = "DayBalanceCampusShare")
-    public record CampusShare(Long campusId, BigDecimal purchaseTotal, BigDecimal purchaseQuantity) {}
+    public record CampusShare(
+            Long campusId,
+            BigDecimal purchaseTotal,
+            BigDecimal purchaseQuantity,
+            BigDecimal round1PurchaseQuantity,
+            BigDecimal purchaseDiff) {}
 }
