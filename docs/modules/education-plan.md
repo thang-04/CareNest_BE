@@ -1,5 +1,7 @@
 # Module — education-plan
 
+- Tiền chốt 21/12/2026 (EDU-112, EDU-26, CONFIRMED) — Mở phiên bản kế hoạch chủ đề hoặc ngày như kế hoạch năm và tổ. Dòng đã ban hành có bản điều chỉnh hoặc đã bị thay thế mở trang chi tiết chỉ đọc đúng bản chụp. Giữ phiên bản khi chuyển chủ đề, tuần, ngày, xem bảng phủ MT, xem trước và xuất file. Kế hoạch ngày dùng bản chủ đề nguồn lúc ban hành. Không trộn dữ liệu bản đang soạn, không tự chuyển về bản nháp khi thiếu bản chụp. Bản điều chỉnh vẫn soạn theo quyền hiện có.
+
 - Tiền chốt 21/12/2026 (EDU-82, EDU-83, CONFIRMED) — Trong giáo án ngày, sau khi máy chủ xác nhận thêm học liệu từ kho, tải tệp lên hoặc dán link, hiện một thông báo xanh “Đã thêm học liệu thành công”. Nếu gắn nhiều học liệu từ kho, hiện “Đã thêm N học liệu thành công” với N là số học liệu đã gắn. Hủy hoặc gặp lỗi thì không báo thành công.
 - Tiền chốt 20/12/2026 (EDU-81, EDU-82, EDU-84, EDU-86, EDU-88) — Quản lý học liệu ngay ở đầu từng hoạt động của giáo án ngày, kể cả khi không có gợi ý AI. Bỏ phần học liệu riêng bên dưới. “Thêm học liệu” mở hộp chọn nguồn. “Xem học liệu” mở hộp danh sách của đúng ngày và hoạt động để xem, đổi tên, sắp xếp hoặc gỡ theo quyền hiện có.
 - Tiền chốt 20/12/2026 (EDU-81, EDU-82, EDU-86) — Xem trực tiếp học liệu Word (.docx), PDF và PowerPoint (.pptx) tại Dạy học, kế hoạch ngày, kho và hộp chọn học liệu. Word hiện chữ, ảnh và bảng. PDF hỗ trợ chuyển trang, thu phóng. PowerPoint xem từng slide. Giữ nút tải bản gốc và quyền hiện có.
