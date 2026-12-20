@@ -410,6 +410,29 @@ class DayBalanceIntegrationTest {
         assertThat(seeded.lines())
                 .allSatisfy(l -> assertThat(l.baseGrams())
                         .isEqualByComparingTo(l.foodId() == rice ? "60" : l.foodId() == pork ? "40" : "200"));
+
+        // Lần 2 kèm số lần 1 đã lưu và lệch để thấy suất chốt, lượng mua đổi bao nhiêu
+        DayBalanceResponse first = dayBalanceService.getBalance(principal, MONDAY, 1);
+        assertThat(first.counts())
+                .allSatisfy(c -> assertThat(c.round1Children()).isNull());
+        assertThat(summary(first, pork).purchaseDiff()).isNull();
+        assertThat(seeded.counts()).allSatisfy(c -> {
+            DayBalanceResponse.Count before = first.counts().stream()
+                    .filter(f ->
+                            f.campusId().equals(c.campusId()) && f.ageGroupId().equals(c.ageGroupId()))
+                    .findFirst()
+                    .orElseThrow();
+            assertThat(c.round1Children()).isEqualTo(before.children());
+            assertThat(c.childrenDiff()).isEqualTo(c.children() - before.children());
+        });
+        DayBalanceResponse.SummaryRow porkRow = summary(seeded, pork);
+        assertThat(porkRow.round1PurchaseQuantity())
+                .isEqualByComparingTo(summary(first, pork).purchaseQuantity());
+        assertThat(porkRow.purchaseDiff())
+                .isEqualByComparingTo(porkRow.purchaseQuantity().subtract(porkRow.round1PurchaseQuantity()));
+        assertThat(porkRow.campuses())
+                .allSatisfy(c -> assertThat(c.purchaseDiff())
+                        .isEqualByComparingTo(c.purchaseQuantity().subtract(c.round1PurchaseQuantity())));
     }
 
     @Test
