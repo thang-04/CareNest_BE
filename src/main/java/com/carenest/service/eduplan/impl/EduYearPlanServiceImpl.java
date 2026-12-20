@@ -2219,7 +2219,7 @@ public class EduYearPlanServiceImpl implements EduYearPlanService {
         Long currentId = currentVersion(chain).map(EduPlan::getId).orElse(null);
         List<EduPlan> visibleChain =
                 chain.stream().filter(p -> canView(user, p)).toList();
-        List<EduPlanEvent> events = eventRepository.findAllByYearPlanIdOrderByOccurredAtAscIdAsc(planId);
+        List<EduPlanEvent> events = eventRepository.findAllByYearPlanIdOrderByIdAsc(planId);
         // Lịch sử duyệt chỉ cho người phụ trách và người duyệt; người chỉ xem thấy danh sách bản ban hành (FR-019)
         boolean seesHistory = isAuthor(user, plan)
                 || isCurrentApprover(user, plan)
@@ -2317,15 +2317,7 @@ public class EduYearPlanServiceImpl implements EduYearPlanService {
                 plan.getPlanLevel() == EduPlanLevel.TEAM ? teamService.reviewItems(plan) : List.of(),
                 plan.getPlanLevel() == EduPlanLevel.TEAM ? teamService.newItems(plan) : List.of(),
                 timeLockOf(user, plan),
-                plan.publicStatus() == EduPlanStatus.DRAFT
-                        && events.stream()
-                                .map(EduPlanEvent::getAction)
-                                .filter(action -> ACTION_SUBMIT.equals(action)
-                                        || ACTION_ISSUE.equals(action)
-                                        || ACTION_RETURN.equals(action))
-                                .reduce((first, second) -> second)
-                                .filter(ACTION_RETURN::equals)
-                                .isPresent(),
+                plan.publicStatus() == EduPlanStatus.DRAFT && lastReviewWasReturned(events),
                 mapper.toLastAuthor(plan, names));
     }
 
@@ -2380,6 +2372,15 @@ public class EduYearPlanServiceImpl implements EduYearPlanService {
                 info.effective(),
                 info.extendedTo(),
                 plan.publicStatus() != EduPlanStatus.APPROVED && timeLock.locked(plan));
+    }
+
+    static boolean lastReviewWasReturned(List<EduPlanEvent> events) {
+        for (int i = events.size() - 1; i >= 0; i--) {
+            String action = events.get(i).getAction();
+            if (ACTION_RETURN.equals(action)) return true;
+            if (ACTION_SUBMIT.equals(action) || ACTION_ISSUE.equals(action)) return false;
+        }
+        return false;
     }
 
     private String reviewReasonOf(EduPlan plan) {
