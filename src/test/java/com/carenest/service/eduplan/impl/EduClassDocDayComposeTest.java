@@ -1,5 +1,6 @@
 package com.carenest.service.eduplan.impl;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
@@ -22,6 +23,8 @@ import com.carenest.repository.eduplan.EduPlanRepository;
 import com.carenest.repository.eduplan.EduSettingsRepository;
 import com.carenest.repository.eduplan.EduThemeRepository;
 import com.carenest.security.CurrentUser;
+import com.carenest.security.authorization.EduPlanAccessPolicy;
+import com.carenest.service.account.AccountService;
 import com.carenest.service.eduplan.EduWorkflowService;
 import com.carenest.service.organization.ClassroomService;
 import com.carenest.service.organization.SchoolYearService;
@@ -31,6 +34,7 @@ import com.carenest.utils.enums.CareNestRole;
 import com.carenest.utils.enums.EduClassDocStatus;
 import com.carenest.utils.enums.EduPlanLevel;
 import com.carenest.utils.enums.EduPlanStatus;
+import com.carenest.utils.enums.SchoolYearStatus;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -105,6 +109,12 @@ class EduClassDocDayComposeTest {
 
     @Mock
     EduBranchCalendarStore branchStore;
+
+    @Mock
+    AccountService accountService;
+
+    @Mock
+    EduPlanAccessPolicy accessPolicy;
 
     @InjectMocks
     EduClassDocServiceImpl service;
@@ -291,6 +301,35 @@ class EduClassDocDayComposeTest {
                 .put("weekStart", week.toString());
         service.saveClassDoc(
                 teacher, EduClassDoc.DAY, "dd_1_" + week, body, version == null ? -1L : version, dossierVersion);
+    }
+
+    @Test
+    void dayAuthorCanPresentInClosedYearWithoutWriteAccess() {
+        var closed = mock(SchoolYearDetailResponse.class);
+        when(closed.status()).thenReturn(SchoolYearStatus.CLOSED);
+        when(schoolYearService.findSchoolYearDetail(3L)).thenReturn(Optional.of(closed));
+        EduClassDoc day = saved(EduClassDoc.create(
+                "dd_1_" + SEM1_WEEK, EduClassDoc.DAY, CLASS_ID, PLAN_ID, SEM1_THEME, SEM1_WEEK, TEACHER_ID));
+        ObjectNode node = ReflectionTestUtils.invokeMethod(service, "toNode", teacher, day);
+        assertThat(node.path("isDayAuthor").asBoolean()).isTrue();
+        assertThat(node.path("permissions").path("canEdit").asBoolean(true)).isFalse();
+        ObjectNode overdue = ReflectionTestUtils.invokeMethod(service, "viewOnlyNode", teacher, day, null, null);
+        assertThat(overdue.path("isDayAuthor").asBoolean()).isTrue();
+        assertThat(overdue.path("permissions").isEmpty()).isTrue();
+        ObjectNode published = ReflectionTestUtils.invokeMethod(service, "publishedMetadata", node);
+        assertThat(published.path("isDayAuthor").asBoolean()).isTrue();
+        assertThat(published.path("permissions").has("canEdit")).isFalse();
+    }
+
+    @Test
+    void dayAuthorUsesCurrentAssignmentEvenIfSavedContentClaimsOtherwise() {
+        EduClassDoc day = saved(EduClassDoc.create(
+                "dd_1_" + SEM1_WEEK, EduClassDoc.DAY, CLASS_ID, PLAN_ID, SEM1_THEME, SEM1_WEEK, TEACHER_ID));
+        day.changeContent("{\"isDayAuthor\":true}", TEACHER_ID);
+        when(staffAssignmentService.findHomeroomTeacherIds(anyList(), any())).thenReturn(Map.of(CLASS_ID, 99L));
+        ObjectNode node = ReflectionTestUtils.invokeMethod(service, "viewOnlyNode", teacher, day, null, null);
+        assertThat(node.path("isDayAuthor").asBoolean(true)).isFalse();
+        assertThat(node.path("permissions").isEmpty()).isTrue();
     }
 
     private void schoolYear(boolean semesters) {
