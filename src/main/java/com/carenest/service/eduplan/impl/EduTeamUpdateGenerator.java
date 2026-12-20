@@ -28,6 +28,7 @@ class EduTeamUpdateGenerator {
     private final com.carenest.service.organization.StaffAssignmentService assignments;
     private final com.carenest.service.account.AccountService accounts;
     private final java.time.Clock clock;
+    private final com.carenest.service.organization.SchoolYearService schoolYears;
 
     /** EDU-72: đối soát bù — năm học ban hành mới nhất mà tổ chưa nhận nguồn thì tạo/cập nhật bản tổ (không tạo trùng). */
     void reconcileLatestPublications(Instant now) {
@@ -101,11 +102,18 @@ class EduTeamUpdateGenerator {
             // (EDU-109)
             if (prior == null
                     || prior.getCurriculumSourcePlanId() == null
-                    || !sources.contains(prior.getCurriculumSourcePlanId())
-                    || Objects.equals(prior.getCurriculumSourcePlanId(), annual.getId())) return;
+                    || !sources.contains(prior.getCurriculumSourcePlanId())) return;
+            boolean hasPublishedTeam = chain.stream().anyMatch(p -> p.getStatus() == EduPlanStatus.APPROVED);
+            if (Objects.equals(prior.getCurriculumSourcePlanId(), annual.getId())
+                    && (hasPublishedTeam
+                            || !(prior instanceof EduTeamPlan draft)
+                            || draft.getStatus() != EduPlanStatus.DRAFT
+                            || draft.getPreviousSourcePlanId() == null
+                            || !schoolYears.isPlanYearWritable(annual.getSchoolYearId()))) return;
             EduTeamPlan target;
             if (open.isPresent()) {
                 target = (EduTeamPlan) plans.findForUpdateById(prior.getId()).orElseThrow();
+                if (target.getStatus() == EduPlanStatus.APPROVED || target.isDisabled()) return;
             } else {
                 target = (EduTeamPlan) EduPlan.createVersion(
                         prior,
@@ -116,7 +124,7 @@ class EduTeamUpdateGenerator {
                 plans.saveAndFlush(target);
                 copyContent(prior.getId(), target.getId());
             }
-            teamService.synchronizeSource(target, annual);
+            teamService.synchronizeSource(target, annual, hasPublishedTeam);
             plans.save(target);
             log.info("{}|END", prefix);
         } catch (RuntimeException ex) {

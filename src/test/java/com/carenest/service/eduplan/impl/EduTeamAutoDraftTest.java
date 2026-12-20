@@ -57,6 +57,9 @@ class EduTeamAutoDraftTest {
     AccountService accounts;
 
     @Mock
+    com.carenest.service.organization.SchoolYearService schoolYears;
+
+    @Mock
     Clock clock;
 
     @InjectMocks
@@ -114,7 +117,29 @@ class EduTeamAutoDraftTest {
         verify(plans).saveAndFlush(captor.capture());
         assertThat(captor.getValue().getStatus()).isEqualTo(EduPlanStatus.DRAFT);
         assertThat(captor.getValue().getVersionNo()).isEqualTo(2);
-        verify(teamService).synchronizeSource(any(), eq(later));
+        verify(teamService).synchronizeSource(any(), eq(later), eq(true));
+    }
+
+    @Test
+    void firstTeamDraftUsesUnpublishedSync() {
+        Instant now = Instant.parse("2026-11-29T03:00:00Z");
+        EduPlan annual = annual(now);
+        EduPlan newer = annual(now);
+        ReflectionTestUtils.setField(newer, "id", 20L);
+        ReflectionTestUtils.setField(newer, "versionNo", 2);
+        EduPlan prior = EduPlan.createDraft(EduPlanLevel.TEAM, "TEAM", 1L, 2L, "Tổ", "", 7L, now);
+        ReflectionTestUtils.setField(prior, "id", 30L);
+        prior.initializePlanSource(EduPlanLevel.TEAM, annual.getId(), false);
+        when(plans.findAllByPlanLevelAndSchoolYearIdAndAgeGroupIdOrderByVersionNoAsc(EduPlanLevel.SCHOOL_YEAR, 1L, 2L))
+                .thenReturn(List.of(annual, newer));
+        when(plans.findAllByPlanLevelAndSchoolYearIdAndAgeGroupIdOrderByVersionNoAsc(EduPlanLevel.TEAM, 1L, 2L))
+                .thenReturn(List.of(prior));
+        when(plans.findForUpdateById(prior.getId())).thenReturn(Optional.of(prior));
+
+        generator.updateAfterPublication(newer, now);
+
+        verify(teamService).synchronizeSource((EduTeamPlan) prior, newer, false);
+        verify(plans, never()).saveAndFlush(any());
     }
 
     @Test
@@ -140,11 +165,11 @@ class EduTeamAutoDraftTest {
                     return null;
                 })
                 .when(teamService)
-                .synchronizeSource(open, newer);
+                .synchronizeSource(open, newer, true);
 
         generator.updateAfterPublication(newer, now);
 
-        verify(teamService).synchronizeSource(open, newer);
+        verify(teamService).synchronizeSource(open, newer, true);
         verify(plans).save(open);
         verify(plans, never()).saveAndFlush(any());
         assertThat(open.getCurriculumSourcePlanId()).isEqualTo(newer.getId());

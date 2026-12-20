@@ -35,15 +35,25 @@ public class EduTeamPlanServiceImpl implements EduTeamPlanService {
     private final Clock clock;
 
     @Override
-    public void synchronizeSource(EduTeamPlan target, EduPlan source) {
+    public void synchronizeSource(EduTeamPlan target, EduPlan source, boolean hasPublishedTeam) {
         String prefix = LOG_PREFIX + "|synchronizeSource|planId=" + target.getId();
         log.info("{}|START", prefix);
         try {
-            if (Objects.equals(target.getCurriculumSourcePlanId(), source.getId())) return;
-            EduPlan before = plans.findById(target.getCurriculumSourcePlanId()).orElseThrow();
-            var issues = EduPlanReviewDiff.review(snapshot(before), snapshot(source), snapshot(target), today());
-            syncTree(target, before, source);
-            target.changeCurriculumSource(source.getId(), clock.instant());
+            boolean repair = Objects.equals(target.getCurriculumSourcePlanId(), source.getId());
+            if (repair
+                    && (hasPublishedTeam
+                            || target.getStatus() != EduPlanStatus.DRAFT
+                            || target.getPreviousSourcePlanId() == null
+                            || !staleFirstDraft(target, source))) return;
+            Long previousId = repair ? target.getPreviousSourcePlanId() : target.getCurriculumSourcePlanId();
+            EduPlan before = plans.findById(previousId).orElseThrow();
+            var issues = hasPublishedTeam
+                    ? EduPlanReviewDiff.review(snapshot(before), snapshot(source), snapshot(target), today())
+                    : new ArrayList<EduPlanReviewDiff.Issue>();
+            if (!hasPublishedTeam) reviews.deleteAllByTeamPlanId(target.getId());
+            syncTree(target, before, source, hasPublishedTeam, issues);
+            if (repair) target.recordSave(null);
+            else target.changeCurriculumSource(source.getId(), clock.instant());
             Map<String, EduTeamReviewItem> existing = reviews.findAllByTeamPlanIdOrderByIdAsc(target.getId()).stream()
                     .collect(Collectors.toMap(i -> key(i.getItemKind(), i.getItemId()), Function.identity()));
             Set<String> changed = new HashSet<>();
@@ -69,13 +79,47 @@ public class EduTeamPlanServiceImpl implements EduTeamPlanService {
         }
     }
 
-    private void syncTree(EduTeamPlan target, EduPlan before, EduPlan source) {
+    // Older synchronizations could advance the source pointer while leaving ended or removed rows behind.
+    private boolean staleFirstDraft(EduTeamPlan target, EduPlan source) {
+        var annualThemes = themes.findAllByYearPlanIdOrderBySortOrderAsc(source.getId()).stream()
+                .collect(Collectors.toMap(EduTheme::lineage, Function.identity()));
+        for (var t : themes.findAllByYearPlanIdOrderBySortOrderAsc(target.getId())) {
+            var expected = annualThemes.remove(t.lineage());
+            if (expected == null
+                    || !Objects.equals(t.getSortOrder(), expected.getSortOrder())
+                    || !Objects.equals(t.getName(), expected.getName())
+                    || !Objects.equals(t.getAbbr(), expected.getAbbr())
+                    || !Objects.equals(t.getStartDate(), expected.getStartDate())
+                    || !Objects.equals(t.getEndDate(), expected.getEndDate())
+                    || !Objects.equals(t.getFestivals(), expected.getFestivals())
+                    || !Objects.equals(t.getNote(), expected.getNote())) return true;
+        }
+        if (!annualThemes.isEmpty()) return true;
+        var annualRows = rows(source.getId()).stream().map(EduGoalRow::lineage).collect(Collectors.toSet());
+        var teamRows = rows(target.getId()).stream().map(EduGoalRow::lineage).collect(Collectors.toSet());
+        if (!annualRows.equals(teamRows)) return true;
+        var annualContents = contentRows(source.getId()).stream()
+                .map(EduGoalContent::lineage)
+                .collect(Collectors.toSet());
+        var inherited = contentRows(target.getId()).stream()
+                .map(EduGoalContent::getLineageId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        return !annualContents.equals(inherited);
+    }
+
+    private void syncTree(
+            EduTeamPlan target,
+            EduPlan before,
+            EduPlan source,
+            boolean hasPublishedTeam,
+            List<EduPlanReviewDiff.Issue> issues) {
         var sourceRows = rows(source.getId());
         Map<String, EduGoalRow> oldRows = rows(target.getId()).stream()
                 .collect(Collectors.toMap(r -> key(r.getKind().name(), r.lineage()), Function.identity()));
         Map<Long, Long> parentIds = new HashMap<>();
         for (var row : sourceRows) {
-            EduGoalRow copy = oldRows.get(key(row.getKind().name(), row.lineage()));
+            EduGoalRow copy = oldRows.remove(key(row.getKind().name(), row.lineage()));
             if (copy == null) copy = EduGoalRow.copyFor(target.getId(), row);
             copy.initializeOwner(target);
             copy.place(row.getDomainId(), row.getSortOrder(), row.getKind(), row.getText(), row.getGoalNo());
@@ -89,11 +133,17 @@ public class EduTeamPlanServiceImpl implements EduTeamPlanService {
         var priorContents = contentRows(before.getId()).stream()
                 .collect(Collectors.toMap(EduGoalContent::lineage, Function.identity()));
         for (var row : contentRows(source.getId())) {
-            var copy = oldContents.get(row.lineage());
+            var copy = oldContents.remove(row.lineage());
             var prior = priorContents.get(row.lineage());
             if (copy == null) copy = EduGoalContent.copyFor(parentIds.get(row.getGoalRowId()), row);
             String merged =
                     prior == null ? copy.getText() : mergedContent(prior.getText(), copy.getText(), row.getText());
+            if (!hasPublishedTeam
+                    && prior != null
+                    && !Objects.equals(prior.getText(), row.getText())
+                    && !Objects.equals(merged, row.getText())) {
+                issues.add(new EduPlanReviewDiff.Issue("CONTENT", copy.getId(), "SOURCE_CHANGED"));
+            }
             copy.place(parentIds.get(row.getGoalRowId()), row.getSortOrder(), merged);
             contents.save(copy);
         }
@@ -101,10 +151,12 @@ public class EduTeamPlanServiceImpl implements EduTeamPlanService {
                 .collect(Collectors.toMap(EduTheme::lineage, Function.identity()));
         Map<Long, Long> themeIds = new HashMap<>();
         for (var theme : themes.findAllByYearPlanIdOrderBySortOrderAsc(source.getId())) {
-            var copy = oldThemes.get(theme.lineage());
+            var copy = oldThemes.remove(theme.lineage());
             if (copy == null) copy = EduTheme.copyFor(target.getId(), theme);
             copy.initializeOwner(target);
-            if (copy.getEndDate() == null || !copy.getEndDate().isBefore(today()))
+            if (!hasPublishedTeam
+                    || copy.getEndDate() == null
+                    || !copy.getEndDate().isBefore(today()))
                 copy.update(
                         theme.getSortOrder(),
                         theme.getName(),
@@ -119,7 +171,7 @@ public class EduTeamPlanServiceImpl implements EduTeamPlanService {
         var oldBreaks = breaks.findAllByYearPlanIdOrderBySortOrderAsc(target.getId()).stream()
                 .collect(Collectors.toMap(EduBreak::lineage, Function.identity()));
         for (var b : breaks.findAllByYearPlanIdOrderBySortOrderAsc(source.getId())) {
-            var copy = oldBreaks.get(b.lineage());
+            var copy = oldBreaks.remove(b.lineage());
             if (copy == null) copy = EduBreak.copyFor(target.getId(), b);
             copy.initializeOwner(target);
             copy.update(b.getSortOrder(), b.getLabel(), b.getStartDate(), b.getEndDate());
@@ -128,7 +180,7 @@ public class EduTeamPlanServiceImpl implements EduTeamPlanService {
         var oldTemplates = templates.findAllByYearPlanIdOrderBySortOrderAsc(target.getId()).stream()
                 .collect(Collectors.toMap(EduPlanBranchTemplate::lineage, Function.identity()));
         for (var t : templates.findAllByYearPlanIdOrderBySortOrderAsc(source.getId())) {
-            var copy = oldTemplates.get(t.lineage());
+            var copy = oldTemplates.remove(t.lineage());
             if (copy == null)
                 copy = EduPlanBranchTemplate.create(
                         target.getId(),
@@ -140,10 +192,53 @@ public class EduTeamPlanServiceImpl implements EduTeamPlanService {
                         t.getEndDate(),
                         t.getSortOrder());
             copy.initializeOwner(target);
-            copy.update(themeIds.get(t.getThemeId()), t.getName(), t.getStartDate(), t.getEndDate(), t.getSortOrder());
+            if (!Objects.equals(target.getCurriculumSourcePlanId(), source.getId())) {
+                copy.update(
+                        themeIds.get(t.getThemeId()), t.getName(), t.getStartDate(), t.getEndDate(), t.getSortOrder());
+            }
             templates.save(copy);
         }
         contents.flush();
+        if (!hasPublishedTeam) {
+            pruneFirstDraft(oldRows.values(), oldContents.values(), oldThemes.values(), oldTemplates.values());
+            breaks.deleteAllInBatch(oldBreaks.values());
+        }
+    }
+
+    // EDU-62/72: only unmatched rows of the first team draft reach this method.
+    private void pruneFirstDraft(
+            Collection<EduGoalRow> removedRows,
+            Collection<EduGoalContent> unmatchedContents,
+            Collection<EduTheme> removedThemes,
+            Collection<EduPlanBranchTemplate> unmatchedTemplates) {
+        var removedGoals = removedRows.stream()
+                .filter(EduPlanGoal.class::isInstance)
+                .map(EduPlanGoal.class::cast)
+                .toList();
+        var goalIds = removedGoals.stream().map(EduPlanGoal::getId).collect(Collectors.toSet());
+        var themeIds = removedThemes.stream().map(EduTheme::getId).collect(Collectors.toSet());
+        // Local additions survive while their parent still exists.
+        var removedContents = unmatchedContents.stream()
+                .filter(c -> c.getLineageId() != null || goalIds.contains(c.getGoalRowId()))
+                .toList();
+        var contentIds = removedContents.stream().map(EduGoalContent::getId).toList();
+        if (!contentIds.isEmpty()) ticks.deleteAllByContentIdIn(contentIds);
+        if (!themeIds.isEmpty()) ticks.deleteAllByThemeIdIn(themeIds);
+        ticks.flush();
+        templates.deleteAllInBatch(unmatchedTemplates.stream()
+                .filter(t -> t.getSourceTemplateId() != null || themeIds.contains(t.getThemeId()))
+                .toList());
+        contents.deleteAllInBatch(removedContents);
+        themes.deleteAllInBatch(removedThemes);
+        goals.deleteAllInBatch(removedGoals);
+        groups.deleteAllInBatch(removedRows.stream()
+                .filter(EduPlanExpectedResult.class::isInstance)
+                .map(EduPlanExpectedResult.class::cast)
+                .toList());
+        subs.deleteAllInBatch(removedRows.stream()
+                .filter(EduPlanSubDomain.class::isInstance)
+                .map(EduPlanSubDomain.class::cast)
+                .toList());
     }
 
     static String mergedContent(String prior, String local, String current) {
