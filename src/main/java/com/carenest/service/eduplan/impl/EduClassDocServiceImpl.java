@@ -687,6 +687,7 @@ public class EduClassDocServiceImpl implements EduClassDocService {
             "returned",
             "unreleased",
             "canRevise",
+            "canDiscardRevision",
             "containerKey",
             "containerStatus",
             "deadline",
@@ -827,7 +828,7 @@ public class EduClassDocServiceImpl implements EduClassDocService {
                 items = pageDocs.stream()
                         .map(d -> byKey.get(d.getDocKey()))
                         .filter(Objects::nonNull)
-                        .map(this::summaryOf)
+                        .map(EduClassDocServiceImpl::summaryOf)
                         .toList();
                 putThemeNames(items);
             }
@@ -995,8 +996,8 @@ public class EduClassDocServiceImpl implements EduClassDocService {
         }
     }
 
-    private ObjectNode summaryOf(ObjectNode node) {
-        ObjectNode summary = objectMapper.createObjectNode();
+    static ObjectNode summaryOf(ObjectNode node) {
+        ObjectNode summary = node.objectNode();
         for (String field : SUMMARY_FIELDS) if (node.has(field)) summary.set(field, node.get(field));
         JsonNode history = node.path("history");
         if (history.isArray()) {
