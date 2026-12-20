@@ -2928,7 +2928,7 @@ public class EduClassDocServiceImpl implements EduClassDocService {
     }
 
     /** Dạng tài liệu của Web: nội dung soạn + id, lớp, kế hoạch năm, chủ đề, tuần, trạng thái, người duyệt, lịch sử. */
-    private static boolean lastClassReviewWasReturned(ArrayNode history) {
+    static boolean lastClassReviewWasReturned(ArrayNode history) {
         for (int i = history.size() - 1; i >= 0; i--) {
             String action = history.get(i).path("action").asString("");
             if (ACTION_REJECT.equals(action)) return true;
