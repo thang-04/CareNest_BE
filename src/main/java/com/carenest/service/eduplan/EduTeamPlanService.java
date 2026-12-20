@@ -6,7 +6,7 @@ import com.carenest.entity.eduplan.EduTeamPlan;
 import java.util.List;
 
 public interface EduTeamPlanService {
-    void synchronizeSource(EduTeamPlan target, EduPlan source);
+    void synchronizeSource(EduTeamPlan target, EduPlan source, boolean hasPublishedTeam);
 
     void validateMappings(EduPlan plan, boolean submitting);
 

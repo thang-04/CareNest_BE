@@ -1,5 +1,7 @@
 # Flow — Kế hoạch giáo dục và giáo án
 
+- Tiền chốt 21/12/2026 (EDU-62, EDU-72, CONFIRMED) — Khi ban hành năm mới cùng năm học và nhóm tuổi, nếu tổ chưa từng ban hành thì cập nhật chính bản tổ đang mở theo năm mới, cả chủ đề đã qua. Bỏ dữ liệu nguồn đã xóa và liên kết phụ thuộc mất chỗ gắn. Giữ dấu tích còn khớp theo gốc nội dung và chủ đề, không tự tích dòng mới. Giữ phần riêng còn gắn được, rà soát khi cùng sửa một nội dung theo EDU-67. Bản chờ về Nháp. Nếu đã có bản tổ ban hành, giữ luồng cập nhật và rà soát cũ, lớp dùng bản tổ hiệu lực đến khi duyệt xong bản mới.
+
 - Tiền chốt 21/12/2026 (EDU-05, CONFIRMED) — Kế hoạch năm, tổ, chủ đề và ngày xác định trạng thái theo thứ tự ghi thao tác duyệt của từng hồ sơ, kể cả khi lùi ngày giả lập. Bản DRAFT có thao tác duyệt cuối là trả lại hiển thị “Trả lại” kèm lý do của lượt đó ở chi tiết. Sửa nháp không xóa dấu trả lại. Gửi lại chuyển sang chờ duyệt. Giữ nguyên ngày hiển thị và thứ tự chuông theo ngày.
 
 - Tiền chốt 21/12/2026 (EDU-73, EDU-74, EDU-108, EDU-110, CONFIRMED) — Áp dụng cho kế hoạch năm học, tổ, chủ đề và ngày. Khi gửi hoặc duyệt bước giữa, thông báo cho người đủ quyền ở bước kế tiếp, loại người đã soạn và người vừa thao tác. PHT chuyên môn có quyền duyệt nhận hồ sơ mọi cơ sở, PHT dinh dưỡng không nhận. Duyệt cuối hoặc trả lại báo người gửi của lượt hiện tại, trả lại kèm lý do. Hiệu trưởng ban hành trực tiếp báo người soạn liên quan, không tự báo cho chính mình. Chuông và email cùng người nhận, đường dẫn mở đúng hồ sơ và kế hoạch tổ nguồn.
