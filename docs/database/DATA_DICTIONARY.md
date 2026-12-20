@@ -475,12 +475,12 @@ Mục đích: phần HT đã chỉnh của quy tắc thông báo tự động; d
 | updated_by, updated_at | | không | | — |
 
 ## device_tokens  (module: notification, scope: USER)
-Mục đích: thiết bị nhận thông báo đẩy; một token thuộc một người dùng, máy đăng nhập người khác thì chuyển; token bị FCM báo hỏng hoặc không cập nhật quá 270 ngày thì xóa. Migration: V66, V130.
+Mục đích: thiết bị nhận thông báo đẩy; một token thuộc một người dùng, máy đăng nhập người khác thì chuyển; token bị FCM báo hỏng hoặc không cập nhật quá 270 ngày thì xóa. Migration: V66, V130, V291.
 | Column | Type | Null | Ý nghĩa | Rule ID |
 | --- | --- | --- | --- | --- |
 | user_id | BIGINT FK user_accounts | không | | — |
 | token | VARCHAR(512) | không | Token của dịch vụ đẩy; UNIQUE. Bí mật thiết bị — không ghi log | — |
-| platform | VARCHAR(20) | không | `ANDROID` / `IOS` | — |
+| platform | VARCHAR(20) | không | `ANDROID` / `IOS` / `WEB` (App chạy dạng PWA, V291) | — |
 | created_at, updated_at | TIMESTAMPTZ | không | | — |
 Index: `uk_device_tokens_token`, `(user_id)`, V130 `(updated_at)`.
 
