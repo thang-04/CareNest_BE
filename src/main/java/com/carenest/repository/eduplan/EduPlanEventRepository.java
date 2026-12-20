@@ -23,7 +23,7 @@ public interface EduPlanEventRepository extends JpaRepository<EduPlanEvent, Long
     @Query("""
             select e from EduPlanEvent e
             where e.yearPlanId in :planIds and e.type = com.carenest.utils.enums.EduPlanEventAction.SUBMIT
-            order by e.occurredAt desc, e.id desc
+            order by e.id desc
             """)
     List<EduPlanEvent> findSubmitsNewestFirst(@Param("planIds") Collection<Long> planIds);
 }

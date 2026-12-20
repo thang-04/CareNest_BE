@@ -184,7 +184,7 @@ public class EduWorkflowServiceImpl implements EduWorkflowService {
         String logPrefix = LOG_PREFIX + "|evaluateClassDocs";
         log.info("{}|START", logPrefix);
         try {
-            var assignments = staffAssignmentService.findActiveEducationReviewerAssignments(date);
+            var assignments = reviewerAssignments(date);
             var activeIds = accountService.findActiveUserIds(assignments.keySet());
             var policies = loadAllPolicies();
             var classAuthors = batchClassDocAuthors(List.copyOf(docs));
@@ -283,6 +283,19 @@ public class EduWorkflowServiceImpl implements EduWorkflowService {
         }
     }
 
+    // EDU-108/110: cùng phạm vi với canReviewClassDoc. Lọc một lần cho cả lô, không lọc theo cơ sở.
+    private Map<Long, List<StaffAssignmentSummaryResponse>> reviewerAssignments(LocalDate date) {
+        var result = new java.util.HashMap<>(staffAssignmentService.findActiveEducationReviewerAssignments(date));
+        result.replaceAll((id, roles) -> {
+            if (roles.stream().noneMatch(a -> a.staffRole() == StaffRole.VICE_PRINCIPAL)
+                    || accountService.hasAcademicDuty(id, date)) return roles;
+            return roles.stream()
+                    .filter(a -> a.staffRole() != StaffRole.VICE_PRINCIPAL)
+                    .toList();
+        });
+        return result;
+    }
+
     @Override
     @Transactional(readOnly = true, isolation = org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
     public Map<Role, Set<Long>> resolveActiveCandidates(
@@ -290,7 +303,7 @@ public class EduWorkflowServiceImpl implements EduWorkflowService {
         String logPrefix = LOG_PREFIX + "|resolveActiveCandidates";
         log.info("{}|START", logPrefix);
         try {
-            var assignments = staffAssignmentService.findActiveEducationReviewerAssignments(date);
+            var assignments = reviewerAssignments(date);
             var result = candidatesFromAssignments(
                     policy,
                     ageGroupId,
@@ -350,8 +363,7 @@ public class EduWorkflowServiceImpl implements EduWorkflowService {
                         return a.staffRole() == StaffRole.PRINCIPAL;
                     }
                     if (role == Role.VICE_PRINCIPAL) {
-                        return a.staffRole() == StaffRole.VICE_PRINCIPAL
-                                && (classroom == null || Objects.equals(a.campusId(), classroom.campusId()));
+                        return a.staffRole() == StaffRole.VICE_PRINCIPAL;
                     }
                     if (role == Role.TEAM_LEADER) {
                         if (yearLeaders != null) return yearLeaders.contains(userId);
@@ -382,7 +394,7 @@ public class EduWorkflowServiceImpl implements EduWorkflowService {
             long revision = settings.getWorkflowRevision();
             LocalDate today = LocalDate.ofInstant(now, clock.getZone());
 
-            var assignmentSnapshot = staffAssignmentService.findActiveEducationReviewerAssignments(today);
+            var assignmentSnapshot = reviewerAssignments(today);
             var activeSnapshot = accountService.findActiveUserIds(assignmentSnapshot.keySet());
 
             // 2. Year plans lock in ascending ID order

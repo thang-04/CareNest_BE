@@ -868,6 +868,14 @@ public class EduYearPlanServiceImpl implements EduYearPlanService {
             // EDU-98: kế hoạch tổ ban hành ⇒ hai danh sách hồ sơ lớp hiện ngay
             classRoots.seed(plan);
             recordEvent(plan, ACTION_ISSUE, currentUser, roleLabel(currentUser), note, now);
+            notifyRecipient(
+                    plan,
+                    plan.lastAuthorOrCreator(),
+                    currentUser,
+                    com.carenest.utils.enums.NotificationType.EDU_RELEASED,
+                    "Đã ban hành: ",
+                    " đã ban hành",
+                    note);
             YearPlanDetailResponse response = toDetail(currentUser, plan);
             log.info("{}|END", logPrefix);
             return response;
@@ -2478,8 +2486,7 @@ public class EduYearPlanServiceImpl implements EduYearPlanService {
                 + plan.getTitle();
     }
 
-    private void notifyReviewers(
-            EduPlan plan, CurrentUser user, com.carenest.utils.enums.NotificationType type, String note) {
+    void notifyReviewers(EduPlan plan, CurrentUser user, com.carenest.utils.enums.NotificationType type, String note) {
         LocalDate today = LocalDate.ofInstant(clock.instant(), clock.getZone());
         EduWorkflowPolicy.Evaluation eval = eduWorkflowService.evaluateYearPlan(plan, today);
         if (eval.waitingRole() == null) return;
@@ -2493,6 +2500,7 @@ public class EduYearPlanServiceImpl implements EduYearPlanService {
                 .getOrDefault(eval.waitingRole(), Set.of()));
         to.removeAll(eduWorkflowService.getAuthorUserIdsForYearPlan(plan.getId()));
         to.remove(user.userId());
+        if (to.isEmpty()) return;
         boolean submit = type == com.carenest.utils.enums.NotificationType.EDU_SUBMITTED;
         notificationService.notifyUsers(
                 to,
@@ -2506,7 +2514,7 @@ public class EduYearPlanServiceImpl implements EduYearPlanService {
                 planScope(plan));
     }
 
-    private void notifyAuthor(
+    void notifyAuthor(
             EduPlan plan,
             CurrentUser user,
             com.carenest.utils.enums.NotificationType type,
@@ -2515,7 +2523,18 @@ public class EduYearPlanServiceImpl implements EduYearPlanService {
             String note) {
         Long author = Optional.ofNullable(latestSubmits(List.of(plan)).get(plan.getId()))
                 .map(EduPlanEvent::getActorId)
-                .orElse(plan.getCreatedBy());
+                .orElse(plan.lastAuthorOrCreator());
+        notifyRecipient(plan, author, user, type, titlePrefix, verb, note);
+    }
+
+    void notifyRecipient(
+            EduPlan plan,
+            Long author,
+            CurrentUser user,
+            com.carenest.utils.enums.NotificationType type,
+            String titlePrefix,
+            String verb,
+            String note) {
         if (author == null || author.equals(user.userId())) return;
         notificationService.notifyUsers(
                 Set.of(author),

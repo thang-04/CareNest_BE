@@ -106,7 +106,7 @@ class EduWorkflowCandidatesIntegrationTest {
                 today);
         var classPolicy = new RolePolicy(List.of(Role.TEACHER), List.of(Role.TEAM_LEADER, Role.VICE_PRINCIPAL));
         var candidatesForClass = workflowService.resolveActiveCandidates(classPolicy, null, null, classroom, today);
-        assertThat(candidatesForClass.get(Role.VICE_PRINCIPAL)).contains(vpB).doesNotContain(vpA);
+        assertThat(candidatesForClass.get(Role.VICE_PRINCIPAL)).contains(vpB, vpA);
         assertThat(candidatesForClass.get(Role.TEAM_LEADER)).contains(activeTl1).doesNotContain(activeTl2);
     }
 
