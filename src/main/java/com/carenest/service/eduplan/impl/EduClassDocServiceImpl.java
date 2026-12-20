@@ -140,6 +140,7 @@ public class EduClassDocServiceImpl implements EduClassDocService {
             "review",
             "permissions",
             "creationCapabilities",
+            "isDayAuthor",
             "id",
             "kind",
             "classId",
@@ -3067,6 +3068,8 @@ public class EduClassDocServiceImpl implements EduClassDocService {
         boolean author = authorPolicy == null
                 ? isClassDocAuthor(currentUser, cls, doc.getKind())
                 : isClassDocAuthor(currentUser, cls, doc.getKind(), authorPolicy, context.homerooms());
+        // EDU-81: trình chiếu chỉ đọc, giữ thông tin người soạn cả khi các quyền ghi bị khóa.
+        if (EduClassDoc.DAY.equals(doc.getKind())) node.put("isDayAuthor", author);
         // EDU-89: năm đã kết thúc / năm sắp tới chưa tới ngày mở chuẩn bị ⇒ chỉ xem
         boolean yearOpen = planYearOpen(year);
         boolean activeVersion = context == null
