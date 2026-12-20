@@ -53,6 +53,24 @@
       { "glob": "src/main/resources/db/migration/**", "when": "new" }
     ]
   },
+  "ownership": {
+    "modules": {
+      "src/{main,test}/java/com/carenest/**/{Pickup,ChildProfileChange,GuardianPhone}*": "Giáp",
+      "src/{main,test}/java/com/carenest/**/MealCount*": "Cần",
+      "src/{main,test}/java/com/carenest/*/{meals,account}/**": "Thắng",
+      "src/{main,test}/java/com/carenest/security/**": "Thắng",
+      "src/{main,test}/java/com/carenest/integration/keycloak/**": "Thắng",
+      "src/{main,test}/java/com/carenest/*/{attendance,observation,organization}/**": "Cần",
+      "src/{main,test}/java/com/carenest/*/eduplan/**": "Tiến",
+      "src/{main,test}/java/com/carenest/*/{child,health}/**": "Giáp"
+    },
+    "identities": {
+      "Thắng": ["thangnd", "Nguyễn Duy Thắng"],
+      "Cần": ["NhữĐìnhCần", "Nhữ Đình Cần"],
+      "Tiến": ["nqtienvn", "Nguyễn Quang Tiền"],
+      "Giáp": ["ATPX48-69", "Nguyen xuan giap"]
+    }
+  },
   "checkAiLayer": {
     "pathRoots": ["docs", ".ai", "src/main/java/com/carenest", "src/main/resources"],
     "incidentRequired": ["id", "type", "modules", "status", "date", "keywords"],
