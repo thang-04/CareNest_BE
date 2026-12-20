@@ -262,6 +262,8 @@ class ConcurrentDailyAssessmentIntegrationTest {
                         + " linked_at) VALUES (?, ?, 0, 'Mẹ (giả)', 'MOTHER', '0900000009', '000000000009', now())",
                 parent.userId(),
                 child1);
+        // Trẻ đã Có mặt hôm nay thì không nhận đơn cả ngày (ATT-04); bỏ bản ghi để đơn đi qua hai lớp
+        jdbc.update("DELETE FROM attendance_records WHERE child_id = ? AND date = ?", child1, TODAY);
         race(
                 () -> evaluations.list(teacherA, com.carenest.utils.enums.EvaluationPeriodType.YEAR, null, null, null),
                 () -> leaveService.createLeaveRequest(

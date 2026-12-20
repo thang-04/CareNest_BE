@@ -481,6 +481,11 @@ public enum ApiCode {
             "Đã tới giờ bắt đầu buổi chiều ({0}), không gửi hoặc hủy báo nghỉ chiều hôm nay"),
     LEAVE_OUTSIDE_SCHOOL_YEAR(4034, HttpStatus.BAD_REQUEST, "Đơn nghỉ phải nằm trong năm học ({0} – {1})"),
     LEAVE_CHILD_ABSENT_TODAY(4033, HttpStatus.CONFLICT, "Trẻ đã được điểm danh vắng hôm nay, không cần báo nghỉ chiều"),
+    // ATT-04 (Cần chốt 21/12/2026): trẻ đã được điểm danh có mặt hôm nay thì không báo nghỉ cả ngày hoặc buổi sáng
+    LEAVE_CHILD_PRESENT_TODAY(
+            4046,
+            HttpStatus.CONFLICT,
+            "Trẻ đã được điểm danh có mặt hôm nay, không báo nghỉ cả ngày hoặc buổi sáng được. Hãy báo nghỉ buổi chiều hoặc gửi đơn từ ngày mai"),
     ATTENDANCE_DATE_OUT_OF_YEAR(4043, HttpStatus.BAD_REQUEST, "Ngày điểm danh phải nằm trong năm học của lớp"),
     LEAVE_CHILD_LEAVING(4035, HttpStatus.CONFLICT, "Trẻ nghỉ học từ {0}, không gửi đơn nghỉ cho các ngày từ ngày này"),
     CUTOFF_FIRST_FROM_YEAR_START(
