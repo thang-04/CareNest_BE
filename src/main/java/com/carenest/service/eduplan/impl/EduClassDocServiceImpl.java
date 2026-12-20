@@ -3819,13 +3819,28 @@ public class EduClassDocServiceImpl implements EduClassDocService {
         if (!created.isEmpty()) classDocRepository.saveAllAndFlush(created);
     }
 
-    // EDU-116: sự kiện mở phiên bản điều chỉnh đang dở (sau lần ban hành gần nhất); không có thì null
-    static JsonNode openRevision(JsonNode history, Instant releasedAt) {
-        JsonNode found = null;
-        for (JsonNode e : history)
-            if (EVENT_REVISE.equals(e.path("action").asString(""))
-                    && Instant.parse(e.path("at").asString("")).isAfter(releasedAt)) found = e;
-        return found;
+    // EDU-116: lịch sử theo id sự kiện. Giờ giả lập có thể lùi sau khi ban hành.
+    static JsonNode openRevision(JsonNode history) {
+        boolean returnedRound = false;
+        for (int i = history.size() - 1; i >= 0; i--) {
+            JsonNode event = history.get(i);
+            switch (event.path("action").asString("")) {
+                case EVENT_REVISE -> {
+                    return event;
+                }
+                case ACTION_DISCARD_REVISION, ACTION_PUBLISH, "COMPLETED_BY_POLICY" -> {
+                    return null;
+                }
+                // Duyệt một bước rồi bị trả lại trong cùng lượt chưa phải là ban hành.
+                case ACTION_REJECT -> returnedRound = true;
+                case ACTION_SUBMIT -> returnedRound = false;
+                case ACTION_APPROVE -> {
+                    if (!returnedRound) return null;
+                }
+                default -> {}
+            }
+        }
+        return null;
     }
 
     // EDU-116: chỉ người tạo phiên bản điều chỉnh, khi gói/hồ sơ đang Nháp hoặc bị trả lại
@@ -3834,11 +3849,10 @@ public class EduClassDocServiceImpl implements EduClassDocService {
                 || !root.getStatus().editable()
                 || root.getHistory() == null
                 || !root.getHistory().contains(EVENT_REVISE)) return false;
-        List<EduClassDocRelease> releases = releasesOfRoot(root);
-        if (releases.isEmpty()) return false;
-        JsonNode revision =
-                openRevision(readArray(root.getHistory()), releases.getLast().getReleasedAt());
-        return revision != null && revision.path("actorId").asLong(-1) == user.userId();
+        JsonNode revision = openRevision(readArray(root.getHistory()));
+        return revision != null
+                && revision.path("actorId").asLong(-1) == user.userId()
+                && !releasesOfRoot(root).isEmpty();
     }
 
     /**
@@ -3847,7 +3861,9 @@ public class EduClassDocServiceImpl implements EduClassDocService {
      */
     private void discardRevision(CurrentUser user, EduClassDoc root, List<EduClassDoc> all, Instant at) {
         if (!canDiscardRevision(user, root)) throw GlobalException.of(ApiCode.FORBIDDEN);
-        EduClassDocRelease release = releasesOfRoot(root).getLast();
+        EduClassDocRelease release = releasesOfRoot(root).stream()
+                .max(Comparator.comparing(EduClassDocRelease::getDossierVersion))
+                .orElseThrow();
         Map<String, JsonNode> published = new HashMap<>();
         Map<String, JsonNode> releasedMembers = new HashMap<>();
         for (JsonNode m : readObject(release.getPrintSnapshot()).path("members")) {
@@ -3859,14 +3875,14 @@ public class EduClassDocServiceImpl implements EduClassDocService {
         for (EduClassDoc member : all) {
             boolean isRoot = member.getId().equals(root.getId());
             JsonNode content = published.get(member.getDocKey());
-            JsonNode revision = openRevision(readArray(member.getHistory()), release.getReleasedAt());
+            ArrayNode history = readArray(member.getHistory());
+            JsonNode revision = openRevision(history);
             if (!isRoot && content == null && revision == null) {
                 if (member.getCreatedAt() != null && member.getCreatedAt().isAfter(release.getReleasedAt()))
                     removed.add(member);
                 continue;
             }
             if (content != null) member.changeContent(content.toString(), user.userId());
-            ArrayNode history = readArray(member.getHistory());
             ObjectNode event = history.addObject();
             event.put("action", ACTION_DISCARD_REVISION);
             event.put("actorId", user.userId());
