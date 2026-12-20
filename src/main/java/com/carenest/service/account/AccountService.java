@@ -4,6 +4,7 @@ import com.carenest.dto.account.MyAccountResponse;
 import com.carenest.dto.account.UpdateMyProfileRequest;
 import com.carenest.security.CurrentUser;
 import com.carenest.utils.enums.CareNestRole;
+import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -20,6 +21,9 @@ public interface AccountService {
     Map<Long, String> findFullNames(Collection<Long> userIds);
 
     Set<Long> findActiveUserIds(Collection<Long> userIds);
+
+    /** EDU-110: chỉ gọi cho người đã có phân công PHT. */
+    boolean hasAcademicDuty(Long userId, LocalDate date);
 
     /** Họ tên các tài khoản đang hoạt động có vai trò chính role (in tên người ký trên bản in kế hoạch). */
     List<String> findActiveFullNamesByRole(CareNestRole role);

@@ -16,6 +16,7 @@ import com.carenest.dto.organization.StaffAssignmentSummaryResponse;
 import com.carenest.entity.account.UserAccount;
 import com.carenest.exception.GlobalException;
 import com.carenest.repository.account.UserAccountRepository;
+import com.carenest.repository.account.UserPermissionOverrideRepository;
 import com.carenest.security.CurrentUser;
 import com.carenest.service.child.EnrollmentService;
 import com.carenest.service.child.GuardianChildLinkService;
@@ -63,13 +64,25 @@ class AccountServiceImplTest {
     private final UserAccountRepository userAccountRepository = mock(UserAccountRepository.class);
     private final EnrollmentService enrollmentService = mock(EnrollmentService.class);
     private final SchoolStructureService schoolStructureService = mock(SchoolStructureService.class);
+    private final UserPermissionOverrideRepository overrides = mock(UserPermissionOverrideRepository.class);
     private final AccountServiceImpl accountService = new AccountServiceImpl(
             staffAssignmentService,
             guardianChildLinkService,
             enrollmentService,
             userAccountRepository,
             schoolStructureService,
-            FIXED_CLOCK);
+            FIXED_CLOCK,
+            overrides);
+
+    @Test
+    void academicDutyExcludesOnlyEffectiveRevocations() {
+        given(overrides.findEffectiveByUserId(4L, TODAY)).willReturn(List.of());
+        given(overrides.findEffectiveByUserId(5L, TODAY))
+                .willReturn(List.of(com.carenest.entity.account.UserPermissionOverride.create(
+                        5L, "EDU_ACADEMIC_DUTY", com.carenest.utils.enums.PermissionEffect.REVOKE, "Dinh dưỡng", 1L)));
+        assertThat(accountService.hasAcademicDuty(4L, TODAY)).isTrue();
+        assertThat(accountService.hasAcademicDuty(5L, TODAY)).isFalse();
+    }
 
     @Test
     @DisplayName("AUTH-22: phân công gắn điểm trường trả kèm tên điểm trường, phân công lớp thì để trống")

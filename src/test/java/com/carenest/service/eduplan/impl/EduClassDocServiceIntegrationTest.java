@@ -1659,7 +1659,7 @@ class EduClassDocServiceIntegrationTest {
         assertThat(savedBranch.path("permissions").path("canEdit").asBoolean()).isTrue();
         enableDeadlines();
         String sp = "sp_" + classId + "_" + plan.id() + "_1";
-        String link = "/education/class/" + classId + "/semesters/1";
+        String link = "/education/theme-plans/" + classId + "?hk=1&plan=" + plan.id();
         assertErrorCode(
                 () -> service.actOnClassDoc(teacher, "semester", sp, submit(), versionOf(sp)),
                 ApiCode.CLASS_DOC_DEADLINE_PASSED);
@@ -2064,7 +2064,10 @@ class EduClassDocServiceIntegrationTest {
                         String.class,
                         "ds_" + classId + "_" + theme1))
                 .isEqualTo("DRAFT");
-        assertThat(notificationsOf(teacher, "EDU_RETURNED", "/education/class/" + classId + "/themes/" + theme1))
+        assertThat(notificationsOf(
+                        teacher,
+                        "EDU_RETURNED",
+                        "/education/day-plans/" + classId + "?theme=" + theme1 + "&plan=" + plan.id()))
                 .isEqualTo(1);
     }
 
@@ -2206,7 +2209,8 @@ class EduClassDocServiceIntegrationTest {
 
         // EDU-109: mỗi ngày một lần ⇒ đường dẫn mang ngày nhắc
         String link = EduClassDocServiceImpl.dailyLink(
-                "/education/class/" + classId + "/themes/" + near, java.time.LocalDate.of(2026, 10, 22));
+                "/education/day-plans/" + classId + "?theme=" + near + "&plan=" + plan.id(),
+                java.time.LocalDate.of(2026, 10, 22));
         assertThat(service.remindNearDeadlines()).isPositive();
         service.remindNearDeadlines();
         assertThat(notificationsOf(teacher, "EDU_DEADLINE_NEAR", link)).isEqualTo(1);

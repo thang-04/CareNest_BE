@@ -1,5 +1,7 @@
 # Module — education-plan
 
+- Tiền chốt 21/12/2026 (EDU-73, EDU-74, EDU-108, EDU-110, CONFIRMED) — Áp dụng cho kế hoạch năm học, tổ, chủ đề và ngày. Khi gửi hoặc duyệt bước giữa, thông báo cho người đủ quyền ở bước kế tiếp, loại người đã soạn và người vừa thao tác. PHT chuyên môn có quyền duyệt nhận hồ sơ mọi cơ sở, PHT dinh dưỡng không nhận. Duyệt cuối hoặc trả lại báo người gửi của lượt hiện tại, trả lại kèm lý do. Hiệu trưởng ban hành trực tiếp báo người soạn liên quan, không tự báo cho chính mình. Chuông và email cùng người nhận, đường dẫn mở đúng hồ sơ và kế hoạch tổ nguồn.
+
 - Tiền chốt 21/12/2026 (EDU-95, EDU-20, CONFIRMED) — Khi AI soạn giáo án ngày trả rỗng hoặc thiếu nội dung cần điền, thử lại riêng hoạt động đó tối đa hai lần. Nếu vẫn thiếu, báo rõ để giáo viên thử lại. Viết lại thất bại hoặc không có nội dung mới thì giữ bản nháp và các lựa chọn trước đó. Giữ nguyên chế độ soạn và chế độ chỉ bổ sung ô trống, không tự lưu.
 
 - Tiền chốt 21/12/2026 (EDU-112, EDU-26, CONFIRMED) — Mở phiên bản kế hoạch chủ đề hoặc ngày như kế hoạch năm và tổ. Dòng đã ban hành có bản điều chỉnh hoặc đã bị thay thế mở trang chi tiết chỉ đọc đúng bản chụp. Giữ phiên bản khi chuyển chủ đề, tuần, ngày, xem bảng phủ MT, xem trước và xuất file. Kế hoạch ngày dùng bản chủ đề nguồn lúc ban hành. Không trộn dữ liệu bản đang soạn, không tự chuyển về bản nháp khi thiếu bản chụp. Bản điều chỉnh vẫn soạn theo quyền hiện có.

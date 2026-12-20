@@ -4287,17 +4287,11 @@ public class EduClassDocServiceImpl implements EduClassDocService {
     // ===== Thông báo kế hoạch giáo dục (spec 003 FR-010..013) =====
     private static final DateTimeFormatter DAY_FORMAT = DateTimeFormatter.ofPattern("dd/MM/yyyy");
 
-    private static String linkOf(EduClassDoc root) {
-        return EduClassDoc.SEMESTER.equals(root.getKind())
-                ? "/education/class/" + root.getClassroomId() + "/semesters/" + root.getSemesterNo()
-                : "/education/class/" + root.getClassroomId() + "/themes/" + root.getThemeId();
-    }
-
-    private static String reviewLinkOf(EduClassDoc root) {
+    static String linkOf(EduClassDoc root) {
         String route = EduClassDoc.SEMESTER.equals(root.getKind())
                 ? "/education/theme-plans/" + root.getClassroomId() + "?hk=" + root.getSemesterNo()
                 : "/education/day-plans/" + root.getClassroomId() + "?theme=" + root.getThemeId();
-        return route + "&plan=" + root.getYearPlanId() + "&review=1";
+        return route + "&plan=" + root.getYearPlanId();
     }
 
     // Phạm vi hiện trong email thông báo (G94-386)
@@ -4343,7 +4337,21 @@ public class EduClassDocServiceImpl implements EduClassDocService {
         return ids;
     }
 
-    private void notifyAfterAction(
+    // Lịch sử theo thứ tự ghi. Thời gian giả lập có thể lùi giữa hai lần gửi.
+    private Long submittedBy(EduClassDoc root) {
+        ArrayNode events = readArray(root.getHistory());
+        for (int i = events.size() - 1; i >= 0; i--) {
+            JsonNode event = events.get(i);
+            if (!ACTION_SUBMIT.equals(event.path("action").asString(""))) continue;
+            if (event.path("round").asInt(root.getReviewRound()) != root.getReviewRound()) break;
+            long actor = event.path("actorId").asLong(-1);
+            if (actor > 0) return actor;
+            break;
+        }
+        return root.lastAuthorOrCreator();
+    }
+
+    void notifyAfterAction(
             CurrentUser user,
             EduClassDoc root,
             ClassroomInfoResponse cls,
@@ -4355,23 +4363,27 @@ public class EduClassDocServiceImpl implements EduClassDocService {
         String noteText = note.isBlank() ? "" : ". Ghi chú: " + note;
         if (ACTION_SUBMIT.equals(action) || (ACTION_APPROVE.equals(action) && next == EduClassDocStatus.REVIEW)) {
             boolean submit = ACTION_SUBMIT.equals(action);
+            Set<Long> recipients = new HashSet<>(waitingReviewers(root, cls, today));
+            recipients.remove(user.userId());
+            if (recipients.isEmpty()) return;
             notificationService.notifyUsers(
-                    waitingReviewers(root, cls, today),
+                    recipients,
                     submit
                             ? com.carenest.utils.enums.NotificationType.EDU_SUBMITTED
                             : com.carenest.utils.enums.NotificationType.EDU_STEP_APPROVED,
                     (submit ? "Chờ bạn duyệt: " : "Chuyển bạn duyệt tiếp: ") + what,
                     user.fullName() + (submit ? " gửi duyệt" : " đã duyệt bước trước") + noteText,
-                    reviewLinkOf(root),
+                    linkOf(root) + "&review=1",
                     false,
                     scopeOf(cls));
             return;
         }
-        Long homeroom = homeroomOf(cls.id(), today);
-        if (homeroom == null) return;
-        if (ACTION_APPROVE.equals(action) && next == EduClassDocStatus.APPROVED)
+        boolean direct = ACTION_PUBLISH.equals(action);
+        Long recipient = direct ? root.lastAuthorOrCreator() : submittedBy(root);
+        if (recipient == null || recipient.equals(user.userId())) return;
+        if ((direct || ACTION_APPROVE.equals(action)) && next == EduClassDocStatus.APPROVED)
             notificationService.notifyUsers(
-                    Set.of(homeroom),
+                    Set.of(recipient),
                     com.carenest.utils.enums.NotificationType.EDU_RELEASED,
                     "Đã ban hành: " + what,
                     user.fullName() + " đã duyệt ban hành" + noteText,
@@ -4380,7 +4392,7 @@ public class EduClassDocServiceImpl implements EduClassDocService {
                     scopeOf(cls));
         else if (ACTION_REJECT.equals(action))
             notificationService.notifyUsers(
-                    Set.of(homeroom),
+                    Set.of(recipient),
                     com.carenest.utils.enums.NotificationType.EDU_RETURNED,
                     "Bị trả lại: " + what,
                     user.fullName() + " trả lại. Lý do: " + note,
