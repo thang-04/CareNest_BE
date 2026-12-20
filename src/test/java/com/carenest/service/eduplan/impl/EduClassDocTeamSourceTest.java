@@ -411,6 +411,63 @@ class EduClassDocTeamSourceTest {
     }
 
     @Test
+    void openDayExtensionAllowsEditingStartedWeekAndBranchOnlyForItsTheme() {
+        var mapper = new tools.jackson.databind.ObjectMapper();
+        ReflectionTestUtils.setField(service, "objectMapper", mapper);
+        var dossier = EduClassDoc.create("ds_1_31", EduClassDoc.DOSSIER, 1L, 20L, 31L, null, 10L);
+        String history = """
+                [{"action":"extend","deadline":"2026-12-17"},{"action":"extend","deadline":"2026-12-21"}]
+                """;
+        dossier.changeHistory(history, 10L);
+        var today = LocalDate.of(2026, 12, 20);
+        var before = mapper.createObjectNode();
+        var branch = before.putArray("branches").addObject();
+        branch.put("key", "b")
+                .put("themeId", 31L)
+                .put("startDate", "2026-12-14")
+                .put("name", "Cũ");
+        var after = mapper.createObjectNode();
+        after.putArray("branches").add(branch.deepCopy().put("name", "Mới").put("endDate", "2026-12-25"));
+        var docs = List.of(dossier);
+        var year = mock(com.carenest.dto.organization.SchoolYearDetailResponse.class);
+        ReflectionTestUtils.invokeMethod(
+                service, "requireBranchesEditable", before, after, Set.of(), docs, year, 1L, 20L, today);
+        assertThatThrownBy(() -> ReflectionTestUtils.invokeMethod(
+                        service,
+                        "requireBranchesEditable",
+                        before,
+                        after,
+                        Set.of(),
+                        docs,
+                        year,
+                        1L,
+                        20L,
+                        today.plusDays(1)))
+                .isInstanceOf(GlobalException.class);
+        assertThatThrownBy(() -> ReflectionTestUtils.invokeMethod(
+                        service,
+                        "requireBranchesEditable",
+                        before,
+                        mapper.createObjectNode(),
+                        Set.of(),
+                        docs,
+                        year,
+                        1L,
+                        20L,
+                        today))
+                .isInstanceOf(GlobalException.class);
+        branch.put("themeId", 32L);
+        assertThatThrownBy(() -> ReflectionTestUtils.invokeMethod(
+                        service, "requireBranchesEditable", before, after, Set.of(), docs, year, 1L, 20L, today))
+                .isInstanceOf(GlobalException.class);
+        for (var status : List.of(EduClassDocStatus.REVIEW, EduClassDocStatus.APPROVED)) {
+            dossier.changeStatus(status, "[]", history, 10L);
+            assertThat(ReflectionTestUtils.<Boolean>invokeMethod(service, "hasOpenExtension", dossier, today))
+                    .isFalse();
+        }
+    }
+
+    @Test
     void branchNameDatesAndDeletionLockOnStoredStartButNotesStayAvailable() {
         var mapper = new tools.jackson.databind.ObjectMapper();
         var before = mapper.createObjectNode();
