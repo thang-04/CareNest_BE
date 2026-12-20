@@ -225,20 +225,46 @@ class FreshGoodsIntegrationTest {
             assertThat(c.expectedCount()).isEqualTo(1);
         });
         assertThat(preview.days()).noneMatch(FreshForecastResponse.FreshForecastDay::balanceMissing);
-        // Thứ Hai–Năm (thứ Sáu nghỉ): thịt 1 × 40 g × 4 ngày; rau 1 × 50 g ÷ 0,8 × 4 ngày; gạo (khô) không có
+        // Thứ Hai–Năm (thứ Sáu nghỉ): thịt 40 g và rau 62,5 g mỗi ngày đều đặt 0,1 kg. Tổng kỳ cộng từ 4 ngày.
         assertThat(preview.lines())
                 .extracting(
                         l -> l.food().code(),
                         l -> l.totalQty().intValue(),
                         l -> l.byDate().size())
-                .containsExactlyInAnyOrder(tuple("THIT", 160, 4), tuple("RAU", 250, 4));
+                .containsExactlyInAnyOrder(tuple("THIT", 400, 4), tuple("RAU", 400, 4));
         assertThat(preview.lines())
                 .filteredOn(l -> "THIT".equals(l.food().code()))
                 .singleElement()
                 .satisfies(l -> assertThat(l.byDate())
                         .extracting(d -> d.date(), d -> d.quantity().intValue())
-                        .contains(tuple(MONDAY, 40))
-                        .doesNotContain(tuple(FRIDAY, 40)));
+                        .contains(tuple(MONDAY, 100))
+                        .doesNotContain(tuple(FRIDAY, 100)));
+    }
+
+    @Test
+    @DisplayName("NUT-12: lưu 1,2 kg khi cần 1,234 kg, đọc lại bản chốt và kiểm nhận cùng lượng")
+    void measuredOrderIsPersistedInTenths() {
+        jdbc.update("UPDATE dish_ingredients SET grams_per_child = 617 WHERE food_id = ?", pork);
+        FreshForecastResponse confirmed = forecast(MONDAY, MONDAY, 2);
+        entityManager.flush();
+        entityManager.clear();
+        assertThat(jdbc.queryForObject(
+                        "SELECT quantity FROM fresh_forecast_lines WHERE forecast_id=? AND food_id=? AND menu_date=?",
+                        BigDecimal.class,
+                        confirmed.id(),
+                        pork,
+                        MONDAY))
+                .isEqualByComparingTo("1200");
+        assertThat(qty(freshService.getForecast(principal, confirmed.id()), "THIT", MONDAY))
+                .isEqualTo(1200);
+        assertThat(freshService
+                        .getChecks(principal, campus, MONDAY)
+                        .rounds()
+                        .getFirst()
+                        .lines())
+                .filteredOn(line -> line.food().id().equals(pork))
+                .singleElement()
+                .satisfies(line -> assertThat(line.expectedQty()).isEqualByComparingTo("1200"));
     }
 
     @Test
@@ -248,12 +274,12 @@ class FreshGoodsIntegrationTest {
 
         FreshForecastResponse created = forecast(MONDAY, MONDAY, 1);
 
-        // Thịt 1 × 40 g ⇒ 1 hộp 150 g; rau mua theo kg giữ 1 × 50 g ÷ 0,8 = 62,5 g
+        // Thịt 1 × 40 g ⇒ 1 hộp 150 g; rau 62,5 g đặt 0,1 kg
         assertThat(created.lines())
                 .extracting(
                         l -> l.food().code(),
                         l -> l.totalQty().stripTrailingZeros().toPlainString())
-                .containsExactlyInAnyOrder(tuple("THIT", "150"), tuple("RAU", "62.5"));
+                .containsExactlyInAnyOrder(tuple("THIT", "150"), tuple("RAU", "100"));
         // Cùng cách làm tròn khi so lại với bản cân đối nên bản vừa chốt không có chênh lệch
         assertThat(freshService.getForecast(principal, created.id()).supplierDiffs())
                 .isEmpty();
@@ -262,15 +288,16 @@ class FreshGoodsIntegrationTest {
     @Test
     @DisplayName("NUT-12: nháp tính lại theo cân đối lần 1 mỗi lần xem; chốt thì đóng băng số, lệch sau đó báo NCC")
     void draftFollowsBalanceAndConfirmFreezes() {
+        jdbc.update("UPDATE dish_ingredients SET grams_per_child = 80 WHERE food_id = ?", pork);
         FreshForecastResponse draft = draft(MONDAY, FRIDAY, 2);
         assertThat(draft.status()).isEqualTo("DRAFT");
         assertThat(draft.confirmedAt()).isNull();
         assertThat(draft.supplierDiffs()).isEmpty();
-        assertThat(qty(draft, "THIT", MONDAY)).isEqualTo(80);
+        assertThat(qty(draft, "THIT", MONDAY)).isEqualTo(200);
 
         balance(MONDAY, MONDAY, 1);
         assertThat(qty(freshService.getForecast(principal, draft.id()), "THIT", MONDAY))
-                .isEqualTo(40);
+                .isEqualTo(100);
         entityManager.flush();
         assertThat(jdbc.queryForObject(
                         "SELECT count(*) FROM fresh_forecast_lines WHERE forecast_id = ?", Integer.class, draft.id()))
@@ -281,12 +308,12 @@ class FreshGoodsIntegrationTest {
         assertThat(confirmed.confirmedBy()).isEqualTo(principal.userId());
         assertThat(confirmed.confirmedAt()).isNotNull();
         assertThat(confirmed.deletable()).isFalse();
-        assertThat(qty(confirmed, "THIT", MONDAY)).isEqualTo(40);
+        assertThat(qty(confirmed, "THIT", MONDAY)).isEqualTo(100);
 
         balance(MONDAY, MONDAY, 2);
         entityManager.clear();
         FreshForecastResponse frozen = freshService.getForecast(principal, draft.id());
-        assertThat(qty(frozen, "THIT", MONDAY)).isEqualTo(40);
+        assertThat(qty(frozen, "THIT", MONDAY)).isEqualTo(100);
         assertThat(frozen.supplierDiffs())
                 .extracting(
                         d -> d.date(),
@@ -294,7 +321,7 @@ class FreshGoodsIntegrationTest {
                         d -> d.orderedQty().intValue(),
                         d -> d.neededQty().intValue(),
                         d -> d.diffQty().intValue())
-                .contains(tuple(MONDAY, "THIT", 40, 80, 40));
+                .contains(tuple(MONDAY, "THIT", 100, 200, 100));
         assertThat(freshService.getForecasts(principal, campus)).singleElement().satisfies(f -> {
             assertThat(f.status()).isEqualTo("CONFIRMED");
             assertThat(f.confirmedAt()).isNotNull();
@@ -305,6 +332,7 @@ class FreshGoodsIntegrationTest {
     @Test
     @DisplayName("NUT-12: chênh lệch cần báo NCC chỉ ngày từ hôm nay chưa kiểm nhận lần 1")
     void supplierDiffsOnlyForOpenFutureDays() {
+        jdbc.update("UPDATE dish_ingredients SET grams_per_child = 80 WHERE food_id = ?", pork);
         LocalDate tuesday = MONDAY.plusDays(1);
         FreshForecastResponse confirmed = forecast(MONDAY, tuesday, 1);
         freshService.recordCheck(
@@ -508,7 +536,7 @@ class FreshGoodsIntegrationTest {
         assertThat(round1.forecastId()).isEqualTo(latest.id());
         assertThat(round1.lines())
                 .extracting(l -> l.food().code(), l -> l.expectedQty().intValue(), l -> l.result())
-                .containsExactlyInAnyOrder(tuple("THIT", 40, null), tuple("RAU", 62, null));
+                .containsExactlyInAnyOrder(tuple("THIT", 100, null), tuple("RAU", 100, null));
 
         expectCode(
                 () -> freshService.recordCheck(
@@ -557,7 +585,7 @@ class FreshGoodsIntegrationTest {
                 .extracting(
                         l -> l.food().code(),
                         l -> l.receivedQty() == null ? null : l.receivedQty().intValue())
-                .containsExactlyInAnyOrder(tuple("THIT", 38), tuple("RAU", 62));
+                .containsExactlyInAnyOrder(tuple("THIT", 38), tuple("RAU", 100));
         assertThat(recorded.rounds().get(1).recorded()).isFalse();
 
         // Ghi đè: sửa tại chỗ, không nhân đôi dòng
@@ -667,6 +695,7 @@ class FreshGoodsIntegrationTest {
     @DisplayName(
             "NUT-12: lần 1 cần nhận theo cân đối lần 1 mới nhất, kèm số đã chốt; đã ghi thì giữ số cần nhận lúc ghi")
     void roundOneExpectsLatestBalanceAndShowsConfirmed() {
+        jdbc.update("UPDATE dish_ingredients SET grams_per_child = 80 WHERE food_id = ?", pork);
         FreshForecastResponse confirmed = forecast(MONDAY, MONDAY, 1);
         int confirmedVeg = qty(confirmed, "RAU", MONDAY);
 
@@ -681,7 +710,7 @@ class FreshGoodsIntegrationTest {
                         l -> l.food().code(),
                         l -> l.expectedQty().intValue(),
                         l -> l.confirmedQty().intValue())
-                .containsExactlyInAnyOrder(tuple("THIT", 0, 40), tuple("RAU", 0, confirmedVeg));
+                .containsExactlyInAnyOrder(tuple("THIT", 0, 100), tuple("RAU", 0, confirmedVeg));
 
         balance(MONDAY, MONDAY, 2);
         FreshCheckResponse.FreshCheckRound pending =
@@ -692,8 +721,8 @@ class FreshGoodsIntegrationTest {
                 .filteredOn(l -> "THIT".equals(l.food().code()))
                 .singleElement()
                 .satisfies(l -> {
-                    assertThat(l.expectedQty()).isEqualByComparingTo("80");
-                    assertThat(l.confirmedQty()).isEqualByComparingTo("40");
+                    assertThat(l.expectedQty()).isEqualByComparingTo("200");
+                    assertThat(l.confirmedQty()).isEqualByComparingTo("100");
                 });
 
         FreshCheckResponse recorded = freshService.recordCheck(
@@ -703,15 +732,15 @@ class FreshGoodsIntegrationTest {
                 1,
                 check(
                         new FreshCheckRequest.FreshCheckLineInput(
-                                pork, new BigDecimal("80"), FreshCheckResult.ENOUGH, null, null),
+                                pork, new BigDecimal("200"), FreshCheckResult.ENOUGH, null, null),
                         line(veg, FreshCheckResult.ENOUGH)));
         assertThat(recorded.rounds().getFirst().lines())
                 .filteredOn(l -> "THIT".equals(l.food().code()))
                 .singleElement()
                 .satisfies(l -> {
                     assertThat(l.result()).isEqualTo(FreshCheckResult.ENOUGH);
-                    assertThat(l.expectedQty()).isEqualByComparingTo("80");
-                    assertThat(l.confirmedQty()).isEqualByComparingTo("40");
+                    assertThat(l.expectedQty()).isEqualByComparingTo("200");
+                    assertThat(l.confirmedQty()).isEqualByComparingTo("100");
                 });
 
         balance(MONDAY, MONDAY, 1);
@@ -723,7 +752,7 @@ class FreshGoodsIntegrationTest {
                         .lines())
                 .filteredOn(l -> "THIT".equals(l.food().code()))
                 .singleElement()
-                .satisfies(l -> assertThat(l.expectedQty()).isEqualByComparingTo("80"));
+                .satisfies(l -> assertThat(l.expectedQty()).isEqualByComparingTo("200"));
         // Ghi đè lần 1 vẫn theo số cần nhận đã chụp lúc ghi
         assertThat(freshService
                         .recordCheck(
@@ -737,12 +766,13 @@ class FreshGoodsIntegrationTest {
                         .lines())
                 .filteredOn(l -> "THIT".equals(l.food().code()))
                 .singleElement()
-                .satisfies(l -> assertThat(l.expectedQty()).isEqualByComparingTo("80"));
+                .satisfies(l -> assertThat(l.expectedQty()).isEqualByComparingTo("200"));
     }
 
     @Test
     @DisplayName("NUT-12: ngày không còn cân đối lần 1 ⇒ lần 1 cần nhận theo bản đã chốt")
     void roundOneFallsBackToConfirmedWithoutBalance() {
+        jdbc.update("UPDATE dish_ingredients SET grams_per_child = 80 WHERE food_id = ?", pork);
         forecast(MONDAY, MONDAY, 2);
         entityManager.flush();
         jdbc.update("DELETE FROM day_balances WHERE balance_date = ? AND round = 1", MONDAY);
@@ -756,8 +786,8 @@ class FreshGoodsIntegrationTest {
                 .filteredOn(l -> "THIT".equals(l.food().code()))
                 .singleElement()
                 .satisfies(l -> {
-                    assertThat(l.expectedQty()).isEqualByComparingTo("80");
-                    assertThat(l.confirmedQty()).isEqualByComparingTo("80");
+                    assertThat(l.expectedQty()).isEqualByComparingTo("200");
+                    assertThat(l.confirmedQty()).isEqualByComparingTo("200");
                 });
     }
 
@@ -885,7 +915,7 @@ class FreshGoodsIntegrationTest {
         assertThat(ready.forecastId()).isNull();
         assertThat(ready.lines())
                 .extracting(l -> l.food().code(), l -> l.expectedQty().intValue())
-                .containsExactlyInAnyOrder(tuple("THIT", 400), tuple("RAU", 625));
+                .containsExactlyInAnyOrder(tuple("THIT", 400), tuple("RAU", 600));
 
         FreshCheckResponse recorded = freshService.recordCheck(
                 principal,
@@ -914,10 +944,10 @@ class FreshGoodsIntegrationTest {
         FreshCheckResponse.FreshCheckRound ready =
                 freshService.getChecks(principal, campus, MONDAY).rounds().get(1);
 
-        // Thịt 10 × 40 g = 400 g ⇒ 3 hộp 150 g = 450 g; rau (kg) giữ 625 g
+        // Thịt 10 × 40 g = 400 g ⇒ 3 hộp 150 g = 450 g; rau 625 g đặt 0,6 kg
         assertThat(ready.lines())
                 .extracting(l -> l.food().code(), l -> l.expectedQty().intValue())
-                .containsExactlyInAnyOrder(tuple("THIT", 450), tuple("RAU", 625));
+                .containsExactlyInAnyOrder(tuple("THIT", 450), tuple("RAU", 600));
     }
 
     @Test
@@ -1107,7 +1137,7 @@ class FreshGoodsIntegrationTest {
         balance(today, today.plusDays(6), 2);
 
         FreshForecastResponse saved = freshService.createForecast(
-                principal, dryOrderRequest(today, dryOrder(rice, "1500"), dryOrder(oil, "0")));
+                principal, dryOrderRequest(today, dryOrder(rice, "1534"), dryOrder(oil, "0")));
 
         FreshForecastResponse draft = freshService.getForecast(principal, saved.id());
         assertThat(draft.dryOrderEdited()).isTrue();

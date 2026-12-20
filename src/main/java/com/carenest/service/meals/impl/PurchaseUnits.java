@@ -9,7 +9,7 @@ import java.util.Set;
 
 /**
  * NUT-12 (user chốt 2026-11-08): lượng cần đặt/nhập thêm làm tròn lên nguyên đơn vị mua khi đơn vị mua đếm được (hộp,
- * quả, chai, gói…); đơn vị cân đo (kg, g, lít, ml, lạng) mua lẻ được nên giữ nguyên. Số trả về vẫn theo đơn vị gốc.
+ * quả, chai, gói…). Hàng cân đo đặt theo 0,1 đơn vị mua, làm tròn gần nhất và tối thiểu một bước khi có nhu cầu. Số trả về vẫn theo đơn vị gốc.
  */
 final class PurchaseUnits {
 
@@ -32,19 +32,26 @@ final class PurchaseUnits {
         return !head.isEmpty() && !MEASURE_UNITS.contains(head);
     }
 
-    /** Lượng theo đơn vị gốc, làm tròn lên bội số của quy cách mua khi đơn vị mua đếm được. */
-    static BigDecimal roundUp(BigDecimal quantity, Food food) {
-        return food == null ? quantity : roundUp(quantity, food.getPurchaseUnit(), food.getPurchaseUnitSize());
+    /** Làm tròn sau khi cộng nhu cầu một thực phẩm của điểm trường, không làm tròn từng suất. */
+    static BigDecimal forOrder(BigDecimal quantity, Food food) {
+        return food == null ? quantity : forOrder(quantity, food.getPurchaseUnit(), food.getPurchaseUnitSize());
     }
 
-    static BigDecimal roundUp(BigDecimal quantity, String purchaseUnit, BigDecimal size) {
+    static BigDecimal forOrder(BigDecimal quantity, String purchaseUnit, BigDecimal size) {
         if (quantity == null
                 || quantity.signum() <= 0
                 || size == null
                 || size.signum() <= 0
-                || !countable(purchaseUnit)) {
+                || purchaseUnit == null
+                || purchaseUnit.isBlank()) {
             return quantity;
         }
-        return quantity.divide(size, 0, RoundingMode.CEILING).multiply(size);
+        if (countable(purchaseUnit)) {
+            return quantity.divide(size, 0, RoundingMode.CEILING).multiply(size);
+        }
+        BigDecimal step = size.movePointLeft(1);
+        return quantity.divide(step, 0, RoundingMode.HALF_UP)
+                .max(BigDecimal.ONE)
+                .multiply(step);
     }
 }
