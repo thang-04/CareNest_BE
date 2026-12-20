@@ -293,6 +293,20 @@ INSERT INTO user_accounts (keycloak_user_id, username, email, full_name, primary
     ('00000000-0000-4000-e000-000000000199', '0916571074', NULL, 'Nguyễn Thị Huyền', 'PARENT', '031199993986', 'ACTIVE', false)
 ON CONFLICT (keycloak_user_id) DO NOTHING;
 
+-- SĐT liên hệ của các tài khoản đăng nhập bằng tên chữ (V290 chỉ lấy SĐT từ tên đăng nhập là SĐT)
+UPDATE user_accounts u SET phone = v.phone
+FROM (VALUES
+    ('00000000-0000-4000-a000-000000000001', '0861723024'),
+    ('00000000-0000-4000-a000-000000000002', '0399825361'),
+    ('00000000-0000-4000-a000-000000000003', '0392274816'),
+    ('00000000-0000-4000-a000-000000000004', '0902197238'),
+    ('00000000-0000-4000-a000-000000000005', '0981293650'),
+    ('00000000-0000-4000-a000-000000000008', '0987731447'),
+    ('00000000-0000-4000-a000-000000000007', '0984066510'),
+    ('00000000-0000-4000-a000-000000000006', '0335869197')
+) AS v (keycloak_user_id, phone)
+WHERE u.keycloak_user_id = v.keycloak_user_id AND u.phone IS NULL;
+
 -- Năm học đang chạy, do Hiệu trưởng kích hoạt trước ngày khai giảng (trừ khi DB đã có năm ACTIVE khác)
 UPDATE school_years SET status = 'ACTIVE', activated_at = TIMESTAMPTZ '2026-08-20 09:00+07',
                         activated_by = (SELECT id FROM user_accounts WHERE keycloak_user_id = '00000000-0000-4000-a000-000000000002')

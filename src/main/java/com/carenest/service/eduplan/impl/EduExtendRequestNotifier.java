@@ -24,6 +24,13 @@ class EduExtendRequestNotifier {
     private final NotificationService notificationService;
     private final StaffAssignmentService staffAssignmentService;
 
+    boolean requestedToday(String link, LocalDate today) {
+        return notificationService.wasNotified(
+                staffAssignmentService.findPrincipalIds(today),
+                NotificationType.EDU_EXTEND_REQUEST,
+                EduClassDocServiceImpl.dailyLink(link, today));
+    }
+
     /** true = đã gửi; false = hôm nay hồ sơ này đã có đề nghị. */
     boolean send(
             CurrentUser user, String what, String link, String scope, long daysLate, String note, LocalDate today) {

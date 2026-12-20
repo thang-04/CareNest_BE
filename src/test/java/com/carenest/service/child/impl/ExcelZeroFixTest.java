@@ -45,7 +45,10 @@ class ExcelZeroFixTest {
     @DisplayName("Xem trước file CSV mất số 0 đầu ⇒ bù số 0, không lỗi dòng, có ghi chú")
     void previewRestoresZeros() {
         var clock = Clock.fixed(Instant.parse("2026-11-24T03:00:00Z"), ZoneId.of("Asia/Ho_Chi_Minh"));
-        var service = new ChildEnrollmentImportServiceImpl(Mockito.mock(ChildIntakeService.class), clock);
+        var service = new ChildEnrollmentImportServiceImpl(
+                Mockito.mock(ChildIntakeService.class),
+                clock,
+                org.mockito.Mockito.mock(com.carenest.service.child.ChildPhotoService.class));
         var actor = new CurrentUser(
                 3L,
                 "kc-3",
@@ -69,7 +72,7 @@ class ExcelZeroFixTest {
         GuardianInput guardian = row.payload().child().guardians().getFirst();
         assertThat(guardian.phone()).isEqualTo("0916231201");
         assertThat(guardian.idNumber()).isEqualTo("001623120001");
-        assertThat(row.errors()).isEmpty();
+        assertThat(row.errors()).containsExactly("Thiếu ảnh trẻ", "Thiếu ảnh phụ huynh 1");
         assertThat(row.notes()).containsOnlyOnce(NOTE);
     }
 }

@@ -2,7 +2,10 @@ package com.carenest.service.eduplan.impl;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.carenest.entity.eduplan.EduClassDoc;
+import com.carenest.entity.eduplan.EduClassDocRelease;
 import java.time.Instant;
+import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.ObjectMapper;
@@ -11,6 +14,27 @@ class EduClassDocRevisionTest {
 
     private final ObjectMapper mapper = new ObjectMapper();
     private final Instant released = Instant.parse("2026-09-01T00:00:00Z");
+
+    @Test
+    void dailyVersionsUseSemesterReleaseEffectiveAtPublication() {
+        var semester = EduClassDoc.createSemester(6L, 66L, 1, 9L);
+        var first = EduClassDocRelease.create(semester, 1L, "{}", 9L, released);
+        var second = EduClassDocRelease.create(semester, 2L, "{}", 9L, released.plusSeconds(60));
+        var day = mapper.createObjectNode();
+        var history = day.putArray("releases");
+        history.addObject().put("releasedAt", released.minusSeconds(1).toString());
+        history.addObject().put("releasedAt", released.plusSeconds(30).toString());
+        history.addObject().put("releasedAt", released.plusSeconds(60).toString());
+
+        EduClassDocServiceImpl.putSemesterVersions(day, List.of());
+        assertThat(day.path("semesterVersion").asLong()).isEqualTo(1L);
+        assertThat(history.get(0).path("semesterVersion").asLong()).isEqualTo(1L);
+        EduClassDocServiceImpl.putSemesterVersions(day, List.of(first, second));
+        assertThat(day.path("semesterVersion").asLong()).isEqualTo(2L);
+        assertThat(history.get(0).path("semesterVersion").asLong()).isEqualTo(1L);
+        assertThat(history.get(1).path("semesterVersion").asLong()).isEqualTo(1L);
+        assertThat(history.get(2).path("semesterVersion").asLong()).isEqualTo(2L);
+    }
 
     @Test
     @DisplayName(

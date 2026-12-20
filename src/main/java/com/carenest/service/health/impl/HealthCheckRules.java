@@ -235,6 +235,15 @@ class HealthCheckRules {
                 && staffAssignmentService.hasActiveTeacherAssignment(user.userId(), classId, today());
     }
 
+    /** GV chủ nhiệm đang được phân công lớp (duyệt giải thích xu hướng — HLT-21). */
+    boolean isHomeroom(CurrentUser user, Long classId) {
+        return teaches(user, classId)
+                && user.userId()
+                        .equals(staffAssignmentService
+                                .findHomeroomTeacherIds(List.of(classId), today())
+                                .get(classId));
+    }
+
     /**
      * HLT-01 (user chốt 2026-11-24): trẻ có điểm danh vắng (có phép, không phép) ngày {@code date} từ thứ 2 tới thứ 6; thứ
      * 7, chủ nhật và ngày chưa điểm danh không tính vắng.

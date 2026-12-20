@@ -48,6 +48,8 @@ public interface EduClassDocService {
             boolean reviewView,
             com.carenest.dto.eduplan.ClassDocSummaryFilter filter);
 
+    boolean extensionRequestedToday(CurrentUser currentUser, String kind, String docKey);
+
     /** Một tài liệu đầy đủ theo khóa, cùng luật xem và cờ can* như danh sách. */
     ObjectNode getClassDoc(CurrentUser currentUser, String kind, String docKey);
 

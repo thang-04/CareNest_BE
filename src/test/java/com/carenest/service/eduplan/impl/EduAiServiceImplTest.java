@@ -29,6 +29,9 @@ import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
+import org.junit.jupiter.params.provider.ValueSource;
 import tools.jackson.databind.ObjectMapper;
 
 /** EDU-95/96: server lọc output AI (chỉ MT, loại giờ, tuần, ô có trong yêu cầu); AI tắt/lỗi ⇒ 8001/8002. */
@@ -62,6 +65,69 @@ class EduAiServiceImplTest {
         service = new EduAiServiceImpl(ai, mapper, config, docs, plans, rag, matcher, childNames);
         when(ai.isAvailable(any())).thenReturn(true);
         when(user.userId()).thenReturn(7L);
+    }
+
+    @Test
+    void lessonEditMasksInputsAndReturnsOnlyReplacement() {
+        when(childNames.childNames(any(), any())).thenReturn(List.of("Nguyễn Gia An"));
+        aiReturns("{\"replacement\":\"Cùng quan sát\",\"prep\":\"Không lấy\"}");
+        var input = new EduAiRequest.LessonEdit(
+                3L, "teacher", "Góc xây dựng của Gia An", "Cô hướng dẫn Gia An", 3, 12, "Mời Gia An tham gia");
+        assertThat(service.suggestLessonEdit(user, input).replacement()).isEqualTo("Cùng quan sát");
+        verify(docs).requireThemeAuthor(user, 3L);
+        var sent = org.mockito.ArgumentCaptor.forClass(AiRequest.class);
+        verify(ai).complete(sent.capture());
+        assertThat(sent.getValue().userPrompt())
+                .contains("Góc xây dựng", "Mời trẻ tham gia", "soạn mới): hướng dẫn")
+                .doesNotContain("Gia An");
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = "   ")
+    void lessonEditAcceptsOptionalRequest(String request) {
+        var input = new EduAiRequest.LessonEdit(3L, "prep", "Góc xây dựng", "Gỗ", 0, 2, request);
+        try (var factory = jakarta.validation.Validation.buildDefaultValidatorFactory()) {
+            assertThat(factory.getValidator().validate(input)).isEmpty();
+        }
+        aiReturns("{\"replacement\":\"Khối gỗ\"}");
+        assertThat(service.suggestLessonEdit(user, input).replacement()).isEqualTo("Khối gỗ");
+        var sent = org.mockito.ArgumentCaptor.forClass(AiRequest.class);
+        verify(ai).complete(sent.capture());
+        assertThat(sent.getValue().userPrompt())
+                .contains("Góc xây dựng", "giữ nguyên ý")
+                .doesNotContain("null");
+    }
+
+    @Test
+    void lessonEditDraftsBlankCellWithoutRequest() {
+        var input = new EduAiRequest.LessonEdit(3L, "prep", "Góc xây dựng", "", 0, 0, null);
+        aiReturns("{\"replacement\":\"Khối gỗ\"}");
+        service.suggestLessonEdit(user, input);
+        var sent = org.mockito.ArgumentCaptor.forClass(AiRequest.class);
+        verify(ai).complete(sent.capture());
+        assertThat(sent.getValue().userPrompt()).contains("Soạn nội dung mới", "Góc xây dựng");
+    }
+
+    @Test
+    void lessonEditRejectsInvalidRangeBeforeAi() {
+        var input = new EduAiRequest.LessonEdit(3L, "teacher", "Học", "Cô", 0, 3, "Viết lại");
+        assertThatThrownBy(() -> service.suggestLessonEdit(user, input))
+                .extracting("apiCode")
+                .isEqualTo(ApiCode.BAD_REQUEST);
+        verify(ai, never()).complete(any());
+    }
+
+    @Test
+    void lessonEditRequiresAuthor() {
+        org.mockito.Mockito.doThrow(com.carenest.exception.GlobalException.of(ApiCode.YEAR_PLAN_EDIT_FORBIDDEN))
+                .when(docs)
+                .requireThemeAuthor(user, 3L);
+        var input = new EduAiRequest.LessonEdit(3L, "prep", "Góc", "", 0, 0, "Thêm đồ dùng");
+        assertThatThrownBy(() -> service.suggestLessonEdit(user, input))
+                .extracting("apiCode")
+                .isEqualTo(ApiCode.YEAR_PLAN_EDIT_FORBIDDEN);
+        verify(ai, never()).complete(any());
     }
 
     private void aiReturns(String json) {
@@ -235,6 +301,88 @@ class EduAiServiceImplTest {
                         user, new EduAiRequest.Activities("Gia đình", goals, null, "viết ngắn")))
                 .extracting("apiCode")
                 .isEqualTo(ApiCode.BAD_REQUEST);
+    }
+
+    @Test
+    void dayDraftUsesClassContextWithoutSendingChildNamesOrClassNotesToRetrieval() {
+        when(childNames.childNames(any(), any())).thenReturn(List.of("Nguyễn Gia An"));
+        aiReturns("""
+                {"aims":["Quan sát lá"],"prep":"Giỏ lá",
+                "mediaHints":{"videoQuery":"Bé phân loại lá","imageQuery":"Tranh lá xanh và lá vàng",
+                "imagePrompt":"Vẽ Gia An nhặt lá trong sân trường."},"rows":[
+                {"title":"Khám phá","teacher":"Đưa lá","child":"So sánh"},{"title":"Dòng ngoài yêu cầu"}]}
+                """);
+        var day = new EduAiRequest.DayContext(
+                "4–5 tuổi",
+                "Thực vật",
+                "Cây xanh",
+                "detailed",
+                "Gia An cần thêm thời gian",
+                "So sánh màu sắc",
+                "Gieo hạt",
+                "Nguyễn Gia An quan sát",
+                false);
+        var result = service.suggestLessonSteps(
+                user,
+                new EduAiRequest.LessonSteps(
+                        "",
+                        List.of("Gia An nhặt lá"),
+                        List.of("Nhận biết lá"),
+                        "Hoạt động ngoài trời",
+                        List.of("Khám phá"),
+                        3L,
+                        "Làm theo nhóm",
+                        day));
+        verify(docs).requireThemeAuthor(user, 3L);
+        var prompt = org.mockito.ArgumentCaptor.forClass(AiRequest.class);
+        verify(ai).complete(prompt.capture());
+        assertThat(prompt.getValue().userPrompt())
+                .contains("mediaHints", "videoQuery", "imageQuery", "imagePrompt")
+                .contains("đề xuất sửa nội dung hiện có", "Giữ nguyên câu chữ")
+                .contains("4–5 tuổi", "Cây xanh", "Chi tiết", "Gieo hạt", "cần thêm thời gian", "Làm theo nhóm")
+                .doesNotContain("Gia An");
+        var query = org.mockito.ArgumentCaptor.forClass(String.class);
+        verify(rag)
+                .retrieve(
+                        query.capture(),
+                        any(),
+                        org.mockito.ArgumentMatchers.anyInt(),
+                        org.mockito.ArgumentMatchers.anyDouble());
+        assertThat(query.getValue())
+                .contains("nhặt lá")
+                .doesNotContain("Gia An", "cần thêm thời gian", "Làm theo nhóm");
+        assertThat(result.aims()).isEqualTo("- Quan sát lá");
+        assertThat(result.prep()).isEqualTo("Giỏ lá");
+        assertThat(result.mediaHints())
+                .isEqualTo(new EduAiResponse.MediaHints(
+                        "Bé phân loại lá", "Tranh lá xanh và lá vàng", "Vẽ trẻ nhặt lá trong sân trường."));
+        assertThat(result.rows()).containsExactly(new EduAiResponse.Step("Đưa lá", "So sánh", "Khám phá"));
+    }
+
+    @Test
+    void dayDraftIgnoresMissingHintsAndLinks() {
+        var mapper = new ObjectMapper();
+        assertThat(EduAiServiceImpl.mediaHints(mapper.createObjectNode().path("mediaHints"), List.of()))
+                .isNull();
+        var hints = mapper.createObjectNode();
+        hints.put("videoQuery", "https://example.com");
+        hints.put("imageQuery", 23);
+        hints.put("imagePrompt", "...");
+        assertThat(EduAiServiceImpl.mediaHints(hints, List.of())).isNull();
+        hints.put("imageQuery", "  Lá mùa thu  ");
+        assertThat(EduAiServiceImpl.mediaHints(hints, List.of()))
+                .isEqualTo(new EduAiResponse.MediaHints("", "Lá mùa thu", ""));
+    }
+
+    @Test
+    void dayDraftRequiresClassEvenWithNoFreeText() {
+        var day = new EduAiRequest.DayContext(null, null, null, "normal", null, null, null, null, true);
+        assertThatThrownBy(() -> service.suggestLessonSteps(
+                        user,
+                        new EduAiRequest.LessonSteps(
+                                "", List.of(), List.of(), "Hoạt động học", List.of("Bước 1"), null, null, day)))
+                .isInstanceOf(GlobalException.class);
+        verify(ai, never()).complete(any());
     }
 
     @Test

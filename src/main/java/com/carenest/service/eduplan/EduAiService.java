@@ -7,6 +7,7 @@ import java.util.List;
 
 /** AI hỗ trợ soạn và kế hoạch giáo dục (EDU-95): chỉ trả nháp, không ghi DB. */
 public interface EduAiService {
+    EduAiResponse.LessonEdit suggestLessonEdit(CurrentUser currentUser, EduAiRequest.LessonEdit request);
 
     EduAiResponse.LessonSteps suggestLessonSteps(CurrentUser currentUser, EduAiRequest.LessonSteps request);
 

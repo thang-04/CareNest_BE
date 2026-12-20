@@ -16,6 +16,7 @@ import com.carenest.dto.child.TbContactInput;
 import com.carenest.dto.health.HealthCheckRequest;
 import com.carenest.dto.health.HealthMeasurementRequest;
 import com.carenest.dto.health.HealthTrendAnalysisResponse;
+import com.carenest.dto.health.HealthTrendDraftRequest;
 import com.carenest.dto.health.ParentHealthExamResponse;
 import com.carenest.dto.health.PublishedHealthResponse;
 import com.carenest.entity.health.HealthCheckCampaign;
@@ -420,7 +421,20 @@ class HealthRecordIntegrationTest {
                         null,
                         0L));
 
-        HealthTrendAnalysisResponse draft = trendService.analyze(teacher, child, HealthTrendPeriod.ALL);
+        // HLT-21: HT không phân tích; GV cùng lớp (không chủ nhiệm) phân tích được nhưng không duyệt được
+        assertThatThrownBy(() -> trendService.analyze(principal, child, HealthTrendPeriod.ALL))
+                .isInstanceOfSatisfying(
+                        GlobalException.class,
+                        ex -> assertThat(ex.getApiCode()).isEqualTo(ApiCode.HEALTH_INTERPRETATION_ANALYZE_DENIED));
+        long assistantId = staff("gv2.health", "TEACHER");
+        jdbc.update(
+                "INSERT INTO staff_assignments (user_id, staff_role, classroom_id, valid_from, is_homeroom) "
+                        + "VALUES (?, 'TEACHER', ?, '2026-09-01', FALSE)",
+                assistantId,
+                classA);
+        CurrentUser assistant = user(assistantId, CareNestRole.TEACHER);
+
+        HealthTrendAnalysisResponse draft = trendService.analyze(assistant, child, HealthTrendPeriod.ALL);
         entityManager.flush();
         assertThat(draft.draft()).isTrue();
         assertThat(count("SELECT count(*) FROM health_interpretations WHERE child_id = ? AND status = 'DRAFT'", child))
@@ -431,11 +445,21 @@ class HealthRecordIntegrationTest {
         assertThat(measurementService.getPublishedHealth(parent, child, null).interpretation())
                 .isNull();
 
-        // HLT-21: chỉ GV đang phân công lớp hiện tại của trẻ được duyệt
-        assertThatThrownBy(() -> trendService.approve(principal, child, draft.id(), null))
-                .isInstanceOfSatisfying(
-                        GlobalException.class,
-                        ex -> assertThat(ex.getApiCode()).isEqualTo(ApiCode.HEALTH_INTERPRETATION_APPROVE_DENIED));
+        // HLT-21: chỉ GV chủ nhiệm lớp hiện tại của trẻ được duyệt
+        for (CurrentUser denied : List.of(principal, assistant)) {
+            assertThatThrownBy(() -> trendService.approve(denied, child, draft.id(), null))
+                    .isInstanceOfSatisfying(
+                            GlobalException.class,
+                            ex -> assertThat(ex.getApiCode()).isEqualTo(ApiCode.HEALTH_INTERPRETATION_APPROVE_DENIED));
+        }
+        // HLT-21: GV cùng lớp lưu nháp được; phụ huynh chưa thấy cho tới khi GV chủ nhiệm duyệt
+        assertThat(trendService
+                        .saveDraft(assistant, child, draft.id(), new HealthTrendDraftRequest(draft.content()))
+                        .draft())
+                .isTrue();
+        entityManager.flush();
+        assertThat(measurementService.getPublishedHealth(parent, child, null).interpretation())
+                .isNull();
         trendService.approve(teacher, child, draft.id(), null);
         entityManager.flush();
         // HLT-21: duyệt ⇒ phụ huynh nhận HEALTH_TREND_APPROVED, nội dung = tổng quan đã duyệt; duyệt lại không gửi thêm

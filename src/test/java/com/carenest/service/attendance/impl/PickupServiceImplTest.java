@@ -15,7 +15,6 @@ import com.carenest.repository.attendance.AttendanceRecordHistoryRepository;
 import com.carenest.repository.attendance.AttendanceRecordRepository;
 import com.carenest.repository.attendance.PickupRecordRepository;
 import com.carenest.security.CurrentUser;
-import com.carenest.service.account.AccountPhotoService;
 import com.carenest.service.account.AccountService;
 import com.carenest.service.child.ChildIntakeService;
 import com.carenest.service.child.ChildService;
@@ -91,9 +90,6 @@ class PickupServiceImplTest {
     private GuardianChildLinkService guardianChildLinkService;
 
     @Mock
-    private AccountPhotoService accountPhotoService;
-
-    @Mock
     private NotificationService notificationService;
 
     @Mock
@@ -117,7 +113,6 @@ class PickupServiceImplTest {
                 childService,
                 childIntakeService,
                 guardianChildLinkService,
-                accountPhotoService,
                 notificationService,
                 accountService,
                 CLOCK);
@@ -142,8 +137,8 @@ class PickupServiceImplTest {
     }
 
     @Test
-    @org.junit.jupiter.api.DisplayName("PCK-02: ưu tiên ảnh tiếp nhận khi chưa có tài khoản, fallback ảnh tài khoản")
-    void pickupUsesEnrollmentPhotoWithoutAnAccount() {
+    @org.junit.jupiter.api.DisplayName("PCK-03: chỉ dùng ảnh phụ huynh trên hồ sơ trẻ, không dùng ảnh tài khoản")
+    void pickupUsesOnlyTheChildProfilePhoto() {
         when(childIntakeService.findGuardianContacts(CHILD_ID))
                 .thenReturn(List.of(
                         new com.carenest.dto.child.ChildGuardianContact(
@@ -160,10 +155,29 @@ class PickupServiceImplTest {
                                 "0900000002",
                                 71L,
                                 null)));
-        when(accountPhotoService.findUserIdsWithPhoto(List.of(71L))).thenReturn(Set.of(71L));
         var response = service.getChild(teacher, CHILD_ID);
         assertThat(response.guardians().getFirst().photoUrl()).isEqualTo("/children/1/guardian-photos/11");
-        assertThat(response.guardians().get(1).photoUrl()).isEqualTo("/children/1/guardians/71/photo");
+        assertThat(response.guardians().get(1).photoUrl()).isNull();
+    }
+
+    @Test // A: khớp ảnh với phụ huynh chưa có ảnh trên hồ sơ trẻ (PCK-03)
+    void photoMatchNeedsAPhotoOnTheChildProfile() {
+        when(childIntakeService.findGuardianContacts(CHILD_ID))
+                .thenReturn(List.of(new com.carenest.dto.child.ChildGuardianContact(
+                        0,
+                        "Mẹ An (giả)",
+                        com.carenest.utils.enums.GuardianRelationship.MOTHER,
+                        "0900000001",
+                        71L,
+                        null)));
+
+        assertThatThrownBy(() -> service.recordResult(
+                        teacher, new PickupRequest(CHILD_ID, PickupVerification.PHOTO_MATCH, 0, null, "")))
+                .isInstanceOf(GlobalException.class)
+                .satisfies(ex -> assertThat(((GlobalException) ex).getFieldErrors())
+                        .extracting(FieldErrorResponse::field)
+                        .containsExactly("guardianPosition"));
+        verify(pickupRepository, org.mockito.Mockito.never()).save(any());
     }
 
     @Test // A: trẻ điểm danh vắng ⇒ không trả được

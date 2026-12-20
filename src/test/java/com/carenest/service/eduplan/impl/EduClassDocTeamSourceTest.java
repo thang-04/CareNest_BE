@@ -79,6 +79,33 @@ class EduClassDocTeamSourceTest {
             new ClassroomInfoResponse(1L, "Lớp mẫu", 2L, 3L, null, null, null, 4L, List.of(), null, null);
 
     @Test
+    void teamSummaryKeepsAnnualSourceVersionSeparateFromTeamVersion() {
+        var team = mock(EduPlan.class);
+        when(team.getVersionNo()).thenReturn(3);
+        when(team.getCurriculumSourcePlanId()).thenReturn(42L);
+        var summary = new com.carenest.mapper.eduplan.EduYearPlanMapper()
+                .toSummaryResponse(
+                        team,
+                        "2026",
+                        "4–5",
+                        0,
+                        0,
+                        new java.util.HashMap<>(),
+                        null,
+                        true,
+                        null,
+                        null,
+                        null,
+                        false,
+                        null,
+                        null,
+                        2);
+        assertThat(summary.curriculumSourcePlanId()).isEqualTo(42L);
+        assertThat(summary.curriculumSourceVersion()).isEqualTo(2);
+        assertThat(summary.versionNo()).isEqualTo(3);
+    }
+
+    @Test
     void summariesCarryThemeNameAndNumberByStartDate() {
         var late = mock(com.carenest.entity.eduplan.EduTheme.class);
         var early = mock(com.carenest.entity.eduplan.EduTheme.class);
@@ -279,6 +306,150 @@ class EduClassDocTeamSourceTest {
 
         assertThat(own.path("2026-09-07").asString()).isEmpty();
         assertThat(own.has("2026-09-14")).isFalse();
+    }
+
+    @Test
+    void branchCalendarStaysEditableAfterBothSemestersAreIssued() {
+        var branch = EduClassDoc.create("bp_1_20", EduClassDoc.BRANCH, 1L, 20L, null, null, 9L);
+        var first = EduClassDoc.createSemester(1L, 20L, 1, 9L);
+        var second = EduClassDoc.createSemester(1L, 20L, 2, 9L);
+        var docs = List.of(branch, first, second);
+        first.changeStatus(EduClassDocStatus.APPROVED, "[]", "[]", 10L);
+        second.changeStatus(EduClassDocStatus.APPROVED, "[]", "[]", 10L);
+        assertThat((boolean) ReflectionTestUtils.invokeMethod(service, "memberEditable", branch, branch, docs))
+                .isTrue();
+
+        second.changeStatus(EduClassDocStatus.REVIEW, "[]", "[]", 10L);
+        assertThat((boolean) ReflectionTestUtils.invokeMethod(service, "memberEditable", branch, branch, docs))
+                .isTrue();
+        var empty = new tools.jackson.databind.ObjectMapper().createObjectNode();
+        ReflectionTestUtils.invokeMethod(
+                service,
+                "requireBranchesEditable",
+                empty,
+                empty,
+                Set.of(first.getDocKey()),
+                docs,
+                null,
+                1L,
+                20L,
+                LocalDate.of(2026, 12, 13));
+        assertThatThrownBy(() -> ReflectionTestUtils.invokeMethod(
+                        service,
+                        "requireBranchesEditable",
+                        empty,
+                        empty,
+                        Set.of(second.getDocKey()),
+                        docs,
+                        null,
+                        1L,
+                        20L,
+                        LocalDate.of(2026, 12, 13)))
+                .isInstanceOf(GlobalException.class);
+
+        first.changeStatus(EduClassDocStatus.REVIEW, "[]", "[]", 10L);
+        assertThat((boolean) ReflectionTestUtils.invokeMethod(service, "memberEditable", branch, branch, docs))
+                .isFalse();
+    }
+
+    @Test
+    void branchRenameAfterPublicationFollowsDayDossierStatus() {
+        var dossier = EduClassDoc.create("ds_1_31", EduClassDoc.DOSSIER, 1L, 20L, 31L, null, 10L);
+        var mapper = new tools.jackson.databind.ObjectMapper();
+        var before = mapper.createObjectNode();
+        before.putArray("branches")
+                .addObject()
+                .put("key", "b")
+                .put("themeId", 31L)
+                .put("name", "Cũ");
+        var after = before.deepCopy();
+        ((tools.jackson.databind.node.ObjectNode) after.path("branches").get(0)).put("name", "Mới");
+        var first = EduClassDoc.createSemester(1L, 20L, 1, 9L);
+        var second = EduClassDoc.createSemester(1L, 20L, 2, 9L);
+        first.changeStatus(EduClassDocStatus.APPROVED, "[]", "[]", 10L);
+        second.changeStatus(EduClassDocStatus.APPROVED, "[]", "[]", 10L);
+        var docs = List.of(first, second, dossier);
+        var year = mock(com.carenest.dto.organization.SchoolYearDetailResponse.class);
+        when(year.semester1Start()).thenReturn(LocalDate.of(2026, 9, 1));
+        when(year.semester1End()).thenReturn(LocalDate.of(2027, 1, 15));
+        when(year.semester2Start()).thenReturn(LocalDate.of(2027, 1, 18));
+        when(year.semester2End()).thenReturn(LocalDate.of(2027, 5, 28));
+        var theme = mock(com.carenest.entity.eduplan.EduTheme.class);
+        when(theme.getStartDate()).thenReturn(LocalDate.of(2026, 12, 14));
+        when(themeRepository.findById(31L)).thenReturn(Optional.of(theme));
+
+        var touched = new java.util.HashSet<String>();
+        ReflectionTestUtils.invokeMethod(
+                service,
+                "requireBranchesEditable",
+                before,
+                after,
+                touched,
+                docs,
+                year,
+                1L,
+                20L,
+                LocalDate.of(2026, 12, 13));
+        assertThat(touched).containsExactly(first.getDocKey());
+        assertThat(first.getStatus()).isEqualTo(EduClassDocStatus.APPROVED);
+        for (var status : List.of(EduClassDocStatus.REVIEW, EduClassDocStatus.APPROVED)) {
+            dossier.changeStatus(status, "[]", "[]", 10L);
+            assertThatThrownBy(() -> ReflectionTestUtils.invokeMethod(
+                            service,
+                            "requireBranchesEditable",
+                            before,
+                            after,
+                            touched,
+                            docs,
+                            year,
+                            1L,
+                            20L,
+                            LocalDate.of(2026, 12, 13)))
+                    .extracting(ex -> ((GlobalException) ex).getApiCode())
+                    .isEqualTo(ApiCode.EDUCATION_CALENDAR_INVALID);
+        }
+    }
+
+    @Test
+    void branchNameDatesAndDeletionLockOnStoredStartButNotesStayAvailable() {
+        var mapper = new tools.jackson.databind.ObjectMapper();
+        var before = mapper.createObjectNode();
+        var branch = before.putArray("branches").addObject();
+        branch.put("key", "b")
+                .put("themeId", 31L)
+                .put("name", "Gia đình")
+                .put("startDate", "2026-12-14")
+                .put("endDate", "2026-12-25");
+        var start = LocalDate.of(2026, 12, 14);
+        for (String field : List.of("name", "startDate", "endDate")) {
+            var after = mapper.createObjectNode();
+            after.putArray("branches").add(branch.deepCopy().put(field, field.equals("name") ? "Mới" : "2027-01-04"));
+            checkBranchEdit(before, after, start.minusDays(1));
+            for (var date : List.of(start, start.plusDays(5), start.plusDays(7), start.plusDays(12))) {
+                assertThatThrownBy(() -> checkBranchEdit(before, after, date))
+                        .extracting(ex -> ((GlobalException) ex).getApiCode())
+                        .isEqualTo(ApiCode.EDUCATION_CALENDAR_INVALID);
+            }
+        }
+        var notes = mapper.createObjectNode();
+        notes.putArray("branches").add(branch.deepCopy().put("note", "Ghi chú"));
+        checkBranchEdit(before, notes, start);
+        var removed = mapper.createObjectNode();
+        removed.putArray("branches");
+        checkBranchEdit(before, removed, start.minusDays(1));
+        for (var date : List.of(start, start.plusDays(5), start.plusDays(12))) {
+            assertThatThrownBy(() -> checkBranchEdit(before, removed, date))
+                    .extracting(ex -> ((GlobalException) ex).getApiCode())
+                    .isEqualTo(ApiCode.EDUCATION_CALENDAR_INVALID);
+        }
+    }
+
+    private void checkBranchEdit(
+            tools.jackson.databind.node.ObjectNode before,
+            tools.jackson.databind.node.ObjectNode after,
+            LocalDate today) {
+        ReflectionTestUtils.invokeMethod(
+                service, "requireBranchesEditable", before, after, Set.of(), List.of(), null, 1L, 20L, today);
     }
 
     private void assertDraftMemberEditable(EduClassDoc member, EduClassDoc root) {

@@ -51,10 +51,13 @@ class EduClassDocServiceIntegrationTest {
 
     @TestConfiguration
     static class FixedClockConfig {
+        // EDU-79/111: soạn lịch và sửa tuần trước khi chủ đề đầu tiên bắt đầu ngày 07/09.
+        static final Instant PLANNING = Instant.parse("2026-09-04T03:00:00Z");
+
         @Bean
         @Primary
         Clock fixedClock() {
-            return new EduTestClock(Instant.parse("2026-10-22T03:00:00Z"), ZoneId.of("Asia/Ho_Chi_Minh"));
+            return new EduTestClock(PLANNING, ZoneId.of("Asia/Ho_Chi_Minh"));
         }
     }
 
@@ -103,12 +106,14 @@ class EduClassDocServiceIntegrationTest {
 
     /** EDU-109 (9): bộ test tắt hạn (lớp tạo sau hạn); test về hạn bật lại. */
     private void enableDeadlines() {
+        ((EduTestClock) testClock).setInstant(Instant.parse("2026-10-22T03:00:00Z"));
         org.springframework.test.util.ReflectionTestUtils.setField(
                 (Object) org.springframework.test.util.AopTestUtils.getTargetObject(service), "deadlineEnabled", true);
     }
 
     @org.junit.jupiter.api.AfterEach
     void disableDeadlines() {
+        ((EduTestClock) testClock).setInstant(FixedClockConfig.PLANNING);
         org.springframework.test.util.ReflectionTestUtils.setField(
                 (Object) org.springframework.test.util.AopTestUtils.getTargetObject(service), "deadlineEnabled", false);
     }
@@ -1648,11 +1653,11 @@ class EduClassDocServiceIntegrationTest {
             "Spec 005 FR-021: quá hạn khóa gửi kế hoạch giáo dục chủ đề; chỉ HT mở hạn (lý do + hạn mới) rồi gửi được, có thông báo")
     void overdueSemesterPackageNeedsExtension() {
         semesterOneEndsAfterToday();
-        enableDeadlines();
         String key = "bp_" + classId + "_" + plan.id();
         ObjectNode savedBranch = service.saveClassDoc(
                 teacher, "branch", key, branch(names("2026-09-07", "2026-09-21", "2026-09-28")), versionOf(key), null);
         assertThat(savedBranch.path("permissions").path("canEdit").asBoolean()).isTrue();
+        enableDeadlines();
         String sp = "sp_" + classId + "_" + plan.id() + "_1";
         String link = "/education/class/" + classId + "/semesters/1";
         assertErrorCode(
@@ -2439,8 +2444,36 @@ class EduClassDocServiceIntegrationTest {
     }
 
     @Test
-    @DisplayName("EDU-80 FR-031: gói HK1 thiếu MT vẫn gửi được; gói HK2 (cuối năm) thiếu MT năm ⇒ 7397")
+    @DisplayName("EDU-80: cả hai học kỳ chặn MT thiếu theo chủ đề trước khi kiểm MT năm")
+    void semesterRequiresPlacementInEachTheme() {
+        pickGoal = ws -> false;
+        String key = "bp_" + classId + "_" + plan.id();
+        service.saveClassDoc(
+                teacher, "branch", key, branch(names("2026-09-07", "2026-09-21", "2026-09-28")), versionOf(key), null);
+        for (int no : List.of(1, 2)) {
+            fillSemesterPackage(teacher, String.valueOf(classId), no);
+            String sp = "sp_" + classId + "_" + plan.id() + "_" + no;
+            assertThatThrownBy(() -> service.actOnClassDoc(teacher, "semester", sp, submit(), versionOf(sp)))
+                    .isInstanceOfSatisfying(GlobalException.class, ex -> {
+                        assertThat(ex.getApiCode()).isEqualTo(ApiCode.THEME_GOALS_NOT_COVERED);
+                        var details = objectMapper.valueToTree(ex.getData()).path("details");
+                        assertThat(details.size()).isPositive();
+                        for (var item : details) {
+                            assertThat(item.path("themeId").asLong()).isPositive();
+                            assertThat(item.path("themeName").asString("")).isNotBlank();
+                            assertThat(item.path("goalId").asLong()).isEqualTo(goal1);
+                            assertThat(item.path("label").asString("")).isNotBlank();
+                        }
+                    });
+        }
+    }
+
+    @Test
+    @DisplayName("EDU-80: MT năm không thuộc chủ đề nào chỉ chặn ở HK2 (7397)")
     void yearGoalsCheckedOnlyAtLastSemester() {
+        jdbc.update(
+                "DELETE FROM edu_content_theme_ticks WHERE theme_id IN (SELECT id FROM edu_themes WHERE team_plan_id=?)",
+                plan.id());
         pickGoal = ws -> false;
         String key = "bp_" + classId + "_" + plan.id();
         service.saveClassDoc(
@@ -2474,8 +2507,11 @@ class EduClassDocServiceIntegrationTest {
                 "SELECT id FROM edu_themes WHERE team_plan_id=? ORDER BY start_date DESC LIMIT 1",
                 Long.class,
                 plan.id());
-        // Bản tổ đã ban hành trước EDU-120 chưa phân bổ MT vào chủ đề cuối.
-        jdbc.update("DELETE FROM edu_content_theme_ticks WHERE theme_id=?", lastThemeId);
+        // EDU-80: kế hoạch cũ chưa phân bổ MT vào chủ đề nào. Chỉ tuần cuối có MT theo kỳ,
+        // nên bỏ MT trong hồ sơ sẽ vi phạm kiểm tra cả năm, không vi phạm kiểm tra từng chủ đề.
+        jdbc.update(
+                "DELETE FROM edu_content_theme_ticks WHERE theme_id IN (SELECT id FROM edu_themes WHERE team_plan_id=?)",
+                plan.id());
         pickGoal = lastWeek::equals;
         String key = "bp_" + classId + "_" + plan.id();
         service.saveClassDoc(

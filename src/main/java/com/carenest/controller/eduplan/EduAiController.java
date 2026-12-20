@@ -32,6 +32,14 @@ public class EduAiController {
     private final EduAiService eduAiService;
     private final EduRagRetriever ragRetriever;
 
+    @PostMapping("/lesson-edit")
+    @PreAuthorize("@permissionGuard.has('EDU_THEME_PLAN_EDIT')")
+    public ResponseEntity<ResponseJson<EduAiResponse.LessonEdit>> suggestLessonEdit(
+            @Valid @RequestBody EduAiRequest.LessonEdit request, CurrentUser currentUser) {
+        var result = eduAiService.suggestLessonEdit(currentUser, request);
+        return ResponseJson.toJsonWithData(ApiCode.SUCCESSFUL, "Suggest lesson edit success", result);
+    }
+
     @PostMapping("/lesson-steps")
     // EDU-108, EDU-110 (12): theo mã soạn của loại hồ sơ (HT cấu hình), không theo role
     @PreAuthorize("@permissionGuard.has('EDU_THEME_PLAN_EDIT')")

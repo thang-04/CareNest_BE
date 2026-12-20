@@ -35,7 +35,8 @@ public record YearPlanSummaryResponse(
         YearPlanDetailResponse.TimeLock timeLock,
         boolean returned,
         // EDU-21 (Tiền 08/12/2026): người soạn cuối, hiện ở cột/ô Người soạn
-        PlanActorResponse lastAuthor) {
+        PlanActorResponse lastAuthor,
+        Integer curriculumSourceVersion) {
 
     @com.fasterxml.jackson.annotation.JsonProperty
     public com.carenest.utils.enums.EduPlanLevel planType() {
@@ -109,6 +110,7 @@ public record YearPlanSummaryResponse(
                 sourceMode,
                 timeLock,
                 false,
+                null,
                 null);
     }
 

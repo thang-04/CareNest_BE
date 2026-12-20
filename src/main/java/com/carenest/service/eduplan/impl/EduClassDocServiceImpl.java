@@ -689,11 +689,14 @@ public class EduClassDocServiceImpl implements EduClassDocService {
             "containerKey",
             "containerStatus",
             "deadline",
+            "deadlineState",
+            "daysLeft",
             "reviewDeadline",
             "extendedTo",
             "blockedReason",
             "dayComposeBlocked",
             "themeSemesterNo",
+            "semesterVersion",
             // "missing" (mục còn thiếu) cần kế hoạch tuần/giáo án ngày ⇒ không có ở bản gọn, trang soạn tự tính
             "completedAt",
             // EDU-112 (4)–(5): các lần ban hành (bản cũ, mới) cho trang danh sách phiên bản
@@ -805,6 +808,21 @@ public class EduClassDocServiceImpl implements EduClassDocService {
                         currentUser, schoolYearId, false, reviewView || filter.myTurn(), null, ids -> loaded, pageIds);
                 Map<String, ObjectNode> byKey = nodesOf(built)
                         .collect(Collectors.toMap(n -> n.path("id").asString(""), n -> n, (a, b) -> a));
+                // EDU-112: tra gói theo đúng lớp, nguồn tổ và học kỳ, kể cả khi gói nằm ngoài trang.
+                Map<String, EduClassDoc> semesters = loaded.stream()
+                        .filter(d -> EduClassDoc.SEMESTER.equals(d.getKind()))
+                        .collect(Collectors.toMap(EduClassDoc::getDocKey, d -> d));
+                for (EduClassDoc doc : pageDocs) {
+                    if (!EduClassDoc.DOSSIER.equals(doc.getKind())) continue;
+                    ObjectNode node = byKey.get(doc.getDocKey());
+                    if (node == null || !node.has("themeSemesterNo")) continue;
+                    String key = semesterKey(
+                            doc.getClassroomId(),
+                            doc.getYearPlanId(),
+                            node.path("themeSemesterNo").asInt());
+                    EduClassDoc semester = semesters.get(key);
+                    if (semester != null) putSemesterVersions(node, releasesOfRoot(semester));
+                }
                 items = pageDocs.stream()
                         .map(d -> byKey.get(d.getDocKey()))
                         .filter(Objects::nonNull)
@@ -846,6 +864,26 @@ public class EduClassDocServiceImpl implements EduClassDocService {
                             && kind.equals(n.path("kind").asString("")))
                     .findFirst()
                     .orElseThrow(() -> GlobalException.of(ApiCode.CLASS_DOC_NOT_FOUND));
+            // EDU-73/80: tiến độ chỉ cho người soạn bản nháp hiện tại, không lộ nội dung qua bản ban hành.
+            if (EduClassDoc.SEMESTER.equals(kind)
+                    && doc.getStatus() == EduClassDocStatus.DRAFT
+                    && !node.path("releasedView").asBoolean(false)
+                    && isClassDocAuthor(currentUser, cls, kind)) {
+                var year = schoolYearService
+                        .findSchoolYearDetail(cls.schoolYearId())
+                        .orElse(null);
+                if (year != null && EduSemesters.configured(year)) {
+                    var docs = classDocRepository.findAllByClassroomIdAndYearPlanId(cls.id(), doc.getYearPlanId());
+                    var gaps = semesterGaps(
+                            doc,
+                            docs,
+                            year,
+                            teachingWeeks(cls.id(), doc.getYearPlanId(), true),
+                            eduConfigService.getEduConfig().weekRows(),
+                            breakRepository.findAllByYearPlanIdOrderBySortOrderAsc(doc.getYearPlanId()));
+                    node.put("unplacedCount", EduThemeGaps.count(gaps));
+                }
+            }
             log.info("{}|END", logPrefix);
             return node;
         } catch (RuntimeException ex) {
@@ -934,6 +972,25 @@ public class EduClassDocServiceImpl implements EduClassDocService {
                 item.put("themeName", themes.get(i).getName());
                 item.put("themeNo", i + 1);
             }
+        }
+    }
+
+    // Các lần ban hành được nạp sẵn theo thời điểm tăng dần. Bản ngày đã ban hành giữ
+    // phiên bản chủ đề có hiệu lực lúc đó, ngay cả khi học kỳ đã được điều chỉnh sau này.
+    static void putSemesterVersions(ObjectNode dossier, List<EduClassDocRelease> versions) {
+        // Chỉ gọi khi đã tìm đúng gói. Trước lần ban hành đầu, gói đang ở phiên bản 1
+        // như workingVersionOf trên danh sách chủ đề (hồ sơ ngày cũ trước EDU-118).
+        long current = versions.isEmpty() ? 1L : versions.getLast().getDossierVersion();
+        dossier.put("semesterVersion", current);
+        for (JsonNode release : dossier.path("releases")) {
+            Instant at = Instant.parse(release.path("releasedAt").asString());
+            long effective = 1L;
+            for (EduClassDocRelease version : versions.reversed()) {
+                if (version.getReleasedAt().isAfter(at)) continue;
+                effective = version.getDossierVersion();
+                break;
+            }
+            ((ObjectNode) release).put("semesterVersion", effective);
         }
     }
 
@@ -1392,7 +1449,7 @@ public class EduClassDocServiceImpl implements EduClassDocService {
                 if (root != null && root.getStatus() == EduClassDocStatus.REVIEW)
                     throw GlobalException.of(ApiCode.CLASS_DOC_LOCKED);
             }
-            if (EduClassDoc.BRANCH.equals(kind) && semesterInReview(planDocs))
+            if (EduClassDoc.BRANCH.equals(kind) && !branchCalendarEditable(planDocs))
                 throw GlobalException.of(ApiCode.CLASS_DOC_LOCKED);
             if (EduClassDoc.WEEK.equals(kind) && (doc.has("days") || doc.has("dayGoals")))
                 throw GlobalException.of(
@@ -1513,6 +1570,10 @@ public class EduClassDocServiceImpl implements EduClassDocService {
                 normalizeThemeCards(previousContent, plan.getId(), themeId, false);
                 normalizeThemeCards(nextContent, plan.getId(), themeId, true);
             }
+            // EDU-79: mở hạn hồ sơ ngày không mở lại phần tuần, kể cả khi bỏ hẳn week khỏi yêu cầu.
+            if (EduClassDoc.DAY.equals(kind) && !previousContent.path("week").equals(nextContent.path("week"))) {
+                EduClassDocFutureEdit.requireFuture(themeStart(themeId, planDocs), today);
+            }
             if (EduClassDoc.DAY.equals(kind) && nextContent.has("week")) {
                 if (!(nextContent.path("week") instanceof ObjectNode dayWeek))
                     throw GlobalException.of(ApiCode.INVALID_VALUE, "kế hoạch tuần");
@@ -1557,7 +1618,14 @@ public class EduClassDocServiceImpl implements EduClassDocService {
                         }
                     }
                     Set<LocalDate> dropped = requireBranchesEditable(
-                            previousContent, nextContent, rootKeys, planDocs, year, classId, plan.getId());
+                            previousContent,
+                            nextContent,
+                            rootKeys,
+                            planDocs,
+                            year,
+                            classId,
+                            plan.getId(),
+                            LocalDate.now(clock.withZone(SCHOOL_ZONE)));
                     deleteDraftWeekDocs(dropped, planDocs);
                 } else {
                     if (EduClassDoc.WEEK.equals(kind) || EduClassDoc.DAY.equals(kind))
@@ -1637,7 +1705,7 @@ public class EduClassDocServiceImpl implements EduClassDocService {
                 return response;
             }
             if (ACTION_EXTEND.equals(request.action())) {
-                ObjectNode response = extendDeadline(currentUser, doc, info, note, request.deadline(), today, at);
+                ObjectNode response = extendDeadline(currentUser, doc, info, request, today, at);
                 log.info("{}|END", logPrefix);
                 return response;
             }
@@ -2282,7 +2350,7 @@ public class EduClassDocServiceImpl implements EduClassDocService {
                             }),
                     new SubmitCheck(
                             "goalsCovered",
-                            "Mọi mục tiêu được dạy trong kế hoạch tuần",
+                            "Mọi mục tiêu được xếp trong kế hoạch tuần",
                             () -> requireGoalsCovered(root, docs, year)));
         }
         Long themeId = root.getThemeId();
@@ -2321,7 +2389,7 @@ public class EduClassDocServiceImpl implements EduClassDocService {
                         () -> requireDaySections(planId, weeks.get(), docs)),
                 new SubmitCheck(
                         "goalsCovered",
-                        "Mọi mục tiêu của chủ đề được dạy",
+                        "Mọi mục tiêu của chủ đề được xếp vào ngày học",
                         () -> requireGoalsCovered(root, docs, year)),
                 new SubmitCheck("aiSettled", "Không còn phần AI gợi ý chưa Giữ / Bỏ", () -> {
                     Set<LocalDate> starts =
@@ -2340,7 +2408,7 @@ public class EduClassDocServiceImpl implements EduClassDocService {
     }
 
     /**
-     * EDU-80: gửi kế hoạch giáo dục ngày thiếu MT của chủ đề ⇒ 7396; gửi kế hoạch giáo dục chủ đề cuối hoặc hồ sơ của chủ đề bắt đầu muộn nhất thiếu MT
+     * EDU-80: gửi gói học kỳ hoặc kế hoạch giáo dục ngày thiếu MT của chủ đề ⇒ 7396; gửi kế hoạch giáo dục chủ đề cuối hoặc hồ sơ của chủ đề bắt đầu muộn nhất thiếu MT
      * của năm ⇒ 7397. MT đã dạy = MT của thẻ xếp vào ngày dạy (bỏ ngày nghỉ); hoạt động gõ tay không tính (FR-030, FR-031).
      */
     private void requireGoalsCovered(EduClassDoc root, List<EduClassDoc> docs, SchoolYearDetailResponse year) {
@@ -2350,6 +2418,7 @@ public class EduClassDocServiceImpl implements EduClassDocService {
         var rows = eduConfigService.getEduConfig().weekRows();
         List<EduBreak> breaks = breakRepository.findAllByYearPlanIdOrderBySortOrderAsc(planId);
         List<TeachingWeek> weeks = teachingWeeks(root.getClassroomId(), planId, true);
+        if (semester) requireSemesterThemesPlaced(semesterGaps(root, docs, year, weeks, rows, breaks));
         if (!semester) {
             ObjectNode themeContent = themeContentOf(draftTheme, docs);
             Set<Long> taught = taughtGoals(
@@ -2378,6 +2447,45 @@ public class EduClassDocServiceImpl implements EduClassDocService {
                     themeGoals.ofYear(planId),
                     taughtGoals(weeks, docs, rows, breaks, draftTheme),
                     ApiCode.YEAR_GOALS_NOT_COVERED);
+    }
+
+    /**
+     * EDU-80 (Tiền 19/12/2026): gói học kỳ còn MT của một chủ đề trong kỳ chưa được xếp vào ngày nào ⇒ 7396, chi tiết theo chủ
+     * đề (themeId, themeName, goalId, goalNo, label). Tính theo bản kế hoạch tuần theo kỳ; hoạt động gõ tay không MT không tính.
+     */
+    private List<EduThemeGaps.Gap> semesterGaps(
+            EduClassDoc root,
+            List<EduClassDoc> docs,
+            SchoolYearDetailResponse year,
+            List<TeachingWeek> weeks,
+            List<com.carenest.dto.eduplan.EduConfigResponse.WeekRow> rows,
+            List<EduBreak> breaks) {
+        Long planId = root.getYearPlanId();
+        // Hồ sơ ngày có thể đã có tuần hiệu lực riêng (EDU-79), chỉ kiểm tuần của gói đang gửi.
+        List<EduClassDoc> semesterDocs =
+                docs.stream().filter(d -> !EduClassDoc.DAY.equals(d.getKind())).toList();
+        return EduThemeGaps.of(
+                semesterThemes(planId, root.getSemesterNo(), docs, year),
+                id -> themeRepository.findById(id).map(EduTheme::getName).orElse(""),
+                id -> themeGoals.ofTheme(planId, id, themeContentOf(id, docs).path("customTicks")),
+                id -> taughtGoals(
+                        weeks.stream().filter(w -> id.equals(w.themeId())).toList(), semesterDocs, rows, breaks, null));
+    }
+
+    private void requireSemesterThemesPlaced(List<EduThemeGaps.Gap> gaps) {
+        if (gaps.isEmpty()) return;
+        ArrayNode details = objectMapper.createArrayNode();
+        for (EduThemeGaps.Gap gap : gaps)
+            for (EduThemeGoals.GoalRef g : gap.goals())
+                details.addObject()
+                        .put("themeId", gap.themeId())
+                        .put("themeName", gap.themeName())
+                        .put("goalId", g.goalId())
+                        .put("goalNo", g.goalNo())
+                        .put("label", g.label());
+        ObjectNode data = objectMapper.createObjectNode();
+        data.set("details", details);
+        throw GlobalException.withData(ApiCode.THEME_GOALS_NOT_COVERED, data, EduThemeGaps.message(gaps));
     }
 
     private void requireCovered(List<EduThemeGoals.GoalRef> goals, Set<Long> taught, ApiCode code) {
@@ -3199,14 +3307,20 @@ public class EduClassDocServiceImpl implements EduClassDocService {
 
     /** EDU-109: hồ sơ Nháp/Trả lại vẫn sửa được khi quá hạn gửi. */
     private static boolean memberEditable(EduClassDoc doc, EduClassDoc root, List<EduClassDoc> docs) {
-        if (EduClassDoc.BRANCH.equals(doc.getKind())) {
-            List<EduClassDoc> semesters = docs.stream()
-                    .filter(d -> EduClassDoc.SEMESTER.equals(d.getKind()))
-                    .toList();
-            return semesters.isEmpty()
-                    || semesters.stream().anyMatch(r -> r.getStatus().editable());
-        }
+        if (EduClassDoc.BRANCH.equals(doc.getKind())) return branchCalendarEditable(docs);
         return root == doc || root.getStatus().editable();
+    }
+
+    // EDU-111: lịch lớp độc lập với bản đã ban hành. Khi lưu, requireBranchesEditable
+    // kiểm riêng từng học kỳ và hồ sơ ngày có nhánh thay đổi.
+    private static boolean branchCalendarEditable(List<EduClassDoc> docs) {
+        boolean hasSemester = false;
+        for (EduClassDoc doc : docs) {
+            if (!EduClassDoc.SEMESTER.equals(doc.getKind())) continue;
+            hasSemester = true;
+            if (doc.getStatus() != EduClassDocStatus.REVIEW) return true;
+        }
+        return !hasSemester;
     }
 
     // ===== Spec 003: kế hoạch giáo dục chủ đề / kế hoạch giáo dục ngày =====
@@ -3808,7 +3922,8 @@ public class EduClassDocServiceImpl implements EduClassDocService {
             List<EduClassDoc> docs,
             SchoolYearDetailResponse year,
             Long classId,
-            Long planId) {
+            Long planId,
+            LocalDate today) {
         Map<String, JsonNode> before = branchesByKey(previous);
         Map<String, JsonNode> after = branchesByKey(next);
         Set<Long> touched = new HashSet<>();
@@ -3818,6 +3933,21 @@ public class EduClassDocServiceImpl implements EduClassDocService {
             JsonNode b = before.get(key);
             JsonNode a = after.get(key);
             if (sameBranch(b, a)) continue;
+            // EDU-111: xét ngày đã lưu, không dùng ngày mới do trình duyệt gửi.
+            if (b != null) {
+                LocalDate start = parseWeek(b.path("startDate").asString(""));
+                if (start != null && !today.isBefore(start)) {
+                    if (a == null)
+                        throw GlobalException.of(
+                                ApiCode.EDUCATION_CALENDAR_INVALID, "chủ đề nhánh đã bắt đầu, không thể xóa");
+                    for (String field : List.of("name", "startDate", "endDate")) {
+                        if (!b.path(field).asString("").equals(a.path(field).asString("")))
+                            throw GlobalException.of(
+                                    ApiCode.EDUCATION_CALENDAR_INVALID,
+                                    "chủ đề nhánh đã bắt đầu, không thể sửa tên hoặc ngày");
+                    }
+                }
+            }
             if (b != null) touched.add(b.path("themeId").asLong());
             if (a != null) touched.add(a.path("themeId").asLong());
         }
@@ -3835,7 +3965,10 @@ public class EduClassDocServiceImpl implements EduClassDocService {
                         ApiCode.EDUCATION_CALENDAR_INVALID,
                         "kế hoạch giáo dục ngày của chủ đề đã gửi hoặc đã duyệt, nhánh của chủ đề này không sửa được");
             Optional<Integer> no = EduSemesters.of(year, themeStart(themeId, docs));
-            if (no.isEmpty()) continue;
+            if (no.isEmpty()) {
+                if (semesterInReview(docs)) throw GlobalException.of(ApiCode.CLASS_DOC_LOCKED);
+                continue;
+            }
             String key = semesterKey(classId, planId, no.get());
             rootKeys.add(key);
         }
@@ -4014,12 +4147,13 @@ public class EduClassDocServiceImpl implements EduClassDocService {
             CurrentUser user,
             EduClassDoc root,
             RootInfo info,
-            String note,
-            LocalDate deadline,
+            ClassDocActionRequest request,
             LocalDate today,
             Instant at) {
         if (!accessPolicy.isPrincipal(user)) throw GlobalException.of(ApiCode.NOT_YOUR_REVIEW_STEP, ACTION_EXTEND);
-        if (note.isBlank()) throw GlobalException.of(ApiCode.REQUIRED_FIELD_MISSING, "lý do mở hạn");
+        String note = EduDeadline.extensionReason(
+                request.note(), Boolean.TRUE.equals(request.fromDetail()), ApiCode.REQUIRED_FIELD_MISSING);
+        LocalDate deadline = request.deadline();
         EduDeadline.requireExtensionDate(deadline, today, info.extensionBefore());
         requireExtendable(root, info);
         ArrayNode history = readArray(root.getHistory());
@@ -4042,11 +4176,38 @@ public class EduClassDocServiceImpl implements EduClassDocService {
                     Set.of(homeroom),
                     com.carenest.utils.enums.NotificationType.EDU_DEADLINE_EXTENDED,
                     "Đã mở khóa: " + labelOf(root, requireClass(root.getClassroomId())),
-                    user.fullName() + " mở khóa tới " + deadline.format(DAY_FORMAT) + ". Lý do: " + note,
+                    user.fullName() + " mở khóa tới " + deadline.format(DAY_FORMAT)
+                            + EduDeadline.extensionReasonText(note),
                     linkOf(root),
                     false,
                     scopeOf(requireClass(root.getClassroomId())));
         return toNode(user, root);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public boolean extensionRequestedToday(CurrentUser user, String kind, String docKey) {
+        if (!EduClassDoc.isRoot(kind) || accessPolicy.isPrincipal(user)) throw GlobalException.of(ApiCode.FORBIDDEN);
+        EduClassDoc root = classDocRepository
+                .findByDocKey(docKey)
+                .filter(doc -> kind.equals(doc.getKind()))
+                .orElseThrow(() -> GlobalException.of(ApiCode.CLASS_DOC_NOT_FOUND));
+        ClassroomInfoResponse cls = requireClass(root.getClassroomId());
+        schoolYearService.checkPlanYearWritable(cls.schoolYearId());
+        LocalDate today = LocalDate.now(clock);
+        var docs = classDocRepository.findAllByClassroomIdAndYearPlanId(cls.id(), root.getYearPlanId());
+        RootInfo info = rootInfo(root, docs, yearOf(cls), openedOn(cls.id()), today);
+        requireExtensionRequester(user, root, cls, info, today);
+        return extendRequestNotifier.requestedToday(overdueLinkOf(root), today);
+    }
+
+    private void requireExtensionRequester(
+            CurrentUser user, EduClassDoc root, ClassroomInfoResponse cls, RootInfo info, LocalDate today) {
+        requireExtendable(root, info);
+        boolean allowed = root.getStatus() == EduClassDocStatus.REVIEW
+                ? waitingReviewers(root, cls, today).contains(user.userId())
+                : isClassDocAuthor(user, cls, root.getKind());
+        if (!allowed) throw GlobalException.of(ApiCode.NOT_YOUR_REVIEW_STEP, ACTION_REQUEST_EXTENSION);
     }
 
     /**
@@ -4060,11 +4221,7 @@ public class EduClassDocServiceImpl implements EduClassDocService {
             RootInfo info,
             String note,
             LocalDate today) {
-        requireExtendable(root, info);
-        boolean allowed = root.getStatus() == EduClassDocStatus.REVIEW
-                ? waitingReviewers(root, cls, today).contains(user.userId())
-                : isClassDocAuthor(user, cls, root.getKind());
-        if (!allowed) throw GlobalException.of(ApiCode.NOT_YOUR_REVIEW_STEP, ACTION_REQUEST_EXTENSION);
+        requireExtensionRequester(user, root, cls, info, today);
         long late = info.deadline().daysLeft() == null
                 ? 0
                 : Math.max(0, -info.deadline().daysLeft());

@@ -581,7 +581,9 @@ public enum ApiCode {
     // 5035–5039 của phiếu theo dõi sức khỏe đã bỏ (HLT-16, 2026-11-04); không dùng lại mã
     HEALTH_INTERPRETATION_NOT_FOUND(5040, HttpStatus.NOT_FOUND, "Không tìm thấy bản giải thích xu hướng sức khỏe"),
     HEALTH_INTERPRETATION_APPROVE_DENIED(
-            5041, HttpStatus.FORBIDDEN, "Chỉ giáo viên phụ trách lớp của trẻ được sửa và duyệt giải thích xu hướng"),
+            5041, HttpStatus.FORBIDDEN, "Chỉ giáo viên chủ nhiệm lớp của trẻ được duyệt giải thích xu hướng"),
+    HEALTH_INTERPRETATION_ANALYZE_DENIED(
+            5046, HttpStatus.FORBIDDEN, "Chỉ giáo viên của lớp được phân tích, sửa nháp xu hướng sức khỏe của trẻ"),
     // Ngày đo, ngày khám thứ 2–6 trẻ có điểm danh vắng (HLT-01, user chốt 2026-11-24)
     HEALTH_CHILD_ABSENT(5042, HttpStatus.CONFLICT, "Trẻ vắng ngày {0} (điểm danh). Nhập khi trẻ có mặt."),
     HEALTH_ENTRY_NOT_FOUND(5043, HttpStatus.NOT_FOUND, "Không tìm thấy lần ghi nhận sức khỏe"),
@@ -1030,9 +1032,9 @@ public enum ApiCode {
     YEAR_SHEET_DOMAIN_INVALID(7393, HttpStatus.BAD_REQUEST, "Có lĩnh vực không thuộc phiếu đánh giá, tải lại trang"),
     YEAR_END_NOT_OPEN(7394, HttpStatus.CONFLICT, "Học kỳ II chưa kết thúc, chưa xác nhận được đánh giá cuối năm"),
     REWARD_NOT_OPEN(7395, HttpStatus.CONFLICT, "Học kỳ II chưa kết thúc, chưa lập được danh sách khen thưởng cuối năm"),
-    // EDU-80: data.details = [{ goalId, goalNo }]
-    THEME_GOALS_NOT_COVERED(7396, HttpStatus.BAD_REQUEST, "Chủ đề còn mục tiêu chưa được dạy ngày nào: {0}"),
-    YEAR_GOALS_NOT_COVERED(7397, HttpStatus.BAD_REQUEST, "Năm học còn mục tiêu chưa được dạy: {0}"),
+    // EDU-80: data.details = [{ goalId, goalNo }], gói học kỳ thiếu MT chủ đề có thêm themeId, themeName, label
+    THEME_GOALS_NOT_COVERED(7396, HttpStatus.BAD_REQUEST, "Chủ đề còn mục tiêu chưa được xếp vào ngày nào: {0}"),
+    YEAR_GOALS_NOT_COVERED(7397, HttpStatus.BAD_REQUEST, "Năm học còn mục tiêu chưa được xếp: {0}"),
     REWARD_REVIEW_FORBIDDEN(
             7364,
             HttpStatus.FORBIDDEN,

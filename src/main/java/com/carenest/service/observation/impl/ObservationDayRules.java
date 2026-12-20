@@ -23,6 +23,7 @@ import com.carenest.utils.enums.StaffRole;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -55,6 +56,10 @@ class ObservationDayRules {
 
     LocalDate today() {
         return LocalDate.now(clock);
+    }
+
+    LocalDateTime localNow() {
+        return LocalDateTime.now(clock);
     }
 
     /** Lớp trẻ đang học hôm nay (trẻ đã chuyển lớp / nghỉ học không còn việc ở lớp cũ); trẻ không còn lớp thì không có. */

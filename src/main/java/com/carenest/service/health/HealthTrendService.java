@@ -2,6 +2,7 @@ package com.carenest.service.health;
 
 import com.carenest.dto.health.HealthTrendAnalysisResponse;
 import com.carenest.dto.health.HealthTrendApproveRequest;
+import com.carenest.dto.health.HealthTrendDraftRequest;
 import com.carenest.security.CurrentUser;
 import com.carenest.utils.enums.HealthTrendPeriod;
 
@@ -19,6 +20,10 @@ public interface HealthTrendService {
 
     /** Bản mới nhất (nháp hoặc đã duyệt); null khi chưa phân tích lần nào. */
     HealthTrendAnalysisResponse latest(CurrentUser actor, Long childId);
+
+    /** GV của lớp lưu nội dung đã sửa, giữ nguyên bản nháp (HLT-21); bản đã duyệt thì trả nguyên bản. */
+    HealthTrendAnalysisResponse saveDraft(
+            CurrentUser actor, Long childId, Long interpretationId, HealthTrendDraftRequest request);
 
     /** Duyệt (AI-02), sửa câu chữ được; đã duyệt thì trả nguyên bản. */
     HealthTrendAnalysisResponse approve(
